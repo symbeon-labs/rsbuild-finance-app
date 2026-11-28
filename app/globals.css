@@ -8300,3 +8300,43 @@ html:has(.inst-page) {
 @media (max-width: 640px) {
   .dre-review-table-wrap .data-table { min-width: 1180px; }
 }
+
+
+/* DRE review queue — prevent form controls from collapsing inside wide audit table */
+.dre-review-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-gutter: stable;
+}
+.dre-review-table-wrap .data-table {
+  min-width: 1580px;
+  table-layout: auto;
+}
+.dre-review-table-wrap .filter-select {
+  width: 100%;
+  min-width: 190px;
+  box-sizing: border-box;
+}
+.dre-review-table-wrap td:nth-child(9) .filter-select {
+  min-width: 260px;
+}
+.dre-review-table-wrap th,
+.dre-review-table-wrap td {
+  white-space: nowrap;
+}
+.dre-review-table-wrap td:nth-child(3) {
+  min-width: 250px;
+  max-width: 360px;
+  white-space: normal;
+}
+.dre-review-table-wrap td:nth-child(6) {
+  min-width: 150px;
+}
+.dre-review-table-wrap td:nth-child(10) {
+  min-width: 190px;
+}
+@media (max-width: 760px) {
+  .dre-review-table-wrap .data-table { min-width: 1580px; }
+}
