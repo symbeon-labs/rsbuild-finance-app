@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   ]);
 
   if (error || payableError) {
-    console.error(JSON.stringify({ event: "rsbuild_titles_read_failed", organizationId, code: error.code }));
+    console.error(JSON.stringify({ event: "rsbuild_titles_read_failed", organizationId, code: error?.code ?? payableError?.code ?? "unknown" }));
     return NextResponse.json({ error: "titles_unavailable" }, { status: 502 });
   }
 
