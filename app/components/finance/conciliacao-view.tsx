@@ -147,6 +147,7 @@ export function ConciliacaoView({
   const [manualJustification, setManualJustification] = useState("");
   const [omieImportFeedback, setOmieImportFeedback] = useState("");
   const [batchQueue, setBatchQueue] = useState<string[]>([]);
+  const [batchSelectionFeedback, setBatchSelectionFeedback] = useState("");
   const [selectedBankAccountFilter, setSelectedBankAccountFilter] = useState<BankAccountFilter | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [directionFilter, setDirectionFilter] = useState<"all" | "entrada" | "saída">("all");
@@ -164,13 +165,21 @@ export function ConciliacaoView({
   const { matched, unmatchedBank, unmatchedOmie } = matchResults;
 
   useEffect(() => {
-    if (!initialSelectedBankIds.length) return;
+    if (!initialSelectedBankIds.length) {
+      setBatchQueue([]);
+      setBatchSelectionFeedback("");
+      return;
+    }
     const pendingIds = initialSelectedBankIds.filter((id) => unmatchedBank.some((record) => record.id === id));
+    const matchedCount = initialSelectedBankIds.length - pendingIds.length;
     setBatchQueue(pendingIds);
     setSelectedBankId(pendingIds[0] ?? null);
     setSelectedOmieId(null);
     setManualJustification("");
     setSelectedTab("unmatched");
+    setBatchSelectionFeedback(pendingIds.length
+      ? `${pendingIds.length} de ${initialSelectedBankIds.length} movimentação(ões) selecionada(s) aguardam conciliação.${matchedCount ? ` ${matchedCount} já possuem correspondência automática ou não estão mais pendentes.` : ""}`
+      : `Nenhuma das ${initialSelectedBankIds.length} movimentação(ões) selecionadas está pendente nesta visão. Verifique filtros, período ou correspondências automáticas.`);
   }, [initialSelectedBankIds, unmatchedBank]);
 
   const suggestionsByBankId = useMemo(() => {
@@ -429,17 +438,18 @@ export function ConciliacaoView({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || (!onImportOmieRecords && !onImportOmieRecordsPersist)) return;
-    const text = await file.text();
-    const result = parseOmieMovementsCsv(text);
-    if (result.records.length) {
-      if (onImportOmieRecordsPersist) {
-        await onImportOmieRecordsPersist(result.records);
-      } else {
-        onImportOmieRecords?.(result.records);
+    try {
+      const text = await file.text();
+      const result = parseOmieMovementsCsv(text);
+      if (!result.records.length) {
+        setOmieImportFeedback(result.errors[0] || "Nenhum lançamento Omie reconhecido no arquivo.");
+        return;
       }
-      setOmieImportFeedback(`${result.records.length} lançamento(s) Omie carregado(s).`);
-    } else {
-      setOmieImportFeedback(result.errors[0] || "Nenhum lançamento Omie reconhecido no arquivo.");
+      if (onImportOmieRecordsPersist) await onImportOmieRecordsPersist(result.records);
+      else onImportOmieRecords?.(result.records);
+      setOmieImportFeedback(`${result.records.length} lançamento(s) Omie importado(s) e enviados para persistência.`);
+    } catch (error) {
+      setOmieImportFeedback(error instanceof Error ? error.message : "Falha ao importar o arquivo Omie. Nenhuma confirmação foi emitida.");
     }
   };
 
@@ -504,6 +514,8 @@ export function ConciliacaoView({
         </div>
       </div>
 
+      {batchSelectionFeedback && <div className="panel" role="status" aria-live="polite" style={{ padding: 12, marginBottom: 12 }}>{batchSelectionFeedback}{batchQueue.length > 0 && <strong style={{ display: "block", marginTop: 4 }}>Fila ativa: {batchQueue.length} movimentação(ões).</strong>}</div>}
+      {omieRecords.length === 0 && <div className="panel" role="status" style={{ padding: 14, marginBottom: 12 }}><strong>Arquivo de movimentações Omie ainda não carregado.</strong><p style={{ margin: "6px 0 0" }}>Na V1, importe manualmente o CSV de movimentos exportado do Omie para comparar com o extrato bancário. A integração por API fica fora deste fluxo.</p></div>}
       <div className="reconciliation-kpi-grid" aria-label="Indicadores de conciliação">
         <button
           type="button"
