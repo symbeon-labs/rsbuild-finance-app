@@ -11,7 +11,7 @@ Esta alteração fecha duas lacunas de fluxo identificadas em QA:
 ### Comportamento implementado
 1. Ao solicitar a abertura da conciliação, a seleção é deduplicada e armazenada em sessionStorage, vinculada ao organizationId.
 2. A seleção é recuperada ao montar o workspace, permitindo sobreviver a uma recarga da página na mesma sessão do navegador.
-3. A mesa de conciliação recebe os IDs e procura somente os registros ainda pendentes.
+3. A mesa aguarda o carregamento do ledger da organização antes de consumir os IDs e procura somente os registros ainda pendentes.
 4. O usuário recebe indicação explícita do total recebido, itens aguardando revisão, itens concluídos e itens já conciliados/indisponíveis.
 5. Cada decisão continua individual, com justificativa e validação das alçadas já existentes. Não há confirmação automática de sugestões.
 6. Depois que a mesa consome a seleção, a chave temporária é removida para evitar reprocessamento ao voltar à tela.
