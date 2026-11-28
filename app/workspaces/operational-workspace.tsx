@@ -75,6 +75,7 @@ import { OrganizationAdminPanel } from "@/app/components/admin/organization-admi
 import { AIPetButton } from "@/app/components/ai/ai-pet-button";
 import { FeedbackModal } from "@/app/components/feedback/feedback-modal";
 import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rewards-badge";
+import { PetNotificationsPanel } from "@/app/components/ai/pet-notifications-panel";
  
 function formatOperationalNotice(message: string): string {
   if (message.includes("capability_entitlement_unavailable")) {
@@ -1367,6 +1368,9 @@ export default function OperationalWorkspace({
 
       {/* Suggestion Rewards Badge */}
       <SuggestionRewardsBadge organizationId={organizationId} />
+
+      {/* Pet Notifications Panel */}
+      <PetNotificationsPanel organizationId={organizationId} />
     </main>
   );
 }

@@ -33,6 +33,8 @@ import { AIPetButton } from "@/app/components/ai/ai-pet-button";
 import { FeedbackModal } from "@/app/components/feedback/feedback-modal";
 import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rewards-badge";
 import { FeedbackAdminPanel } from "@/app/components/feedback/feedback-admin-panel";
+import { PetNotificationsPanel } from "@/app/components/ai/pet-notifications-panel";
+import { PetNotificationsAdmin } from "@/app/components/ai/pet-notifications-admin";
 
 type ControlTowerWorkspaceProps = {
   organizationId: string;
@@ -350,6 +352,7 @@ export default function ControlTowerWorkspace({
           {section === "projetos" && canViewProjectPortfolio && <ProjectPortfolioView canManage={["owner", "admin", "operator"].includes(membershipRole)} />}
           {!isProjectCollaborator && section === "mensagens" && <LeadInboxView />}
           {!isProjectCollaborator && section === "feedback" && <FeedbackAdminPanel />}
+          {!isProjectCollaborator && section === "notificacoes" && <PetNotificationsAdmin />}
           {!isProjectCollaborator && section === "visao-geral" && (
             <HoldingOverviewCockpit
               onNavigateToTab={navigateTo}
@@ -441,6 +444,9 @@ export default function ControlTowerWorkspace({
 
       {/* Suggestion Rewards Badge */}
       <SuggestionRewardsBadge organizationId={organizationId} />
+
+      {/* Pet Notifications Panel */}
+      <PetNotificationsPanel organizationId={organizationId} />
     </main>
   );
 }

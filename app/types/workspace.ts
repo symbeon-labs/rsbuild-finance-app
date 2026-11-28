@@ -201,7 +201,8 @@ export type NavSection =
   | "mensagens"
   | "agentes"
   | "sandbox"
-  | "feedback";
+  | "feedback"
+  | "notificacoes";
 
 export interface NavItem {
   id: NavSection;
@@ -243,6 +244,9 @@ export const ALL_NAV_ITEMS: NavItem[] = [
 
   // 6. Feedback & Sugestões (RSBUILD Team Only)
   { id: "feedback", label: "Feedback & Sugestões", icon: "document", module: "all" },
+
+  // 7. Notificações do Pet (RSBUILD Team Only)
+  { id: "notificacoes", label: "Notificações Pet", icon: "document", module: "all" },
 ];
 
 export const INITIAL_SAMPLE_TITLES: ReceivableTitle[] = [
