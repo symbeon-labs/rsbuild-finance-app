@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { getAllGuides } from "@/lib/guides";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
-import { PetSprite, type PetAnimationState } from "./pet-sprite";
+import { PetAvatar, type PetAnimationState } from "./pet-avatar";
 
 interface AIPetButtonProps {
   organizationId?: string;
@@ -194,7 +194,7 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
             animation: isFirstVisit ? "pet-zoom-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)" : "none"
           }}
         >
-          <PetSprite state={petState} size={76} />
+          <PetAvatar state={petState} size={72} />
         </div>
 
           {/* Notification Badge */}
