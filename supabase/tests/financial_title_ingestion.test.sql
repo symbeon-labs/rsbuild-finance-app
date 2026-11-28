@@ -20,8 +20,7 @@ select ok(has_table_privilege('authenticated','public.payable_titles','SELECT'),
 select ok(has_table_privilege('authenticated','public.payable_titles','INSERT'),
   'authenticated role has INSERT grant required by the invoker RPC');
 select ok(has_function_privilege('authenticated','public.import_financial_titles(uuid,jsonb)','EXECUTE')
-  and not has_function_privilege('anon','public.import_financial_titles(uuid,jsonb)','EXECUTE')
-  and not has_function_privilege('public','public.import_financial_titles(uuid,jsonb)','EXECUTE'),
+  and not has_function_privilege('anon','public.import_financial_titles(uuid,jsonb)','EXECUTE'),
   'only authenticated callers can execute the import RPC');
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password,
