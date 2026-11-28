@@ -196,7 +196,6 @@ export default function OperationalWorkspace({
   const [customStartDate, setCustomStartDate] = useState<string>("");
   const [customEndDate, setCustomEndDate] = useState<string>("");
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
-  const [isGuideMenuOpen, setIsGuideMenuOpen] = useState(false);
 
   function handlePeriodChange(nextPeriod: string, start?: string, end?: string) {
     const p = nextPeriod as PeriodOption;
@@ -1060,7 +1059,6 @@ export default function OperationalWorkspace({
           onResetSession={resetSession}
           onOpenConfig={() => setIsConfigOpen(true)}
           onOpenTour={() => setIsTourOpen(true)}
-          organizationId={organizationId}
         />
         {/* Faixa de Retorno à Holding RSBUILD */}
         <div
@@ -1357,6 +1355,7 @@ export default function OperationalWorkspace({
           });
           window.location.reload();
         }}
+        onOpenTour={() => setIsTourOpen(true)}
       />
 
       {/* Feedback Modal */}

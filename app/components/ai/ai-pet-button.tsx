@@ -1,17 +1,21 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { getAllGuides, type GuideConfig } from "@/lib/guides";
 
 interface AIPetButtonProps {
   organizationId?: string;
   onOpenFeedback?: () => void;
   onOpenGuides?: () => void;
+  onOpenTour?: () => void;
 }
 
-export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides }: AIPetButtonProps) {
+export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOpenTour }: AIPetButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [eyeBlink, setEyeBlink] = useState(false);
+  const [isGuidesModalOpen, setIsGuidesModalOpen] = useState(false);
+  const allGuides = getAllGuides();
 
   // Eye blinking animation
   useEffect(() => {
@@ -33,7 +37,18 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides }: AI
 
   const handleGuides = () => {
     setIsMenuOpen(false);
-    onOpenGuides?.();
+    setIsGuidesModalOpen(true);
+  };
+
+  const handleTour = () => {
+    setIsMenuOpen(false);
+    onOpenTour?.();
+  };
+
+  const handleRestartGuide = (guideId: string) => {
+    localStorage.removeItem(`guide-seen-${guideId}`);
+    setIsGuidesModalOpen(false);
+    window.location.reload();
   };
 
   return (
@@ -198,6 +213,36 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides }: AI
               </div>
             </button>
 
+            {onOpenTour && (
+              <button
+                onClick={handleTour}
+                style={{
+                  width: "100%",
+                  padding: "12px 16px",
+                  background: "transparent",
+                  border: "none",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  fontSize: "13px",
+                  color: "var(--ink)",
+                  transition: "background 0.2s"
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
+                onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              >
+                <span style={{ fontSize: "18px" }}>🎯</span>
+                <div>
+                  <div>Guia Ciclo 01</div>
+                  <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
+                    Funcionalidades homologadas
+                  </div>
+                </div>
+              </button>
+            )}
+
             <button
               onClick={handleFeedback}
               style={{
@@ -253,6 +298,88 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides }: AI
           to { opacity: 1; transform: translateY(0); }
         }
       `}</style>
+
+      {/* Guides Modal */}
+      {isGuidesModalOpen && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: "rgba(0,0,0,0.5)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1001
+          }}
+          onClick={() => setIsGuidesModalOpen(false)}
+        >
+          <div
+            style={{
+              background: "var(--surface)",
+              borderRadius: "16px",
+              width: "90%",
+              maxWidth: "500px",
+              maxHeight: "70vh",
+              overflow: "auto",
+              padding: "24px"
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+              <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600 }}>Guias de Ajuda</h2>
+              <button
+                onClick={() => setIsGuidesModalOpen(false)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  fontSize: "24px",
+                  cursor: "pointer",
+                  color: "var(--muted)"
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              {allGuides.map(guide => (
+                <button
+                  key={guide.id}
+                  onClick={() => handleRestartGuide(guide.id)}
+                  style={{
+                    padding: "16px",
+                    background: "var(--bg)",
+                    border: "1px solid var(--line)",
+                    borderRadius: "8px",
+                    textAlign: "left",
+                    cursor: "pointer",
+                    transition: "all 0.2s"
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.borderColor = "var(--rsbuild-terracotta)"}
+                  onMouseLeave={(e) => e.currentTarget.style.borderColor = "var(--line)"}
+                >
+                  <div style={{ fontWeight: 600, fontSize: "14px", marginBottom: "4px" }}>
+                    {guide.title}
+                  </div>
+                  <div style={{ fontSize: "12px", color: "var(--muted)" }}>
+                    {guide.description}
+                  </div>
+                  <div style={{ fontSize: "11px", color: "var(--rsbuild-terracotta)", marginTop: "8px" }}>
+                    {guide.steps.length} passos • Clique para rever
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid var(--line)", fontSize: "12px", color: "var(--muted)", textAlign: "center" }}>
+              Clique em um guia para reiniciar o tour passo a passo
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
