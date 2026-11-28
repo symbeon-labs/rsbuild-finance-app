@@ -32,7 +32,7 @@ create table if not exists public.feedback_screenshots (
   file_name text not null,
   file_size_bytes bigint not null,
   media_type text not null,
-  uploaded_at timestamptz not null default now
+  uploaded_at timestamptz not null default now()
 );
 
 create index if not exists feedback_screenshots_feedback_idx
