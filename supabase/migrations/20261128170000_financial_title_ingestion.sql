@@ -179,3 +179,9 @@ create policy "operators insert payable titles"
 
 revoke all on function public.import_financial_titles(uuid,jsonb) from public, anon;
 grant execute on function public.import_financial_titles(uuid,jsonb) to authenticated;
+
+-- Supabase Data API no longer exposes newly-created tables automatically.
+-- The invoker RPC needs INSERT, and the finance API needs SELECT; RLS remains
+-- the tenant boundary for both operations.
+grant select, insert on table public.payable_titles to authenticated;
+
