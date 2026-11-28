@@ -34,12 +34,13 @@ Outros rateios presentes na planilha (copa/mercado, farmácia, cursos, brindes, 
 - A interface permite selecionar rubrica, unidade e justificativa e consultar as decisões persistidas.
 - O catálogo de regras segue versionado no código; gestão de regras por tenant e vigência ainda não foi implementada.
 - A estrutura fonte possui ALS/CSN, P&L e RRT; confirmar o mapeamento jurídico/operacional do tenant antes de consolidar.
-- O ambiente Supabase consultado contém zero movimentações em mundo_sabor_qa; três registros sintéticos pertencem a hub_acai_qa. Não usar esses três registros para validar Mundo do Sabor.
+- Snapshot consultado no Supabase em 28/11/2026: `mundo_sabor_qa` contém 394 registros persistidos em 2 lotes, cobrindo 10–17/11/2026. Os 394 estão com status pendente e categoria de origem `Não classificado`. Cinco linhas `SALDO TOTAL DISPONÍVEL DIA` são snapshots de saldo e são excluídas da visão de movimentações pelo componente; não devem ser somadas como fluxo financeiro.
+- A fila de revisão deve exibir valor, natureza e origem bancária junto à descrição. Isso é requisito operacional para que o responsável decida sem perder o vínculo com o lançamento original.
 - Nenhum valor da planilha de referência foi copiado para o banco ou para o código.
 
 ## Homologação necessária
-1. Carregar amostra autorizada do Mundo do Sabor QA.
-2. Validar rubrica, natureza, unidade e rateio com o responsável financeiro.
+1. Confirmar que os 389 registros de movimento (394 linhas menos 5 snapshots de saldo) correspondem aos extratos autorizados e aos dois lotes importados.
+2. Validar rubrica, natureza, unidade e rateio com o responsável financeiro; PIX recebido, resumo de cartão, boleto DDA e transferências entre empresas não devem ser classificados como faturamento apenas pela descrição ou direção.
 3. Persistir overrides com ator, justificativa, data e versão da regra.
 4. Executar reconciliação por mês e por unidade contra a planilha.
 5. Liberar a DRE de apresentação somente após cobertura e diferenças explicadas.
