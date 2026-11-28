@@ -98,6 +98,7 @@ begin
     -- In the Omie parser, an explicit settlement date means the title is fully settled.
     if v_settlement is not null then
       v_paid := v_amount;
+      v_balance := 0;
     end if;
 
     if v_amount <= 0 or v_paid > v_amount or v_balance > v_amount or v_due is null or length(trim(coalesce(item->>'documentNumber',''))) = 0
