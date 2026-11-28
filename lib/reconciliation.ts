@@ -74,6 +74,15 @@ function cleanString(str: string): string {
 }
 
 /**
+ * Identifica somente linhas agregadoras. Nomes empresariais como "TOTAL BRASIL"
+ * são válidos e não podem ser descartados por conterem a palavra "total".
+ */
+function isAggregateRowLabel(value: string): boolean {
+  const normalized = cleanString(value).replace(/\s+/g, " ");
+  return ["total", "total geral", "subtotal", "sub-total", "totalizador"].includes(normalized);
+}
+
+/**
  * Calcula a diferença em dias entre duas datas YYYY-MM-DD.
  */
 function daysDiff(d1: string, d2: string): number {
@@ -346,8 +355,15 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
   const exactAccountIdx = header.findIndex((h) => h === "conta corrente" || h.includes("conta corrente"));
   const accountIdx = exactAccountIdx >= 0
     ? exactAccountIdx
-    : header.findIndex((h) => (h.includes("conta") && !h.includes("valor") && !h.includes("categoria")) || h.includes("banco"));
+    : header.findIndex((h) =>
+      h === "banco" || h.includes("nome do banco") || h.includes("banco emissor") ||
+      h.includes("instituicao financeira") || h === "conta bancaria" || h.includes("conta bancaria")
+    );
   const paidIdx = header.findIndex((h) => h.includes("pago ou recebido") || h === "pago" || h === "recebido");
+  const settlementDateIdx = header.findIndex((h) =>
+    h.includes("pagamento") || h.includes("recebimento") || h.includes("liquidacao") ||
+    h.includes("data pag") || h.includes("data rec") || h.includes("baixa")
+  );
   const balanceIdx = header.findIndex((h) => h.includes("a pagar ou receber") || h.includes("saldo"));
   const cnpjIdx = header.findIndex((h) => h.includes("cnpj") || h.includes("cpf"));
   const originIdx = header.findIndex((h) => h === "origem" || h.includes("origem"));
@@ -364,7 +380,7 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
     const rawDoc = docIdx >= 0 && cols[docIdx] ? cols[docIdx] : `TIT-${i}`;
     // Ignora linha de totais (ex: ",,,,,-19318.67,,0,-19318.67,,,")
     if (!rawCustomer && (!cols[dateIdx] || !cols[dateIdx].trim())) continue;
-    if (rawCustomer.toLowerCase().includes("total")) continue;
+    if (isAggregateRowLabel(rawCustomer)) continue;
 
     const rawAmount = parseExcelNumber(cols[valueIdx]);
     const amount = Math.abs(rawAmount);
@@ -386,7 +402,9 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
     const balance = balanceIdx >= 0 ? Math.abs(parseExcelNumber(cols[balanceIdx])) : undefined;
     const rawDocId = cnpjIdx >= 0 && cols[cnpjIdx] ? cols[cnpjIdx] : "";
     const customerDoc = rawDocId && rawDocId.toUpperCase() !== "N/D" ? rawDocId : undefined;
-    const isSettled = paidAmount >= amount && amount > 0;
+    const settlementDate = settlementDateIdx >= 0 ? parseExcelDate(cols[settlementDateIdx]) || undefined : undefined;
+    const isSettled = Boolean(settlementDate) || (paidAmount >= amount && amount > 0);
+    const isPartial = !isSettled && paidAmount > 0;
 
     titles.push({
       id: `omie-tit-${i}`,
@@ -399,8 +417,9 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
       bankAccount: accountIdx >= 0 && cols[accountIdx] ? cols[accountIdx] : undefined,
       paidAmount,
       balance,
+      settlementDate,
       category: isPayable ? "payable" : "receivable",
-      status: isSettled ? "baixado" : "pendente"
+      status: isSettled ? "baixado" : isPartial ? "parcial" : "pendente"
     });
   }
 
@@ -563,8 +582,8 @@ function parseExcelSheetRows(rows: any[][], sheetName: string): { titles: Receiv
   );
   const exactAccountIdx = header.findIndex((h) => h === "conta corrente" || h.includes("conta corrente"));
   const accountIdx = exactAccountIdx >= 0 ? exactAccountIdx : header.findIndex((h) =>
-    (h.includes("conta") && !h.includes("valor") && !h.includes("categoria") && !h.includes("contabil")) ||
-    h.includes("banco") || h.includes("cc ")
+    h === "banco" || h.includes("nome do banco") || h.includes("banco emissor") ||
+    h.includes("instituicao financeira") || h === "conta bancaria" || h.includes("conta bancaria")
   );
   const paidIdx = header.findIndex((h) => h.includes("pago ou recebido") || h.includes("val pago") || h === "pago" || h === "recebido" || h.includes("val. pago"));
   const balanceIdx = header.findIndex((h) => h.includes("a pagar ou receber") || h.includes("saldo") || h.includes("val. saldo") || h.includes("valor saldo"));
@@ -591,7 +610,7 @@ function parseExcelSheetRows(rows: any[][], sheetName: string): { titles: Receiv
     const rawDoc = docIdx >= 0 && r[docIdx] !== undefined ? String(r[docIdx]).trim() : `TIT-${i}`;
     const customer = effectiveClientIdx >= 0 && r[effectiveClientIdx] ? String(r[effectiveClientIdx]).trim() : "";
     if (!customer && !rawDoc) continue;
-    if (customer.toLowerCase().includes("total") || (!customer && rawDoc.toLowerCase().includes("total"))) continue;
+    if (isAggregateRowLabel(customer) || (!customer && isAggregateRowLabel(rawDoc))) continue;
 
     const rawAmount = effectiveValueIdx >= 0 ? parseExcelNumber(r[effectiveValueIdx]) : 0;
     const amount = Math.abs(rawAmount);
@@ -623,6 +642,7 @@ function parseExcelSheetRows(rows: any[][], sheetName: string): { titles: Receiv
       (!typeIndicatesReceivable && !originStr.includes("receber") && !originStr.includes("recebimento") && isPayableSheet);
 
     const isSettled = (settlementDate !== undefined && settlementDate !== "") || (paidAmount >= amount && amount > 0);
+    const isPartial = !isSettled && paidAmount > 0;
 
     titles.push({
       id: `tit-imp-${i}-${Date.now().toString(36)}`,
@@ -640,7 +660,7 @@ function parseExcelSheetRows(rows: any[][], sheetName: string): { titles: Receiv
       interest,
       fine,
       category: isPayable ? "payable" : "receivable",
-      status: isSettled ? "baixado" : "pendente"
+      status: isSettled ? "baixado" : isPartial ? "parcial" : "pendente"
     });
   }
 
@@ -731,7 +751,11 @@ export function suggestTitleColumnMapping(sheet: SpreadsheetSheetPreview): Title
       if (cIdx >= 0) customerCol = cIdx;
       const docIdx = cells.findIndex((c) => c.includes("documento") || c.includes("nf") || c.includes("nota") || c.includes("titulo") || c.includes("numero") || c.includes("codigo"));
       if (docIdx >= 0) documentCol = docIdx;
-      const accIdx = cells.findIndex((c) => c.includes("conta corrente") || c.includes("banco") || (c.includes("conta") && !c.includes("valor")));
+      const accIdx = cells.findIndex((c) =>
+        c.includes("conta corrente") || c === "banco" || c.includes("nome do banco") ||
+        c.includes("banco emissor") || c.includes("instituicao financeira") ||
+        c === "conta bancaria" || c.includes("conta bancaria")
+      );
       if (accIdx >= 0) bankAccountCol = accIdx;
       const tIdx = cells.findIndex((c) => c === "tipo" || c.includes("natureza") || c.includes("operacao") || c.includes("origem"));
       if (tIdx >= 0) typeCol = tIdx;
@@ -818,7 +842,7 @@ export function parseTitlesWithMapping(
     if (!dueDate || amount <= 0) continue;
 
     const customer = mapping.customerCol !== undefined && mapping.customerCol >= 0 ? (r[mapping.customerCol] || "").trim() : "";
-    if (customer.toLowerCase().includes("total")) continue;
+    if (isAggregateRowLabel(customer)) continue;
 
     const rawDoc = mapping.documentCol !== undefined && mapping.documentCol >= 0 && r[mapping.documentCol]
       ? r[mapping.documentCol].trim()
@@ -850,7 +874,7 @@ export function parseTitlesWithMapping(
       bankAccount,
       paidAmount,
       category: isPayable ? "payable" : "receivable",
-      status: paidAmount >= amount && amount > 0 ? "baixado" : "pendente"
+      status: paidAmount >= amount && amount > 0 ? "baixado" : paidAmount > 0 ? "parcial" : "pendente"
     });
   }
 
