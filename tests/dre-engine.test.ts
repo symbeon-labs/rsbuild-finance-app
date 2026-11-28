@@ -7,7 +7,13 @@ test("does not infer revenue from generic PIX or bank transfer",()=>{
  const r=runDreEngine([record("1","PIX recebido","entrada",100),record("2","Transferência entre contas","entrada",200)]);
  assert.equal(r.summary.review,1);assert.equal(r.summary.classified,0);assert.equal(r.classifications[1].account?.code,"TRANSFER");
 });
-test("recognizes abbreviated bank transfer descriptions without treating them as revenue",()=>{\n const r=runDreEngine([record("1","TRANSF ENTRE CONTAS SAFRA CSN COMERCIO VAREJISTA","entrada",500)]);\n assert.equal(r.classifications[0].account?.code,"TRANSFER");\n assert.equal(r.classifications[0].status,"excluded");\n assert.equal(r.summary.pnl,0);\n});\ntest("classifies explicit sale as revenue suggestion, not a final accounting assertion",()=>{
+test("recognizes abbreviated bank transfer descriptions without treating them as revenue",()=>{
+ const r=runDreEngine([record("1","TRANSF ENTRE CONTAS SAFRA CSN COMERCIO VAREJISTA","entrada",500)]);
+ assert.equal(r.classifications[0].account?.code,"TRANSFER");
+ assert.equal(r.classifications[0].status,"excluded");
+ assert.equal(r.summary.pnl,0);
+});
+test("classifies explicit sale as revenue suggestion, not a final accounting assertion",()=>{
  const r=runDreEngine([record("1","Venda WhatsApp - cliente","entrada",123.45)]);
  assert.equal(r.classifications[0].account?.code,"REV_SALES");
  assert.equal(r.classifications[0].status,"review");
