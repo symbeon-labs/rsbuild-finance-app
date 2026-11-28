@@ -1264,6 +1264,7 @@ export default function OperationalWorkspace({
               onImportOmieRecordsPersist={handleOmieImportPersist}
               onReconciliationDecision={handleReconciliationDecision}
               initialSelectedBankIds={pendingReconciliationIds}
+              isLoadingBankRecords={isLoadingRecords}
               onInitialSelectionConsumed={() => {
                 setPendingReconciliationIds([]);
                 try { sessionStorage.removeItem("rsbuild_pending_reconciliation"); } catch {}
