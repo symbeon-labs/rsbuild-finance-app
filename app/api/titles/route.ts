@@ -12,14 +12,16 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const { supabase } = guard.ctx;
 
-  const { data, error } = await supabase
-    .from("receivable_titles")
-    .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, created_at")
-    .eq("organization_id", organizationId)
-    .order("due_date", { ascending: true })
-    .limit(MAX_TITLES);
+  const [{ data, error }, { data: payableData, error: payableError }] = await Promise.all([
+    supabase.from("receivable_titles")
+      .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date")
+      .eq("organization_id", organizationId).order("due_date", { ascending: true }).limit(MAX_TITLES),
+    supabase.from("payable_titles")
+      .select("id, document_number, supplier_name, supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date")
+      .eq("organization_id", organizationId).order("due_date", { ascending: true }).limit(MAX_TITLES)
+  ]);
 
-  if (error) {
+  if (error || payableError) {
     console.error(JSON.stringify({ event: "rsbuild_titles_read_failed", organizationId, code: error.code }));
     return NextResponse.json({ error: "titles_unavailable" }, { status: 502 });
   }
@@ -38,7 +40,24 @@ export async function GET(request: Request) {
     status: row.status
   }));
 
-  return NextResponse.json({ titles, count: titles.length }, {
+  const payables = (payableData ?? []).map((row: any) => ({
+    id: row.id,
+    documentNumber: row.document_number,
+    customerName: row.supplier_name,
+    customerDoc: row.supplier_document ?? undefined,
+    amount: Number(row.amount_minor) / 100,
+    dueDate: row.due_date,
+    issueDate: row.issue_date ?? undefined,
+    settlementDate: row.settlement_date ?? undefined,
+    bankAccount: row.bank_account ?? undefined,
+    category: "payable",
+    paidAmount: Number(row.paid_amount_minor ?? 0) / 100,
+    balance: row.balance_minor == null ? undefined : Number(row.balance_minor) / 100,
+    status: row.status === "paid" ? "baixado" : row.status === "partially_paid" ? "parcial" : row.status === "cancelled" ? "cancelado" : "pendente"
+  }));
+
+  const allTitles = [...titles, ...payables].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  return NextResponse.json({ titles: allTitles, count: allTitles.length }, {
     status: 200, headers: { "Cache-Control": "private, no-store" }
   });
 }
@@ -137,7 +156,13 @@ export async function POST(request: Request) {
     }
   });
 
-  return NextResponse.json({ insertedCount: data?.length ?? 0, receivedCount: rows.length }, {
+  return NextResponse.json({
+    insertedCount: (result?.insertedReceivableCount ?? 0) + (result?.insertedPayableCount ?? 0),
+    insertedReceivableCount: result?.insertedReceivableCount ?? 0,
+    insertedPayableCount: result?.insertedPayableCount ?? 0,
+    skippedDuplicateCount: result?.skippedDuplicateCount ?? 0,
+    receivedCount: result?.receivedCount ?? rows.length
+  }, {
     status: 201, headers: { "Cache-Control": "private, no-store" }
   });
 }
