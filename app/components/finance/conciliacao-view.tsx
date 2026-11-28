@@ -34,6 +34,8 @@ interface ConciliacaoViewProps {
   onImportTitlesFile?: (file: File) => void;
   onReconciliationDecision?: (recordId: string, decisionType: "manual_match" | "unmatch", counterpartLabel?: string, justification?: string) => void;
   initialSelectedBankIds?: string[];
+  onInitialSelectionConsumed?: () => void;
+  isLoadingBankRecords?: boolean;
 }
 
 type BankAccountFilter = {
@@ -138,7 +140,9 @@ export function ConciliacaoView({
   onImportOmieRecordsPersist,
   onImportTitlesFile,
   onReconciliationDecision,
-  initialSelectedBankIds = []
+  initialSelectedBankIds = [],
+  onInitialSelectionConsumed,
+  isLoadingBankRecords = false
 }: ConciliacaoViewProps) {
   const [selectedTab, setSelectedTab] = useState<"summary" | "matched" | "unmatched" | "transfers">("summary");
   const [selectedBankId, setSelectedBankId] = useState<string | null>(null);
@@ -147,6 +151,8 @@ export function ConciliacaoView({
   const [manualJustification, setManualJustification] = useState("");
   const [omieImportFeedback, setOmieImportFeedback] = useState("");
   const [batchQueue, setBatchQueue] = useState<string[]>([]);
+  const [batchTotal, setBatchTotal] = useState(0);
+  const [batchSkipped, setBatchSkipped] = useState(0);
   const [selectedBankAccountFilter, setSelectedBankAccountFilter] = useState<BankAccountFilter | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [directionFilter, setDirectionFilter] = useState<"all" | "entrada" | "saída">("all");
@@ -164,14 +170,19 @@ export function ConciliacaoView({
   const { matched, unmatchedBank, unmatchedOmie } = matchResults;
 
   useEffect(() => {
-    if (!initialSelectedBankIds.length) return;
-    const pendingIds = initialSelectedBankIds.filter((id) => unmatchedBank.some((record) => record.id === id));
+    if (!initialSelectedBankIds.length || isLoadingBankRecords) return;
+    const pendingIds = Array.from(new Set(initialSelectedBankIds)).filter((id) =>
+      unmatchedBank.some((record) => record.id === id)
+    );
+    setBatchTotal(initialSelectedBankIds.length);
+    setBatchSkipped(initialSelectedBankIds.length - pendingIds.length);
     setBatchQueue(pendingIds);
     setSelectedBankId(pendingIds[0] ?? null);
     setSelectedOmieId(null);
     setManualJustification("");
     setSelectedTab("unmatched");
-  }, [initialSelectedBankIds, unmatchedBank]);
+    onInitialSelectionConsumed?.();
+  }, [initialSelectedBankIds, unmatchedBank, onInitialSelectionConsumed, isLoadingBankRecords]);
 
   const suggestionsByBankId = useMemo(() => {
     const map = new Map<string, OmieCandidate[]>();
@@ -860,9 +871,13 @@ export function ConciliacaoView({
           <p style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "14px" }}>
             Selecione uma linha do extrato bancário e uma do Omie ERP para realizar a reconciliação manual com justificativa registrada.
           </p>
-          {batchQueue.length > 0 && (
+          {batchTotal > 0 && (
             <div className="inline-note" role="status" style={{ marginBottom: 16 }}>
-              Lote recebido do Centro de Operações: <strong>{batchQueue.length} movimentação(ões) pendente(s)</strong>. A conciliação continua individual: confira o par Omie, registre a justificativa e confirme cada decisão. O próximo item será selecionado após cada confirmação.
+              {batchQueue.length > 0 ? (
+                <>Lote recebido: <strong>{batchQueue.length} de {batchTotal - batchSkipped} movimentação(ões) aguardando revisão</strong>. {batchTotal - batchSkipped - batchQueue.length} concluída(s); {batchSkipped} já conciliada(s) ou indisponível(is) nesta organização. Confira cada par Omie, registre a justificativa e confirme individualmente; o próximo item será selecionado após cada confirmação.</>
+              ) : (
+                <><strong>Revisão do lote concluída.</strong> {batchTotal - batchSkipped} item(ns) processado(s); {batchSkipped} item(ns) já conciliado(s) ou indisponível(is). Nenhuma outra decisão foi executada automaticamente.</>
+              )}
             </div>
           )}
 

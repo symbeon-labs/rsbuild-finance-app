@@ -179,6 +179,18 @@ export default function OperationalWorkspace({
   // Estados Financeiros & Sessão
   const [records, setRecords] = useState<FinancialRecord[]>([]);
   const [pendingReconciliationIds, setPendingReconciliationIds] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("rsbuild_pending_reconciliation");
+      if (!raw) return;
+      const handoff = JSON.parse(raw) as { organizationId?: string; recordIds?: string[] };
+      if (handoff.organizationId === organizationId && Array.isArray(handoff.recordIds)) {
+        setPendingReconciliationIds(handoff.recordIds.filter((id): id is string => typeof id === "string"));
+      }
+    } catch {
+      sessionStorage.removeItem("rsbuild_pending_reconciliation");
+    }
+  }, [organizationId]);
   const [isLoadingRecords, setIsLoadingRecords] = useState(true);
   const [isImporting, setIsImporting] = useState(false);
   const [pendingImport, setPendingImport] = useState<FinancialRecord[]>([]);
@@ -1193,7 +1205,22 @@ export default function OperationalWorkspace({
             <OperacoesLoteView
               records={filteredRecords}
               onOpenReconciliation={(recordIds) => {
-                setPendingReconciliationIds(recordIds);
+                const uniqueIds = Array.from(new Set(recordIds.filter(Boolean)));
+                if (!uniqueIds.length) {
+                  setNotice("Selecione ao menos uma movimentação para iniciar a conciliação.");
+                  return;
+                }
+                try {
+                  sessionStorage.setItem("rsbuild_pending_reconciliation", JSON.stringify({
+                    organizationId,
+                    recordIds: uniqueIds,
+                    createdAt: new Date().toISOString()
+                  }));
+                } catch {
+                  setNotice("Não foi possível preservar a seleção do lote neste navegador. Tente novamente.");
+                  return;
+                }
+                setPendingReconciliationIds(uniqueIds);
                 navigateTo("conciliacao");
               }}
               canOpenReconciliation={enabledModules.reconciliation}
@@ -1229,7 +1256,7 @@ export default function OperationalWorkspace({
           )}
           {section === "conciliacao" && (
             <ConciliacaoView
-              bankRecords={filteredRecords}
+              bankRecords={records}
               omieRecords={omieRecords}
               author={currentUserEmail}
               role={effectiveRole}
@@ -1237,6 +1264,11 @@ export default function OperationalWorkspace({
               onImportOmieRecordsPersist={handleOmieImportPersist}
               onReconciliationDecision={handleReconciliationDecision}
               initialSelectedBankIds={pendingReconciliationIds}
+              isLoadingBankRecords={isLoadingRecords}
+              onInitialSelectionConsumed={() => {
+                setPendingReconciliationIds([]);
+                try { sessionStorage.removeItem("rsbuild_pending_reconciliation"); } catch {}
+              }}
             />
           )}
           {section === "baixas" && (

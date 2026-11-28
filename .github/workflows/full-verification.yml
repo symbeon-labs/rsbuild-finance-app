@@ -1,6 +1,8 @@
 name: RSBUILD Finance — Full Verification
 
 on:
+  push:
+    branches: [fix/batch-reconciliation-and-dre-review-flow]
   workflow_dispatch:
     inputs:
       ref:
