@@ -361,7 +361,8 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
     );
   const paidIdx = header.findIndex((h) => h.includes("pago ou recebido") || h === "pago" || h === "recebido");
   const settlementDateIdx = header.findIndex((h) =>
-    h.includes("pagamento") || h.includes("recebimento") || h.includes("liquidacao") ||
+    h.includes("pagamento") || h.includes("recebimento") || h.includes("pagto") ||
+    h.includes("recbto") || h.includes("liquidacao") || h.includes("dt pag") ||
     h.includes("data pag") || h.includes("data rec") || h.includes("baixa")
   );
   const balanceIdx = header.findIndex((h) => h.includes("a pagar ou receber") || h.includes("saldo"));
