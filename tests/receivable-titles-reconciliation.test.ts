@@ -318,7 +318,7 @@ test("Importação financeira: CSV preserva TOTAL BRASIL, reconhece banco e esta
   const csv = [
     "Fornecedor;Documento;Valor da Conta;Vencimento;Conta Contábil;Banco;Pago ou Recebido",
     "TOTAL BRASIL INDUSTRIA E COMERCIO LTDA;000227176;-3991,39;24/11/2026;4774,28;Itaú Unibanco;-1000,00"
-  ].join("\\n");
+  ].join("\n");
   const result = parseReceivablesCsv(csv);
 
   assert.equal(result.errors.length, 0);
