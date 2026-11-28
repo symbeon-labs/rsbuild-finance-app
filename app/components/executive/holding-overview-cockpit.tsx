@@ -179,7 +179,7 @@ export function HoldingOverviewCockpit({
                 borderRadius: "4px"
               }}
             >
-              Holding Cockpit · Ciclo 01
+              Cockpit institucional
             </span>
             <span style={{ fontSize: "12px", color: "var(--muted)" }}>
               Sessão de Governança Ativa
@@ -248,7 +248,7 @@ export function HoldingOverviewCockpit({
           <div>
             <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0, color: "var(--ink)" }}>Empresas Integradas no Ecossistema</h2>
             <p style={{ fontSize: "13px", color: "var(--muted)", margin: "2px 0 0" }}>
-              Acesso direto aos ambientes operacionais e status executivo do Ciclo 01
+              Acesso direto aos ambientes operacionais e ao andamento dos projetos
             </p>
           </div>
           <button
@@ -331,10 +331,8 @@ export function HoldingOverviewCockpit({
         {!loading && filteredProjects.length > 0 && (
           <div className="holding-project-grid">
             {filteredProjects.map((project) => {
-              const activeSprint =
-                project.project_sprints?.find((s) => s.status === "in_progress") ||
-                project.project_sprints?.[0];
-              const projectAllTasks = project.project_sprints?.flatMap((s) => s.project_tasks) || [];
+              const activeSprint = project.project_sprints?.find((s) => s.status === "in_progress");
+              const projectAllTasks = activeSprint?.project_tasks ?? [];
               const projectDoneTasks = projectAllTasks.filter((t) => t.status === "done").length;
               const pct =
                 projectAllTasks.length > 0
