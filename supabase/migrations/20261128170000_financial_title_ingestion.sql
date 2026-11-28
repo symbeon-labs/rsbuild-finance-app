@@ -95,6 +95,11 @@ begin
     v_issue := nullif(item->>'issueDate','')::date;
     v_settlement := nullif(item->>'settlementDate','')::date;
 
+    -- In the Omie parser, an explicit settlement date means the title is fully settled.
+    if v_settlement is not null then
+      v_paid := v_amount;
+    end if;
+
     if v_amount <= 0 or v_paid > v_amount or v_balance > v_amount or v_due is null or length(trim(coalesce(item->>'documentNumber',''))) = 0
        or length(trim(coalesce(item->>'customerName',''))) = 0 then
       raise exception 'invalid_title_fields' using errcode = '22023';
