@@ -54,7 +54,7 @@ const accounts: DreAccount[] = [
 
 type Rule = { code: string; terms: string[]; confidence: number; reason: string };
 const rules: Rule[] = [
-  {code:"TRANSFER",terms:["transferencia entre contas","transferencia propria","ted entre contas","pix entre contas","resgate aplicacao","aplicacao financeira"],confidence:.99,reason:"Descrição explícita de transferência ou movimentação entre contas."},
+  {code:"TRANSFER",terms:["transferencia entre contas","transf entre contas","transferencia propria","ted entre contas","pix entre contas","resgate aplicacao","aplicacao financeira"],confidence:.99,reason:"Descrição explícita de transferência ou movimentação entre contas."},
   {code:"LOAN",terms:["emprestimo","capital de giro","aporte de capital","aporte socio"],confidence:.97,reason:"Descrição explícita de empréstimo ou aporte; não é faturamento."},
   {code:"REFUND",terms:["estorno","chargeback","devolucao","cancelamento de venda"],confidence:.96,reason:"Descrição indica estorno/devolução; exige tratamento separado."},
   {code:"OWNER_DRAW",terms:["retirada socio","pro labore","distribuicao de lucro","antecipacao socio"],confidence:.96,reason:"Descrição indica retirada ou remuneração de sócio."},

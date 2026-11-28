@@ -204,20 +204,23 @@ export type NavSection =
   | "feedback"
   | "notificacoes";
 
+export type NavGroup = "principal" | "gestao" | "governanca" | "comunicacao";
+
 export interface NavItem {
   id: NavSection;
   label: string;
   icon: WorkspaceIconName;
   module: ModuleType | "all";
+  group?: NavGroup;
 }
 
 export const ALL_NAV_ITEMS: NavItem[] = [
   // Entrada do workspace operacional
-  { id: "workspace", label: "Workspace", icon: "control-tower", module: "all" },
+  { id: "workspace", label: "Workspace", icon: "control-tower", module: "all", group: "principal" },
   // Visão Global
-  { id: "visao-geral", label: "Visão Geral", icon: "analytics", module: "all" },
-  { id: "projetos", label: "Projetos e Sprints", icon: "document", module: "all" },
-  { id: "mensagens", label: "Caixa de mensagens", icon: "document", module: "all" },
+  { id: "visao-geral", label: "Visão Geral", icon: "analytics", module: "all", group: "principal" },
+  { id: "projetos", label: "Projetos e Sprints", icon: "document", module: "all", group: "gestao" },
+  { id: "mensagens", label: "Caixa de mensagens", icon: "document", module: "all", group: "gestao" },
 
   // 1. Módulo Financeiro
   { id: "movimentacoes", label: "Movimentações", icon: "finance", module: "finance" },
@@ -226,27 +229,27 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { id: "relatorios", label: "Relatórios DRE", icon: "analytics", module: "finance" },
 
   // 2. Módulo Reconciliação ERP (Independente)
-  { id: "conciliacao", label: "Conciliação Bancária", icon: "reconciliation", module: "reconciliation" },
-  { id: "baixas", label: "Reconciliação & Baixas", icon: "matching", module: "reconciliation" },
+  { id: "conciliacao", label: "Conciliação Extrato × Omie", icon: "reconciliation", module: "reconciliation" },
+  { id: "baixas", label: "Baixas & Títulos", icon: "matching", module: "reconciliation" },
 
   // 3. Módulo Logística & Expedição
   { id: "pedidos-ha", label: "Entrada de Pedidos", icon: "integration", module: "logistics" },
   { id: "canhotos", label: "Comprovantes & Canhotos", icon: "delivery", module: "logistics" },
 
   // 4. Sandbox (Ambiente de Testes) — acesso controlado no workspace RSBUILD
-  { id: "sandbox", label: "Sandbox", icon: "approval", module: "all" },
+  { id: "sandbox", label: "Sandbox", icon: "approval", module: "all", group: "governanca" },
 
   // 5. Módulo Auditoria & Inteligência Jurídica (RS Guardião / JEV)
-  { id: "auditoria", label: "Auditoria & Acessos", icon: "audit", module: "audit" },
-  { id: "agentes", label: "Agentes & IA", icon: "integration", module: "audit" },
+  { id: "auditoria", label: "Auditoria", icon: "audit", module: "audit", group: "governanca" },
+  { id: "agentes", label: "Agentes & IA", icon: "integration", module: "audit", group: "governanca" },
   { id: "torre-controle", label: "Governança & Controle", icon: "control-tower", module: "audit" },
-  { id: "acessos", label: "Acessos & Identidades", icon: "users", module: "audit" },
+  { id: "acessos", label: "Acessos & Identidades", icon: "users", module: "audit", group: "governanca" },
 
   // 6. Feedback & Sugestões (RSBUILD Team Only)
-  { id: "feedback", label: "Feedback & Sugestões", icon: "document", module: "all" },
+  { id: "feedback", label: "Feedback & Sugestões", icon: "document", module: "all", group: "comunicacao" },
 
   // 7. Notificações do Pet (RSBUILD Team Only)
-  { id: "notificacoes", label: "Notificações Pet", icon: "document", module: "all" },
+  { id: "notificacoes", label: "Notificações Pet", icon: "document", module: "all", group: "comunicacao" },
 ];
 
 export const INITIAL_SAMPLE_TITLES: ReceivableTitle[] = [

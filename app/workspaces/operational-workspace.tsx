@@ -532,6 +532,19 @@ export default function OperationalWorkspace({
     return { ready, divergent, pending, totalReadyAmount };
   }, [matches]);
 
+  const opsStats = useMemo(() => ({
+    movementsCount: filteredRecords.length,
+    pendingReviewCount: filteredRecords.filter((item) => item.status === "pendente").length,
+    periodBalance: totals.balance,
+    titlesOpenCount: titles.filter((t) => t.status !== "baixado" && t.status !== "cancelado").length,
+    readyToSettleCount: matchStats.ready.length,
+    readyToSettleAmount: matchStats.totalReadyAmount,
+    attentionCount: matchStats.divergent.length + matchStats.pending.length,
+    proofsPendingCount: proofs.filter((p) => p.status === "pendente_entrega").length,
+    ordersCount: orders.length,
+    totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0)
+  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders]);
+
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -628,31 +641,30 @@ export default function OperationalWorkspace({
   }
 
   async function handleOmieImportPersist(newRecords: OmieRecord[]) {
-    try {
-      const response = await fetch(`/api/erp-movements?organizationId=${encodeURIComponent(organizationId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sourceLabel: "Importação CSV Omie",
-          movements: newRecords.map((r) => ({
-            date: r.date,
-            description: r.description,
-            amount: r.amount,
-            direction: r.direction,
-            documentNumber: r.documentNumber,
-            category: r.category
-          }))
-        })
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Falha ao persistir lançamentos ERP.");
-      setNotice(`${payload.insertedCount ?? 0} lançamento(s) ERP persistido(s) como novo snapshot.`);
-      const refresh = await fetch(`/api/erp-movements?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
-      const refreshed = await refresh.json();
-      if (refresh.ok && Array.isArray(refreshed.movements)) setOmieRecords(refreshed.movements);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Falha ao persistir lançamentos ERP.");
+    const response = await fetch(`/api/erp-movements?organizationId=${encodeURIComponent(organizationId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceLabel: "Importação CSV Omie",
+        movements: newRecords.map((r) => ({
+          date: r.date,
+          description: r.description,
+          amount: r.amount,
+          direction: r.direction,
+          documentNumber: r.documentNumber,
+          category: r.category
+        }))
+      })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "Falha ao persistir lançamentos ERP.");
+    const refresh = await fetch(`/api/erp-movements?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
+    const refreshed = await refresh.json().catch(() => ({}));
+    if (!refresh.ok || !Array.isArray(refreshed.movements)) {
+      throw new Error("O snapshot foi enviado, mas não foi possível confirmar a leitura dos lançamentos persistidos.");
     }
+    setOmieRecords(refreshed.movements);
+    setNotice(`${payload.insertedCount ?? 0} lançamento(s) ERP persistido(s) e confirmados no snapshot.`);
   }
 
   async function handleReconciliationDecision(
@@ -661,20 +673,17 @@ export default function OperationalWorkspace({
     counterpartLabel?: string,
     justification?: string
   ) {
-    try {
-      await fetch(`/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          decisions: [{ financialRecordId: recordId, decisionType, counterpartLabel, justification }]
-        })
-      });
-      const refresh = await fetch(`/api/imports?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
-      const refreshed = await refresh.json();
-      if (refresh.ok && Array.isArray(refreshed.records)) setRecords(refreshed.records);
-    } catch {
-      // Decisão já aplicada localmente; falha de persistência não deve quebrar a UI
-    }
+    const response = await fetch(`/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decisions: [{ financialRecordId: recordId, decisionType, counterpartLabel, justification }] })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "A decisão não foi persistida. Atualize a tela antes de continuar.");
+    const refresh = await fetch(`/api/imports?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
+    const refreshed = await refresh.json().catch(() => ({}));
+    if (!refresh.ok || !Array.isArray(refreshed.records)) throw new Error("A decisão foi registrada, mas não foi possível confirmar a atualização dos movimentos. Recarregue a tela para conferir.");
+    setRecords(refreshed.records);
   }
 
   function handleExportOmie(targetRecords?: FinancialRecord[]) {
@@ -1113,6 +1122,8 @@ export default function OperationalWorkspace({
               organizationName={companyName}
               organizationDescription={organizationPreset?.description}
               enabledModules={enabledModules}
+              opsStats={opsStats}
+              onImportFile={() => inputRef.current?.click()}
               onNavigateToSection={navigateTo}
             />
           ) : (

@@ -186,23 +186,92 @@ const MODULE_DESCRIPTIONS: Record<ModuleType, string> = {
   audit: "Governança, rastreabilidade e auditoria operacional"
 };
 
+export type OpsCenterStats = {
+  movementsCount: number;
+  pendingReviewCount: number;
+  periodBalance: number;
+  titlesOpenCount: number;
+  readyToSettleCount: number;
+  readyToSettleAmount: number;
+  attentionCount: number;
+  proofsPendingCount: number;
+  ordersCount: number;
+  totalBoxes: number;
+};
+
 type Props = {
   organizationSlug: OrganizationId;
   organizationName: string;
   organizationDescription?: string;
   enabledModules: EnabledModulesConfig;
+  opsStats?: OpsCenterStats;
+  onImportFile?: () => void;
   onNavigateToSection: (section: NavSection) => void;
 };
+
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+function GadgetCard({
+  icon,
+  label,
+  value,
+  hint,
+  alert,
+  onClick
+}: {
+  icon: WorkspaceIconName;
+  label: string;
+  value: string;
+  hint?: string;
+  alert?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="card cockpit-card"
+      style={{
+        display: "grid",
+        gap: 10,
+        padding: "18px 20px",
+        textAlign: "left",
+        cursor: "pointer",
+        color: "var(--ink)",
+        borderLeft: alert ? "3px solid var(--rsbuild-terracotta, #B5583C)" : undefined
+      }}
+    >
+      <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <RsbuildIcon name={icon} size={22} tone="accent" />
+        {alert && (
+          <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: ".5px", color: "var(--rsbuild-terracotta, #B5583C)" }}>
+            ATENÇÃO
+          </span>
+        )}
+      </span>
+      <span style={{ display: "grid", gap: 3 }}>
+        <strong style={{ fontSize: 24, fontWeight: 750, letterSpacing: "-0.02em" }}>{value}</strong>
+        <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 600 }}>{label}</span>
+        {hint && <span style={{ color: "var(--muted)", fontSize: 11.5, lineHeight: 1.5 }}>{hint}</span>}
+      </span>
+    </button>
+  );
+}
 
 export function OperationalWorkspaceHomeView({
   organizationSlug,
   organizationName,
   organizationDescription,
   enabledModules,
+  opsStats,
+  onImportFile,
   onNavigateToSection
 }: Props) {
   const profile = resolveRealityProfile(organizationSlug, organizationName, organizationDescription);
   const activeModules = MODULE_CONFIGS.filter((mod) => enabledModules[mod.id]);
+  const hasFinance = enabledModules.finance;
+  const hasReconciliation = enabledModules.reconciliation;
+  const hasLogistics = enabledModules.logistics;
 
   return (
     <section
@@ -283,6 +352,169 @@ export function OperationalWorkspaceHomeView({
           {profile.statusLabel}
         </span>
       </article>
+
+      {opsStats && (
+        <section style={{ display: "grid", gap: 12 }}>
+          <div>
+            <div className="eyebrow">CENTRAL DE OPERAÇÕES</div>
+            <h2 style={{ color: "var(--ink)", margin: "5px 0", fontSize: 19 }}>
+              Painel do dia
+            </h2>
+            <p style={{ color: "var(--muted)", margin: 0, fontSize: 13, lineHeight: 1.6 }}>
+              Indicadores e atalhos das rotinas que pedem atenção agora. Toque em um cartão para abrir a frente correspondente.
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))",
+              gap: 12
+            }}
+          >
+            {hasFinance && (
+              <GadgetCard
+                icon="finance"
+                label="movimentações no período"
+                value={String(opsStats.movementsCount)}
+                hint={`${opsStats.pendingReviewCount} pendentes de revisão · saldo ${brl.format(opsStats.periodBalance)}`}
+                onClick={() => onNavigateToSection("movimentacoes")}
+              />
+            )}
+            {hasReconciliation && (
+              <GadgetCard
+                icon="reconciliation"
+                label="prontos para baixa"
+                value={String(opsStats.readyToSettleCount)}
+                hint={`${brl.format(opsStats.readyToSettleAmount)} identificados`}
+                alert={opsStats.attentionCount > 0}
+                onClick={() => onNavigateToSection("conciliacao")}
+              />
+            )}
+            {hasReconciliation && (
+              <GadgetCard
+                icon="matching"
+                label="divergências ou sem identificação"
+                value={String(opsStats.attentionCount)}
+                hint="Títulos que precisam de revisão manual"
+                alert={opsStats.attentionCount > 0}
+                onClick={() => onNavigateToSection("conciliacao")}
+              />
+            )}
+            {hasFinance && (
+              <GadgetCard
+                icon="document"
+                label="títulos em aberto"
+                value={String(opsStats.titlesOpenCount)}
+                hint="A receber e a pagar não liquidados"
+                onClick={() => onNavigateToSection("baixas")}
+              />
+            )}
+            {hasLogistics && (
+              <GadgetCard
+                icon="delivery"
+                label="canhotos pendentes"
+                value={String(opsStats.proofsPendingCount)}
+                hint="Entregas aguardando comprovante"
+                alert={opsStats.proofsPendingCount > 0}
+                onClick={() => onNavigateToSection("canhotos")}
+              />
+            )}
+            {hasLogistics && (
+              <GadgetCard
+                icon="logistics"
+                label="pedidos registrados"
+                value={String(opsStats.ordersCount)}
+                hint={`${opsStats.totalBoxes} caixas na operação`}
+                onClick={() => onNavigateToSection("pedidos-ha")}
+              />
+            )}
+          </div>
+
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {onImportFile && hasFinance && (
+              <button
+                type="button"
+                onClick={onImportFile}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "10px 18px",
+                  borderRadius: 9,
+                  border: "none",
+                  background: "var(--rsbuild-terracotta, #B5583C)",
+                  color: "#fff",
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: "pointer"
+                }}
+              >
+                <RsbuildIcon name="import" size={16} tone="secondary" />
+                Importar extrato
+              </button>
+            )}
+            {hasFinance && (
+              <button
+                type="button"
+                onClick={() => onNavigateToSection("importacoes")}
+                className="card cockpit-card"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "10px 18px",
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: "var(--ink)",
+                  cursor: "pointer"
+                }}
+              >
+                <RsbuildIcon name="document" size={16} tone="accent" />
+                Central de documentos
+              </button>
+            )}
+            {hasReconciliation && (
+              <button
+                type="button"
+                onClick={() => onNavigateToSection("conciliacao")}
+                className="card cockpit-card"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "10px 18px",
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: "var(--ink)",
+                  cursor: "pointer"
+                }}
+              >
+                <RsbuildIcon name="reconciliation" size={16} tone="accent" />
+                Iniciar conciliação
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigateToSection("relatorios")}
+              className="card cockpit-card"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "10px 18px",
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: "var(--ink)",
+                cursor: "pointer"
+              }}
+            >
+              <RsbuildIcon name="analytics" size={16} tone="accent" />
+              Relatórios DRE
+            </button>
+          </div>
+        </section>
+      )}
 
       {activeModules.length > 0 && (
         <section style={{ display: "grid", gap: 12 }}>

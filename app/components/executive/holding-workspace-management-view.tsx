@@ -1,10 +1,25 @@
 "use client";
 
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
+import type { NavSection, WorkspaceIconName } from "@/app/types/workspace";
 
 export type HoldingWorkspaceOrganization = { id: string; slug: string; name: string; };
 
-type Props = { organizationName: string; };
+type Props = {
+  organizationName: string;
+  onNavigateToSection?: (section: NavSection) => void;
+};
+
+const QUICK_LINKS: { section: NavSection; label: string; description: string; icon: WorkspaceIconName }[] = [
+  { section: "visao-geral", label: "Visão Geral", description: "Cockpit consolidado das organizações", icon: "analytics" },
+  { section: "mensagens", label: "Caixa de mensagens", description: "Leads e contatos recebidos", icon: "document" },
+  { section: "feedback", label: "Feedback & Sugestões", description: "Canal direto com os clientes", icon: "document" },
+  { section: "notificacoes", label: "Notificações Pet", description: "Envie avisos pelo assistente", icon: "control-tower" },
+  { section: "agentes", label: "Agentes & IA", description: "Governança de agentes e integrações", icon: "integration" },
+  { section: "auditoria", label: "Auditoria", description: "Trilha de ações da plataforma", icon: "audit" },
+  { section: "acessos", label: "Acessos & Identidades", description: "Diretório de usuários e papéis", icon: "users" },
+  { section: "sandbox", label: "Sandbox", description: "Ambientes de homologação QA", icon: "approval" }
+];
 
 const PILLARS = [
   {
@@ -27,7 +42,7 @@ const PILLARS = [
   }
 ];
 
-export function HoldingWorkspaceManagementView({ organizationName }: Props) {
+export function HoldingWorkspaceManagementView({ organizationName, onNavigateToSection }: Props) {
   return (
     <section style={{ display: "grid", gap: 22, paddingBottom: 36 }}>
       <header
@@ -91,6 +106,66 @@ export function HoldingWorkspaceManagementView({ organizationName }: Props) {
           ● CONTEXTO INSTITUCIONAL
         </span>
       </article>
+
+      {onNavigateToSection && (
+        <section style={{ display: "grid", gap: 12 }}>
+          <div>
+            <div className="eyebrow">ACESSO RÁPIDO</div>
+            <h2 style={{ color: "var(--ink)", margin: "5px 0", fontSize: 19 }}>
+              Central de operações
+            </h2>
+            <p style={{ color: "var(--muted)", margin: 0, fontSize: 13, lineHeight: 1.6 }}>
+              Atalhos para as frentes mais usadas da plataforma.
+            </p>
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
+              gap: 12
+            }}
+          >
+            {QUICK_LINKS.map((link) => (
+              <button
+                key={link.section}
+                type="button"
+                onClick={() => onNavigateToSection(link.section)}
+                className="card cockpit-card"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 14,
+                  padding: "16px 18px",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  color: "var(--ink)"
+                }}
+              >
+                <span
+                  style={{
+                    display: "grid",
+                    placeItems: "center",
+                    flex: "0 0 42px",
+                    width: 42,
+                    height: 42,
+                    borderRadius: 10,
+                    color: "var(--rsbuild-terracotta, #B5583C)",
+                    background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))"
+                  }}
+                >
+                  <RsbuildIcon name={link.icon} size={22} tone="accent" />
+                </span>
+                <span style={{ display: "grid", gap: 3, minWidth: 0 }}>
+                  <strong style={{ fontSize: 14, fontWeight: 650 }}>{link.label}</strong>
+                  <span style={{ color: "var(--muted)", fontSize: 11.5, lineHeight: 1.5 }}>
+                    {link.description}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section style={{ display: "grid", gap: 12 }}>
         <div>
