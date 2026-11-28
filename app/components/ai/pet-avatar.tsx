@@ -169,7 +169,7 @@ export function PetAvatar({ state, size = 76 }: PetAvatarProps) {
         <g className="pet-eye-pos" style={{ transform: `translateX(${-expr.eyeSpread / 2}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}>
           <g className="pet-eye">
             <ellipse
-              cx={48 - expr.eyeSpread / 2}
+              cx="48"
               cy={eyeCy}
               rx="6"
               ry="8.5"
@@ -182,7 +182,7 @@ export function PetAvatar({ state, size = 76 }: PetAvatarProps) {
         <g className="pet-eye-pos" style={{ transform: `translateX(${expr.eyeSpread / 2}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}>
           <g className="pet-eye">
             <ellipse
-              cx={48 + expr.eyeSpread / 2}
+              cx="48"
               cy={eyeCy}
               rx="6"
               ry="8.5"
