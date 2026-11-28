@@ -65,7 +65,7 @@ begin
     raise exception 'authentication_required' using errcode = '42501';
   end if;
 
-  if p_organization_id is null or jsonb_typeof(p_titles) <> 'array'
+  if p_organization_id is null or p_titles is null or jsonb_typeof(p_titles) <> 'array'
      or jsonb_array_length(p_titles) = 0 or jsonb_array_length(p_titles) > 5000 then
     raise exception 'invalid_titles_payload' using errcode = '22023';
   end if;
@@ -95,7 +95,7 @@ begin
     v_issue := nullif(item->>'issueDate','')::date;
     v_settlement := nullif(item->>'settlementDate','')::date;
 
-    if v_amount <= 0 or v_due is null or length(trim(coalesce(item->>'documentNumber',''))) = 0
+    if v_amount <= 0 or v_paid > v_amount or v_balance > v_amount or v_due is null or length(trim(coalesce(item->>'documentNumber',''))) = 0
        or length(trim(coalesce(item->>'customerName',''))) = 0 then
       raise exception 'invalid_title_fields' using errcode = '22023';
     end if;
@@ -162,6 +162,20 @@ begin
   );
 end;
 $$;
+
+drop policy if exists "operators insert payable titles" on public.payable_titles;
+create policy "operators insert payable titles"
+  on public.payable_titles
+  for insert
+  to authenticated
+  with check (
+    exists (
+      select 1 from public.organization_memberships m
+      where m.organization_id = payable_titles.organization_id
+        and m.user_id = (select auth.uid())
+        and m.role in ('owner','admin','operator')
+    )
+  );
 
 revoke all on function public.import_financial_titles(uuid,jsonb) from public, anon;
 grant execute on function public.import_financial_titles(uuid,jsonb) to authenticated;
