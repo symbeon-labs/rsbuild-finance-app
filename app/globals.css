@@ -280,6 +280,8 @@ button { cursor: pointer; }
   padding: 0 42px;
 }
 
+.topbar-left { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.topbar-greeting { font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: -0.01em; white-space: nowrap; }
 .breadcrumb { font-size: 11px; color: var(--muted); }
 .breadcrumb span { padding: 0 9px; color: #BBB4AB; }
 .topbar-right { display: flex; align-items: center; gap: 11px; }

@@ -47,10 +47,19 @@ export function Topbar({
   const displayUserText = userFullName ? userFullName : userEmail;
   const userFullTitle = [userFullName, userRoleTitle, userEmail, roleMeta.description].filter(Boolean).join(" · ");
 
+  const hour = new Date().getHours();
+  const greeting = hour >= 5 && hour < 12 ? "Bom dia" : hour >= 12 && hour < 18 ? "Boa tarde" : "Boa noite";
+  const firstName = userFullName?.trim().split(/\s+/)[0] || userEmail?.split("@")[0] || "";
+
   return (
     <header className="topbar">
-      <div className="breadcrumb">
-        <strong>{companyName}</strong> <span>/</span> {currentLabel}
+      <div className="topbar-left">
+        <div className="topbar-greeting">
+          {greeting}{firstName ? `, ${firstName}` : ""}
+        </div>
+        <div className="breadcrumb">
+          <strong>{companyName}</strong> <span>/</span> {currentLabel}
+        </div>
       </div>
       <div className="topbar-right" style={{ position: "relative" }}>
         {/* Badge de Nível de Alçada do Integrante */}
