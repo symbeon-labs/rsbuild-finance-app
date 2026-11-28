@@ -37,6 +37,9 @@ export async function GET(request: Request) {
     bankAccount: row.bank_account ?? undefined,
     category: row.category ?? undefined,
     ourNumber: row.our_number ?? undefined,
+    paidAmount: Number(row.paid_amount_minor ?? 0) / 100,
+    balance: row.balance_minor == null ? undefined : Number(row.balance_minor) / 100,
+    settlementDate: row.settlement_date ?? undefined,
     status: row.status
   }));
 
@@ -118,9 +121,9 @@ export async function POST(request: Request) {
   const invalid = rows.filter((r) =>
     !r.documentNumber || !r.customerName ||
     !Number.isFinite(r.amount) || r.amount <= 0 ||
-    !/^\\d{4}-\\d{2}-\\d{2}$/.test(r.dueDate) ||
-    (r.issueDate !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(r.issueDate)) ||
-    (r.settlementDate !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(r.settlementDate)) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(r.dueDate) ||
+    (r.issueDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(r.issueDate)) ||
+    (r.settlementDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(r.settlementDate)) ||
     !Number.isFinite(r.paidAmount) || r.paidAmount < 0 ||
     (r.balance !== undefined && (!Number.isFinite(r.balance) || r.balance < 0))
   );
