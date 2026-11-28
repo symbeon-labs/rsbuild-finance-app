@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { getAllGuides, type GuideConfig } from "@/lib/guides";
+import { getAllGuides } from "@/lib/guides";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { PetSprite, type PetAnimationState } from "./pet-sprite";
 
 interface AIPetButtonProps {
   organizationId?: string;
@@ -28,7 +29,6 @@ interface PetNotification {
 export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOpenTour }: AIPetButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [eyeBlink, setEyeBlink] = useState(false);
   const [isGuidesModalOpen, setIsGuidesModalOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isFirstVisit, setIsFirstVisit] = useState(false);
@@ -49,15 +49,6 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
         setIsFirstVisit(false);
       }, 3000);
     }
-  }, []);
-
-  // Eye blinking animation
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setEyeBlink(true);
-      setTimeout(() => setEyeBlink(false), 150);
-    }, 3000);
-    return () => clearInterval(interval);
   }, []);
 
   // Load notifications
@@ -155,9 +146,20 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
     }
   };
 
-  // Determine pet color based on notifications
-  const petColor = unreadCount > 0 ? "#dc2626" : "#2B2C2E";
-  const petGlow = unreadCount > 0 ? "0 12px 32px rgba(220, 38, 38, 0.5)" : "0 8px 24px rgba(0,0,0,0.3)";
+  // Determine pet animation state
+  const petState: PetAnimationState = isFirstVisit
+    ? "surprised"
+    : isNotificationsOpen
+      ? "listening"
+      : isMenuOpen
+        ? "happy"
+        : unreadCount > 0
+          ? "attention"
+          : isHovered
+            ? "confident"
+            : "idle";
+  const hasNotifications = unreadCount > 0;
+  const petGlow = hasNotifications ? "0 12px 32px rgba(220, 38, 38, 0.5)" : "0 8px 24px rgba(0,0,0,0.3)";
 
   return (
     <>
@@ -171,63 +173,30 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
         }}
       >
         {/* Pet Avatar */}
+        <div style={{ position: "relative", display: "inline-block" }}>
         <div
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
           onClick={handleClick}
           style={{
-            width: "64px",
-            height: "64px",
+            width: "68px",
+            height: "68px",
             borderRadius: "50%",
-            background: `linear-gradient(135deg, ${petColor} 0%, #614943 100%)`,
-            border: "3px solid var(--surface)",
+            background: "var(--surface)",
+            border: hasNotifications ? "3px solid #dc2626" : "3px solid var(--surface)",
             boxShadow: isHovered ? petGlow : "0 8px 24px rgba(0,0,0,0.3)",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
+            overflow: "hidden",
             transition: "all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",
             transform: isHovered || isFirstVisit ? "scale(1.1)" : "scale(1)",
-            position: "relative",
             animation: isFirstVisit ? "pet-zoom-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)" : "none"
           }}
         >
-          {/* Eyes */}
-          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            <div
-              style={{
-                width: "8px",
-                height: eyeBlink ? "2px" : "8px",
-                borderRadius: "50%",
-                background: isHovered || unreadCount > 0 ? "#FFD700" : "#fff",
-                transition: "all 0.15s ease",
-                boxShadow: isHovered || unreadCount > 0 ? "0 0 8px #FFD700" : "none"
-              }}
-            />
-            <div
-              style={{
-                width: "8px",
-                height: eyeBlink ? "2px" : "8px",
-                borderRadius: "50%",
-                background: isHovered || unreadCount > 0 ? "#FFD700" : "#fff",
-                transition: "all 0.15s ease",
-                boxShadow: isHovered || unreadCount > 0 ? "0 0 8px #FFD700" : "none"
-              }}
-            />
-          </div>
-
-          {/* Mouth */}
-          <div
-            style={{
-              position: "absolute",
-              bottom: "14px",
-              width: "16px",
-              height: "8px",
-              borderBottom: isHovered || unreadCount > 0 ? "2px solid #fff" : "2px solid #D9CCB5",
-              borderRadius: "0 0 8px 8px",
-              transition: "all 0.3s ease"
-            }}
-          />
+          <PetSprite state={petState} size={60} />
+        </div>
 
           {/* Notification Badge */}
           {unreadCount > 0 && (
@@ -247,7 +216,8 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
                 alignItems: "center",
                 justifyContent: "center",
                 color: "white",
-                padding: "0 4px"
+                padding: "0 4px",
+                zIndex: 2
               }}
             >
               {unreadCount > 9 ? "9+" : unreadCount}
