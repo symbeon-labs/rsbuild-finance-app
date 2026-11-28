@@ -6,7 +6,7 @@ create or replace view public.all_client_feedback as
 select
   f.id,
   f.organization_id,
-  o.name as organization_name,
+  o.display_name as organization_name,
   o.slug as organization_slug,
   f.user_id,
   u.email as user_email,
