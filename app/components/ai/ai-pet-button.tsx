@@ -336,7 +336,9 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
             >
-              <span style={{ fontSize: "18px" }}>📖</span>
+              <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
+                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H20v16H5.5A2.5 2.5 0 0 0 3 21.5z"/><path d="M3 5.5v16M7 7h9M7 11h9M7 15h6"/></svg>
+              </span>
               <div>
                 <div>Guias de Ajuda</div>
                 <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
@@ -365,7 +367,9 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
                 onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
                 onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
               >
-                <span style={{ fontSize: "18px" }}>🎯</span>
+                <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
+                  <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="5" cy="12" r="2.2"/><circle cx="18.5" cy="5" r="2.2"/><circle cx="18.5" cy="19" r="2.2"/><path d="m7 11 9.4-5M7 13l9.4 5"/></svg>
+                </span>
                 <div>
                   <div>Guia Ciclo 01</div>
                   <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
@@ -394,7 +398,9 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
             >
-              <span style={{ fontSize: "18px" }}>💬</span>
+              <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
+                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2v-9.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"/><path d="M7.5 10h9M7.5 13.5h6"/></svg>
+              </span>
               <div>
                 <div>Feedback e Sugestões</div>
                 <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
@@ -413,7 +419,10 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
                 textAlign: "center"
               }}
             >
-              Sua opinião ajuda a melhorar o RSBUILD
+              <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4z"/><path d="m8 8 4-2.3 4 2.3v8l-4 2.3-4-2.3z"/><path d="m9 10 3-1.7 3 1.7M9 14l3 1.7 3-1.7"/></svg>
+                <span>Sua opinião ajuda a melhorar o RSBUILD</span>
+              </span>
             </div>
           </div>
         )}
