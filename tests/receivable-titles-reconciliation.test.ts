@@ -293,3 +293,39 @@ test("Reconciliação de Títulos: suggestTitleColumnMapping e parseTitlesWithMa
   assert.equal(parsed.titles[0].documentNumber, "DOC-77");
   assert.equal(parsed.titles[0].amount, 890.4);
 });
+
+
+test("Importação financeira: preserva fornecedor com TOTAL no nome e não confunde conta contábil com banco", () => {
+  const rows = [
+    ["Contas a Pagar"],
+    ["Fornecedor", "Documento", "Valor da Conta", "Vencimento", "Conta Contábil", "Banco", "Pago ou Recebido"],
+    ["TOTAL BRASIL INDUSTRIA E COMERCIO LTDA", "000227176", -3991.39, "24/11/2026", "4774.28", "Itaú Unibanco", 0]
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Contas a Pagar");
+  const result = parseReceivablesExcel(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.titles.length, 1, "Fornecedor legítimo não pode ser descartado por conter TOTAL");
+  assert.equal(result.titles[0].customerName, "TOTAL BRASIL INDUSTRIA E COMERCIO LTDA");
+  assert.equal(result.titles[0].documentNumber, "000227176");
+  assert.equal(result.titles[0].category, "payable");
+  assert.equal(result.titles[0].amount, 3991.39);
+  assert.equal(result.titles[0].bankAccount, "Itaú Unibanco", "Conta Contábil não deve ser interpretada como conta bancária");
+});
+
+test("Importação financeira: CSV preserva TOTAL BRASIL, reconhece banco e estado parcialmente liquidado", () => {
+  const csv = [
+    "Fornecedor;Documento;Valor da Conta;Vencimento;Conta Contábil;Banco;Pago ou Recebido",
+    "TOTAL BRASIL INDUSTRIA E COMERCIO LTDA;000227176;-3991,39;24/11/2026;4774,28;Itaú Unibanco;-1000,00"
+  ].join("\n");
+  const result = parseReceivablesCsv(csv);
+
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.titles.length, 1);
+  assert.equal(result.titles[0].customerName, "TOTAL BRASIL INDUSTRIA E COMERCIO LTDA");
+  assert.equal(result.titles[0].category, "payable");
+  assert.equal(result.titles[0].bankAccount, "Itaú Unibanco");
+  assert.equal(result.titles[0].paidAmount, 1000);
+  assert.equal(result.titles[0].status, "parcial");
+});
