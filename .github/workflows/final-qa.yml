@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - qa/final-finance-homologation
+      - fix/batch-reconciliation-and-dre-review-flow
   pull_request:
     branches:
       - main
