@@ -159,7 +159,6 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
             ? "confident"
             : "idle";
   const hasNotifications = unreadCount > 0;
-  const petGlow = hasNotifications ? "0 12px 32px rgba(220, 38, 38, 0.5)" : "0 8px 24px rgba(0,0,0,0.3)";
 
   return (
     <>
@@ -179,23 +178,23 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
           onMouseLeave={() => setIsHovered(false)}
           onClick={handleClick}
           style={{
-            width: "68px",
-            height: "68px",
-            borderRadius: "50%",
-            background: "var(--surface)",
-            border: hasNotifications ? "3px solid #dc2626" : "3px solid var(--surface)",
-            boxShadow: isHovered ? petGlow : "0 8px 24px rgba(0,0,0,0.3)",
+            width: "76px",
+            height: "76px",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            overflow: "hidden",
-            transition: "all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",
-            transform: isHovered || isFirstVisit ? "scale(1.1)" : "scale(1)",
+            transition: "transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease",
+            transform: isHovered || isFirstVisit ? "scale(1.12)" : "scale(1)",
+            filter: isHovered
+              ? "drop-shadow(0 0 14px rgba(255, 215, 0, 0.55))"
+              : hasNotifications
+                ? "drop-shadow(0 0 16px rgba(220, 38, 38, 0.6))"
+                : "drop-shadow(0 10px 18px rgba(0,0,0,0.35))",
             animation: isFirstVisit ? "pet-zoom-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)" : "none"
           }}
         >
-          <PetSprite state={petState} size={60} />
+          <PetSprite state={petState} size={76} />
         </div>
 
           {/* Notification Badge */}
