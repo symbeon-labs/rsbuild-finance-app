@@ -80,7 +80,7 @@ export default function ControlTowerWorkspace({
   const urlTab = searchParams.get("tab") as NavSection | null;
   const initialSection: NavSection = isProjectCollaborator
     ? "projetos"
-    : urlTab && ["workspace", "visao-geral", "projetos", "mensagens", "auditoria", "acessos", "agentes", "sandbox"].includes(urlTab)
+    : urlTab && ["workspace", "visao-geral", "projetos", "mensagens", "auditoria", "acessos", "agentes", "sandbox", "feedback", "notificacoes"].includes(urlTab)
       ? urlTab
       : "workspace";
 

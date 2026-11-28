@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useTransition } from "react";
+import { Fragment, useTransition } from "react";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 import {
   ALL_NAV_ITEMS,
@@ -78,6 +78,15 @@ export const MODULE_CONFIGS: {
   }
 ];
 
+const NAV_GROUP_ORDER = ["principal", "gestao", "governanca", "comunicacao"] as const;
+
+const NAV_GROUP_LABELS: Record<(typeof NAV_GROUP_ORDER)[number], string> = {
+  principal: "Principal",
+  gestao: "Gestão",
+  governanca: "Governança",
+  comunicacao: "Comunicação"
+};
+
 export function Sidebar({
   companyName,
   companyLogoUrl,
@@ -99,6 +108,55 @@ export function Sidebar({
   const availableModules = modulesReady ? MODULE_CONFIGS.filter((m) => enabledModules[m.id]) : [];
   const currentModuleConfig =
     MODULE_CONFIGS.find((m) => m.id === activeModule) || availableModules[0] || MODULE_CONFIGS[0];
+  const isRsbuildWorkspace = currentOrgId === "rsbuild";
+
+  const coreOrder: NavSection[] = [
+    "workspace",
+    "visao-geral",
+    "projetos",
+    "sandbox",
+    "agentes",
+    "auditoria",
+    "acessos",
+    "mensagens"
+  ];
+
+  const navItems = ALL_NAV_ITEMS.filter((item) => {
+    if (projectCollaboratorOnly) return item.id === "projetos";
+    if (item.id === "projetos" && !showProjectPortfolio) return false;
+    // Caixa de entrada comercial: disponível somente no workspace institucional RSBUILD.
+    if (item.id === "mensagens" && (currentOrgId !== "rsbuild" || !canAccessLeadInbox)) return false;
+    // Diretório central de acessos é exclusivo do workspace RSBUILD
+    if (item.id === "acessos" && currentOrgId !== "rsbuild") return false;
+    // Governança de agentes de IA é exclusiva do plano de controle RSBUILD
+    if (item.id === "agentes" && currentOrgId !== "rsbuild") return false;
+    // A Torre de Controle operacional é de tenants; na RSBUILD a
+    // governança vive em Agentes & IA, Auditoria e Acessos
+    if (item.id === "torre-controle" && currentOrgId === "rsbuild") return false;
+    // Ferramentas de comunicação interna (feedback admin e notificações do pet)
+    // são exclusivas da equipe RSBUILD — tenants usam o pet para enviar feedback
+    if ((item.id === "feedback" || item.id === "notificacoes") && currentOrgId !== "rsbuild") return false;
+    // Sandbox só aparece para usuários com acesso confirmado pelo servidor
+    if (item.id === "sandbox" && !canAccessSandbox) return false;
+    if (item.module === "all") return true;
+    if (!modulesReady) return false;
+    // Verifica se o módulo do item está contratado
+    if (!enabledModules[item.module]) return false;
+    return item.module === activeModule;
+  }).sort((a, b) => {
+    if (isRsbuildWorkspace) {
+      const groupRank = (item: (typeof ALL_NAV_ITEMS)[number]) =>
+        item.group ? NAV_GROUP_ORDER.indexOf(item.group) : NAV_GROUP_ORDER.length;
+      const groupDiff = groupRank(a) - groupRank(b);
+      if (groupDiff !== 0) return groupDiff;
+    }
+    const aIndex = coreOrder.indexOf(a.id);
+    const bIndex = coreOrder.indexOf(b.id);
+    if (aIndex === -1 && bIndex === -1) return 0;
+    if (aIndex === -1) return 1;
+    if (bIndex === -1) return -1;
+    return aIndex - bIndex;
+  });
 
   return (
     <aside className="sidebar">
@@ -169,8 +227,9 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* Seletor Dinâmico de Módulos (Finanças · Reconciliação · Logística · Auditoria) */}
-      {availableModules.length > 1 ? (
+      {/* Seletor Dinâmico de Módulos (Finanças · Reconciliação · Logística · Auditoria) —
+          na RSBUILD o plano de controle não usa módulos de tenant */}
+      {!isRsbuildWorkspace && availableModules.length > 1 ? (
         <div
           className="module-switcher-container"
           style={{
@@ -201,64 +260,38 @@ export function Sidebar({
             );
           })}
         </div>
-      ) : availableModules.length === 1 ? (
+      ) : !isRsbuildWorkspace && availableModules.length === 1 ? (
         <div className="module-badge-single">
           <RsbuildIcon name={availableModules[0].icon} size={18} tone="secondary" />
           <span>MÓDULO {availableModules[0].label.toUpperCase()}</span>
         </div>
       ) : null}
 
-      <div className="workspace-label">
+      {!isRsbuildWorkspace && <div className="workspace-label">
         {currentModuleConfig.menuLabel}
-      </div>
+      </div>}
 
       <nav className="nav-list" aria-label="Navegação principal">
-        {ALL_NAV_ITEMS.filter((item) => {
-          if (projectCollaboratorOnly) return item.id === "projetos";
-          if (item.id === "projetos" && !showProjectPortfolio) return false;
-          // Caixa de entrada comercial: disponível somente no workspace institucional RSBUILD.
-          if (item.id === "mensagens" && (currentOrgId !== "rsbuild" || !canAccessLeadInbox)) return false;
-          // Diretório central de acessos é exclusivo do workspace RSBUILD
-          if (item.id === "acessos" && currentOrgId !== "rsbuild") return false;
-          // Governança de agentes de IA é exclusiva do plano de controle RSBUILD
-          if (item.id === "agentes" && currentOrgId !== "rsbuild") return false;
-          // A Torre de Controle operacional é de tenants; na RSBUILD a
-          // governança vive em Agentes & IA, Auditoria e Acessos
-          if (item.id === "torre-controle" && currentOrgId === "rsbuild") return false;
-          // Sandbox só aparece para usuários com acesso confirmado pelo servidor
-          if (item.id === "sandbox" && !canAccessSandbox) return false;
-          if (item.module === "all") return true;
-          if (!modulesReady) return false;
-          // Verifica se o módulo do item está contratado
-          if (!enabledModules[item.module]) return false;
-          return item.module === activeModule;
-        }).sort((a, b) => {
-          const coreOrder: NavSection[] = [
-            "workspace",
-            "visao-geral",
-            "projetos",
-            "sandbox",
-            "agentes",
-            "auditoria",
-            "acessos",
-            "mensagens"
-          ];
-          const aIndex = coreOrder.indexOf(a.id);
-          const bIndex = coreOrder.indexOf(b.id);
-          if (aIndex === -1 && bIndex === -1) return 0;
-          if (aIndex === -1) return 1;
-          if (bIndex === -1) return -1;
-          return aIndex - bIndex;
-        }).map((item) => (
-          <button
-            key={item.id}
-            className={section === item.id ? "nav-item active" : "nav-item"}
-            onClick={() => onSelectSection(item.id)}
-          >
-            <span className="nav-icon"><RsbuildIcon name={item.icon} size={19} tone={section === item.id ? "accent" : "secondary"} /></span>
-            <span style={{ flex: 1 }}>{item.id === "mensagens" ? "Central de Leads" : item.label}</span>
-          </button>
-        ))}
+        {navItems.map((item, index) => {
+          const showGroupLabel =
+            isRsbuildWorkspace &&
+            item.group &&
+            item.group !== navItems[index - 1]?.group;
+          return (
+            <Fragment key={item.id}>
+              {showGroupLabel && (
+                <div className="nav-group-label">{NAV_GROUP_LABELS[item.group!]}</div>
+              )}
+              <button
+                className={section === item.id ? "nav-item active" : "nav-item"}
+                onClick={() => onSelectSection(item.id)}
+              >
+                <span className="nav-icon"><RsbuildIcon name={item.icon} size={19} tone={section === item.id ? "accent" : "secondary"} /></span>
+                <span style={{ flex: 1 }}>{item.id === "mensagens" ? "Central de Leads" : item.label}</span>
+              </button>
+            </Fragment>
+          );
+        })}
       </nav>
 
       <div className="sidebar-bottom">

@@ -147,6 +147,16 @@ button { cursor: pointer; }
 
 .nav-list { display: grid; gap: 5px; }
 
+.nav-group-label {
+  font-family: var(--font-brand);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.35px;
+  color: #8C867D;
+  padding: 12px 13px 2px;
+  text-transform: uppercase;
+}
+
 .nav-item {
   border: 0;
   background: transparent;
@@ -744,7 +754,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .app-shell { display: block; }
   .sidebar { width: 100%; padding: 13px 14px 10px; }
   .brand-header { padding: 0 4px 13px; margin-bottom: 10px; }
-  .workspace-label, .sidebar-bottom { display: none; }
+  .workspace-label, .nav-group-label, .sidebar-bottom { display: none; }
   .nav-list { display: flex; overflow-x: auto; gap: 4px; padding-bottom: 3px; }
   .nav-item { white-space: nowrap; padding: 9px 10px; font-size: 10px; }
   .nav-icon { font-size: 14px; width: 14px; }
