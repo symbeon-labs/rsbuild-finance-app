@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feat/finance-payables-foundation]
+    branches: [main, feat/finance-payables-foundation, fix/dre-review-visibility]
 
 permissions:
   contents: read
