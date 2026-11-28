@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(13);
+select plan(15);
 
 select has_function('public', 'import_financial_titles', array['uuid','jsonb'],
   'financial title import RPC exists');
@@ -85,6 +85,24 @@ select is(
  )->>'insertedReceivableCount')::int,
  1,
  'receivable direction is routed to receivable ledger'
+);
+
+select is(
+ (public.import_financial_titles(
+  'a3333333-3333-4333-8333-333333333333',
+  '[{"direction":"payable","documentNumber":"P-SETTLED","customerName":"Fornecedor A","amount":80,"paidAmount":0,"dueDate":"2026-12-23","settlementDate":"2026-11-27"}]'::jsonb
+ )->>'insertedPayableCount')::int,
+ 1,
+ 'explicit settlement date imports payable as fully settled even without a paid amount column'
+);
+
+select is(
+ (select count(*)::int from public.payable_titles
+  where organization_id='a3333333-3333-4333-8333-333333333333'
+    and document_number='P-SETTLED' and paid_amount_minor=8000
+    and balance_minor=0 and status='paid'),
+ 1,
+ 'settlement date is reflected consistently in paid amount, balance and status'
 );
 
 select throws_ok(
