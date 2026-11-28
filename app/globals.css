@@ -8260,3 +8260,43 @@ html:has(.inst-page) {
     font-size: 10px;
   }
 }
+
+
+/* DRE — dados essenciais na fila de revisão */
+.dre-review-table-wrap .data-table { min-width: 1240px; }
+.dre-review-table-wrap tbody td { vertical-align: middle; }
+.dre-review-direction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 25px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.dre-review-direction--incoming {
+  color: #16734A;
+  background: #E8F5ED;
+  border-color: #C9E7D4;
+}
+.dre-review-direction--outgoing {
+  color: #A8423B;
+  background: #FBECEA;
+  border-color: #F0D0CC;
+}
+[data-theme="dark"] .dre-review-direction--incoming {
+  color: #86D6A8;
+  background: rgba(22, 115, 74, .2);
+  border-color: rgba(82, 178, 125, .35);
+}
+[data-theme="dark"] .dre-review-direction--outgoing {
+  color: #F0A19A;
+  background: rgba(168, 66, 59, .2);
+  border-color: rgba(220, 112, 102, .35);
+}
+@media (max-width: 640px) {
+  .dre-review-table-wrap .data-table { min-width: 1180px; }
+}
