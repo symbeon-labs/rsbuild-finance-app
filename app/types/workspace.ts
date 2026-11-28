@@ -229,8 +229,8 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { id: "relatorios", label: "Relatórios DRE", icon: "analytics", module: "finance" },
 
   // 2. Módulo Reconciliação ERP (Independente)
-  { id: "conciliacao", label: "Conciliação Bancária", icon: "reconciliation", module: "reconciliation" },
-  { id: "baixas", label: "Reconciliação & Baixas", icon: "matching", module: "reconciliation" },
+  { id: "conciliacao", label: "Conciliação Extrato × Omie", icon: "reconciliation", module: "reconciliation" },
+  { id: "baixas", label: "Baixas & Títulos", icon: "matching", module: "reconciliation" },
 
   // 3. Módulo Logística & Expedição
   { id: "pedidos-ha", label: "Entrada de Pedidos", icon: "integration", module: "logistics" },
