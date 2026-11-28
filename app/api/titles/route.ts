@@ -66,44 +66,75 @@ export async function POST(request: Request) {
 
   const rows = inputs.map((t) => {
     const amount = Number(t.amount);
+    const paidAmount = Number((t as any).paidAmount ?? 0);
+    const balance = (t as any).balance === undefined ? undefined : Number((t as any).balance);
     const dueDate = typeof t.dueDate === "string" ? t.dueDate : "";
     const documentNumber = typeof t.documentNumber === "string" ? t.documentNumber.trim() : "";
     const customerName = typeof t.customerName === "string" ? t.customerName.trim() : "";
+    const category = typeof t.category === "string" ? t.category.trim() : "";
+    const direction = (t as any).direction === "payable" || category.toLowerCase() === "payable" ? "payable" : "receivable";
     const issueDate = typeof t.issueDate === "string" && t.issueDate ? t.issueDate : null;
+    const settlementDate = typeof (t as any).settlementDate === "string" ? (t as any).settlementDate : null;
     return {
-      organization_id: organizationId,
-      document_number: documentNumber.slice(0, 80),
-      customer_name: customerName.slice(0, 200),
-      customer_doc: typeof t.customerDoc === "string" ? t.customerDoc.slice(0, 30) : null,
-      amount_minor: Number.isFinite(amount) ? Math.round(amount * 100) : -1,
-      due_date: /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : null,
-      issue_date: issueDate && /^\d{4}-\d{2}-\d{2}$/.test(issueDate) ? issueDate : null,
-      bank_account: typeof t.bankAccount === "string" ? t.bankAccount.slice(0, 120) : null,
-      category: typeof t.category === "string" ? t.category.slice(0, 120) : null,
-      our_number: typeof t.ourNumber === "string" ? t.ourNumber.slice(0, 80) : null,
-      created_by: userId
+      direction,
+      documentNumber: documentNumber.slice(0, 100),
+      customerName: customerName.slice(0, 200),
+      customerDoc: typeof t.customerDoc === "string" ? t.customerDoc.slice(0, 30) : null,
+      amount,
+      paidAmount: Number.isFinite(paidAmount) ? paidAmount : 0,
+      balance: balance !== undefined && Number.isFinite(balance) ? balance : undefined,
+      dueDate,
+      issueDate,
+      settlementDate,
+      bankAccount: typeof t.bankAccount === "string" ? t.bankAccount.slice(0, 120) : null,
+      category: category.slice(0, 120) || null,
+      ourNumber: typeof t.ourNumber === "string" ? t.ourNumber.slice(0, 80) : null,
+      status: typeof (t as any).status === "string" ? (t as any).status : null,
+      sourceSystem: typeof (t as any).sourceSystem === "string" ? (t as any).sourceSystem.slice(0, 80) : "omie",
+      sourceReference: typeof (t as any).sourceReference === "string" ? (t as any).sourceReference.slice(0, 160) : null,
+      notes: typeof (t as any).notes === "string" ? (t as any).notes.slice(0, 1000) : null
     };
   });
 
-  const invalid = rows.filter((r) => !r.document_number || !r.customer_name || r.amount_minor < 0 || !r.due_date);
+  const invalid = rows.filter((r) =>
+    !r.documentNumber || !r.customerName ||
+    !Number.isFinite(r.amount) || r.amount <= 0 ||
+    !/^\\d{4}-\\d{2}-\\d{2}$/.test(r.dueDate) ||
+    (r.issueDate !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(r.issueDate)) ||
+    (r.settlementDate !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(r.settlementDate)) ||
+    !Number.isFinite(r.paidAmount) || r.paidAmount < 0 ||
+    (r.balance !== undefined && (!Number.isFinite(r.balance) || r.balance < 0))
+  );
   if (invalid.length) {
     return NextResponse.json({ error: "invalid_titles_payload", detail: `${invalid.length} título(s) com campos obrigatórios inválidos.` }, { status: 422 });
   }
 
-  const { data, error } = await supabase
-    .from("receivable_titles")
-    .upsert(rows, { onConflict: "organization_id,document_number,due_date,amount_minor", ignoreDuplicates: true })
-    .select("id");
+  const { data, error } = await supabase.rpc("import_financial_titles", {
+    p_organization_id: organizationId,
+    p_titles: rows
+  });
 
   if (error) {
     console.error(JSON.stringify({ event: "rsbuild_titles_import_failed", organizationId, code: error.code }));
     return NextResponse.json({ error: "titles_import_failed" }, { status: 502 });
   }
 
+  const result = data as {
+    receivedCount?: number;
+    insertedReceivableCount?: number;
+    insertedPayableCount?: number;
+    skippedDuplicateCount?: number;
+  };
+
   await recordAuditEvent({
     organizationId, actorId: userId, actorEmail: userEmail,
-    eventType: "titles.imported", entityType: "receivable_title",
-    metadata: { receivedCount: rows.length, insertedCount: data?.length ?? 0 }
+    eventType: "titles.imported", entityType: "financial_title",
+    metadata: {
+      receivedCount: result?.receivedCount ?? rows.length,
+      insertedReceivableCount: result?.insertedReceivableCount ?? 0,
+      insertedPayableCount: result?.insertedPayableCount ?? 0,
+      skippedDuplicateCount: result?.skippedDuplicateCount ?? 0
+    }
   });
 
   return NextResponse.json({ insertedCount: data?.length ?? 0, receivedCount: rows.length }, {
