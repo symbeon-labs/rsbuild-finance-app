@@ -79,6 +79,7 @@ export function HoldingOverviewCockpit({
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [opsByOrg, setOpsByOrg] = useState<Record<string, OrgOpsMetrics>>({});
   const [loading, setLoading] = useState(true);
+  const [portfolioError, setPortfolioError] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("Todos");
 
@@ -103,14 +104,15 @@ export function HoldingOverviewCockpit({
     async function loadPortfolio() {
       try {
         const res = await fetch("/api/projects", { cache: "no-store" });
-        if (res.ok) {
-          const payload = await res.json();
-          if (Array.isArray(payload.projects)) {
-            setProjects(payload.projects);
-          }
+        if (!res.ok) throw new Error(`Portfolio request failed: ${res.status}`);
+        const payload = await res.json();
+        if (!Array.isArray(payload.projects)) {
+          throw new Error("Resposta inválida ao carregar o portfólio.");
         }
+        setProjects(payload.projects);
       } catch (err) {
         console.error("Falha ao carregar portfólio no cockpit:", err);
+        setPortfolioError(true);
       } finally {
         setLoading(false);
       }
@@ -130,12 +132,16 @@ export function HoldingOverviewCockpit({
   }
 
   // Métricas Consolidadas
-  const totalSprints = projects.reduce((acc, p) => acc + (p.project_sprints?.length || 0), 0);
-  const allTasks = projects.flatMap((p) => p.project_sprints?.flatMap((s) => s.project_tasks) || []);
-  const doneTasks = allTasks.filter((t) => t.status === "done").length;
-  const inProgressTasks = allTasks.filter((t) => t.status === "in_progress").length;
-  const allDependencies = projects.flatMap((p) => p.project_dependencies || []);
-  const waitingDeps = allDependencies.filter((d) => d.status === "waiting" || d.status === "open").length;
+  const allSprints = projects.flatMap((project) => project.project_sprints ?? []);
+  const totalSprints = allSprints.length;
+  const activeSprints = allSprints.filter((sprint) => sprint.status === "in_progress").length;
+  const allTasks = allSprints.flatMap((sprint) => sprint.project_tasks ?? []);
+  const doneTasks = allTasks.filter((task) => task.status === "done").length;
+  const allDependencies = projects.flatMap((project) => project.project_dependencies ?? []);
+  const waitingDeps = allDependencies.filter((dependency) =>
+    dependency.status === "waiting" || dependency.status === "open"
+  ).length;
+  const metricValue = (value: number) => loading ? "…" : portfolioError ? "—" : value;
 
   const STATUS_FILTER_OPTIONS = ["Todos", "Em Andamento", "Concluído", "Planejamento"];
 
@@ -154,7 +160,6 @@ export function HoldingOverviewCockpit({
   });
 
   void userRole;
-  void inProgressTasks;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px", paddingBottom: "40px" }}>
@@ -174,7 +179,7 @@ export function HoldingOverviewCockpit({
                 borderRadius: "4px"
               }}
             >
-              Holding Cockpit · Ciclo 01
+              Cockpit institucional
             </span>
             <span style={{ fontSize: "12px", color: "var(--muted)" }}>
               Sessão de Governança Ativa
@@ -188,7 +193,7 @@ export function HoldingOverviewCockpit({
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: "10px" }}>
+        <div className="holding-header-actions">
           <button
             type="button"
             onClick={() => onNavigateToTab("projetos")}
@@ -211,82 +216,39 @@ export function HoldingOverviewCockpit({
         </div>
       </div>
 
-      {/* 2. PULSO EXECUTIVO (4 TILES DE ALTO IMPACTO) */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-          gap: "16px"
-        }}
-      >
-        <div className="card cockpit-card" style={{ padding: "18px 20px" }}>
-          <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--muted)", letterSpacing: "0.5px" }}>
-            EMPRESAS NO RADAR
-          </span>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "8px" }}>
-            <span style={{ fontSize: "28px", fontWeight: 800, color: "var(--ink)" }}>2</span>
-            <span style={{ fontSize: "12px", color: "var(--rsbuild-terracotta)", fontWeight: 600 }}>100% integradas</span>
-          </div>
-          <span style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px", display: "block" }}>
-            Mundo do Sabor + Hub Açaí Salvador
-          </span>
-        </div>
-
-        <div className="card cockpit-card" style={{ padding: "18px 20px" }}>
-          <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--muted)", letterSpacing: "0.5px" }}>
-            SPRINTS PLANEJADAS / ATIVAS
-          </span>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "8px" }}>
-            <span style={{ fontSize: "28px", fontWeight: 800, color: "var(--ink)" }}>
-              {loading ? "..." : `${totalSprints || 8}`}
-            </span>
-            <span style={{ fontSize: "12px", color: "#10B981", fontWeight: 600 }}>2 em execução</span>
-          </div>
-          <span style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px", display: "block" }}>
-            Ciclo 01: Sprints A1 e H1 em andamento
-          </span>
-        </div>
-
-        <div className="card cockpit-card" style={{ padding: "18px 20px" }}>
-          <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--muted)", letterSpacing: "0.5px" }}>
-            ENTREGAS TÉCNICAS PRONTAS
-          </span>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "8px" }}>
-            <span style={{ fontSize: "28px", fontWeight: 800, color: "#10B981" }}>
-              {loading ? "..." : `${doneTasks || 7}`}
-            </span>
-            <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-              de {allTasks.length || 14} atividades
-            </span>
-          </div>
-          <span style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px", display: "block" }}>
-            Motor v1, OFX Parser, Trilha de Auditoria e RBAC
-          </span>
-        </div>
-
-        <div className="card cockpit-card" style={{ padding: "18px 20px" }}>
-          <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--muted)", letterSpacing: "0.5px" }}>
-            INSUMOS &amp; HOMOLOGAÇÃO
-          </span>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "8px" }}>
-            <span style={{ fontSize: "28px", fontWeight: 800, color: waitingDeps > 0 ? "#F59E0B" : "#10B981" }}>
-              {loading ? "..." : `${waitingDeps || 3}`}
-            </span>
-            <span style={{ fontSize: "12px", color: "#F59E0B", fontWeight: 600 }}>Requer ação</span>
-          </div>
-          <span style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px", display: "block" }}>
-            Extrato Itaú, API Omie e link de compras
-          </span>
-        </div>
-      </div>
+      {/* 2. PULSO EXECUTIVO — indicadores derivados exclusivamente do portfólio carregado */}
+      <section aria-label="Indicadores executivos" className="holding-kpi-grid">
+        <article className="card cockpit-card holding-kpi-card">
+          <span className="holding-kpi-label">PROJETOS NO PORTFÓLIO</span>
+          <strong className="holding-kpi-value">{metricValue(projects.length)}</strong>
+          <span className="holding-kpi-detail">Projetos retornados pela API institucional</span>
+        </article>
+        <article className="card cockpit-card holding-kpi-card">
+          <span className="holding-kpi-label">SPRINTS EM EXECUÇÃO</span>
+          <strong className="holding-kpi-value">{metricValue(activeSprints)}</strong>
+          <span className="holding-kpi-detail">{metricValue(totalSprints)} sprints no total</span>
+        </article>
+        <article className="card cockpit-card holding-kpi-card">
+          <span className="holding-kpi-label">ENTREGAS CONCLUÍDAS</span>
+          <strong className="holding-kpi-value">{metricValue(doneTasks)}</strong>
+          <span className="holding-kpi-detail">{metricValue(allTasks.length)} tarefas no portfólio</span>
+        </article>
+        <article className="card cockpit-card holding-kpi-card">
+          <span className="holding-kpi-label">DEPENDÊNCIAS PENDENTES</span>
+          <strong className="holding-kpi-value" data-attention={waitingDeps > 0}>
+            {metricValue(waitingDeps)}
+          </strong>
+          <span className="holding-kpi-detail">Dependências em aberto ou aguardando</span>
+        </article>
+      </section>
 
       {/* 3. RADAR DE EMPRESAS INTEGRADAS (CARDS DINÂMICOS) */}
       <div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+        <div className="holding-section-heading">
           <div>
             <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0, color: "var(--ink)" }}>Empresas Integradas no Ecossistema</h2>
             <p style={{ fontSize: "13px", color: "var(--muted)", margin: "2px 0 0" }}>
-              Acesso direto aos ambientes operacionais e status executivo do Ciclo 01
+              Acesso direto aos ambientes operacionais e ao andamento dos projetos
             </p>
           </div>
           <button
@@ -301,10 +263,11 @@ export function HoldingOverviewCockpit({
         </div>
 
         {/* Busca e Filtros */}
-        <div style={{ display: "flex", gap: "10px", marginBottom: "16px", flexWrap: "wrap", alignItems: "center" }}>
+        <div className="holding-toolbar">
           <input
             type="text"
             placeholder="Buscar por empresa ou projeto..."
+            aria-label="Buscar por empresa ou projeto"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             style={{
@@ -325,6 +288,7 @@ export function HoldingOverviewCockpit({
                 key={opt}
                 type="button"
                 onClick={() => setStatusFilter(opt)}
+                aria-pressed={statusFilter === opt}
                 style={{
                   padding: "5px 12px",
                   borderRadius: "20px",
@@ -350,22 +314,25 @@ export function HoldingOverviewCockpit({
         )}
 
         {/* Empty state */}
-        {!loading && filteredProjects.length === 0 && (
-          <div style={{ textAlign: "center", padding: "40px", color: "var(--muted)", fontSize: "13px" }}>
+        {!loading && portfolioError && (
+          <div className="holding-data-state" role="alert">
+            Não foi possível carregar o portfólio. Os indicadores foram ocultados para evitar a exibição de dados desatualizados.
+          </div>
+        )}
+        {!loading && !portfolioError && filteredProjects.length === 0 && (
+          <div className="holding-data-state" role="status">
             {projects.length === 0
-              ? "Nenhum projeto integrado encontrado. Integre a primeira empresa usando o botão acima."
+              ? "Nenhum projeto foi retornado para este contexto institucional."
               : "Nenhum projeto corresponde aos filtros selecionados."}
           </div>
         )}
 
         {/* Dynamic Project Cards */}
         {!loading && filteredProjects.length > 0 && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: "20px" }}>
+          <div className="holding-project-grid">
             {filteredProjects.map((project) => {
-              const activeSprint =
-                project.project_sprints?.find((s) => s.status === "in_progress") ||
-                project.project_sprints?.[0];
-              const projectAllTasks = project.project_sprints?.flatMap((s) => s.project_tasks) || [];
+              const activeSprint = project.project_sprints?.find((s) => s.status === "in_progress");
+              const projectAllTasks = activeSprint?.project_tasks ?? [];
               const projectDoneTasks = projectAllTasks.filter((t) => t.status === "done").length;
               const pct =
                 projectAllTasks.length > 0
@@ -498,7 +465,7 @@ export function HoldingOverviewCockpit({
                     <div
                       style={{
                         display: "grid",
-                        gridTemplateColumns: "repeat(4, 1fr)",
+                        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
                         gap: "8px",
                         padding: "12px 14px",
                         borderRadius: "8px",
@@ -647,36 +614,13 @@ export function HoldingOverviewCockpit({
       </section>
 
       {/* 5. FOOTER DE GOVERNANÇA & SEGURANÇA */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          padding: "16px 20px",
-          background: "var(--surface-raised, rgba(0,0,0,0.02))",
-          borderRadius: "8px",
-          border: "1px solid var(--line)",
-          fontSize: "12px",
-          color: "var(--muted)"
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ color: "#10B981" }}>●</span> RLS Multi-Tenant Ativo
-          </span>
-          <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ color: "#10B981" }}>●</span> Trilha WORM Imutável
-          </span>
-          <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ color: "#10B981" }}>●</span> 71 Testes Automatizados OK
-          </span>
-        </div>
-        <div>
-          <span>Google Drive Sprints: </span>
-          <strong style={{ color: "var(--ink)" }}>v2.2 CONSOLIDADO</strong>
-        </div>
-      </div>
+      <footer className="holding-governance-footer">
+        <strong>Transparência dos indicadores</strong>
+        <span>
+          Os números desta visão são calculados a partir do portfólio retornado pela API institucional.
+          Falhas de consulta são apresentadas como indisponibilidade, nunca como zero ou valores de referência.
+        </span>
+      </footer>
     </div>
   );
 }
