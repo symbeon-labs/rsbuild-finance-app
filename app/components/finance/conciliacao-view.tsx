@@ -35,6 +35,7 @@ interface ConciliacaoViewProps {
   onReconciliationDecision?: (recordId: string, decisionType: "manual_match" | "unmatch", counterpartLabel?: string, justification?: string) => void;
   initialSelectedBankIds?: string[];
   onInitialSelectionConsumed?: () => void;
+  isLoadingBankRecords?: boolean;
 }
 
 type BankAccountFilter = {
@@ -140,7 +141,8 @@ export function ConciliacaoView({
   onImportTitlesFile,
   onReconciliationDecision,
   initialSelectedBankIds = [],
-  onInitialSelectionConsumed
+  onInitialSelectionConsumed,
+  isLoadingBankRecords = false
 }: ConciliacaoViewProps) {
   const [selectedTab, setSelectedTab] = useState<"summary" | "matched" | "unmatched" | "transfers">("summary");
   const [selectedBankId, setSelectedBankId] = useState<string | null>(null);
@@ -168,7 +170,7 @@ export function ConciliacaoView({
   const { matched, unmatchedBank, unmatchedOmie } = matchResults;
 
   useEffect(() => {
-    if (!initialSelectedBankIds.length) return;
+    if (!initialSelectedBankIds.length || isLoadingBankRecords) return;
     const pendingIds = Array.from(new Set(initialSelectedBankIds)).filter((id) =>
       unmatchedBank.some((record) => record.id === id)
     );
@@ -180,7 +182,7 @@ export function ConciliacaoView({
     setManualJustification("");
     setSelectedTab("unmatched");
     onInitialSelectionConsumed?.();
-  }, [initialSelectedBankIds, unmatchedBank, onInitialSelectionConsumed]);
+  }, [initialSelectedBankIds, unmatchedBank, onInitialSelectionConsumed, isLoadingBankRecords]);
 
   const suggestionsByBankId = useMemo(() => {
     const map = new Map<string, OmieCandidate[]>();
