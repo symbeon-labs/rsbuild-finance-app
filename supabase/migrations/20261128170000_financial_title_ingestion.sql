@@ -74,7 +74,7 @@ begin
     select 1 from public.organization_memberships m
     where m.organization_id = p_organization_id
       and m.user_id = auth.uid()
-      and m.status = 'active'
+      and m.role in ('owner','admin','operator')
   ) then
     raise exception 'organization_access_denied' using errcode = '42501';
   end if;
@@ -100,12 +100,12 @@ begin
       raise exception 'invalid_title_fields' using errcode = '22023';
     end if;
 
-    v_dedup := encode(sha256(convert_to(concat_ws('|',
+    v_dedup := encode(digest(convert_to(concat_ws('|',
       p_organization_id::text, v_direction,
       lower(trim(item->>'documentNumber')),
       coalesce(nullif(item->>'customerDoc',''), lower(trim(item->>'customerName'))),
       v_due::text, v_amount::text
-    ),'UTF8')),'hex');
+    ),'UTF8'),'sha256'),'hex');
 
     if v_direction = 'payable' then
       v_status := case when coalesce(item->>'status','') in ('cancelado','cancelled') then 'cancelled'
