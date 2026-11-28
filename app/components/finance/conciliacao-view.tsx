@@ -32,7 +32,7 @@ interface ConciliacaoViewProps {
   onImportOmieRecords?: (records: OmieRecord[]) => void;
   onImportOmieRecordsPersist?: (records: OmieRecord[]) => Promise<void>;
   onImportTitlesFile?: (file: File) => void;
-  onReconciliationDecision?: (recordId: string, decisionType: "manual_match" | "unmatch", counterpartLabel?: string, justification?: string) => void;
+  onReconciliationDecision?: (recordId: string, decisionType: "manual_match" | "unmatch", counterpartLabel?: string, justification?: string) => Promise<void>;
   initialSelectedBankIds?: string[];
 }
 
@@ -383,7 +383,7 @@ export function ConciliacaoView({
     setSelectedTab("unmatched");
   };
 
-  const handleManualMatch = () => {
+  const handleManualMatch = async () => {
     if (!selectedBankId || !selectedOmieId || !manualJustification.trim()) {
       alert("Selecione um registro bancário, um registro Omie e forneça uma justificativa formal para auditoria.");
       return;
@@ -409,29 +409,33 @@ export function ConciliacaoView({
     const updated = manualMatch(bankRecord, omieRecord, manualJustification, author);
     const updatedRecords = bankRecords.map(r => r.id === updated.id ? updated : r);
     onRecordsUpdated(updatedRecords);
-    onReconciliationDecision?.(
-      bankRecord.id,
-      "manual_match",
-      omieRecord.description,
-      manualJustification
-    );
-
-    setSelectedBankId(null);
-    setSelectedOmieId(null);
-    setManualJustification("");
-    const remainingBatch = batchQueue.filter((id) => id !== bankRecord.id);
-    setBatchQueue(remainingBatch);
-    setSelectedBankId(remainingBatch[0] ?? null);
+    try {
+      await onReconciliationDecision?.(bankRecord.id, "manual_match", omieRecord.description, manualJustification);
+      setBatchSelectionFeedback("Conciliação manual registrada e confirmada no servidor.");
+      setSelectedBankId(null);
+      setSelectedOmieId(null);
+      setManualJustification("");
+      const remainingBatch = batchQueue.filter((id) => id !== bankRecord.id);
+      setBatchQueue(remainingBatch);
+      setSelectedBankId(remainingBatch[0] ?? null);
+    } catch (error) {
+      onRecordsUpdated(bankRecords);
+      setBatchSelectionFeedback(error instanceof Error ? error.message : "Não foi possível confirmar a persistência. A movimentação foi restaurada na tela.");
+    }
   };
 
-  const handleUnmatch = (bankId: string) => {
+  const handleUnmatch = async (bankId: string) => {
     const bankRecord = bankRecords.find(r => r.id === bankId);
     if (!bankRecord) return;
-
     const updated = unmatchRecord(bankRecord, author);
-    const updatedRecords = bankRecords.map(r => r.id === updated.id ? updated : r);
-    onRecordsUpdated(updatedRecords);
-    onReconciliationDecision?.(bankId, "unmatch");
+    onRecordsUpdated(bankRecords.map(r => r.id === updated.id ? updated : r));
+    try {
+      await onReconciliationDecision?.(bankId, "unmatch");
+      setBatchSelectionFeedback("Desconciliação registrada e confirmada no servidor.");
+    } catch (error) {
+      onRecordsUpdated(bankRecords);
+      setBatchSelectionFeedback(error instanceof Error ? error.message : "Não foi possível confirmar a desconciliação. O estado anterior foi restaurado.");
+    }
   };
 
   const handleOmieFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
