@@ -674,20 +674,17 @@ export default function OperationalWorkspace({
     counterpartLabel?: string,
     justification?: string
   ) {
-    try {
-      await fetch(`/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          decisions: [{ financialRecordId: recordId, decisionType, counterpartLabel, justification }]
-        })
-      });
-      const refresh = await fetch(`/api/imports?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
-      const refreshed = await refresh.json();
-      if (refresh.ok && Array.isArray(refreshed.records)) setRecords(refreshed.records);
-    } catch {
-      // Decisão já aplicada localmente; falha de persistência não deve quebrar a UI
-    }
+    const response = await fetch(`/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decisions: [{ financialRecordId: recordId, decisionType, counterpartLabel, justification }] })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "A decisão não foi persistida. Atualize a tela antes de continuar.");
+    const refresh = await fetch(`/api/imports?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
+    const refreshed = await refresh.json().catch(() => ({}));
+    if (!refresh.ok || !Array.isArray(refreshed.records)) throw new Error("A decisão foi registrada, mas não foi possível confirmar a atualização dos movimentos. Recarregue a tela para conferir.");
+    setRecords(refreshed.records);
   }
 
   function handleExportOmie(targetRecords?: FinancialRecord[]) {
