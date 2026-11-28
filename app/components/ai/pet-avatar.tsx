@@ -133,8 +133,8 @@ export function PetAvatar({ state, size = 76 }: PetAvatarProps) {
     >
       <style>{`
         .pet-breathe { animation: pet-breathe 3.4s ease-in-out infinite; transform-origin: 48px 56px; transform-box: view-box; }
+        .pet-eye-pos { transform-box: fill-box; transform-origin: center; }
         .pet-eye { transform-box: fill-box; transform-origin: center; animation: pet-blink 4.4s ease-in-out infinite; }
-        .pet-eye-r { animation-delay: 0.06s; }
         .pet-accessory { animation: pet-float 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
         @keyframes pet-breathe {
           0%, 100% { transform: scale(1, 1); }
@@ -164,34 +164,33 @@ export function PetAvatar({ state, size = 76 }: PetAvatarProps) {
         {/* Brilho superior sutil */}
         <ellipse cx="48" cy="22" rx="26" ry="9" fill="#FFFFFF" opacity="0.05" />
 
-        {/* Olhos */}
-        <g
-          className="pet-eye"
-          style={{ transform: `translateX(${-expr.eyeSpread / 2}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}
-        >
-          <ellipse
-            cx={48 - expr.eyeSpread / 2}
-            cy={eyeCy}
-            rx="6"
-            ry="8.5"
-            fill="#FFC978"
-            opacity={expr.eyeGlow}
-            style={{ filter: `drop-shadow(0 0 ${4 * expr.eyeGlow}px rgba(255,201,120,0.85))` }}
-          />
+        {/* Olhos — posição/expressão no grupo externo, piscar no interno
+            (evita que a animação sobrescreva o transform da expressão) */}
+        <g className="pet-eye-pos" style={{ transform: `translateX(${-expr.eyeSpread / 2}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}>
+          <g className="pet-eye">
+            <ellipse
+              cx={48 - expr.eyeSpread / 2}
+              cy={eyeCy}
+              rx="6"
+              ry="8.5"
+              fill="#FFC978"
+              opacity={expr.eyeGlow}
+              style={{ filter: `drop-shadow(0 0 ${4 * expr.eyeGlow}px rgba(255,201,120,0.85))` }}
+            />
+          </g>
         </g>
-        <g
-          className="pet-eye pet-eye-r"
-          style={{ transform: `translateX(${expr.eyeSpread / 2}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}
-        >
-          <ellipse
-            cx={48 + expr.eyeSpread / 2}
-            cy={eyeCy}
-            rx="6"
-            ry="8.5"
-            fill="#FFC978"
-            opacity={expr.eyeGlow}
-            style={{ filter: `drop-shadow(0 0 ${4 * expr.eyeGlow}px rgba(255,201,120,0.85))` }}
-          />
+        <g className="pet-eye-pos" style={{ transform: `translateX(${expr.eyeSpread / 2}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}>
+          <g className="pet-eye">
+            <ellipse
+              cx={48 + expr.eyeSpread / 2}
+              cy={eyeCy}
+              rx="6"
+              ry="8.5"
+              fill="#FFC978"
+              opacity={expr.eyeGlow}
+              style={{ filter: `drop-shadow(0 0 ${4 * expr.eyeGlow}px rgba(255,201,120,0.85))` }}
+            />
+          </g>
         </g>
 
         {/* Boca */}
