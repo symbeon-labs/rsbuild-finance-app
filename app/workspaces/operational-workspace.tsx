@@ -532,6 +532,19 @@ export default function OperationalWorkspace({
     return { ready, divergent, pending, totalReadyAmount };
   }, [matches]);
 
+  const opsStats = useMemo(() => ({
+    movementsCount: filteredRecords.length,
+    pendingReviewCount: filteredRecords.filter((item) => item.status === "pendente").length,
+    periodBalance: totals.balance,
+    titlesOpenCount: titles.filter((t) => t.status !== "baixado" && t.status !== "cancelado").length,
+    readyToSettleCount: matchStats.ready.length,
+    readyToSettleAmount: matchStats.totalReadyAmount,
+    attentionCount: matchStats.divergent.length + matchStats.pending.length,
+    proofsPendingCount: proofs.filter((p) => p.status === "pendente_entrega").length,
+    ordersCount: orders.length,
+    totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0)
+  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders]);
+
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -1113,6 +1126,8 @@ export default function OperationalWorkspace({
               organizationName={companyName}
               organizationDescription={organizationPreset?.description}
               enabledModules={enabledModules}
+              opsStats={opsStats}
+              onImportFile={() => inputRef.current?.click()}
               onNavigateToSection={navigateTo}
             />
           ) : (

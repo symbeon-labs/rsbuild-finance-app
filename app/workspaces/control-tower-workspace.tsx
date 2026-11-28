@@ -347,6 +347,7 @@ export default function ControlTowerWorkspace({
           {section === "workspace" && (
             <HoldingWorkspaceManagementView
               organizationName={organizationName}
+              onNavigateToSection={!isProjectCollaborator ? navigateTo : undefined}
             />
           )}
           {section === "projetos" && canViewProjectPortfolio && <ProjectPortfolioView canManage={["owner", "admin", "operator"].includes(membershipRole)} />}
