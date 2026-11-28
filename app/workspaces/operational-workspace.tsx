@@ -1256,7 +1256,7 @@ export default function OperationalWorkspace({
           )}
           {section === "conciliacao" && (
             <ConciliacaoView
-              bankRecords={filteredRecords}
+              bankRecords={records}
               omieRecords={omieRecords}
               author={currentUserEmail}
               role={effectiveRole}
