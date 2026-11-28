@@ -52,7 +52,7 @@ export function Topbar({
       <div className="breadcrumb">
         <strong>{companyName}</strong> <span>/</span> {currentLabel}
       </div>
-      <div className="topbar-right">
+      <div className="topbar-right" style={{ position: "relative" }}>
         {/* Badge de Nível de Alçada do Integrante */}
         {userRole && (
           <div
@@ -164,33 +164,6 @@ export function Topbar({
           </svg>
           <span>Limpar sessão</span>
         </button>
-
-        {/* Botão para Guia do Ciclo 01 */}
-        {onOpenTour && (
-          <button
-            type="button"
-            className="tour-guide-btn"
-            onClick={onOpenTour}
-            title="Conhecer as funcionalidades homologadas do Ciclo 01"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "5px",
-              padding: "5px 10px",
-              background: "rgba(181, 88, 60, 0.12)",
-              border: "1px solid rgba(181, 88, 60, 0.35)",
-              borderRadius: "6px",
-              color: "var(--rsbuild-terracotta, #B5583C)",
-              fontSize: "11px",
-              fontWeight: 600,
-              cursor: "pointer",
-              transition: "all 0.2s ease"
-            }}
-          >
-            <RsbuildIcon name="control-tower" size={14} tone="accent" aria-hidden="true" />
-            <span>Guia Ciclo 01</span>
-          </button>
-        )}
 
         <button
           type="button"
