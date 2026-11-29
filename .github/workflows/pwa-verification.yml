@@ -1,0 +1,98 @@
+name: PWA — Build Verification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "public/icons/**"
+      - "public/brand/**"
+      - "docs/product/PWA_FOUNDATION_V1.md"
+      - "package.json"
+      - "package-lock.json"
+      - "next.config.*"
+      - ".github/workflows/pwa-verification.yml"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to verify"
+        required: true
+        default: "feat/pwa-foundation-v1"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pwa-verification-${{ github.event.pull_request.number || inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: PWA — tests, typecheck and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout PR head or requested ref
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22.16.0"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Validate PWA icon dimensions
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require("node:fs");
+          const expected = {
+            "public/icons/icon-192.png": [192, 192],
+            "public/icons/icon-512.png": [512, 512],
+            "public/icons/apple-touch-icon.png": [180, 180],
+          };
+          for (const [file, [width, height]] of Object.entries(expected)) {
+            const data = fs.readFileSync(file);
+            const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+            if (!data.subarray(0, 8).equals(signature)) {
+              throw new Error(`${file} is not a valid PNG file`);
+            }
+            const actualWidth = data.readUInt32BE(16);
+            const actualHeight = data.readUInt32BE(20);
+            if (actualWidth !== width || actualHeight !== height) {
+              throw new Error(`${file}: expected ${width}x${height}, got ${actualWidth}x${actualHeight}`);
+            }
+            console.log(`OK ${file}: ${actualWidth}x${actualHeight}`);
+          }
+          NODE
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Production build
+        run: npm run build
+
+      - name: Publish verification summary
+        if: success()
+        run: |
+          {
+            echo "## PWA build verification passed"
+            echo ""
+            echo "- Locked dependencies installed with npm ci"
+            echo "- PWA PNG assets validated"
+            echo "- Automated tests passed"
+            echo "- TypeScript validation passed"
+            echo "- Next.js production build passed"
+            echo ""
+            echo "This workflow validates the application build. It does not create or verify a Vercel deployment."
+          } >> "$GITHUB_STEP_SUMMARY"
