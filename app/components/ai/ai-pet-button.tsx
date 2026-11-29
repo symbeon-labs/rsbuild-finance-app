@@ -173,6 +173,8 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
       >
         {/* Pet Avatar */}
         <div
+          role="button"
+          aria-label="Assistente RSBUILD"
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
           onClick={handleClick}
