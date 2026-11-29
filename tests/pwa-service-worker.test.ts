@@ -29,7 +29,7 @@ test("service worker does not cache navigations, APIs, auth or Supabase routes",
 test("service worker updates wait for explicit user action", () => {
   assert.ok(worker.includes("RSBUILD_SKIP_WAITING"));
   assert.ok(registration.includes("Atualizar aplicativo"));
-  assert.ok(registration.includes("refreshAfterUpdate = true"));
+  assert.ok(registration.includes("refreshAfterUpdate.current = true"));
 });
 
 test("registration failure cannot block the application", () => {
