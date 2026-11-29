@@ -733,20 +733,15 @@ export default function OperationalWorkspace({
 
   async function handleImportTitlesFileData(file: File) {
     try {
-      const result = await parseReceivablesFile(file);
-      if (result.titles.length === 0) {
-        const sheets = await extractSpreadsheetPreview(file);
-        if (sheets.some((s) => s.rows.length > 0)) {
-          setPendingMapperFile({ fileName: file.name, sheets });
-          return;
-        }
-        const msg = result.errors.length > 0 ? result.errors[0] : "Nenhum título válido encontrado na planilha.";
-        setNotice(`Aviso: ${msg}`);
+      const sheets = await extractSpreadsheetPreview(file);
+      if (!sheets.some((sheet) => sheet.rows.length > 0)) {
+        setNotice("A planilha está vazia ou não pôde ser lida.");
         return;
       }
-      await persistImportedTitles(result.titles);
+      // Todo arquivo passa pelo mesmo fluxo: mapeamento, reconciliação e aprovação humana.
+      setPendingMapperFile({ fileName: file.name, sheets });
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Falha ao importar títulos.");
+      setNotice(error instanceof Error ? error.message : "Falha ao preparar a planilha de títulos.");
     }
   }
 
@@ -1334,6 +1329,7 @@ export default function OperationalWorkspace({
       />
       {pendingMapperFile && (
         <TitlesColumnMapperModal
+          organizationId={organizationId}
           fileName={pendingMapperFile.fileName}
           sheets={pendingMapperFile.sheets}
           onClose={() => setPendingMapperFile(null)}
