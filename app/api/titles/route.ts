@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   const [{ data, error }, { data: payableData, error: payableError }] = await Promise.all([
     supabase.from("receivable_titles")
       .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date")
-      .eq("organization_id", organizationId).order("due_date", { ascending: true }).limit(MAX_TITLES),
+      .eq("organization_id", organizationId).is("legacy_migrated_at", null).neq("category", "payable").order("due_date", { ascending: true }).limit(MAX_TITLES),
     supabase.from("payable_titles")
       .select("id, document_number, supplier_name, supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date")
       .eq("organization_id", organizationId).order("due_date", { ascending: true }).limit(MAX_TITLES)
