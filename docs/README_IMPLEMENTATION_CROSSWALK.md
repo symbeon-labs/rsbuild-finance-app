@@ -3,7 +3,7 @@
 **Data da revisão:** 29/11/2026  
 **Repositório:** `symbeon-labs/rsbuild-finance-app`  
 **Branch de referência do código:** `main`  
-**Commit da árvore inspecionada:** `14ad8f8d155977e55db2ae22ecd67132c7bd8db6`
+**Commit da árvore inspecionada:** `ebf52704751fdc95feae576a1b0e0200bfbaefef`
 
 ## Objetivo e limite
 
