@@ -156,3 +156,8 @@ Os resultados acima correspondem ao commit documental `896522eaa3b139d9e52b3ff03
 - A tabela `qa_evaluations` está vazia (0 registros; sem última avaliação). Isso não prova que nenhum teste manual tenha ocorrido, mas não há registro formal de avaliação QA nesse repositório de evidência.
 - Como os conectores disponíveis não autenticam como os usuários desses tenants, o isolamento A→B/B→A não foi exercitado. A existência dos membros torna o teste viável, não o comprova.
 
+
+### Correção de classificação — seis tabelas sem policy são backend-only no catálogo atual
+
+Consulta adicional de privilégios efetivos confirmou que as seis tabelas listadas acima não concedem SELECT/INSERT/UPDATE/DELETE a `anon` nem a `authenticated`; `service_role` tem os privilégios necessários. Portanto, a ausência de policies é coerente com um desenho backend-only no snapshot observado, não um vazamento direto via Data API. A validação restante é revisar as rotas server-side e garantir que service_role não seja exposta no browser. O finding do Advisor permanece informativo, não deve ser tratado como falha de isolamento por si só.
+
