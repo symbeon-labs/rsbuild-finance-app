@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function PwaServiceWorker() {
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
+  const refreshAfterUpdate = useRef(false);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
 
-    let refreshAfterUpdate = false;
     let registration: ServiceWorkerRegistration | undefined;
 
     const onControllerChange = () => {
-      if (refreshAfterUpdate) window.location.reload();
+      if (refreshAfterUpdate.current) window.location.reload();
     };
 
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
@@ -55,7 +55,7 @@ export function PwaServiceWorker() {
       <button
         type="button"
         onClick={() => {
-          refreshAfterUpdate = true;
+          refreshAfterUpdate.current = true;
           waitingWorker.postMessage({ type: "RSBUILD_SKIP_WAITING" });
           setWaitingWorker(null);
         }}
