@@ -1,7 +1,10 @@
 "use client";
 
+import { useMemo } from "react";
 import { FinancialRecord, formatCurrency } from "@/lib/finance";
 import { Metric, EmptyState, RecordTable } from "./common";
+import { CashFlowChart } from "@/app/components/ui/charts";
+import { Icon } from "@/app/components/ui/rs-icon";
 
 interface VisaoGeralViewProps {
   records: FinancialRecord[];
@@ -16,12 +19,26 @@ export function VisaoGeralView({
   onNavigateToMovimentacoes,
   onOpenImport
 }: VisaoGeralViewProps) {
+  const series = useMemo(() => {
+    const buckets = new Map<string, { incoming: number; outgoing: number }>();
+    for (const record of records) {
+      const key = record.date.slice(0, 7);
+      const current = buckets.get(key) ?? { incoming: 0, outgoing: 0 };
+      if (record.direction === "entrada") current.incoming += Math.abs(record.amount);
+      else current.outgoing += Math.abs(record.amount);
+      buckets.set(key, current);
+    }
+    return [...buckets.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([label, value]) => ({ label, incoming: value.incoming, outgoing: value.outgoing }));
+  }, [records]);
+
   return (
     <>
       <div className="page-heading">
         <div>
           <div className="eyebrow">PAINEL FINANCEIRO</div>
-          <h1>Visão geral</h1>
+          <h1>Visão financeira</h1>
           <p>Acompanhe a movimentação e a posição financeira da empresa.</p>
         </div>
         <button className="primary-button" onClick={onOpenImport}>
@@ -35,28 +52,28 @@ export function VisaoGeralView({
           value={formatCurrency(totals.incoming)}
           tone="positive"
           detail={records.length ? "Registros importados nesta sessão" : "Aguardando dados"}
-          icon="↙"
+          icon={<Icon name="trending-down" size={16} />}
         />
         <Metric
           label="Saídas no período"
           value={formatCurrency(totals.outgoing)}
           tone="negative"
           detail={records.length ? "Registros importados nesta sessão" : "Aguardando dados"}
-          icon="↗"
+          icon={<Icon name="trending-up" size={16} />}
         />
         <Metric
           label="Resultado do período"
           value={formatCurrency(totals.balance)}
           tone="neutral"
           detail="Entradas menos saídas"
-          icon="＝"
+          icon={<Icon name="equal" size={16} />}
         />
         <Metric
           label="Movimentações"
           value={String(records.length)}
           tone="neutral"
           detail={records.filter((item) => item.status === "pendente").length + " pendentes de revisão"}
-          icon="▤"
+          icon={<Icon name="table" size={16} />}
         />
       </div>
 
@@ -70,20 +87,7 @@ export function VisaoGeralView({
             <span className="subtle-tag">BRL</span>
           </div>
           {records.length ? (
-            <div className="activity-summary">
-              <div>
-                <span>Entradas</span>
-                <strong className="positive">{formatCurrency(totals.incoming)}</strong>
-              </div>
-              <div>
-                <span>Saídas</span>
-                <strong className="negative">{formatCurrency(totals.outgoing)}</strong>
-              </div>
-              <div>
-                <span>Saldo líquido</span>
-                <strong>{formatCurrency(totals.balance)}</strong>
-              </div>
-            </div>
+            <CashFlowChart points={series} label="Movimentação financeira por mês" />
           ) : (
             <EmptyState
               icon="⌁"

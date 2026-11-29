@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useDialogBehavior } from "@/app/components/ui/dialog";
 import { NavSection } from "@/app/types/workspace";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 
@@ -131,6 +132,8 @@ export function ProductTourModal({
   onNavigateToSection
 }: ProductTourModalProps) {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(isOpen, onClose, dialogRef);
 
   if (!isOpen) return null;
 
@@ -170,6 +173,8 @@ export function ProductTourModal({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="rsbuild-tour-overlay"
       style={{
         position: "fixed",
@@ -233,7 +238,7 @@ export function ProductTourModal({
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
               <span
                 style={{
-                  fontSize: "11px",
+                  fontSize: "12px",
                   fontWeight: 700,
                   letterSpacing: "0.08em",
                   color: "var(--rsbuild-terracotta, #B5583C)",
@@ -310,7 +315,7 @@ export function ProductTourModal({
           </p>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "12px" }}>
-            <span style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.06em", color: "var(--muted, #77716B)" }}>
+            <span style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "0.06em", color: "var(--muted, #77716B)" }}>
               MATURIDADE DO MÓDULO
             </span>
             <span
@@ -322,7 +327,7 @@ export function ProductTourModal({
                 color: "var(--rsbuild-terracotta, #B5583C)",
                 borderRadius: "999px",
                 padding: "3px 9px",
-                fontSize: "10px",
+                fontSize: "12px",
                 fontWeight: 700
               }}
             >
@@ -362,7 +367,7 @@ export function ProductTourModal({
                     <strong className="rsbuild-tour-capability-title" style={{ color: "var(--ink, #F4F1EA)" }}>{b.title}</strong>
                     <span
                       style={{
-                        fontSize: "10px",
+                        fontSize: "12px",
                         fontWeight: 700,
                         padding: "2px 6px",
                         borderRadius: "999px",
@@ -389,7 +394,7 @@ export function ProductTourModal({
                 border: "1px solid rgba(217, 204, 181, 0.18)",
                 background: "rgba(217, 204, 181, 0.045)",
                 color: "var(--muted, #B8B3AA)",
-                fontSize: "11px",
+                fontSize: "12px",
                 lineHeight: "1.45"
               }}
             >

@@ -9,6 +9,9 @@ import { ExportMenu, type ExportFormat } from "@/app/components/finance/export-m
 import { generateDreErpCsv, type ErpFormat } from "@/lib/erp-export";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
+import { CashFlowChart } from "@/app/components/ui/charts";
+import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
+import { formatDatePtBr } from "@/lib/date-format";
 
 interface Props { records: FinancialRecord[]; organizationId: string; isLoading?: boolean; periodLabel?: string }
 type Totals = { incoming: number; outgoing: number; result: number; count: number };
@@ -45,6 +48,7 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
   return result;
  },[saved]);
  const [year,setYear]=useState("all");
+ const [exportNotice,setExportNotice]=useState("");
  // OFX saldo snapshots are informational balances, not financial movements.
  const recordPartition=useMemo(()=>partitionDreRecords(records),[records]);
  const movementRecords=useMemo(()=>recordPartition.valid.filter(record=>{
@@ -73,11 +77,11 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
    const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`dre-${erpFormat}-${periodLabel.replace(/\s+/g,'-')}.csv`;a.click();URL.revokeObjectURL(url);
   } else if(format==="ofx"){
    // OFX não se aplica para DRE, apenas para movimentações
-   alert("Exportação OFX é disponível apenas para movimentações financeiras.");
+   setExportNotice("Exportação OFX está disponível apenas para movimentações financeiras.");
   }
  };
  return <>
- <div className="page-heading dre-page-heading"><div><div className="eyebrow">DESEMPENHO FINANCEIRO</div><h1>DRE Gerencial</h1><p>Visão executiva do resultado de caixa e da qualidade da classificação financeira.</p></div><ExportMenu target="dre" onExport={onExportFormat} disabled={!dreEngine.classifications.length} organizationId={organizationId}/></div>
+ <div className="page-heading dre-page-heading"><div><div className="eyebrow">DESEMPENHO FINANCEIRO</div><h1>DRE gerencial</h1><p>Visão executiva do resultado de caixa e da qualidade da classificação financeira.</p></div><ExportMenu target="dre" onExport={onExportFormat} disabled={!dreEngine.classifications.length} organizationId={organizationId}/></div>
  {recordPartition.invalidCount>0&&<div className="quality-footnote" role="alert" style={{marginBottom:14}}>Atenção: {recordPartition.invalidCount} registro(s) com data, valor, natureza ou identificador inválido foram isolados e não entraram nos cálculos da DRE. Revise a origem desses lançamentos antes de utilizá-los no fechamento.</div>}
  <section className="panel dre-criteria"><div className="panel-heading"><div><span className="dre-section-kicker">ESCOPO DO RELATÓRIO</span><h2>Critérios do demonstrativo</h2><p>Base de caixa <span className="dre-dot"/> {periodLabel}</p></div><label className="dre-period-control">Exercício<select className="filter-select" value={year} onChange={e=>setYear(e.target.value)}><option value="all">Todo o período</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label></div><p className="dre-method-note">Este demonstrativo consolida movimentações pela data bancária. Não substitui a DRE contábil por competência nem a apuração fiscal. Transferências, empréstimos, aportes e estornos exigem identificação e tratamento próprio antes de serem considerados receita ou despesa.</p></section>
  <DreDataStudioImport />
@@ -90,7 +94,7 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
  </section>
  <section className="panel" style={{marginTop:18}}><div className="panel-heading"><div><h2>Composição por classificação</h2><p>Categoria recebida na origem; sem reclassificação automática</p></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Natureza</th><th>Categoria</th><th>Registros</th><th style={{textAlign:"right"}}>Total</th></tr></thead><tbody>{categories.map(c=><tr key={c.direction+c.category}><td>{c.direction==="entrada"?"Entrada":"Saída"}</td><td>{c.category}</td><td>{c.count}</td><td style={{textAlign:"right"}}>{formatCurrency(c.amount)}</td></tr>)}</tbody></table></div></section>
  <section className="panel dre-panel" style={{marginTop:18}}><div className="panel-heading"><div><span className="dre-section-kicker">TENDÊNCIA</span><h2>Evolução mensal</h2><p>Entradas e saídas pela data de movimentação</p></div><span className="dre-legend"><i className="dre-legend-income"/> Entradas <i className="dre-legend-expense"/> Saídas</span></div>
-  <div className="dre-month-chart" role="img" aria-label="Comparação mensal entre entradas e saídas">{months.map(([m,v])=>{const max=Math.max(v.incoming,v.outgoing,1);return <div className="dre-month-row" key={m}><span className="dre-month-label">{monthName(m).replace(" de ","/")}</span><div className="dre-month-bars"><div className="dre-bar dre-bar--income" style={{width:`${v.incoming/max*100}%`}}/><div className="dre-bar dre-bar--expense" style={{width:`${v.outgoing/max*100}%`}}/></div><strong className={v.incoming-v.outgoing>=0?"positive":"negative"}>{formatCurrency(v.incoming-v.outgoing)}</strong></div>})}</div>
+  <CashFlowChart label="Comparação mensal entre entradas e saídas" points={months.map(([m,v])=>({label:m,incoming:v.incoming,outgoing:v.outgoing}))} />
   <div className="table-wrap dre-month-table"><table className="data-table"><thead><tr><th>Mês</th><th style={{textAlign:"right"}}>Entradas</th><th style={{textAlign:"right"}}>Saídas</th><th style={{textAlign:"right"}}>Resultado</th><th>Registros</th></tr></thead><tbody>{months.map(([m,v])=><tr key={m}><td style={{textTransform:"capitalize"}}>{monthName(m)}</td><td style={{textAlign:"right"}}>{formatCurrency(v.incoming)}</td><td style={{textAlign:"right"}}>{formatCurrency(v.outgoing)}</td><td className={v.incoming-v.outgoing>=0?"positive":"negative"} style={{textAlign:"right"}}>{formatCurrency(v.incoming-v.outgoing)}</td><td>{v.count}</td></tr>)}</tbody></table></div></section></>}
  <section className="panel" style={{marginTop:18}}>
   <div className="panel-heading dre-governance-heading"><div><span className="dre-section-kicker">GOVERNANÇA DOS LANÇAMENTOS</span><h2>Classificação gerencial</h2><p>Estados do motor de classificação — independentes da categoria recebida na origem.</p></div><span className="status-badge dre-governance-pending">{dreEngine.summary.review.toLocaleString("pt-BR")} pendentes</span></div>
@@ -109,7 +113,7 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
   <div className="quality-footnote" style={{marginTop:10}}>Classificações manuais ficam vinculadas ao lançamento, ao usuário autenticado e à versão da regra. Cada alteração gera um evento histórico; o histórico não é editável pela interface.</div>
   {dreEngine.summary.review>0&&<><div className="dre-review-heading"><div><h3>Fila de revisão</h3><p>Primeiros 30 registros pendentes · revise rubrica, unidade e justificativa antes de aprovar</p></div><span>{dreEngine.summary.review.toLocaleString("pt-BR")} pendentes</span></div><div className="dre-review-toolbar"><label className="dre-select-visible"><input type="checkbox" checked={allVisibleSelected} onChange={e=>setSelectedReview(e.target.checked?reviewItems.map(i=>i.recordId):selectedReview.filter(id=>!reviewItems.some(i=>i.recordId===id)))} aria-label="Selecionar todos os registros visíveis"/> Selecionar os {reviewItems.length} exibidos</label><div className="dre-review-selection"><strong aria-live="polite">{selectedVisibleCount} de {reviewItems.length}</strong><span>visíveis selecionados</span>{selectedReview.length>0&&<button type="button" className="text-button" onClick={()=>setSelectedReview([])}>Limpar seleção</button>}</div></div><div className="table-wrap dre-review-table-wrap"><table className="data-table"><thead><tr><th></th><th>Data</th><th>Descrição</th><th>Natureza</th><th style={{textAlign:"right"}}>Valor</th><th>Origem</th><th>Rubrica</th><th>Unidade</th><th>Justificativa</th><th>Ação</th></tr></thead><tbody>
    {reviewItems.map(item=>{const record=rows.find(r=>r.id===item.recordId);const draft=drafts[item.recordId]??{accountCode:item.account?.code??"",unit:"",reason:"Classificação revisada por responsável financeiro."};return <tr key={item.recordId}>
-    <td><input type="checkbox" aria-label={`Selecionar ${record?.description??item.recordId}`} checked={selectedReview.includes(item.recordId)} onChange={e=>setSelectedReview(v=>e.target.checked?[...v,item.recordId]:v.filter(id=>id!==item.recordId))}/></td><td>{record?.date??"—"}</td><td>{record?.description??item.recordId}<small style={{display:"block"}}>{item.reason}</small></td><td><span className={`dre-review-direction ${record?.direction==="entrada"?"dre-review-direction--incoming":"dre-review-direction--outgoing"}`}>{record?.direction==="entrada"?"Entrada":"Saída"}</span></td><td style={{textAlign:"right",fontWeight:750,fontVariantNumeric:"tabular-nums"}}>{record?formatCurrency(Math.abs(record.amount)):"—"}</td><td>{record?.bankName??record?.source??"—"}</td>
+    <td><input type="checkbox" aria-label={`Selecionar ${record?.description??item.recordId}`} checked={selectedReview.includes(item.recordId)} onChange={e=>setSelectedReview(v=>e.target.checked?[...v,item.recordId]:v.filter(id=>id!==item.recordId))}/></td><td>{formatDatePtBr(record?.date)}</td><td>{record?.description??item.recordId}<small style={{display:"block"}}>{item.reason}</small></td><td><span className={`dre-review-direction ${record?.direction==="entrada"?"dre-review-direction--incoming":"dre-review-direction--outgoing"}`}>{record?.direction==="entrada"?"Entrada":"Saída"}</span></td><td style={{textAlign:"right",fontWeight:750,fontVariantNumeric:"tabular-nums"}}>{record?formatCurrency(Math.abs(record.amount)):"—"}</td><td>{record?.bankName??record?.source??"—"}</td>
     <td><select className="filter-select" value={draft.accountCode} onChange={e=>setDrafts(v=>({...v,[item.recordId]:{...draft,accountCode:e.target.value}}))}><option value="">Selecione</option>{DRE_ACCOUNTS.map(account=><option key={account.code} value={account.code}>{account.label}</option>)}</select></td>
     <td><select className="filter-select" value={draft.unit} onChange={e=>setDrafts(v=>({...v,[item.recordId]:{...draft,unit:e.target.value}}))}><option value="">Rateio documentado</option><option value="ALS/CSN">ALS/CSN</option><option value="P&L">P&L</option><option value="RRT">RRT</option></select></td>
     <td><input className="filter-select" style={{minWidth:190}} value={draft.reason} maxLength={2000} onChange={e=>setDrafts(v=>({...v,[item.recordId]:{...draft,reason:e.target.value}}))} aria-label="Justificativa da classificação"/></td>
@@ -125,8 +129,8 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
   <GuideBalloon
    guideId="dre"
    steps={getGuide("dre")!.steps}
-   autoStart={true}
   />
  )}
+ <ConfirmDialog open={Boolean(exportNotice)} title="Exportação indisponível" description={exportNotice} confirmLabel="Entendi" cancelLabel="" destructive={false} onConfirm={() => undefined} onClose={() => setExportNotice("")} />
  </>;
 }

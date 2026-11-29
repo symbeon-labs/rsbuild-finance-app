@@ -43,7 +43,7 @@ export function CanhotosView({
       <div className="page-heading">
         <div>
           <div className="eyebrow">RASTREABILIDADE DE ENTREGA & CONFORMIDADE</div>
-          <h1>Protocolo Digital de Comprovantes & Canhotos</h1>
+          <h1>Comprovantes e canhotos</h1>
           <p>
             Organização de registros de entrega, metadados de recebedores e pendências para revisão humana.
           </p>
@@ -135,7 +135,7 @@ export function CanhotosView({
                       <td>
                         <strong>NF-{p.nfeNumber}</strong>
                         {p.nfeKey && (
-                          <span style={{ display: "block", fontSize: "10px", color: "var(--muted)", fontFamily: "var(--font-mono, monospace)" }}>
+                          <span style={{ display: "block", fontSize: "12px", color: "var(--muted)", fontFamily: "var(--font-mono, monospace)" }}>
                             SEFAZ: {p.nfeKey.slice(0, 10)}...{p.nfeKey.slice(-6)}
                           </span>
                         )}
@@ -186,7 +186,7 @@ export function CanhotosView({
                               ? "Revisão prioritária"
                               : "Metadados incompletos · revisar"}
                           </span>
-                          <span style={{ display: "block", fontSize: "10px", color: "var(--muted)", marginTop: "4px", maxWidth: "260px", whiteSpace: "normal" }}>
+                          <span style={{ display: "block", fontSize: "12px", color: "var(--muted)", marginTop: "4px", maxWidth: "260px", whiteSpace: "normal" }}>
                             {evaluation?.reason}
                           </span>
                         </div>
@@ -194,27 +194,27 @@ export function CanhotosView({
                       <td>
                         {p.receiverName ? (
                           <div>
-                            <strong style={{ fontSize: "11px", color: "var(--ink)" }}>{p.receiverName}</strong>
-                            <span style={{ display: "block", fontSize: "10px", color: "var(--muted)" }}>
+                            <strong style={{ fontSize: "12px", color: "var(--ink)" }}>{p.receiverName}</strong>
+                            <span style={{ display: "block", fontSize: "12px", color: "var(--muted)" }}>
                               {p.deliveryDate ? formatDate(p.deliveryDate) : "Data não informada"} {p.receiverDocument ? `· ${p.receiverDocument}` : ""}
                             </span>
                           </div>
                         ) : (
-                          <span style={{ color: "var(--muted)", fontStyle: "italic", fontSize: "11px" }}>Aguardando assinatura</span>
+                          <span style={{ color: "var(--muted)", fontStyle: "italic", fontSize: "12px" }}>Aguardando assinatura</span>
                         )}
                       </td>
                       <td>
                         {!hasCompleteEvidenceMetadata ? (
                           <button
                             className="secondary-button"
-                            style={{ fontSize: "10px", padding: "6px 10px" }}
+                            style={{ fontSize: "12px", padding: "6px 10px" }}
                             onClick={() => onConfirmReceipt(p.id)}
                             title="Marca o registro como conferido nesta sessão; não autentica arquivo ou assinatura"
                           >
                             Marcar conferido na sessão
                           </button>
                         ) : (
-                          <span style={{ fontSize: "11px", color: "var(--green-text, #15803D)", fontWeight: 600 }}>Metadados cadastrados</span>
+                          <span style={{ fontSize: "12px", color: "var(--green-text, #15803D)", fontWeight: 600 }}>Metadados cadastrados</span>
                         )}
                       </td>
                     </tr>

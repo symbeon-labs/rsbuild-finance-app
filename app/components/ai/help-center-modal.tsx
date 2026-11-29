@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogBehavior } from "@/app/components/ui/dialog";
 import { getAllGuides, type GuideConfig } from "@/lib/guides";
 
 type Audience = "Direção" | "Gestão" | "Operação";
@@ -177,6 +178,8 @@ export function HelpCenterModal({
   onStartTour: (guideId: string) => void;
   currentSection?: string;
 }) {
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogBehavior(true, onClose, dialogRef);
   const [query, setQuery] = useState("");
   const [audience, setAudience] = useState<(typeof FILTERS)[number]>("Todos");
   const contextualArticleId = SECTION_CONTEXT[currentSection];
@@ -205,7 +208,7 @@ export function HelpCenterModal({
     <div className="help-center-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <section className="help-center-modal" role="dialog" aria-modal="true" aria-labelledby="help-center-title">
+      <section ref={dialogRef} tabIndex={-1} className="help-center-modal" role="dialog" aria-modal="true" aria-labelledby="help-center-title">
         <header className="help-center-header">
           <div>
             <span className="help-center-eyebrow">RSBUILD · CENTRAL DE CONHECIMENTO</span>

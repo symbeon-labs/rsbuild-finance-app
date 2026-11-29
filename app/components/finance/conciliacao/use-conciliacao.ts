@@ -49,6 +49,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     isSyncingOmie = false
   } = props;
   const [selectedTab, setSelectedTab] = useState<"summary" | "matched" | "unmatched" | "transfers" | "titulos">("summary");
+  const [blockingNotice, setBlockingNotice] = useState("");
   const [selectedBankId, setSelectedBankId] = useState<string | null>(null);
   const [selectedOmieId, setSelectedOmieId] = useState<string | null>(null);
   const [expandedBankId, setExpandedBankId] = useState<string | null>(null);
@@ -379,7 +380,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
 
   const handleManualMatch = async () => {
     if (!selectedBankId || !selectedOmieId || !manualJustification.trim()) {
-      alert("Selecione um registro bancário, um registro Omie e forneça uma justificativa formal para auditoria.");
+      setBlockingNotice("Selecione um registro bancário, um registro Omie e forneça uma justificativa formal para auditoria.");
       return;
     }
 
@@ -387,16 +388,14 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     const omieRecord = unmatchedOmie.find(r => r.id === selectedOmieId);
 
     if (!bankRecord || !omieRecord) {
-      alert("Registros não encontrados na base.");
+      setBlockingNotice("Registros não encontrados na base.");
       return;
     }
 
     // Trava de Alçada: Divergência de valores exige perfil executivo (Diretoria/Owner)
     const isDiscrepant = Math.abs(bankRecord.amount - omieRecord.amount) > 0.01;
     if (isDiscrepant && !canApproveDiscrepancy) {
-      alert(
-        `Alçada de Diretoria Necessária: O valor do extrato (${formatCurrency(bankRecord.amount)}) difere do lançamento Omie (${formatCurrency(omieRecord.amount)}).\n\nConciliações manuais com divergência financeira exigem autorização expressa de perfil Diretoria (Owner ou Admin).`
-      );
+      setBlockingNotice(`Alçada de diretoria necessária: o valor do extrato (${formatCurrency(bankRecord.amount)}) difere do lançamento Omie (${formatCurrency(omieRecord.amount)}). Conciliações manuais com divergência financeira exigem autorização de diretoria (owner ou admin).`);
       return;
     }
 
@@ -455,7 +454,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     author,
     bankRecords,
     omieRecords,
-    selectedTab, setSelectedTab,
+    selectedTab, setSelectedTab, blockingNotice, setBlockingNotice,
     selectedBankId, setSelectedBankId,
     selectedOmieId, setSelectedOmieId,
     expandedBankId, setExpandedBankId,

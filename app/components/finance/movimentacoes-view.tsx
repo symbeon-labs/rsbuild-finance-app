@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useDialogBehavior } from "@/app/components/ui/dialog";
+import { DateField } from "@/app/components/ui/date-field";
 import { FinancialRecord } from "@/lib/finance";
 import { EmptyState, RecordTable } from "./common";
 import { generateFinancialRecordsExcel, downloadExcelFile } from "@/lib/export";
@@ -32,6 +34,8 @@ export function MovimentacoesView({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [showErpSettings, setShowErpSettings] = useState(false);
+  const erpDialogRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(showErpSettings, () => setShowErpSettings(false), erpDialogRef);
 
   const categories = useMemo(
     () => [...new Set(records.map((record) => record.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
@@ -101,7 +105,7 @@ export function MovimentacoesView({
       <div className="page-heading">
         <div>
           <div className="eyebrow">LANÇAMENTOS</div>
-          <h1>Movimentações</h1>
+          <h1>Lançamentos</h1>
           <p>Consulte e filtre os registros financeiros por coluna.</p>
         </div>
         <div className="movements-heading-actions">
@@ -195,11 +199,11 @@ export function MovimentacoesView({
             </label>
             <label className="movement-filter-field">
               Data inicial
-              <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+              <DateField label="Data inicial" value={dateFrom} onChange={setDateFrom} />
             </label>
             <label className="movement-filter-field">
               Data final
-              <input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+              <DateField label="Data final" value={dateTo} onChange={setDateTo} />
             </label>
           </div>
         )}
@@ -225,7 +229,7 @@ export function MovimentacoesView({
 
       {showErpSettings && organizationId && (
         <div className="modal-overlay" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
-          <div style={{ background: "var(--surface)", borderRadius: "12px", maxWidth: "90vw", maxHeight: "90vh", overflow: "auto", boxShadow: "0 8px 32px rgba(0,0,0,0.2)" }}>
+          <div ref={erpDialogRef} role="dialog" aria-modal="true" aria-label="Exportação ERP" tabIndex={-1} style={{ background: "var(--surface)", borderRadius: "12px", maxWidth: "90vw", maxHeight: "90vh", overflow: "auto", boxShadow: "0 8px 32px rgba(0,0,0,0.2)" }}>
             <ErpExportSettings organizationId={organizationId} onClose={() => setShowErpSettings(false)} />
           </div>
         </div>
@@ -236,7 +240,6 @@ export function MovimentacoesView({
         <GuideBalloon
           guideId="movimentacoes"
           steps={getGuide("movimentacoes")!.steps}
-          autoStart={true}
         />
       )}
     </>

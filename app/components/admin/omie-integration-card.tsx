@@ -290,7 +290,7 @@ export function OmieIntegrationCard({
               message.type === "success"
                 ? "#059669"
                 : message.type === "error"
-                ? "#DC2626"
+                ? "var(--red)"
                 : "var(--rsbuild-terracotta)"
           }}
         >
@@ -322,7 +322,7 @@ export function OmieIntegrationCard({
               <span style={{ fontSize: "16px" }}>🛠</span>
               <div>
                 <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Hub Conectores Multi-ERP (Visão Master)</strong>
-                <span style={{ display: "block", fontSize: "11px", color: "var(--muted)" }}>
+                <span style={{ display: "block", fontSize: "12px", color: "var(--muted)" }}>
                   Recurso restrito ao desenvolvedor / arquiteto (<code>{currentUserEmail || "neo.sh1w4@gmail.com"}</code>). Usuários convencionais visualizam apenas o Omie.
                 </span>
               </div>
@@ -330,9 +330,9 @@ export function OmieIntegrationCard({
             <span
               className="status-pill"
               style={{
-                fontSize: "9.5px",
+                fontSize: "12px",
                 fontWeight: 700,
-                background: "var(--rsbuild-terracotta)",
+                background: "var(--accent-action)",
                 color: "#fff",
                 padding: "3px 8px"
               }}
@@ -368,7 +368,7 @@ export function OmieIntegrationCard({
                   <span>{erp.name}</span>
                   <span
                     style={{
-                      fontSize: "9px",
+                      fontSize: "12px",
                       fontWeight: 700,
                       padding: "2px 6px",
                       borderRadius: "4px",
@@ -408,7 +408,7 @@ export function OmieIntegrationCard({
               </h3>
               <span
                 style={{
-                  fontSize: "11px",
+                  fontSize: "12px",
                   fontWeight: 700,
                   padding: "3px 10px",
                   borderRadius: "20px",
@@ -474,7 +474,7 @@ export function OmieIntegrationCard({
                   </div>
                 )}
                 {omieStatus.lastError && (
-                  <div style={{ color: "#DC2626", fontSize: "11px" }}>
+                  <div style={{ color: "#DC2626", fontSize: "12px" }}>
                     Último erro: {omieStatus.lastError}
                   </div>
                 )}
@@ -541,7 +541,7 @@ export function OmieIntegrationCard({
                       background: "transparent",
                       border: "none",
                       color: "var(--rsbuild-terracotta)",
-                      fontSize: "11px",
+                      fontSize: "12px",
                       fontWeight: 600,
                       cursor: "pointer"
                     }}
@@ -644,7 +644,7 @@ export function OmieIntegrationCard({
               </h3>
               <span
                 style={{
-                  fontSize: "11px",
+                  fontSize: "12px",
                   fontWeight: 700,
                   padding: "3px 10px",
                   borderRadius: "20px",
@@ -801,9 +801,9 @@ export function OmieIntegrationCard({
                 <p style={{ fontSize: "12px", color: "var(--muted)" }}>
                   Utilize o conector genérico para subir arquivos CSV/Excel de títulos a receber ou conectar via Webhook seguro.
                 </p>
-                <div style={{ padding: "10px", background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "6px", fontSize: "11.5px" }}>
+                <div style={{ padding: "10px", background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "6px", fontSize: "12px" }}>
                   <strong>Endpoint de Webhook da Organização:</strong>
-                  <code style={{ display: "block", marginTop: "4px", fontSize: "11px", wordBreak: "break-all" }}>
+                  <code style={{ display: "block", marginTop: "4px", fontSize: "12px", wordBreak: "break-all" }}>
                     {`https://rsbuild-os.vercel.app/api/webhooks/erp-titles?org=${organizationId || "demo"}`}
                   </code>
                 </div>
@@ -843,7 +843,7 @@ export function OmieIntegrationCard({
                 borderRadius: "8px",
                 background: "var(--surface)",
                 border: "1px solid var(--line)",
-                fontSize: "11.5px",
+                fontSize: "12px",
                 color: "var(--muted)",
                 lineHeight: 1.5
               }}

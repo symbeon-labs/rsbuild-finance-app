@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { useDialogBehavior } from "@/app/components/ui/dialog";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 type FeedbackCategory = "bug" | "improvement" | "compliment" | "other";
@@ -63,6 +64,8 @@ export function FeedbackModal({ organizationId, isOpen, onClose }: FeedbackModal
   const [feedbackList, setFeedbackList] = useState<FeedbackItem[]>([]);
   const [loading, setLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(isOpen, onClose, dialogRef);
 
   const supabase = createSupabaseBrowserClient();
 
@@ -182,7 +185,7 @@ export function FeedbackModal({ organizationId, isOpen, onClose }: FeedbackModal
       justifyContent: "center",
       zIndex: 1000
     }}>
-      <div className="modal-content" style={{
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Feedback" tabIndex={-1} className="modal-content" style={{
         background: "var(--surface)",
         borderRadius: "12px",
         width: "90%",
@@ -464,7 +467,7 @@ export function FeedbackModal({ organizationId, isOpen, onClose }: FeedbackModal
                         <span style={{
                           padding: "4px 8px",
                           borderRadius: "4px",
-                          fontSize: "11px",
+                          fontSize: "12px",
                           fontWeight: 600,
                           textTransform: "uppercase",
                           background: item.category === "bug" ? "rgba(220, 38, 38, 0.1)" :
@@ -481,7 +484,7 @@ export function FeedbackModal({ organizationId, isOpen, onClose }: FeedbackModal
                         <span style={{
                           padding: "4px 8px",
                           borderRadius: "4px",
-                          fontSize: "11px",
+                          fontSize: "12px",
                           background: item.status === "resolved" ? "rgba(34, 197, 94, 0.1)" :
                                      item.status === "in_progress" ? "rgba(59, 130, 246, 0.1)" :
                                      "rgba(107, 114, 128, 0.1)",
@@ -504,7 +507,7 @@ export function FeedbackModal({ organizationId, isOpen, onClose }: FeedbackModal
                           <strong>Resposta:</strong> {item.response_text}
                         </div>
                       )}
-                      <div style={{ fontSize: "11px", color: "var(--muted)" }}>
+                      <div style={{ fontSize: "12px", color: "var(--muted)" }}>
                         {new Date(item.created_at).toLocaleString("pt-BR")}
                       </div>
                     </div>

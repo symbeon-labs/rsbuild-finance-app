@@ -87,7 +87,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
           <button
             type="button"
             className="secondary-button"
-            style={{ padding: "4px 10px", fontSize: "11px" }}
+            style={{ padding: "4px 10px", fontSize: "12px" }}
             onClick={() => onNavigateToTab("baixas")}
           >
             Ver Títulos →
@@ -116,7 +116,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
               </span>
               <span
                 style={{
-                  fontSize: "9.5px",
+                  fontSize: "12px",
                   fontWeight: 700,
                   padding: "2px 6px",
                   borderRadius: "4px",
@@ -128,7 +128,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
               </span>
             </div>
 
-            <div style={{ fontSize: "11.5px", color: "var(--muted)", display: "flex", flexDirection: "column", gap: "4px" }}>
+            <div style={{ fontSize: "12px", color: "var(--muted)", display: "flex", flexDirection: "column", gap: "4px" }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>Entradas previstas:</span>
                 <strong style={{ color: "var(--green)" }}>+{formatCurrency(h.receivablesInWindow)}</strong>
@@ -142,7 +142,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
             </div>
 
             <div style={{ borderTop: "1px solid var(--line)", paddingTop: "8px" }}>
-              <div style={{ fontSize: "10.5px", color: "var(--muted)", marginBottom: "2px" }}>Saldo Projetado:</div>
+              <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "2px" }}>Saldo Projetado:</div>
               <div
                 style={{
                   fontSize: "16px",
@@ -153,7 +153,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
                 {formatCurrency(h.projectedBalance)}
               </div>
               {(cashFlowProjection.overdueReceivables > 0 || cashFlowProjection.overduePayables > 0) && (
-                <div style={{ fontSize: "10px", color: "var(--muted)", marginTop: "4px" }}>
+                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
                   c/ vencidos: <strong>{formatCurrency(h.projectedBalanceWithOverdue)}</strong>
                 </div>
               )}
@@ -162,7 +162,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
         ))}
       </div>
 
-      <div style={{ marginTop: "14px", fontSize: "11.5px", color: "var(--muted)" }}>
+      <div style={{ marginTop: "14px", fontSize: "12px", color: "var(--muted)" }}>
         {cashFlowProjection.hasPayablesData ? (
           <>
             ✓ <em>Nota de governança:</em> Projeção consolidada considerando{" "}

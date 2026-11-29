@@ -37,7 +37,7 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
           </div>
           <span
             style={{
-              fontSize: "11px",
+              fontSize: "12px",
               fontWeight: 700,
               padding: "5px 12px",
               borderRadius: "20px",
@@ -82,10 +82,10 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
             <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
               <div style={{ fontSize: "20px", marginBottom: "8px" }}>📦</div>
               <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Pedidos de Venda Decifrados</strong>
-              <p style={{ fontSize: "11.5px", color: "var(--muted)", margin: "4px 0 12px" }}>
+              <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
                 {orders.length} pedidos estruturados ({hubAcaiMetrics.totalBoxes} caixas) prontos para envio.
               </p>
-              <button className="secondary-button" style={{ fontSize: "11px", width: "100%" }} onClick={() => onNavigateToTab("pedidos-ha")}>
+              <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("pedidos-ha")}>
                 Revisar Pedidos WhatsApp
               </button>
             </div>
@@ -93,10 +93,10 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
             <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
               <div style={{ fontSize: "20px", marginBottom: "8px" }}>⇄</div>
               <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Conciliação Bancária &amp; Extratos</strong>
-              <p style={{ fontSize: "11.5px", color: "var(--muted)", margin: "4px 0 12px" }}>
+              <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
                 {records.length} lançamento(s) bancário(s) e {titles.length} título(s) carregados para conferência.
               </p>
-              <button className="secondary-button" style={{ fontSize: "11px", width: "100%" }} onClick={() => onNavigateToTab("conciliacao")}>
+              <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("conciliacao")}>
                 Abrir Conciliação Bancária
               </button>
             </div>
@@ -105,10 +105,10 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
           <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
             <div style={{ fontSize: "20px", marginBottom: "8px" }}>✓</div>
             <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Lote de Baixas Bancárias</strong>
-            <p style={{ fontSize: "11.5px", color: "var(--muted)", margin: "4px 0 12px" }}>
+            <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
               {readySettlements} títulos com correspondência pronta.
             </p>
-            <button className="secondary-button" style={{ fontSize: "11px", width: "100%" }} onClick={() => onNavigateToTab("baixas")}>
+            <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("baixas")}>
               Revisar Baixas &amp; Liquidações
             </button>
           </div>
@@ -116,10 +116,10 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
           <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
             <div style={{ fontSize: "20px", marginBottom: "8px" }}>🛡</div>
             <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Registro de Evidências de Entrega</strong>
-            <p style={{ fontSize: "11.5px", color: "var(--muted)", margin: "4px 0 12px" }}>
+            <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
               {evaluations.length} notas auditadas contra a Lei de Duplicatas Mercantis.
             </p>
-            <button className="secondary-button" style={{ fontSize: "11px", width: "100%" }} onClick={() => onNavigateToTab("canhotos")}>
+            <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("canhotos")}>
               Revisar Protocolo de Canhotos
             </button>
           </div>
@@ -155,7 +155,7 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
                   <tr key={i}>
                     <td>
                       <strong>NF-{ev.nfeNumber}</strong>
-                      <span style={{ display: "block", color: "var(--muted)", fontSize: "11px" }}>{ev.customerName}</span>
+                      <span style={{ display: "block", color: "var(--muted)", fontSize: "12px" }}>{ev.customerName}</span>
                     </td>
                     <td className="align-right font-semibold">{formatCurrency(ev.nfeAmount)}</td>
                     <td>
@@ -175,18 +175,18 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
                           : "Metadados incompletos · revisar"}
                       </span>
                     </td>
-                    <td style={{ fontSize: "11px", color: "var(--muted)", maxWidth: "300px" }}>{ev.reason}</td>
+                    <td style={{ fontSize: "12px", color: "var(--muted)", maxWidth: "300px" }}>{ev.reason}</td>
                     <td>
                       {ev.risk === "priority_review" ? (
-                        <span style={{ fontSize: "11px", color: "var(--rsbuild-terracotta)", fontWeight: 600 }}>
+                        <span style={{ fontSize: "12px", color: "var(--rsbuild-terracotta)", fontWeight: 600 }}>
                           Encaminhar para revisão prioritária
                         </span>
                       ) : ev.risk === "documentary_review" ? (
-                        <span style={{ fontSize: "11px", color: "var(--muted)", fontWeight: 600 }}>
+                        <span style={{ fontSize: "12px", color: "var(--muted)", fontWeight: 600 }}>
                           Completar metadados e revisar
                         </span>
                       ) : (
-                        <span style={{ fontSize: "11px", color: "var(--muted)", fontWeight: 600 }}>
+                        <span style={{ fontSize: "12px", color: "var(--muted)", fontWeight: 600 }}>
                           Conferir autenticidade da evidência
                         </span>
                       )}

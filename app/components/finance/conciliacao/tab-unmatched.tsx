@@ -176,7 +176,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                               />
                             </td>
                             <td>{formatDatePtBr(record.date)}</td>
-                            <td style={{ fontSize: "11px" }}>{record.description}</td>
+                            <td style={{ fontSize: "12px" }}>{record.description}</td>
                             <td><strong>{formatCurrency(record.amount)}</strong></td>
                             <td>{record.bankName || "-"}</td>
                             <td onClick={(e) => e.stopPropagation()}>
@@ -209,7 +209,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                   )}
                                 </div>
                               ) : (
-                                <span style={{ fontSize: "11px", color: "var(--muted)" }}>—</span>
+                                <span style={{ fontSize: "12px", color: "var(--muted)" }}>—</span>
                               )}
                             </td>
                           </tr>
@@ -223,13 +223,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                       <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                                         <span style={{ fontSize: "14px" }}>📑</span>
                                         <strong style={{ fontSize: "12px", color: "var(--ink)" }}>Títulos Omie Compatíveis (Receber &amp; Pagar)</strong>
-                                        <span className="badge badge-green" style={{ fontSize: "10px" }}>{titleCandidates.length} identificado(s)</span>
+                                        <span className="badge badge-green" style={{ fontSize: "12px" }}>{titleCandidates.length} identificado(s)</span>
                                       </div>
                                       {setSelectedTab && (
                                         <button
                                           type="button"
                                           className="text-button"
-                                          style={{ fontSize: "11px", color: "var(--rsbuild-terracotta)", fontWeight: 600 }}
+                                          style={{ fontSize: "12px", color: "var(--rsbuild-terracotta)", fontWeight: 600 }}
                                           onClick={() => setSelectedTab("titulos")}
                                         >
                                           Ver na Mesa de Títulos →
@@ -252,26 +252,26 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                                 <strong style={{ fontSize: "12px", color: isPayable ? "#dc2626" : "#059669" }}>
                                                   {formatCurrency(cand.title.balance ?? cand.title.amount)}
                                                 </strong>
-                                                <span className={`badge ${isPayable ? "badge-red" : "badge-green"}`} style={{ fontSize: "10px" }}>
+                                                <span className={`badge ${isPayable ? "badge-red" : "badge-green"}`} style={{ fontSize: "12px" }}>
                                                   {isPayable ? "A Pagar" : "A Receber"}
                                                 </span>
-                                                <span className="badge badge-blue" style={{ fontSize: "10px" }}>
+                                                <span className="badge badge-blue" style={{ fontSize: "12px" }}>
                                                   Venc: {formatDatePtBr(cand.title.dueDate)}
                                                 </span>
                                                 {cand.amountDifference !== 0 && (
-                                                  <span className="badge badge-amber" style={{ fontSize: "10px" }}>
+                                                  <span className="badge badge-amber" style={{ fontSize: "12px" }}>
                                                     dif. {formatCurrency(cand.amountDifference)}
                                                   </span>
                                                 )}
                                                 {cand.title.hasProof && (
-                                                  <span className="badge badge-green" style={{ fontSize: "10px" }}>✓ Canhoto Anexado</span>
+                                                  <span className="badge badge-green" style={{ fontSize: "12px" }}>✓ Canhoto Anexado</span>
                                                 )}
                                               </div>
-                                              <div style={{ fontSize: "11px", fontWeight: 600, marginTop: "4px" }}>
+                                              <div style={{ fontSize: "12px", fontWeight: 600, marginTop: "4px" }}>
                                                 Doc: {cand.title.documentNumber || "S/N"} · {cand.title.customerName}
                                               </div>
                                               {cand.notes && cand.notes.length > 0 && (
-                                                <div style={{ fontSize: "10px", color: "var(--muted)", marginTop: "2px" }}>
+                                                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
                                                   {cand.notes.join(" · ")}
                                                 </div>
                                               )}
@@ -280,7 +280,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                               <button
                                                 type="button"
                                                 className="primary-button"
-                                                style={{ fontSize: "11px", padding: "6px 12px", whiteSpace: "nowrap" }}
+                                                style={{ fontSize: "12px", padding: "6px 12px", whiteSpace: "nowrap" }}
                                                 onClick={async () => {
                                                   await onConfirmSingleTitleSettlement(cand.title.id, record.id);
                                                   setExpandedBankId(null);
@@ -300,7 +300,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                 {/* LANÇAMENTOS DE CONTA-CORRENTE OMIE */}
                                 {candidates.length > 0 && (
                                   <div>
-                                    <div style={{ fontSize: "11px", color: "var(--muted)", marginBottom: "8px" }}>
+                                    <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "8px" }}>
                                       Candidatos de conta-corrente Omie (valor, data, documento e descrição). A seleção carrega o par para conciliação auditada.
                                     </div>
                                     <div style={{ display: "grid", gap: "8px" }}>
@@ -315,13 +315,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                           <div style={{ minWidth: 0, flex: 1 }}>
                                             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                                               <strong style={{ fontSize: "12px" }}>{formatCurrency(candidate.omieRecord.amount)}</strong>
-                                              <span style={{ fontSize: "11px", color: "var(--muted)" }}>{formatDatePtBr(candidate.omieRecord.date)}</span>
+                                              <span style={{ fontSize: "12px", color: "var(--muted)" }}>{formatDatePtBr(candidate.omieRecord.date)}</span>
                                               {candidate.amountDifference !== 0 && (
                                                 <span className="badge badge-blue">dif. {formatCurrency(candidate.amountDifference)}</span>
                                               )}
                                               <span className="badge badge-green" title="Score de similaridade (0-130)">{candidate.score} pts</span>
                                             </div>
-                                            <div style={{ fontSize: "11px", marginTop: "4px" }}>
+                                            <div style={{ fontSize: "12px", marginTop: "4px" }}>
                                               {candidate.omieRecord.description}
                                               {candidate.omieRecord.documentNumber && (
                                                 <span style={{ color: "var(--muted)" }}> · doc {candidate.omieRecord.documentNumber}</span>
@@ -329,7 +329,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                             </div>
                                             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
                                               {candidate.evidence.map((item) => (
-                                                <span key={item} style={{ fontSize: "10px", color: "var(--muted)", border: "1px solid var(--line)", borderRadius: "4px", padding: "1px 6px" }}>{item}</span>
+                                                <span key={item} style={{ fontSize: "12px", color: "var(--muted)", border: "1px solid var(--line)", borderRadius: "4px", padding: "1px 6px" }}>{item}</span>
                                               ))}
                                             </div>
                                           </div>
@@ -425,7 +425,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                             />
                           </td>
                           <td>{formatDatePtBr(record.date)}</td>
-                          <td style={{ fontSize: "11px" }}>
+                          <td style={{ fontSize: "12px" }}>
                             <div>{record.description}</div>
                             {(candidate || isExact || isClose) && (
                               <span
@@ -478,7 +478,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
 
                   <span
                     style={{
-                      fontSize: "10px",
+                      fontSize: "12px",
                       fontWeight: 700,
                       color: "var(--rsbuild-terracotta)",
                       background: "var(--rsbuild-terracotta-soft)",

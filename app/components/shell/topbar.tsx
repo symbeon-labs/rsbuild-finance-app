@@ -3,6 +3,8 @@
 import { ALL_NAV_ITEMS, NavSection } from "@/app/types/workspace";
 import { getRoleMetadata } from "@/lib/permissions";
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
+import { DateField } from "@/app/components/ui/date-field";
+import { Icon } from "@/app/components/ui/rs-icon";
 
 interface TopbarProps {
   companyName: string;
@@ -73,11 +75,11 @@ export function Topbar({
               background: "var(--surface-raised, rgba(255,255,255,0.06))",
               borderRadius: "4px",
               border: "1px solid var(--line)",
-              fontSize: "11px"
+              fontSize: "12px"
             }}
             title={userFullTitle}
           >
-            <span style={{ fontSize: "10px", fontWeight: 700, color: "var(--rsbuild-terracotta)" }}>
+            <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta)" }}>
               {roleMeta.badge}
             </span>
             {displayUserText && (
@@ -107,20 +109,16 @@ export function Topbar({
 
             {period === "custom" && (
               <div className="date-range-container">
-                <input
-                  type="date"
+                <DateField
+                  label="Data inicial"
                   value={startDate || ""}
-                  onChange={(e) => onPeriodChange("custom", e.target.value, endDate)}
-                  title="Data inicial"
-                  aria-label="Data inicial"
+                  onChange={(iso) => onPeriodChange("custom", iso, endDate)}
                 />
-                <span style={{ fontSize: "11px", color: "var(--muted)" }}>até</span>
-                <input
-                  type="date"
+                <span style={{ fontSize: "12px", color: "var(--muted)" }}>até</span>
+                <DateField
+                  label="Data final"
                   value={endDate || ""}
-                  onChange={(e) => onPeriodChange("custom", startDate, e.target.value)}
-                  title="Data final"
-                  aria-label="Data final"
+                  onChange={(iso) => onPeriodChange("custom", startDate, iso)}
                 />
               </div>
             )}
@@ -132,32 +130,12 @@ export function Topbar({
           type="button"
           className="theme-toggle-btn"
           onClick={onToggleTheme}
-          title={theme === "dark" ? "Alternar para Modo Sand (Claro)" : "Alternar para Modo Dark (Escuro)"}
-          aria-label="Alternar tema visual"
+          aria-pressed={theme === "dark"}
+          title={theme === "dark" ? "Tema escuro ativo. Alternar para o tema claro." : "Tema claro ativo. Alternar para o tema escuro."}
+          aria-label={theme === "dark" ? "Tema escuro" : "Tema claro"}
         >
-          {theme === "dark" ? (
-            <>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="5" />
-                <line x1="12" y1="1" x2="12" y2="3" />
-                <line x1="12" y1="21" x2="12" y2="23" />
-                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-                <line x1="1" y1="12" x2="3" y2="12" />
-                <line x1="21" y1="12" x2="23" y2="12" />
-                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-              </svg>
-              <span>Sand</span>
-            </>
-          ) : (
-            <>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
-              <span>Dark</span>
-            </>
-          )}
+          <Icon name={theme === "dark" ? "moon" : "sun"} />
+          <span>{theme === "dark" ? "Escuro" : "Claro"}</span>
         </button>
 
         {/* Botão para Reset de Dados da Sessão */}
@@ -194,7 +172,7 @@ export function Topbar({
             background: "var(--rsbuild-terracotta-soft, rgba(181, 88, 60, 0.10))",
             color: "var(--rsbuild-terracotta, #B5583C)",
             cursor: "pointer",
-            fontSize: "11px",
+            fontSize: "12px",
             fontWeight: 750,
             letterSpacing: "0.02em",
             transition: "background 160ms ease, box-shadow 160ms ease, transform 160ms ease"

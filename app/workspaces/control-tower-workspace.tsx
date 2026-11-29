@@ -123,6 +123,7 @@ export default function ControlTowerWorkspace({
     } catch {}
     if (typeof document !== "undefined") {
       document.documentElement.setAttribute("data-theme", next);
+      applyBrandColor(brandColor);
     }
   }
 
@@ -359,6 +360,7 @@ export default function ControlTowerWorkspace({
               onNavigateToTab={navigateTo}
               userRole={effectiveRole}
               userFullName={userFullName}
+              organizations={availableOrganizations}
             />
           )}
           {!isProjectCollaborator && section === "auditoria" && (
@@ -388,6 +390,7 @@ export default function ControlTowerWorkspace({
         currentOrgId={currentOrgId}
         currentOrgRealId={organizationId}
         availableOrganizationSlugs={availableOrganizationSlugs}
+        organizations={availableOrganizations}
         isSuperAdmin={isSuperAdmin}
         canManageModules={isPlatformAdministrator}
         enabledModules={enabledModules}
@@ -400,6 +403,7 @@ export default function ControlTowerWorkspace({
         developerAccessAllowed={isDeveloperAuthorized}
         currentOrgId={organizationId}
         currentOrgSlug={organizationSlug}
+        organizations={availableOrganizations}
         realUserEmail={currentUserEmail}
         realRole={membershipRole}
         simulatedRole={simulatedRole}

@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
+import { DateField } from "@/app/components/ui/date-field";
 
 type Intelligence = { id:string; name:string; intelligence_type:string; provider:string; status:string; legacy_agent_id:string|null };
 type Organization = { id:string; slug:string; display_name:string };
@@ -25,6 +27,7 @@ export function IntelligenceGovernancePanel() {
   const [credential,setCredential]=useState("");
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
+  const [pendingRevoke,setPendingRevoke]=useState<string|null>(null);
 
   const refresh=useCallback(async()=>{
     const r=await fetch("/api/intelligence-assignments",{cache:"no-store"});
@@ -54,7 +57,6 @@ export function IntelligenceGovernancePanel() {
     }catch(e){setMessage(e instanceof Error?e.message:"Falha ao atribuir")}finally{setBusy(false)}
   }
   async function revoke(id:string){
-    if(!window.confirm("Revogar esta atribuição?"))return;
     setBusy(true);setMessage("");
     try{const r=await fetch("/api/intelligence-assignments?id="+encodeURIComponent(id),{method:"DELETE"});const j=await r.json();if(!r.ok)throw new Error(j.error||"Falha ao revogar");setMessage("Atribuição revogada e auditada.");await refresh()}
     catch(e){setMessage(e instanceof Error?e.message:"Falha ao revogar")}finally{setBusy(false)}
@@ -74,7 +76,7 @@ export function IntelligenceGovernancePanel() {
 
   const field={display:"grid",gap:5,color:"var(--muted)",fontSize:11} as const;
   const input={width:"100%",minWidth:0} as const;
-  return <section className="card cockpit-card" style={{padding:20,display:"grid",gap:16}}>
+  return <><section className="card cockpit-card" style={{padding:20,display:"grid",gap:16}}>
     <header><div className="eyebrow">SYMBEON · INTELLIGENCE GOVERNANCE</div><h2 style={{margin:"5px 0",fontSize:18,color:"var(--ink)"}}>Atribuição, autorização e conexão</h2><p style={{margin:0,fontSize:12,color:"var(--muted)",lineHeight:1.6}}>Atribuição aprovada é pré-requisito para cadastrar credenciais. Isso não executa nem testa o agente.</p></header>
     {message&&<div className="notice" role="status">{message}</div>}
     <div style={{display:"grid",gap:10}}>
@@ -84,7 +86,7 @@ export function IntelligenceGovernancePanel() {
         <label style={field}>ORGANIZAÇÃO<select style={input} value={organizationId} onChange={e=>setOrganizationId(e.target.value)}><option value="">Selecione</option>{organizations.map(o=><option key={o.id} value={o.id}>{o.display_name}</option>)}</select></label>
         <label style={field}>MODALIDADE<select style={input} value={accessMode} onChange={e=>setAccessMode(e.target.value)}><option value="internal">Interno</option><option value="beta">Beta</option><option value="contractual">Contratual</option></select></label>
         <label style={field}>AMBIENTE<select style={input} value={environment} onChange={e=>setEnvironment(e.target.value)}><option value="qa">QA</option><option value="sandbox">Sandbox</option></select></label>
-        <label style={field}>VALIDADE (OPCIONAL)<input style={input} type="date" value={expiresAt} onChange={e=>setExpiresAt(e.target.value)}/></label>
+        <label style={field}>VALIDADE (OPCIONAL)<DateField label="Validade" value={expiresAt} onChange={setExpiresAt}/></label>
       </div>
       <div><button className="primary-button" type="button" disabled={busy||!intelligenceId||!organizationId} onClick={()=>void assign()}>{busy?"Processando…":"Aprovar atribuição"}</button></div>
     </div>
@@ -94,7 +96,7 @@ export function IntelligenceGovernancePanel() {
         const item=items.find(i=>i.id===a.intelligence_id), org=organizations.find(o=>o.id===a.organization_id);
         return <article key={a.id} style={{border:"1px solid var(--line)",borderRadius:8,padding:12,display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
           <div><strong style={{fontSize:12,color:"var(--ink)"}}>{item?.name||"Inteligência"}</strong><div style={{fontSize:11,color:"var(--muted)",marginTop:3}}>{org?.display_name||"Organização"} · {a.access_mode} · {a.environments.join(", ")} · {a.status}</div>{a.expires_at&&<div style={{fontSize:10,color:"var(--muted)"}}>Válida até {new Date(a.expires_at).toLocaleDateString("pt-BR")}</div>}</div>
-          {a.status==="active"&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void revoke(a.id)}>Revogar</button>}
+          {a.status==="active"&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>setPendingRevoke(a.id)}>Revogar</button>}
         </article>
       }):<p style={{margin:0,fontSize:12,color:"var(--muted)"}}>Nenhuma atribuição cadastrada.</p>}
     </div>
@@ -116,5 +118,7 @@ export function IntelligenceGovernancePanel() {
         {connections.length?connections.map(c=>{const i=items.find(x=>x.id===c.intelligence_id),o=organizations.find(x=>x.id===c.organization_id);return <div key={c.id} style={{fontSize:11,color:"var(--muted)",display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><span>{i?.name||"Inteligência"} · {o?.display_name||"Organização"} · {c.provider} · {c.credential_hint} · {c.status}</span>{c.status!=="disabled"&&<button type="button" className="secondary-button" disabled={busy} onClick={async()=>{setBusy(true);try{const r=await fetch("/api/intelligence-connections?id="+encodeURIComponent(c.id),{method:"DELETE"});const j=await r.json();if(!r.ok)throw new Error(j.error||"Falha ao desativar");setMessage("Conexão desativada e auditada.");await refresh()}catch(e){setMessage(e instanceof Error?e.message:"Falha ao desativar")}finally{setBusy(false)}}}>Desativar</button>}</div>}):<span style={{fontSize:11,color:"var(--muted)"}}>Nenhuma conexão configurada.</span>}
       </div>
     </div>
-  </section>;
+  </section>
+  <ConfirmDialog open={pendingRevoke!==null} title="Revogar esta atribuição?" description="A organização deixa de estar autorizada a usar esta inteligência." confirmLabel="Revogar" onConfirm={()=>{if(pendingRevoke)void revoke(pendingRevoke)}} onClose={()=>setPendingRevoke(null)} />
+  </>;
 }

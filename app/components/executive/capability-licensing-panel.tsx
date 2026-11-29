@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { getCapabilityLicensingData, setCapabilityLicense } from "@/app/actions/capability-licenses";
 import { formatDateTimePtBr, toDateInputValue } from "@/lib/date-format";
+import { DateField } from "@/app/components/ui/date-field";
 
 type CatalogItem = { capability_key: string; display_name: string; description: string };
 type Organization = { id: string; display_name: string; slug: string };
@@ -153,7 +154,7 @@ export function CapabilityLicensingPanel() {
                       </div>
                       <label style={{ display: "grid", gap: 5, maxWidth: 240, color: "var(--muted)", fontSize: 10, fontWeight: 700 }}>
                         VALIDADE ATÉ (OPCIONAL)
-                        <input type="date" value={draft.expiresAt} onChange={(event) => updateDraft(capability.capability_key, { expiresAt: event.target.value })} style={{ height: 36, border: "1px solid var(--line)", borderRadius: 6, padding: "0 8px", background: "var(--bg)", color: "var(--ink)" }} />
+                        <DateField label="Validade da licença" value={draft.expiresAt} onChange={(iso) => updateDraft(capability.capability_key, { expiresAt: iso })} />
                       </label>
                     </div>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

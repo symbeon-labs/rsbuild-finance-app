@@ -179,11 +179,11 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
             <span
               style={{
-                fontSize: "10px",
+                fontSize: "12px",
                 fontWeight: 800,
                 letterSpacing: "0.8px",
                 textTransform: "uppercase",
-                background: "var(--rsbuild-terracotta)",
+                background: "var(--accent-action)",
                 color: "#FFFFFF",
                 padding: "2px 8px",
                 borderRadius: "4px"
@@ -191,7 +191,7 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
             >
               Governança &amp; Identidade
             </span>
-            <span style={{ fontSize: "11px", color: "var(--muted)" }}>UUID Multi-Tenant Isolado</span>
+            <span style={{ fontSize: "12px", color: "var(--muted)" }}>UUID Multi-Tenant Isolado</span>
           </div>
           <h2 style={{ fontSize: "22px", fontWeight: 700, margin: "2px 0 4px", color: "var(--ink)" }}>
             {organizationName}
@@ -202,10 +202,10 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <span style={{ fontSize: "11px", color: "var(--muted)" }}>Sua alçada:</span>
+          <span style={{ fontSize: "12px", color: "var(--muted)" }}>Sua alçada:</span>
           <span
             style={{
-              fontSize: "11px",
+              fontSize: "12px",
               fontWeight: 700,
               padding: "4px 10px",
               borderRadius: "20px",
@@ -275,7 +275,7 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
               message.type === "success"
                 ? "#059669"
                 : message.type === "error"
-                ? "#DC2626"
+                ? "var(--red)"
                 : "var(--rsbuild-terracotta)"
           }}
         >
@@ -404,7 +404,7 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
                     <strong style={{ fontSize: "12px", color: "var(--ink)" }}>{info.label}</strong>
                     <span
                       style={{
-                        fontSize: "10px",
+                        fontSize: "12px",
                         fontWeight: 700,
                         padding: "2px 8px",
                         borderRadius: "12px",
@@ -415,7 +415,7 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
                       {key.toUpperCase()}
                     </span>
                   </div>
-                  <p style={{ fontSize: "11px", color: "var(--muted)", margin: 0, lineHeight: 1.4 }}>
+                  <p style={{ fontSize: "12px", color: "var(--muted)", margin: 0, lineHeight: 1.4 }}>
                     {info.desc}
                   </p>
                 </div>
@@ -434,7 +434,7 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
               <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--ink)" }}>
                 Pré-visualização do Banner (Live Preview)
               </span>
-              <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+              <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                 Proporção Panorâmica 21:9 · Altura de exibição adaptável
               </span>
             </div>
@@ -493,7 +493,7 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
                 document.getElementById("rsbuild-banner-file-input")?.click();
               }}
               style={{
-                borderColor: isDragging ? "var(--rsbuild-terracotta)" : undefined,
+                borderColor: isDragging ? "var(--accent-action)" : undefined,
                 background: isDragging ? "var(--rsbuild-terracotta-soft)" : undefined
               }}
             >
@@ -508,7 +508,7 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
               <strong style={{ fontSize: "13px", color: "var(--ink)" }}>
                 {file ? file.name : "Clique para selecionar ou arraste o banner da empresa"}
               </strong>
-              <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+              <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                 Formatos suportados: PNG, JPG ou WEBP (Resolução recomendada: 1920x480px)
               </span>
             </div>
@@ -533,7 +533,7 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
                 type="button"
                 onClick={handleResetFraming}
                 className="secondary-button"
-                style={{ height: "28px", fontSize: "11px", padding: "0 10px" }}
+                style={{ height: "28px", fontSize: "12px", padding: "0 10px" }}
               >
                 Restaurar Padrão (50% / 50%)
               </button>

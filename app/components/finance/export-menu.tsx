@@ -109,7 +109,7 @@ export function ExportMenu({ target, onExport, disabled = false, className = "",
         style={{ display: "flex", alignItems: "center", gap: "6px" }}
       >
         📥 Exportar
-        <span style={{ fontSize: "10px" }}>{isOpen ? "▲" : "▼"}</span>
+        <span style={{ fontSize: "12px" }}>{isOpen ? "▲" : "▼"}</span>
       </button>
 
       {isOpen && (
@@ -132,7 +132,7 @@ export function ExportMenu({ target, onExport, disabled = false, className = "",
             style={{
               padding: "8px 12px",
               borderBottom: "1px solid var(--line)",
-              fontSize: "11px",
+              fontSize: "12px",
               fontWeight: 600,
               color: "var(--muted)",
               textTransform: "uppercase",
@@ -147,7 +147,7 @@ export function ExportMenu({ target, onExport, disabled = false, className = "",
                 style={{
                   padding: "8px 12px",
                   borderBottom: "1px solid var(--line)",
-                  fontSize: "11px",
+                  fontSize: "12px",
                   fontWeight: 600,
                   color: "var(--muted)",
                   textTransform: "uppercase",
@@ -179,9 +179,9 @@ export function ExportMenu({ target, onExport, disabled = false, className = "",
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink)" }}>
                       {option.label}
-                      {option.format === defaultErp && <span style={{ marginLeft: "6px", fontSize: "10px", color: "var(--rsbuild-terracotta)" }}>⭐</span>}
+                      {option.format === defaultErp && <span style={{ marginLeft: "6px", fontSize: "12px", color: "var(--rsbuild-terracotta)" }}>⭐</span>}
                     </div>
-                    <div style={{ fontSize: "11px", color: "var(--muted)" }}>
+                    <div style={{ fontSize: "12px", color: "var(--muted)" }}>
                       {option.description}
                     </div>
                   </div>
@@ -229,7 +229,7 @@ export function ExportMenu({ target, onExport, disabled = false, className = "",
                   <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink)" }}>
                     {option.label}
                   </div>
-                  <div style={{ fontSize: "11px", color: "var(--muted)" }}>
+                  <div style={{ fontSize: "12px", color: "var(--muted)" }}>
                     {option.description}
                   </div>
                 </div>

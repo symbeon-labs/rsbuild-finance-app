@@ -64,7 +64,7 @@ export function ProvenanceBadge({ provenance, showDetails = false }: ProvenanceB
           ...getBadgeStyle(),
           padding: "4px 8px",
           borderRadius: "12px",
-          fontSize: "11px",
+          fontSize: "12px",
           fontWeight: 600,
           display: "inline-flex",
           alignItems: "center",
@@ -90,7 +90,7 @@ export function ProvenanceBadge({ provenance, showDetails = false }: ProvenanceB
             border: "1px solid var(--line)",
             borderRadius: "8px",
             boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-            fontSize: "11px",
+            fontSize: "12px",
             minWidth: "200px",
             zIndex: 1000
           }}
@@ -138,7 +138,7 @@ export function ReverseImportAlert({ result, onDismiss }: ReverseImportAlertProp
         marginBottom: "16px",
         borderRadius: "8px",
         background: result.isRoundTrip ? "var(--rsbuild-terracotta-soft)" : "var(--bg)",
-        border: `1px solid ${result.isRoundTrip ? "var(--rsbuild-terracotta)" : "var(--line)"}`,
+        border: `1px solid ${result.isRoundTrip ? "var(--accent-action)" : "var(--line)"}`,
         display: "flex",
         alignItems: "flex-start",
         gap: "12px"

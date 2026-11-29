@@ -262,7 +262,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               <span className="torre-action-tile-icon" aria-hidden="true">⇄</span>
               <div>
                 <strong style={{ display: "block", fontSize: "13px" }}>Ir para Conciliação</strong>
-                <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                   Conferência multibanco de extratos
                 </span>
               </div>
@@ -279,7 +279,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               <span className="torre-action-tile-icon" aria-hidden="true">✓</span>
               <div>
                 <strong style={{ display: "block", fontSize: "13px" }}>Revisar Baixas &amp; Títulos</strong>
-                <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                   {readySettlements} título(s) candidato(s)
                 </span>
               </div>
@@ -296,7 +296,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               <span className="torre-action-tile-icon" aria-hidden="true">🛡</span>
               <div>
                 <strong style={{ display: "block", fontSize: "13px" }}>Protocolo de Canhotos</strong>
-                <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                   {documentaryReviewCount} evidência(s) registrada(s)
                 </span>
               </div>
@@ -320,7 +320,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                 <strong>{rec.action}</strong>
                 <span
                   style={{
-                    fontSize: "9px",
+                    fontSize: "12px",
                     fontWeight: 700,
                     padding: "2px 7px",
                     borderRadius: "4px",
@@ -386,7 +386,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                     <span className="torre-liquidity-box-indicator" aria-hidden="true" />
                     Caixa Livre (Giro Operacional)
                   </span>
-                  <span className="subtle-tag" style={{ fontSize: "10px" }}>{liquidityClassification.freePercentage}%</span>
+                  <span className="subtle-tag" style={{ fontSize: "12px" }}>{liquidityClassification.freePercentage}%</span>
                 </div>
                 <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.operationalFree)}</div>
                 <div className="torre-liquidity-box-sub">Disponível para pagamentos imediatos de fornecedores e despesas (Itaú, Inter, Caixinha e Safra).</div>
@@ -398,7 +398,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                     <span className="torre-liquidity-box-indicator" aria-hidden="true" />
                     Reserva Estratégica (XP)
                   </span>
-                  <span className="subtle-tag" style={{ fontSize: "10px" }}>{liquidityClassification.reservePercentage}%</span>
+                  <span className="subtle-tag" style={{ fontSize: "12px" }}>{liquidityClassification.reservePercentage}%</span>
                 </div>
                 <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.strategicReserve)}</div>
                 <div className="torre-liquidity-box-sub">Fundo de liquidez e aplicações protegidas para contingências patrimoniais e folha.</div>
@@ -410,7 +410,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                     <span className="torre-liquidity-box-indicator" aria-hidden="true" />
                     Contas Vinculadas (BNB)
                   </span>
-                  <span className="subtle-tag" style={{ fontSize: "10px" }}>{liquidityClassification.lockedPercentage}%</span>
+                  <span className="subtle-tag" style={{ fontSize: "12px" }}>{liquidityClassification.lockedPercentage}%</span>
                 </div>
                 <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.lockedFinancing)}</div>
                 <div className="torre-liquidity-box-sub">Destinação restrita aos financiamentos L2P e RRT. Não movimentar para o giro diário.</div>
@@ -538,7 +538,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   }}
                 />
               </div>
-              <span style={{ fontSize: "10px", color: "var(--muted)", marginTop: "3px", display: "block" }}>
+              <span style={{ fontSize: "12px", color: "var(--muted)", marginTop: "3px", display: "block" }}>
                 {deliveryMetrics.provenCount} de {deliveryMetrics.totalInvoices} registros com metadados completos; arquivos não autenticados.
               </span>
             </div>
@@ -558,7 +558,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   }}
                 />
               </div>
-              <span style={{ fontSize: "10px", color: "var(--muted)", marginTop: "3px", display: "block" }}>
+              <span style={{ fontSize: "12px", color: "var(--muted)", marginTop: "3px", display: "block" }}>
                 {incompleteEvidenceCount} registro(s) sem metadados completos; revisar antes de qualquer decisão operacional.
               </span>
             </div>

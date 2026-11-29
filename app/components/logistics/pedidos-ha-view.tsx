@@ -39,7 +39,7 @@ export function PedidosHaView({
       <div className="page-heading">
         <div>
           <div className="eyebrow">OPERAÇÃO DE VENDAS & EXPEDIÇÃO</div>
-          <h1>Padronizador Inteligente de Pedidos WhatsApp</h1>
+          <h1>Pedidos</h1>
           <p>
             Conversão automática de texto livre em pedidos estruturados com grade de produtos, quantidades e contagem de volumes para expedição.
           </p>
@@ -93,7 +93,7 @@ export function PedidosHaView({
             </div>
             <button
               className="secondary-button"
-              style={{ fontSize: "10px", padding: "6px 10px" }}
+              style={{ fontSize: "12px", padding: "6px 10px" }}
               onClick={onLoadExample}
             >
               Carregar Exemplo Real
@@ -157,7 +157,7 @@ export function PedidosHaView({
             <div>
               <div style={{ marginBottom: "12px", fontSize: "12px" }}>
                 <strong>Cliente:</strong> {parsedPreview.customerName}
-                <span style={{ display: "block", color: "var(--muted)", fontSize: "11px", marginTop: "2px" }}>
+                <span style={{ display: "block", color: "var(--muted)", fontSize: "12px", marginTop: "2px" }}>
                   Condição: {parsedPreview.paymentMethod.replace("_", " ").toUpperCase()} · Total: {parsedPreview.totalBoxes} caixas · {formatCurrency(parsedPreview.totalAmount)}
                 </span>
               </div>
@@ -177,7 +177,7 @@ export function PedidosHaView({
                       <tr key={idx}>
                         <td>
                           <strong>{it.flavor}</strong>{" "}
-                          <span style={{ fontSize: "10px", color: "var(--muted)" }}>({it.productName})</span>
+                          <span style={{ fontSize: "12px", color: "var(--muted)" }}>({it.productName})</span>
                         </td>
                         <td className="align-right">{it.quantity}</td>
                         <td className="align-right font-semibold">{it.boxesTotal} cx</td>
@@ -242,7 +242,7 @@ export function PedidosHaView({
                           <span
                             key={i}
                             style={{
-                              fontSize: "10px",
+                              fontSize: "12px",
                               background: "var(--surface-raised, #F1F5F9)",
                               color: "var(--ink)",
                               padding: "3px 7px",
