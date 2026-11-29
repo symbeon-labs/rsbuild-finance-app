@@ -1336,8 +1336,8 @@ export default function OperationalWorkspace({
               await persistImportedTitles(mappedTitles);
               setPendingMapperFile(null);
             } catch (error) {
+              // Mantém o mapeador aberto para permitir correção/repetição após falha de persistência.
               setNotice(error instanceof Error ? error.message : "Falha ao importar títulos.");
-              setPendingMapperFile(null);
             }
           }}
         />
