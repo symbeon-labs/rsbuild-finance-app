@@ -44,12 +44,15 @@ export function SuggestionRewardsBadge({ organizationId }: { organizationId: str
         if (!user) return;
 
         // Load stats
-        const { data: statsData } = await supabase
+        const { data: statsData, error: statsError } = await supabase
           .from("user_suggestion_stats")
           .select("*")
           .eq("organization_id", organizationId)
           .eq("user_id", user.id)
-          .single();
+          .maybeSingle();
+        if (statsError && statsError.code !== "PGRST116") {
+          return;
+        }
 
         if (statsData) {
           setStats(statsData as UserSuggestionStats);
@@ -89,7 +92,7 @@ export function SuggestionRewardsBadge({ organizationId }: { organizationId: str
       style={{
         position: "fixed",
         bottom: "90px",
-        right: "24px",
+        left: "24px",
         zIndex: 999,
         background: "var(--surface)",
         border: "1px solid var(--line)",
@@ -120,7 +123,7 @@ export function SuggestionRewardsBadge({ organizationId }: { organizationId: str
           <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--ink)" }}>
             {rewardMeta?.label || "Reconhecimento"}
           </div>
-          <div style={{ fontSize: "10px", color: "var(--muted)" }}>
+          <div style={{ fontSize: "12px", color: "var(--muted)" }}>
             {stats.total_rewards} recompensa(s)
           </div>
         </div>
@@ -133,7 +136,7 @@ export function SuggestionRewardsBadge({ organizationId }: { organizationId: str
       {isExpanded && (
         <div style={{ padding: "12px 16px" }}>
           <div style={{ marginBottom: "12px" }}>
-            <div style={{ fontSize: "11px", color: "var(--muted)", marginBottom: "4px" }}>
+            <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "4px" }}>
               Suas Contribuições
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
@@ -141,20 +144,20 @@ export function SuggestionRewardsBadge({ organizationId }: { organizationId: str
                 <div style={{ fontSize: "16px", fontWeight: 700, color: "var(--ink)" }}>
                   {stats.total_suggestions}
                 </div>
-                <div style={{ fontSize: "10px", color: "var(--muted)" }}>Total</div>
+                <div style={{ fontSize: "12px", color: "var(--muted)" }}>Total</div>
               </div>
               <div>
                 <div style={{ fontSize: "16px", fontWeight: 700, color: "var(--ink)" }}>
                   {stats.resolved_suggestions}
                 </div>
-                <div style={{ fontSize: "10px", color: "var(--muted)" }}>Resolvidas</div>
+                <div style={{ fontSize: "12px", color: "var(--muted)" }}>Resolvidas</div>
               </div>
             </div>
           </div>
 
           {recentRewards.length > 0 && (
             <div>
-              <div style={{ fontSize: "11px", color: "var(--muted)", marginBottom: "8px" }}>
+              <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "8px" }}>
                 Últimas Recompensas
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -170,13 +173,13 @@ export function SuggestionRewardsBadge({ organizationId }: { organizationId: str
                         padding: "8px",
                         background: "var(--bg)",
                         borderRadius: "6px",
-                        fontSize: "11px"
+                        fontSize: "12px"
                       }}
                     >
                       <span style={{ fontSize: "16px" }}>{meta?.icon || "🏅"}</span>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 600 }}>{meta?.label || reward.reward_value}</div>
-                        <div style={{ color: "var(--muted)", fontSize: "10px" }}>
+                        <div style={{ color: "var(--muted)", fontSize: "12px" }}>
                           {new Date(reward.granted_at).toLocaleDateString("pt-BR")}
                         </div>
                       </div>
@@ -188,7 +191,7 @@ export function SuggestionRewardsBadge({ organizationId }: { organizationId: str
           )}
 
           <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px solid var(--line)" }}>
-            <div style={{ fontSize: "10px", color: "var(--muted)", textAlign: "center" }}>
+            <div style={{ fontSize: "12px", color: "var(--muted)", textAlign: "center" }}>
               Suas sugestões ajudam a melhorar o RSBUILD
             </div>
           </div>
