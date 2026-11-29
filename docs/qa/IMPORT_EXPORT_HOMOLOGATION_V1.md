@@ -45,7 +45,9 @@ Comprovar cada fluxo de importação e exportação do RSBUILD Finance App no am
 ## Alterações desta PR
 
 - Exportação de lote de baixas passa a validar a resposta da configuração ERP, tratar exceções e rejeitar conteúdo vazio.
-- Download OFX e CSV de baixas mantêm a URL temporária até depois do início do download.
+- Downloads OFX e CSV mantêm a URL temporária até depois do início do download.
+- Exportações CSV de baixas, canhotos e pedidos Omie usam UTF-8 com BOM, validam conteúdo não vazio e apresentam falhas de geração sem anunciar sucesso.
+- O BOM da exportação de baixas é o caractere U+FEFF, não uma sequência textual escapada.
 - Importação de canhotos passa a capturar erros de leitura/parsing, validar resultado vazio e confirmar a releitura antes de anunciar sucesso.
 - Texto da tela de canhotos passa a refletir que a API persiste os registros no banco da organização.
 
