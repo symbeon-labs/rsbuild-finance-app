@@ -8,7 +8,7 @@ on:
         required: true
         type: string
   pull_request:
-    branches: [main, feat/finance-payables-foundation, feat/controlled-agent-integrations-v1, fix/dre-review-visibility]
+    branches: [main, feat/finance-payables-foundation, feat/controlled-agent-integrations-v1, fix/dre-review-visibility, feat/finance-payable-receivable-ingestion]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "app/**"
