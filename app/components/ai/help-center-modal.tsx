@@ -215,20 +215,16 @@ export function HelpCenterModal({
 
         <div className="help-center-context"><span>VOCÊ ESTÁ EM</span><strong>{currentContextArticle?.title || "Workspace"}</strong><button type="button" onClick={() => { setActivePanel("guides"); setSelectedId(contextualArticleId || null); }}>Ajuda deste módulo →</button></div>
         <nav className="help-center-sections" aria-label="Seções da central de ajuda"><button type="button" className={activePanel === "guides" ? "is-active" : ""} onClick={() => setActivePanel("guides")}>Guias</button><button type="button" className={activePanel === "indicators" ? "is-active" : ""} onClick={() => { setActivePanel("indicators"); setSelectedId(null); }}>Indicadores e estados</button><button type="button" className={activePanel === "faq" ? "is-active" : ""} onClick={() => { setActivePanel("faq"); setSelectedId(null); }}>FAQ e diagnóstico</button><button type="button" className={activePanel === "history" ? "is-active" : ""} onClick={() => { setActivePanel("history"); setSelectedId(null); }}>Histórico</button></nav>
-        {activePanel === "guides" && <div className="help-center-search">
-          <span aria-hidden="true">⌕</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por assunto, tarefa ou dúvida…" aria-label="Buscar na central de ajuda" />
-          {query && <button type="button" onClick={() => setQuery("")}>Limpar</button>}
-        </div>
-
-        </div>}
-        {activePanel === "guides" && <nav className="help-center-filters" aria-label="Filtrar guias por perfil">
-          {FILTERS.map((filter) => (
-            <button key={filter} type="button" className={audience === filter ? "is-active" : ""} onClick={() => setAudience(filter)} aria-pressed={audience === filter}>{filter}</button>
-          ))}
-        </nav>
-
-        </nav>}
+        {activePanel === "guides" && <>
+          <div className="help-center-search">
+            <span aria-hidden="true">⌕</span>
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por assunto, tarefa ou dúvida…" aria-label="Buscar na central de ajuda" />
+            {query && <button type="button" onClick={() => setQuery("")}>Limpar</button>}
+          </div>
+          <nav className="help-center-filters" aria-label="Filtrar guias por perfil">
+            {FILTERS.map((filter) => <button key={filter} type="button" className={audience === filter ? "is-active" : ""} onClick={() => setAudience(filter)} aria-pressed={audience === filter}>{filter}</button>)}
+          </nav>
+        </>}
         <div className="help-center-body">
           {activePanel === "indicators" ? (<div className="help-center-reference"><h3>Como interpretar os indicadores</h3><div className="help-center-reference-grid">{KPI_GLOSSARY.map((item) => <article key={item.term}><strong>{item.term}</strong><p>{item.meaning}</p><small>Referência: {item.source}</small></article>)}</div><h3>Estados dos dados</h3><div className="help-center-state-list">{DATA_STATES.map((item) => <article key={item.state}><strong>{item.state}</strong><p>{item.meaning}</p><small>Ação recomendada: {item.action}</small></article>)}</div></div>) : activePanel === "faq" ? (<div className="help-center-reference"><h3>Perguntas frequentes</h3>{FAQS.map((item,index) => <article className="help-center-faq" key={item.q}><button type="button" aria-expanded={expandedFaq === index} onClick={() => setExpandedFaq(expandedFaq === index ? null : index)}><strong>{item.q}</strong><span>{expandedFaq === index ? "−" : "+"}</span></button>{expandedFaq === index && <p>{item.a}</p>}</article>)}<h3>Diagnóstico rápido</h3><div className="help-center-diagnostic"><strong>Antes de abrir um chamado, reúna:</strong><ol><li>Organização e módulo.</li><li>Período, conta e filtros utilizados.</li><li>Etapa executada e horário aproximado.</li><li>Mensagem de erro e identificador do registro ou lote.</li><li>Captura sem dados pessoais ou bancários desnecessários.</li></ol><p>Não envie senhas, tokens ou credenciais bancárias em canais abertos.</p></div></div>) : activePanel === "history" ? (<div className="help-center-reference"><h3>Histórico de atualizações</h3>{GUIDE_CHANGELOG.map((item) => <article className="help-center-version" key={item.version}><div><strong>v{item.version}</strong><time>{item.date}</time></div><b>{item.title}</b><p>{item.changes}</p></article>)}</div>) : selected ? (
             <article className="help-center-article">
@@ -245,7 +241,7 @@ export function HelpCenterModal({
                 <button type="button" className="help-center-tour" onClick={() => onStartTour(selected.tourId!)}>Iniciar orientação na tela <span>→</span></button>
               )}
             </article>
-          ) : (
+          ) : activePanel === "guides" ? (
             <>
               <div className="help-center-results"><strong>{filtered.length} {filtered.length === 1 ? "guia encontrado" : "guias encontrados"}</strong><span>Selecione um assunto para consultar as instruções.</span></div>
               <div className="help-center-grid">
