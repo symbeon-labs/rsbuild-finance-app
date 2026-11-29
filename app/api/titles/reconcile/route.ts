@@ -35,6 +35,7 @@ export async function POST(request: Request) {
       const { data, error } = await supabase.from(table)
         .select(columns.join(","))
         .eq("organization_id", organizationId)
+        .order("id", { ascending: true })
         .range(offset, offset + pageSize - 1);
       if (error) return { data: null as T[] | null, error };
       const page = (data ?? []) as T[];
