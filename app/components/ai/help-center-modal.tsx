@@ -172,7 +172,7 @@ export function HelpCenterModal({
   const [query, setQuery] = useState("");
   const [audience, setAudience] = useState<(typeof FILTERS)[number]>("Todos");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const tours = useMemo(() => new Map<string, GuideConfig>(getAllGuides().map((guide) => [guide.id, guide])), []);
+  const tours = useMemo(() => new Map<string, GuideConfig>(getAllGuides().map((guide) => [guide.id, guide] as const)), []);
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("pt-BR");
