@@ -27,25 +27,39 @@ export async function POST(request: Request) {
   if (!valid) return NextResponse.json({ error: "invalid_titles_payload" }, { status: 422 });
 
   const { supabase } = guard.ctx;
-  // Paginação explícita: evita reconciliar contra apenas os primeiros 5.000 títulos.
-  async function readAll<T>(table: "receivable_titles" | "payable_titles", columns: string[]) {
-    const pageSize = 1000;
-    const rows: T[] = [];
+  // Paginação explícita e ordenada: evita reconciliar contra apenas os primeiros 5.000 títulos.
+  const pageSize = 1000;
+  async function readReceivables() {
+    const rows: any[] = [];
     for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase.from(table)
-        .select(columns.join(","))
+      const { data, error } = await supabase.from("receivable_titles")
+        .select("id,document_number,customer_name,customer_doc,amount_minor,due_date,category")
         .eq("organization_id", organizationId)
         .order("id", { ascending: true })
         .range(offset, offset + pageSize - 1);
-      if (error) return { data: null as T[] | null, error };
-      const page = (data ?? []) as T[];
+      if (error) return { data: null as any[] | null, error };
+      const page = data ?? [];
+      rows.push(...page);
+      if (page.length < pageSize) return { data: rows, error: null };
+    }
+  }
+  async function readPayables() {
+    const rows: any[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase.from("payable_titles")
+        .select("id,document_number,supplier_name,supplier_document,amount_minor,due_date")
+        .eq("organization_id", organizationId)
+        .order("id", { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (error) return { data: null as any[] | null, error };
+      const page = data ?? [];
       rows.push(...page);
       if (page.length < pageSize) return { data: rows, error: null };
     }
   }
   const [{ data: receivables, error: receivableError }, { data: payables, error: payableError }] = await Promise.all([
-    readAll<any>("receivable_titles", ["id", "document_number", "customer_name", "customer_doc", "amount_minor", "due_date", "category"]),
-    readAll<any>("payable_titles", ["id", "document_number", "supplier_name", "supplier_document", "amount_minor", "due_date"])
+    readReceivables(),
+    readPayables()
   ]);
   if (receivableError || payableError) {
     console.error(JSON.stringify({ event: "title_reconciliation_read_failed", organizationId,
