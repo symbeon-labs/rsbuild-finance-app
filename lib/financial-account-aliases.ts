@@ -21,12 +21,12 @@ export function normalizeBankAlias(value: string): string {
   return value
     .toLocaleLowerCase("pt-BR")
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]/g, "");
 }
 
 export function looksLikeMonetaryAmount(value: string): boolean {
-  return /^-?\\d+(?:[.,]\\d{1,2})?$/.test(value.replace(/\\s/g, ""));
+  return /^-?\d+(?:[.,]\d{1,2})?$/.test(value.replace(/\s/g, ""));
 }
 
 /**
