@@ -118,7 +118,7 @@ const TOUR_STEPS: TourStep[] = [
     operationalNote: "Os indicadores são experimentais e dependem da cobertura e da qualidade dos dados. O painel não certifica conformidade contábil, fiscal ou jurídica e não substitui auditoria profissional.",
     maturity: "Em validação", targetSection: "torre-controle", actionLabel: "Ver Painel de Governança", tag: "Auditoria & Governança"
   }
-];;
+];
 interface ProductTourModalProps {
   isOpen: boolean;
   onClose: () => void;
