@@ -222,7 +222,7 @@ export default function OperationalWorkspace({
 
   useEffect(() => {
     try {
-      if (localStorage.getItem("rsbuild_onboarding_completed_v1") !== "true") setIsTourOpen(true);
+      if (localStorage.getItem(`rsbuild_onboarding_completed_v1_${userEmail.toLowerCase()}`) !== "true") setIsTourOpen(true);
     } catch {
       // Em ambientes sem armazenamento local, não bloquear o uso do workspace.
     }
@@ -1353,7 +1353,7 @@ export default function OperationalWorkspace({
       <ProductTourModal
         isOpen={isTourOpen}
         onClose={() => {
-          try { localStorage.setItem("rsbuild_onboarding_completed_v1", "true"); } catch {}
+          try { localStorage.setItem(`rsbuild_onboarding_completed_v1_${userEmail.toLowerCase()}`, "true"); } catch {}
           setIsTourOpen(false);
         }}
         onNavigateToSection={(targetSection) => navigateTo(targetSection)}
