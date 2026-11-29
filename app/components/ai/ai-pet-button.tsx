@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
-import { PetAvatar, type PetAnimationState } from "./pet-avatar";
+import { PetSprite, type PetAnimationState } from "./pet-sprite";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 interface AIPetButtonProps {
@@ -191,7 +191,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
               animation: isFirstVisit ? "pet-zoom-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)" : "none"
             }}
           >
-            <PetAvatar state={petState} size={72} />
+            <PetSprite state={petState} size={72} />
           </div>
           {unreadCount > 0 && (
             <div style={{ position: "absolute", top: "-4px", right: "-4px", minWidth: "20px", height: "20px", borderRadius: "10px", background: "#dc2626", border: "2px solid var(--surface)", fontSize: "10px", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", color: "white", padding: "0 4px", zIndex: 2 }}>

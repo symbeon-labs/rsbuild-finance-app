@@ -1,4 +1,4 @@
-import { PetAvatar, type PetAnimationState } from "@/app/components/ai/pet-avatar";
+import { PetSprite, type PetAnimationState } from "@/app/components/ai/pet-sprite";
 
 const STATES: { id: PetAnimationState; label: string }[] = [
   { id: "idle", label: "Repouso" },
@@ -24,15 +24,15 @@ const STATES: { id: PetAnimationState; label: string }[] = [
 export default function PetPreviewPage() {
   return (
     <main style={{ minHeight: "100vh", background: "#1a1b1e", color: "#e8e6e3", padding: "48px 32px" }}>
-      <h1 style={{ fontSize: 24, marginBottom: 8 }}>RSBUILD Pet — Avatar SVG</h1>
+      <h1 style={{ fontSize: 24, marginBottom: 8 }}>RSBUILD Pet — Spritesheets SVG</h1>
       <p style={{ color: "#8f8981", fontSize: 13, marginBottom: 40 }}>
-        Vetorial · blink automático · respiração · expressões por estado
+        18 spritesheets vetoriais · 6 frames por estado · animação CSS steps()
       </p>
 
       <section style={{ display: "flex", gap: 48, marginBottom: 56, flexWrap: "wrap" }}>
         {(["idle", "attention", "happy", "speaking", "thinking", "warning"] as PetAnimationState[]).map((s) => (
           <div key={s} style={{ display: "grid", justifyItems: "center", gap: 14 }}>
-            <PetAvatar state={s} size={180} />
+            <PetSprite state={s} size={180} />
             <strong style={{ fontSize: 13 }}>{STATES.find((x) => x.id === s)?.label}</strong>
           </div>
         ))}
@@ -59,7 +59,7 @@ export default function PetPreviewPage() {
               gap: 10
             }}
           >
-            <PetAvatar state={id} size={88} />
+            <PetSprite state={id} size={88} />
             <span style={{ fontSize: 12, fontWeight: 600 }}>{label}</span>
             <span style={{ fontSize: 10, color: "#8f8981" }}>{id}</span>
           </div>
