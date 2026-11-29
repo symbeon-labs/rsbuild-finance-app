@@ -385,9 +385,9 @@ export function TorreControleView({
   }
 
   return (
-    <>
+    <div className="torre-control-center">
       {/* Cabeçalho Executivo estilo Command Center */}
-      <div className="page-heading">
+      <div className="page-heading torre-page-heading">
         <div>
           <div className="eyebrow" style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
@@ -445,6 +445,7 @@ export function TorreControleView({
         </div>
       </div>
 
+      <div className="torre-section-label"><span>AMBIENTE DE DECISÃO</span><span>Visão consolidada do workspace</span></div>
       {/* Subseletor Evidente de Comando Executivo */}
       <div className="torre-command-tabs" role="tablist" aria-label="Sub-abas da Torre de Controle">
         <button
@@ -509,7 +510,9 @@ export function TorreControleView({
       {/* ABA 1: VISÃO EXECUTIVA */}
       {activeSubTab === "estrategia" && (
         <>
-          <div className="metric-grid">
+          <section className="torre-overview-section" aria-label="Indicadores disponíveis">
+            <div className="torre-section-heading"><div><span>01 / LEITURA DO AMBIENTE</span><h2>Indicadores e sinais disponíveis</h2></div><p>Valores apresentados conforme a cobertura atual das fontes.</p></div>
+          <div className="metric-grid torre-metric-grid">
             <Metric
               label="Indicador experimental"
               value={healthScore === null ? "—" : `${healthScore}%`}
@@ -584,9 +587,10 @@ export function TorreControleView({
             )}
           </div>
 
-          <div className="inline-note" style={{ marginTop: "12px" }}>
+          <div className="inline-note torre-experimental-note" style={{ marginTop: "12px" }}>
             {scoreCompositionText}
           </div>
+          </section>
 
           {/* Síntese de Governança com ações rápidas */}
           <section
@@ -1456,10 +1460,10 @@ export function TorreControleView({
         </>
       )}
 
-      <div className="inline-note">
+      <div className="inline-note torre-governance-footnote">
         <strong>Diretriz de governança:</strong> os resultados exibidos são cálculos auxiliares sobre os registros disponíveis nesta
         sessão. Não substituem revisão profissional, revisão especializada ou integração com sistemas de origem.
       </div>
-    </>
+    </div>
   );
 }
