@@ -55,6 +55,7 @@ export function PwaServiceWorker() {
       <button
         type="button"
         onClick={() => {
+          refreshAfterUpdate = true;
           waitingWorker.postMessage({ type: "RSBUILD_SKIP_WAITING" });
           setWaitingWorker(null);
         }}
