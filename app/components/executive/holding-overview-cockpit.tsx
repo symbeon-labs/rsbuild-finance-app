@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { NavSection } from "@/app/types/workspace";
+import { NavSection, ORGANIZATION_PRESETS } from "@/app/types/workspace";
 import { formatDatePtBr } from "@/lib/date-format";
+import { deriveAccessibleAccent } from "@/lib/color-contrast";
 
 type ProjectSummary = {
   id: string;
@@ -52,27 +53,24 @@ interface HoldingOverviewCockpitProps {
   onNavigateToTab: (tab: NavSection) => void;
   userRole?: string;
   userFullName?: string;
+  organizations?: { id: string; slug: string; name: string }[];
 }
 
-const PROJECT_TO_ORG: Record<string, string> = {
-  "mundo-do-sabor": "c5356414-adce-4fdc-941b-15cfe26b991e",
-  "hub-acai": "ff3cdab7-3b25-4ea7-aabf-5ae4f9cd9a76",
+const PROJECT_SLUG: Record<string, string> = {
+  "mundo-do-sabor": "mundo_sabor",
+  "hub-acai": "hub_acai"
 };
 
-const PROJECT_ACCENT: Record<string, string> = {
-  "mundo-do-sabor": "#2563EB",
-  "hub-acai": "#7C3AED",
-};
-
-const PROJECT_BADGE: Record<string, { label: string; bg: string; text: string }> = {
-  "mundo-do-sabor": { label: "FRENTE A · INDÚSTRIA ALIMENTÍCIA", bg: "rgba(37, 99, 235, 0.12)", text: "#3B82F6" },
-  "hub-acai": { label: "FRENTE B · DISTRIBUIÇÃO & EXPEDIÇÃO", bg: "rgba(124, 58, 237, 0.12)", text: "#8B5CF6" },
+const PROJECT_BADGE: Record<string, string> = {
+  "mundo-do-sabor": "FRENTE A · INDÚSTRIA ALIMENTÍCIA",
+  "hub-acai": "FRENTE B · DISTRIBUIÇÃO & EXPEDIÇÃO"
 };
 
 export function HoldingOverviewCockpit({
   onNavigateToTab,
   userRole = "owner",
-  userFullName = "Diretoria"
+  userFullName = "Diretoria",
+  organizations = []
 }: HoldingOverviewCockpitProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -169,7 +167,7 @@ export function HoldingOverviewCockpit({
           <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
             <span
               style={{
-                fontSize: "10px",
+                fontSize: "12px",
                 fontWeight: 800,
                 letterSpacing: "0.8px",
                 textTransform: "uppercase",
@@ -255,7 +253,7 @@ export function HoldingOverviewCockpit({
             type="button"
             onClick={() => onNavigateToTab("torre-controle")}
             className="secondary-button"
-            style={{ fontSize: "11px", display: "flex", alignItems: "center", gap: "5px" }}
+            style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "5px" }}
           >
             <span>＋</span>
             <span>Avaliar nova integração</span>
@@ -292,7 +290,7 @@ export function HoldingOverviewCockpit({
                 style={{
                   padding: "5px 12px",
                   borderRadius: "20px",
-                  fontSize: "11px",
+                  fontSize: "12px",
                   fontWeight: 600,
                   border: statusFilter === opt ? "1.5px solid var(--rsbuild-terracotta)" : "1px solid var(--line)",
                   background: statusFilter === opt ? "var(--rsbuild-terracotta-soft, rgba(181,88,60,0.08))" : "transparent",
@@ -341,9 +339,11 @@ export function HoldingOverviewCockpit({
               const blockingDeps = (project.project_dependencies || []).filter(
                 (d) => d.status === "waiting" || d.status === "open"
               );
-              const orgId = PROJECT_TO_ORG[project.project_key] || "";
+              const slug = PROJECT_SLUG[project.project_key];
+              const orgId = organizations.find((organization) => organization.slug === slug)?.id ?? "";
               const ops = orgId ? opsByOrg[orgId] : undefined;
-              const accent = PROJECT_ACCENT[project.project_key] || "#6B7280";
+              const preset = ORGANIZATION_PRESETS.find((item) => item.id === slug);
+              const accent = deriveAccessibleAccent(preset?.brandColor ?? "#B5583C").action;
               const badge = PROJECT_BADGE[project.project_key];
 
               return (
@@ -363,16 +363,16 @@ export function HoldingOverviewCockpit({
                       {badge && (
                         <span
                           style={{
-                            fontSize: "10px",
+                            fontSize: "12px",
                             fontWeight: 700,
                             letterSpacing: "0.6px",
-                            color: badge.text,
-                            background: badge.bg,
+                            color: "var(--ink)",
+                            background: "var(--accent-soft)",
                             padding: "3px 8px",
                             borderRadius: "4px"
                           }}
                         >
-                          {badge.label}
+                          {badge}
                         </span>
                       )}
                       <h3 style={{ fontSize: "20px", fontWeight: 700, margin: "8px 0 4px", color: "var(--ink)" }}>
@@ -385,7 +385,7 @@ export function HoldingOverviewCockpit({
                     {activeSprint && (
                       <span
                         style={{
-                          fontSize: "11px",
+                          fontSize: "12px",
                           fontWeight: 700,
                           padding: "4px 10px",
                           borderRadius: "20px",
@@ -424,7 +424,7 @@ export function HoldingOverviewCockpit({
                     >
                       <div style={{ width: `${pct}%`, height: "100%", background: accent, borderRadius: "3px" }} />
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "var(--muted)", marginTop: "6px" }}>
                       <span>{projectDoneTasks} de {projectAllTasks.length} tarefas concluídas</span>
                       {activeSprint?.start_date && activeSprint?.end_date && (
                         <span>
@@ -483,7 +483,7 @@ export function HoldingOverviewCockpit({
                           <div style={{ fontSize: "16px", fontWeight: 800, color: m.warn ? "#F59E0B" : "var(--ink)" }}>
                             {m.value}
                           </div>
-                          <div style={{ fontSize: "10px", color: "var(--muted)", letterSpacing: "0.3px" }}>
+                          <div style={{ fontSize: "12px", color: "var(--muted)", letterSpacing: "0.3px" }}>
                             {m.label.toUpperCase()}
                           </div>
                         </div>

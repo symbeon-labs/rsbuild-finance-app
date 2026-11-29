@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatDatePtBr, formatDateTimePtBr } from "@/lib/date-format";
+import { ORGANIZATION_PRESETS } from "@/app/types/workspace";
+import { deriveAccessibleAccent } from "@/lib/color-contrast";
 
 type DirectoryMember = {
   userId: string;
@@ -406,7 +408,7 @@ export function AccessDirectoryView() {
                 padding: "8px 16px",
                 fontSize: 13,
                 borderRadius: 8,
-                background: "var(--rsbuild-terracotta)",
+                background: "var(--accent-action)",
                 color: "#FFFFFF",
                 border: "none"
               }}
@@ -442,9 +444,8 @@ export function AccessDirectoryView() {
           {activeTab === "organizations" && (
             <div style={{ display: "grid", gap: 18 }}>
               {filteredOrgs.map((org) => {
-                const isMDS = org.slug.includes("sabor") || org.slug.includes("mds");
-                const isHub = org.slug.includes("acai") || org.slug.includes("hub");
-                const accentColor = isMDS ? "#2563EB" : isHub ? "#7C3AED" : "var(--rsbuild-terracotta)";
+                const preset = ORGANIZATION_PRESETS.find((item) => item.id === org.slug);
+                const accentColor = preset ? deriveAccessibleAccent(preset.brandColor ?? "#B5583C").action : "var(--accent-action)";
 
                 return (
                   <div
@@ -541,7 +542,7 @@ export function AccessDirectoryView() {
                                           padding: "4px 8px",
                                           fontSize: 10,
                                           borderRadius: 6,
-                                          background: "var(--rsbuild-terracotta)",
+                                          background: "var(--accent-action)",
                                           color: "#fff",
                                           border: "none",
                                           cursor: "pointer"
@@ -868,7 +869,7 @@ export function AccessDirectoryView() {
                                 padding: "8px 14px",
                                 fontSize: 12,
                                 borderRadius: 8,
-                                background: "var(--rsbuild-terracotta)",
+                                background: "var(--accent-action)",
                                 color: "#FFFFFF",
                                 border: "none"
                               }}
@@ -975,7 +976,7 @@ export function AccessDirectoryView() {
                                   padding: "8px 14px",
                                   fontSize: 12,
                                   borderRadius: 8,
-                                  background: "var(--rsbuild-terracotta)",
+                                  background: "var(--accent-action)",
                                   color: "#FFFFFF",
                                   border: "none"
                                 }}

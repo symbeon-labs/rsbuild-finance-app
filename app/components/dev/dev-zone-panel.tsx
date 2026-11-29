@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDialogBehavior } from "@/app/components/ui/dialog";
 import { useRouter } from "next/navigation";
 import { MemberRole, ROLE_HIERARCHY } from "@/lib/permissions";
 import {
@@ -36,13 +37,8 @@ interface DevZonePanelProps {
   onInjectProofs: (proofs: DeliveryProof[]) => void;
   onInjectOrders: (orders: ParsedWhatsAppOrder[]) => void;
   onResetAllData: () => void;
+  organizations?: { id: string; slug: string; name: string }[];
 }
-
-const TENANT_UUIDS: Record<OrganizationId, string> = {
-  rsbuild: "0269fe05-0990-41a8-a28c-2919691eaf0f",
-  hub_acai: "ff3cdab7-3b25-4ea7-aabf-5ae4f9cd9a76",
-  mundo_sabor: "c5356414-adce-4fdc-941b-15cfe26b991e"
-};
 
 export function DevZonePanel({
   developerAccessAllowed,
@@ -61,10 +57,13 @@ export function DevZonePanel({
   onInjectTitles,
   onInjectProofs,
   onInjectOrders,
-  onResetAllData
+  onResetAllData,
+  organizations = []
 }: DevZonePanelProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+  useDialogBehavior(isOpen, () => setIsOpen(false), panelRef);
   const isAuthorized = developerAccessAllowed;
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
 
@@ -106,7 +105,7 @@ export function DevZonePanel({
   }
 
   function handleSwitchTenant(presetId: OrganizationId) {
-    const uuid = TENANT_UUIDS[presetId];
+    const uuid = organizations.find((organization) => organization.slug === presetId)?.id;
     if (!uuid) return;
     router.push(`/?organizationId=${encodeURIComponent(uuid)}&tab=visao-geral`);
     setIsOpen(false);
@@ -161,7 +160,7 @@ export function DevZonePanel({
               border: "none",
               borderRadius: "4px",
               padding: "3px 10px",
-              fontSize: "11px",
+              fontSize: "12px",
               fontWeight: 700,
               cursor: "pointer"
             }}
@@ -187,7 +186,7 @@ export function DevZonePanel({
             border: "1px solid #78350f",
             borderRadius: "20px",
             padding: "8px 14px",
-            fontSize: "11px",
+            fontSize: "12px",
             fontFamily: "monospace",
             fontWeight: 700,
             display: "flex",
@@ -207,7 +206,7 @@ export function DevZonePanel({
                 color: "#18181b",
                 padding: "1px 6px",
                 borderRadius: "10px",
-                fontSize: "9px"
+                fontSize: "12px"
               }}
             >
               SIMULANDO
@@ -219,6 +218,10 @@ export function DevZonePanel({
       {/* Drawer Lateral da Zona Dev */}
       {isOpen && (
         <aside
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          tabIndex={-1}
           aria-label="Cockpit de Engenharia"
           style={{
             position: "fixed",
@@ -251,7 +254,7 @@ export function DevZonePanel({
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <span style={{ fontSize: "16px" }}>🛠️</span>
-                <span style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "1px", color: "#f59e0b" }}>
+                <span style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "1px", color: "#f59e0b" }}>
                   ENGENHARIA · ZONA DEV
                 </span>
               </div>
@@ -296,7 +299,7 @@ export function DevZonePanel({
             {/* Bloco 1: Simulador de Papéis (Role Impersonator) */}
             <section style={{ background: "#18181b", padding: "14px", borderRadius: "8px", border: "1px solid #27272a" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                <span style={{ fontSize: "11px", fontWeight: 700, color: "#e4e4e7" }}>
+                <span style={{ fontSize: "12px", fontWeight: 700, color: "#e4e4e7" }}>
                   SIMULAR ALÇADA (VER COMO...)
                 </span>
                 {simulatedRole && (
@@ -307,7 +310,7 @@ export function DevZonePanel({
                       background: "transparent",
                       border: "none",
                       color: "#f59e0b",
-                      fontSize: "11px",
+                      fontSize: "12px",
                       cursor: "pointer",
                       textDecoration: "underline"
                     }}
@@ -316,7 +319,7 @@ export function DevZonePanel({
                   </button>
                 )}
               </div>
-              <p style={{ fontSize: "11px", color: "#a1a1aa", margin: "0 0 12px 0" }}>
+              <p style={{ fontSize: "12px", color: "#a1a1aa", margin: "0 0 12px 0" }}>
                 Alterne instantaneamente o papel para testar o que Flávio (Diretoria) ou Vitor (Operação) conseguem fazer.
               </p>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
@@ -334,14 +337,14 @@ export function DevZonePanel({
                         border: isActive ? "1px solid #f59e0b" : "1px solid #3f3f46",
                         background: isActive ? "rgba(245, 158, 11, 0.15)" : "#27272a",
                         color: isActive ? "#f59e0b" : "#e4e4e7",
-                        fontSize: "11px",
+                        fontSize: "12px",
                         fontWeight: 600,
                         textAlign: "left",
                         cursor: "pointer"
                       }}
                     >
                       <div>{meta.badge}</div>
-                      <div style={{ fontSize: "10px", color: "#a1a1aa", marginTop: "2px" }}>
+                      <div style={{ fontSize: "12px", color: "#a1a1aa", marginTop: "2px" }}>
                         {r === "operator" ? "Sem baixas no ERP" : r === "admin" ? "Aprova baixas" : r === "owner" ? "Acesso total" : "Somente leitura"}
                       </div>
                     </button>
@@ -352,10 +355,10 @@ export function DevZonePanel({
 
             {/* Bloco 2: Seletor Rápido de Tenants do Supabase */}
             <section style={{ background: "#18181b", padding: "14px", borderRadius: "8px", border: "1px solid #27272a" }}>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "#e4e4e7" }}>
+              <span style={{ fontSize: "12px", fontWeight: 700, color: "#e4e4e7" }}>
                 ALTERNÂNCIA DE TENANTS (SUPABASE)
               </span>
-              <p style={{ fontSize: "11px", color: "#a1a1aa", margin: "4px 0 12px 0" }}>
+              <p style={{ fontSize: "12px", color: "#a1a1aa", margin: "4px 0 12px 0" }}>
                 Muda a organização autenticada mantendo os UUIDs reais do banco.
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -383,11 +386,11 @@ export function DevZonePanel({
                     >
                       <div>
                         <div>{p.name}</div>
-                        <div style={{ fontSize: "10px", color: "#a1a1aa", fontFamily: "monospace" }}>
-                          slug: {p.id} · {TENANT_UUIDS[p.id]?.slice(0, 8)}…
+                        <div style={{ fontSize: "12px", color: "#a1a1aa", fontFamily: "monospace" }}>
+                          slug: {p.id} · {organizations.find((organization) => organization.slug === p.id)?.id.slice(0, 8) ?? "sem vínculo"}…
                         </div>
                       </div>
-                      {isCurrent && <span style={{ color: "#10b981", fontSize: "11px" }}>● ATIVO</span>}
+                      {isCurrent && <span style={{ color: "#10b981", fontSize: "12px" }}>● ATIVO</span>}
                     </button>
                   );
                 })}
@@ -396,10 +399,10 @@ export function DevZonePanel({
 
             {/* Bloco 3: Injeção de Massa de Dados para Testes */}
             <section style={{ background: "#18181b", padding: "14px", borderRadius: "8px", border: "1px solid #27272a" }}>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "#e4e4e7" }}>
+              <span style={{ fontSize: "12px", fontWeight: 700, color: "#e4e4e7" }}>
                 INJETOR DE CARGA E FIXTURES
               </span>
-              <p style={{ fontSize: "11px", color: "#a1a1aa", margin: "4px 0 12px 0" }}>
+              <p style={{ fontSize: "12px", color: "#a1a1aa", margin: "4px 0 12px 0" }}>
                 Carrega cenários práticos sem precisar caçar arquivos no disco.
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -419,7 +422,7 @@ export function DevZonePanel({
                   }}
                 >
                   🏦 Injetar Extrato Bancário Completo (Itaú/BNB)
-                  <div style={{ fontSize: "10px", color: "#a1a1aa" }}>
+                  <div style={{ fontSize: "12px", color: "#a1a1aa" }}>
                     6 lançamentos (inclui match exato e divergência de valor para teste)
                   </div>
                 </button>
@@ -440,7 +443,7 @@ export function DevZonePanel({
                   }}
                 >
                   📑 Injetar Títulos do Contas a Receber (Omie)
-                  <div style={{ fontSize: "10px", color: "#a1a1aa" }}>
+                  <div style={{ fontSize: "12px", color: "#a1a1aa" }}>
                     5 títulos para testar lote de baixas e liquidação
                   </div>
                 </button>
@@ -461,7 +464,7 @@ export function DevZonePanel({
                   }}
                 >
                   📦 Injetar Pedidos WhatsApp & Canhotos
-                  <div style={{ fontSize: "10px", color: "#a1a1aa" }}>
+                  <div style={{ fontSize: "12px", color: "#a1a1aa" }}>
                     Notas com risco de protesto e esteira de açaí/sorvetes
                   </div>
                 </button>
@@ -485,7 +488,7 @@ export function DevZonePanel({
                   }}
                 >
                   🔄 Reset Total da Sessão
-                  <div style={{ fontSize: "10px", color: "#fca5a5" }}>
+                  <div style={{ fontSize: "12px", color: "#fca5a5" }}>
                     Limpa localStorage e restaura estado original
                   </div>
                 </button>
@@ -494,10 +497,10 @@ export function DevZonePanel({
 
             {/* Bloco 4: Telemetria Técnica e Diagnóstico */}
             <section style={{ background: "#18181b", padding: "14px", borderRadius: "8px", border: "1px solid #27272a" }}>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "#e4e4e7" }}>
+              <span style={{ fontSize: "12px", fontWeight: 700, color: "#e4e4e7" }}>
                 TELEMETRIA TÉCNICA EM TEMPO REAL
               </span>
-              <div style={{ marginTop: "8px", fontSize: "11px", fontFamily: "monospace", display: "grid", gap: "6px", color: "#a1a1aa" }}>
+              <div style={{ marginTop: "8px", fontSize: "12px", fontFamily: "monospace", display: "grid", gap: "6px", color: "#a1a1aa" }}>
                 <div><strong>Org UUID:</strong> <span style={{ color: "#ffffff" }}>{currentOrgId}</span></div>
                 <div><strong>Slug Canônico:</strong> <span style={{ color: "#ffffff" }}>{currentOrgSlug}</span></div>
                 <div><strong>Sessão Real:</strong> <span style={{ color: "#ffffff" }}>{realUserEmail}</span> ({realRole})</div>
@@ -520,7 +523,7 @@ export function DevZonePanel({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              fontSize: "11px",
+              fontSize: "12px",
               color: "#71717a"
             }}
           >

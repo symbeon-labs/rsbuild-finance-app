@@ -220,7 +220,8 @@ export default async function Home({ searchParams }: Props) {
       typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name :
       typeof user.user_metadata?.name === "string" ? user.user_metadata.name : undefined,
     userRoleTitle: typeof user.user_metadata?.role_title === "string" ? user.user_metadata.role_title : undefined,
-    preferredTheme: user.user_metadata?.preferred_theme === "dark" || user.user_metadata?.preferred_theme === "sand" ? user.user_metadata.preferred_theme : undefined
+    preferredTheme: user.user_metadata?.preferred_theme === "dark" || user.user_metadata?.preferred_theme === "sand" ? user.user_metadata.preferred_theme : undefined,
+    holdingOrganizationId: organizations.find((organization) => organization.slug === "rsbuild")?.id ?? null
   };
   return (
     <Suspense fallback={null}>
