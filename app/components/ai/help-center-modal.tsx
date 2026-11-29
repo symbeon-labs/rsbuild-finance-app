@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getAllGuides, type GuideConfig } from "@/lib/guides";
 
 type Audience = "Direção" | "Gestão" | "Operação";
@@ -184,6 +184,7 @@ export function HelpCenterModal({
   const [activePanel, setActivePanel] = useState<"guides" | "indicators" | "faq" | "history">("guides");
   const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
   const [imageUnavailable, setImageUnavailable] = useState(false);
+  useEffect(() => setImageUnavailable(false), [selectedId]);
   const tours = useMemo(() => new Map<string, GuideConfig>(getAllGuides().map((guide) => [guide.id, guide] as const)), []);
 
   const filtered = useMemo(() => {
