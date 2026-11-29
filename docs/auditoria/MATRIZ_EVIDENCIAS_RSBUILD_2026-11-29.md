@@ -161,3 +161,13 @@ Os resultados acima correspondem ao commit documental `896522eaa3b139d9e52b3ff03
 
 Consulta adicional de privilégios efetivos confirmou que as seis tabelas listadas acima não concedem SELECT/INSERT/UPDATE/DELETE a `anon` nem a `authenticated`; `service_role` tem os privilégios necessários. Portanto, a ausência de policies é coerente com um desenho backend-only no snapshot observado, não um vazamento direto via Data API. A validação restante é revisar as rotas server-side e garantir que service_role não seja exposta no browser. O finding do Advisor permanece informativo, não deve ser tratado como falha de isolamento por si só.
 
+
+## 9. Achado adicional de autorização — match divergente pode contornar a UI
+
+| Afirmação | Evidência de código/schema | Status | Ação |
+|---|---|---|---|
+| Operador não consegue aprovar match divergente | A UI chama `canApproveDiscrepantMatch`, mas API permite `owner/admin/operator`; payload envia apenas `financialRecordId`, `counterpartLabel` textual e justificativa; backend não consulta ERP nem compara valor/direção | **BYPASS SERVER-SIDE CRÍTICO** | Enviar ERP movement ID, consultar os dois registros por tenant, recalcular diferença em centavos e aplicar alçada no backend |
+| Decisão prova correspondência com lançamento ERP | Schema de `reconciliation_decisions` tem FK para `financial_records`, mas não possui FK para `erp_movements` | **NÃO COMPROVADO** | Persistir vínculo tipado e tenant-scoped |
+| Decisão + status + auditoria atômicos | Insert da decisão, update de status e audit event ocorrem em etapas separadas | **NÃO ATÔMICO** | RPC/transação com vínculo, status e auditoria em commit único |
+
+**Severidade:** Crítica. A restrição de divergência atual é somente client-side e pode ser contornada por chamada direta ao endpoint. Esse finding bloqueia o aceite do RBAC de conciliação até correção e teste negativo.
