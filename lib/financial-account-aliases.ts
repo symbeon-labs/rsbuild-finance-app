@@ -26,7 +26,7 @@ export function normalizeBankAlias(value: string): string {
 }
 
 export function looksLikeMonetaryAmount(value: string): boolean {
-  return /^-?\d+(?:[.,]\d{1,2})?$/.test(value.replace(/\s/g, ""));
+  return /^-?(?:\d{1,3}(?:[.,]\d{3})+|\d+)[.,]\d{1,2}$/.test(value.replace(/\s/g, ""));
 }
 
 /**
