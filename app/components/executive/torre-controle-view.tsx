@@ -10,6 +10,7 @@ import { OmieIntegrationCard, OmieIntegrationStatus } from "@/app/components/adm
 import { computeCashFlowProjection, PayableTitleInput } from "@/lib/cash-flow";
 import { buildControllershipSummary, ControllershipAuditInput } from "@/lib/controllership";
 import { buildBankDistribution, FinancialAccountAliasSource } from "@/lib/financial-account-aliases";
+import { buildBankMovementDistribution } from "@/lib/executive-bank-distribution";
 
 interface TorreControleViewProps {
   organizationId?: string;
@@ -224,9 +225,10 @@ export function TorreControleView({
     return () => { active = false; };
   }, [organizationId]);
 
+  // Extratos: financial_records.account_id é a única chave de atribuição.
   const bankDistribution = useMemo(
-    () => buildBankDistribution(titles, financialAccounts),
-    [titles, financialAccounts]
+    () => buildBankMovementDistribution(records),
+    [records]
   );
 
   // Síntese calculada a partir dos dados disponíveis
@@ -777,8 +779,8 @@ export function TorreControleView({
                 <>
                   <div className="panel-heading">
                     <div>
-                      <h2>Distribuição de Títulos por Carteira Bancária</h2>
-                      <p>Concentração de títulos cadastrados por instituição financeira.</p>
+                      <h2>Movimentações por Carteira Bancária</h2>
+                      <p>Distribuição dos lançamentos importados por conta financeira.</p>
                     </div>
                     <span className="subtle-tag">MULTIBANCO</span>
                   </div>
@@ -793,7 +795,7 @@ export function TorreControleView({
                             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
                               <strong>{item.bank}</strong>
                               <span style={{ color: "var(--muted)" }}>
-                                {item.count} título(s) ({percentage}%) · {formatCurrency(item.total)}
+                                {item.count} lançamento(s) ({percentage}%) · {formatCurrency(item.total)}
                               </span>
                             </div>
                             <div style={{ width: "100%", height: "8px", background: "var(--surface-raised)", borderRadius: "4px", overflow: "hidden", border: "1px solid var(--line)" }}>
@@ -812,7 +814,7 @@ export function TorreControleView({
                       })}
                     </div>
                   ) : (
-                    <p style={{ color: "var(--muted)", fontSize: "12px" }}>Nenhum título pendente cadastrado para distribuição bancária.</p>
+                    <p style={{ color: "var(--muted)", fontSize: "12px" }}>Nenhuma movimentação bancária importada para o período.</p>
                   )}
                 </>
               )}
