@@ -181,6 +181,7 @@ export function HelpCenterModal({
   const [audience, setAudience] = useState<(typeof FILTERS)[number]>("Todos");
   const contextualArticleId = SECTION_CONTEXT[currentSection];
   const [selectedId, setSelectedId] = useState<string | null>(contextualArticleId || null);
+  useEffect(() => setSelectedId(contextualArticleId || null), [contextualArticleId]);
   const [activePanel, setActivePanel] = useState<"guides" | "indicators" | "faq" | "history">("guides");
   const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
   const [imageUnavailable, setImageUnavailable] = useState(false);
