@@ -10,7 +10,7 @@ interface GuideBalloonProps {
   autoStart?: boolean;
 }
 
-export function GuideBalloon({ guideId, steps, onComplete, autoStart = true }: GuideBalloonProps) {
+export function GuideBalloon({ guideId, steps, onComplete, autoStart = false }: GuideBalloonProps) {
   const [currentStep, setCurrentStep] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
   const [hasSeen, setHasSeen] = useState(false);
@@ -20,7 +20,10 @@ export function GuideBalloon({ guideId, steps, onComplete, autoStart = true }: G
   // Check if user has seen this guide before
   useEffect(() => {
     const seen = localStorage.getItem(`guide-seen-${guideId}`);
-    if (!seen && autoStart) {
+    const requestedGuide = localStorage.getItem("rsbuild_requested_guide");
+    const explicitlyRequested = requestedGuide === guideId;
+    if (explicitlyRequested) localStorage.removeItem("rsbuild_requested_guide");
+    if (explicitlyRequested || (!seen && autoStart)) {
       setIsVisible(true);
       setHasSeen(false);
     } else {
