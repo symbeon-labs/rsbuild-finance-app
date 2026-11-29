@@ -28,7 +28,7 @@ O cache é versionado (`rsbuild-static-v1`). Na ativação, versões anteriores 
 Nunca são interceptados nem armazenados pelo Service Worker:
 
 - navegações e documentos HTML;
-- rotas `/api/*);
+- rotas `/api/*`
 - autenticação, sessão e callbacks;
 - Supabase, REST, RPC, Storage ou Realtime;
 - respostas financeiras, extratos, títulos, conciliação e dados por organização;
