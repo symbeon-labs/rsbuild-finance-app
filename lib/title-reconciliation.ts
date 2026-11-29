@@ -74,6 +74,18 @@ export function reconcileTitles(imported: TitleCandidate[], existing: ExistingTi
       const result = { inputIndex, status: "ambiguous" as const, matchedTitleIds: exact.map(row => row.id), reason: "Mais de um registro satisfaz todos os critérios de correspondência.", differences: [] };
       summary[result.status]++; return result;
     }
+    if (!sameDocumentParty.length && documentCandidates.length) {
+      const candidates = documentCandidates.map(row => ({ row, diff: differences(input, row) }));
+      const bestCount = Math.min(...candidates.map(item => item.diff.length));
+      const best = candidates.filter(item => item.diff.length === bestCount);
+      const status = best.length > 1 ? "ambiguous" as const : "divergent" as const;
+      const result = { inputIndex, status, matchedTitleIds: best.map(item => item.row.id),
+        reason: status === "ambiguous"
+          ? "O documento informado existe em múltiplas contrapartes; requer revisão."
+          : "O documento existe, mas a contraparte ou outros campos divergem.",
+        differences: [...new Set(best.flatMap(item => item.diff))] };
+      summary[result.status]++; return result;
+    }
     if (sameDocumentParty.length) {
       const candidates = sameDocumentParty.map(row => ({ row, diff: differences(input, row) }));
       const bestCount = Math.min(...candidates.map(item => item.diff.length));
