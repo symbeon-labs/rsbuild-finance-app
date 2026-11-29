@@ -383,6 +383,8 @@ Os testes pgTAP cobrem políticas e regras de banco descritas nas suítes em <co
 | [QA — Homologação Financeira](docs/qa/FINAL_FINANCE_HOMOLOGATION.md) | Procedimentos e resultados de homologação financeira |
 | [Importação e Exportação — Homologação V1](docs/qa/IMPORT_EXPORT_HOMOLOGATION_V1.md) | Matriz de testes de importação e exportação |
 | [Cadastro de Relacionamentos — V1](docs/cadastro-relacionamentos/v1-scope.md) | Escopo e regras do domínio |
+| [Sistema de Ícones RSBUILD](app/components/rsbuild-icons/README.md) | Biblioteca vetorial interna e regras de uso |
+| [Cruzamento README × Implementação](docs/README_IMPLEMENTATION_CROSSWALK.md) | Verificação estática das afirmações do README contra o código |
 
 ---
 
