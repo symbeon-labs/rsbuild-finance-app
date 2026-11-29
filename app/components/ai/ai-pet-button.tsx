@@ -117,6 +117,7 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
 
   const handleRestartGuide = (guideId: string) => {
     localStorage.removeItem(`guide-seen-${guideId}`);
+    localStorage.setItem("rsbuild_requested_guide", guideId);
     setIsGuidesModalOpen(false);
     window.location.reload();
   };

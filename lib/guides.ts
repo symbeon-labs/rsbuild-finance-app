@@ -180,22 +180,22 @@ export const GUIDES: Record<string, GuideConfig> = {
     steps: [
       {
         id: "selection",
-        title: "Seleção em Massa",
-        description: "Selecione registros para aplicar ações em lote (classificar, exportar, excluir).",
+        title: "Selecione as movimentações",
+        description: "Marque uma ou mais movimentações para montar o lote. A seleção é apenas uma prévia e não altera os registros.",
         targetSelector: ".bulk-selection-bar",
         position: "bottom"
       },
       {
         id: "actions",
-        title: "Ações Disponíveis",
-        description: "Dependendo do contexto: exportar baixas, gerar OFX, classificar DRE.",
+        title: "Confira o resumo do lote",
+        description: "Acompanhe a quantidade selecionada e os totais de entradas, saídas e saldo líquido. O resumo permanece acessível enquanto você percorre a lista.",
         targetSelector: ".bulk-selection-actions",
         position: "top"
       },
       {
         id: "audit",
-        title: "Auditoria",
-        description: "Todas as ações em lote são registradas na trilha de auditoria.",
+        title: "Encaminhe para conciliação",
+        description: "Abra a conciliação para revisar as movimentações selecionadas. Esse encaminhamento não liquida títulos nem altera o status financeiro.",
         position: "center"
       }
     ]

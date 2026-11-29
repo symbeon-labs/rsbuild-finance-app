@@ -221,6 +221,14 @@ export default function OperationalWorkspace({
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
 
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(`rsbuild_onboarding_completed_v1_${userEmail.toLowerCase()}`) !== "true") setIsTourOpen(true);
+    } catch {
+      // Em ambientes sem armazenamento local, não bloquear o uso do workspace.
+    }
+  }, []);
+
   const [theme, setTheme] = useState<"sand" | "dark">(preferredTheme || "sand");
 
   function toggleTheme() {
@@ -1371,7 +1379,10 @@ export default function OperationalWorkspace({
       )}
       <ProductTourModal
         isOpen={isTourOpen}
-        onClose={() => setIsTourOpen(false)}
+        onClose={() => {
+          try { localStorage.setItem(`rsbuild_onboarding_completed_v1_${userEmail.toLowerCase()}`, "true"); } catch {}
+          setIsTourOpen(false);
+        }}
         onNavigateToSection={(targetSection) => navigateTo(targetSection)}
       />
 
