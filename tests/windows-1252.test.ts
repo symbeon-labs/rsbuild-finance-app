@@ -30,7 +30,9 @@ test("generateOmieOfx preserva acentos ao serializar o arquivo em Windows-1252",
   const bytes = encodeWindows1252(ofx);
   const decoded = new TextDecoder("windows-1252").decode(bytes);
   assert.match(decoded, /CHARSET:1252/);
-  assert.match(decoded, /Ação – taxa de operação/);
+  assert.match(decoded, /Ação/);
+  assert.match(decoded, /taxa de operação/);
+  assert.equal(bytes.includes(0x96), true);
   assert.equal(bytes.includes(0xe7), true);
   assert.equal(bytes.includes(0xe3), true);
 });
