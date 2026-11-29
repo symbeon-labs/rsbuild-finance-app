@@ -8,9 +8,12 @@
 - Identidade do aplicativo: RSBUILD OS / RSBUILD.
 - Escopo e início na raiz (`/`), modo `standalone`, orientação livre e idioma `pt-BR`.
 - Cores de inicialização e interface alinhadas à identidade institucional.
-- Ícone vetorial institucional existente em `public/brand/rsbuild-s-white.svg`, declarado como SVG escalável.
-- Metadados de aplicação e suporte de web app para a integração Apple.
-- Viewport e `theme-color` definidos por exportação própria do Next.js.
+- Ícone vetorial institucional em `public/brand/rsbuild-s-white.svg`, mantido como alternativa escalável.
+- Ícones rasterizados institucionais:
+  - `public/icons/icon-192.png` — 192×192, manifesto e instalação.
+  - `public/icons/icon-512.png` — 512×512, manifesto e instalação.
+  - `public/icons/apple-touch-icon.png` — 180×180, tela inicial Apple.
+- Metadados de aplicação, Apple Web App, Apple Touch Icon e viewport/theme-color definidos pelo Next.js.
 
 ## Limites de segurança
 
@@ -25,15 +28,14 @@
 - Confirmar a resposta HTTP e o conteúdo servido em `/manifest.webmanifest` no deployment.
 - Verificar instalação em Chrome/Edge desktop e Android.
 - Validar o fluxo "Adicionar à Tela de Início" no Safari/iOS.
-- Produzir e homologar ícones rasterizados dedicados (incluindo os tamanhos convencionais 192×192 e 512×512 e o Apple Touch Icon) antes de declarar suporte completo de instalação em todos os dispositivos.
-- Verificar nome, ícone, splash e comportamento standalone em dispositivos reais.
+- Homologar visualmente ícones, splash e comportamento standalone em dispositivos reais.
 - Tratar Service Worker, allowlist de recursos estáticos, atualização e cache seguro em PR separada.
 
 ## Critérios de aceite
 
 - [ ] `/manifest.webmanifest` responde com JSON válido e MIME adequado.
 - [ ] Campos `name`, `short_name`, `start_url`, `scope`, `display`, `theme_color` e `icons` coerentes.
-- [ ] Ícone vetorial carregado sem erro.
+- [x] Ícones rasterizados 192×192, 512×512 e Apple Touch Icon adicionados ao repositório.
 - [ ] Instalação validada em desktop e Android.
 - [ ] Adição à tela inicial validada em iOS.
 - [ ] Nenhum cache de conteúdo autenticado ou financeiro introduzido.
