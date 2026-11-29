@@ -432,7 +432,7 @@ function parseExcelDate(val: unknown): string | null {
   const raw = typeof val === "string" ? val.trim() : val;
   if (raw === "") return null;
   // Datas seriais do Excel chegam como string no preview universal.
-  const serial = typeof raw === "number" ? raw : (/^\d{1,5}(?:\.0+)?$/.test(raw) ? Number(raw) : NaN);
+  const serial = typeof raw === "number" ? raw : (/^\d{1,5}(?:\.0+)?$/.test(String(raw)) ? Number(raw) : NaN);
   if (Number.isFinite(serial) && serial >= 1 && serial <= 2958465) {
     const date = new Date(Date.UTC(1899, 11, 30) + Math.round(serial * 86400000));
     if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
