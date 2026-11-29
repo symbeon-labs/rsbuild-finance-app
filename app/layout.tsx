@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./responsive-shell.css";
 
 export const metadata: Metadata = {
+  applicationName: "RSBUILD OS",
   title: "RSBUILD OS | Central de Operações",
   description: "Ambiente multiempresa da RSBUILD para organizar operações, dados, processos e módulos evolutivos.",
   icons: {
@@ -10,6 +11,20 @@ export const metadata: Metadata = {
       { url: "/brand/rsbuild-s-white.svg", type: "image/svg+xml" },
     ],
   },
+  appleWebApp: {
+    capable: true,
+    title: "RSBUILD",
+    statusBarStyle: "black-translucent",
+  },
+  formatDetection: {
+    telephone: false,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#242528",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
