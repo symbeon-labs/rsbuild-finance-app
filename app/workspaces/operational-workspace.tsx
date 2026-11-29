@@ -816,7 +816,7 @@ export default function OperationalWorkspace({
         : `lote_baixas_omie_${dateStr}.csv`;
       if (!csvContent.trim()) throw new Error("A exportação não gerou conteúdo. Nenhum arquivo foi baixado.");
 
-      const blob = new Blob(["\\uFEFF", csvContent], { type: "text/csv;charset=utf-8" });
+      const blob = new Blob(["\uFEFF", csvContent], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -904,18 +904,23 @@ export default function OperationalWorkspace({
       setNotice("Não há canhotos ou notas registradas para exportar o protocolo.");
       return;
     }
-    const csvContent = generateDeliveryBlindageCsv(proofs, evaluations);
-    const blob = new Blob([csvContent], { type: "text/csv;charset=windows-1252" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const dateStr = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `protocolo_blindagem_canhotos_${dateStr}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setNotice(`Relatório CSV exportado (${evaluations.length} registros analisados). O arquivo não constitui parecer jurídico nem comprova autenticidade documental.`);
+    try {
+      const csvContent = generateDeliveryBlindageCsv(proofs, evaluations);
+      if (!csvContent.trim()) throw new Error("O relatório não gerou conteúdo. Nenhum arquivo foi baixado.");
+      const blob = new Blob(["\uFEFF", csvContent], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      anchor.href = url;
+      anchor.download = `protocolo_blindagem_canhotos_${dateStr}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(`Relatório CSV exportado (${evaluations.length} registros analisados). O arquivo não constitui parecer jurídico nem comprova autenticidade documental.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Falha ao gerar o relatório de evidências.");
+    }
   }
 
   async function handleLoadSampleProofs() {
@@ -1012,18 +1017,23 @@ export default function OperationalWorkspace({
       setNotice("Não há pedidos estruturados para exportar.");
       return;
     }
-    const csvContent = generateOmieSalesOrderCsv(orders);
-    const blob = new Blob([csvContent], { type: "text/csv;charset=windows-1252" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const dateStr = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `pedidos_vendas_omie_hub_acai_${dateStr}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setNotice(`Arquivo de Pedidos de Venda exportado com sucesso para o Omie (${orders.length} pedidos).`);
+    try {
+      const csvContent = generateOmieSalesOrderCsv(orders);
+      if (!csvContent.trim()) throw new Error("A exportação não gerou conteúdo. Nenhum arquivo foi baixado.");
+      const blob = new Blob(["\uFEFF", csvContent], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      anchor.href = url;
+      anchor.download = `pedidos_vendas_omie_hub_acai_${dateStr}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(`Arquivo de Pedidos de Venda exportado com sucesso para o Omie (${orders.length} pedidos).`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Falha ao gerar o CSV de pedidos para o Omie.");
+    }
   }
 
   return (
