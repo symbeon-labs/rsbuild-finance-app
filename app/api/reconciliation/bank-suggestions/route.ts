@@ -71,7 +71,7 @@ export async function GET(request: Request) {
   const movements: BankMovement[] = (movementResult.data ?? []).map((row: any) => {
     const used = usedByRecord.get(row.id) ?? usedBySource.get(row.source_record_id ?? "") ?? 0;
     return { id: row.id, transactionDate: row.transaction_date, description: row.description,
-      amountMinor: Number(row.amount_minor), direction: row.direction,
+      amountMinor: Number(row.amount_minor), direction: row.direction as BankMovement["direction"],
       sourceRecordId: row.source_record_id, availableMinor: Math.max(0, Number(row.amount_minor) - used) };
   }).filter(row => row.availableMinor > 0);
 
