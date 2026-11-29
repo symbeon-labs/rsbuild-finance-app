@@ -233,3 +233,8 @@ Revisar 77 FKs sem índice, dois pares de índices duplicados, 15 índices não 
 - QA autenticado de dois tenants: **NOT RUN**.
 
 **Regra:** SEC-13, SEC-14 e SEC-15 bloqueiam a promoção das superfícies afetadas até correção e reteste. DB-11 bloqueia qualquer DDL/migration remota até reconciliação da cronologia.
+
+### Resultado adicional — Gate DB-10 (privilégios backend-only)
+
+A consulta de privilégios efetivos confirmou que as seis tabelas backend-only não concedem operações de leitura/escrita a `anon` ou `authenticated`, enquanto `service_role` possui os privilégios necessários. O gate de catálogo está **PASS parcial**. Continua pendente revisar os consumidores server-side, verificar que nenhuma chave service_role é exposta no bundle/browser e executar testes negativos autenticados nas rotas que acessam essas tabelas.
+
