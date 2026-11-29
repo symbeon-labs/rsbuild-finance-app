@@ -221,13 +221,8 @@ export default function OperationalWorkspace({
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(`rsbuild_onboarding_completed_v1_${userEmail.toLowerCase()}`) !== "true") setIsTourOpen(true);
-    } catch {
-      // Em ambientes sem armazenamento local, não bloquear o uso do workspace.
-    }
-  }, []);
+  // O tour é sempre iniciado por ação explícita do usuário.
+  // A entrada e a navegação entre funcionalidades não devem abrir overlays.
 
   const [theme, setTheme] = useState<"sand" | "dark">(preferredTheme || "sand");
 
