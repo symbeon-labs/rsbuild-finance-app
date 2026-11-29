@@ -428,37 +428,43 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
 }
 
 function parseExcelDate(val: unknown): string | null {
-  if (!val) return null;
-  if (typeof val === "number") {
-    const date = new Date(Math.round((val - 25569) * 86400 * 1000));
-    if (!isNaN(date.getTime())) {
-      return date.toISOString().slice(0, 10);
-    }
+  if (val === null || val === undefined || val === "") return null;
+  const raw = typeof val === "string" ? val.trim() : val;
+  if (raw === "") return null;
+  // Datas seriais do Excel chegam como string no preview universal.
+  const serial = typeof raw === "number" ? raw : (/^\d{1,5}(?:\.0+)?$/.test(raw) ? Number(raw) : NaN);
+  if (Number.isFinite(serial) && serial >= 1 && serial <= 2958465) {
+    const date = new Date(Date.UTC(1899, 11, 30) + Math.round(serial * 86400000));
+    if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
   }
-  const str = String(val).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
-  if (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(str)) {
-    const parts = str.split("/");
-    const d = parts[0].padStart(2, "0");
-    const m = parts[1].padStart(2, "0");
-    let y = parts[2];
-    if (y.length === 2) y = `20${y}`;
-    return `${y}-${m}-${d}`;
+  const str = String(raw).trim();
+  const iso = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
+  if (iso) return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+  const localized = str.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);
+  if (localized) {
+    const day = Number(localized[1]), month = Number(localized[2]);
+    let year = Number(localized[3]);
+    if (year < 100) year += 2000;
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   }
   return null;
 }
 
 function parseExcelNumber(val: unknown): number {
-  if (typeof val === "number") return val;
-  if (!val) return 0;
-  let s = String(val).replace(/R\$\s*/g, "").trim();
-  if (s.includes(".") && s.includes(",")) {
-    s = s.replace(/\./g, "").replace(",", ".");
-  } else if (s.includes(",")) {
-    s = s.replace(",", ".");
-  }
-  const num = parseFloat(s);
-  return isNaN(num) ? 0 : num;
+  if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+  if (val === null || val === undefined || val === "") return 0;
+  let value = String(val).replace(/R\$\s*/gi, "").replace(/[\s\u00a0]/g, "").trim();
+  const negativeByParentheses = /^\(.*\)$/.test(value);
+  value = value.replace(/[()]/g, "");
+  if (value.includes(".") && value.includes(",")) value = value.replace(/\./g, "").replace(",", ".");
+  else if (value.includes(",")) value = value.replace(",", ".");
+  value = value.replace(/[^0-9+.-]/g, "");
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return 0;
+  return negativeByParentheses ? -Math.abs(parsed) : parsed;
 }
 
 /**
@@ -823,63 +829,61 @@ export function suggestTitleColumnMapping(sheet: SpreadsheetSheetPreview): Title
 export function parseTitlesWithMapping(
   sheets: SpreadsheetSheetPreview[],
   mapping: TitleColumnMapping
-): { titles: ReceivableTitle[]; errors: string[] } {
+): {
+  titles: ReceivableTitle[];
+  errors: string[];
+  diagnostics: { totalRows: number; validRows: number; rejectedRows: number; invalidValueRows: number; invalidDateRows: number; aggregateRows: number };
+} {
   const sheet = sheets[mapping.sheetIndex ?? 0];
-  if (!sheet || !sheet.rows.length) {
-    return { titles: [], errors: ["Aba selecionada está vazia."] };
-  }
+  const emptyDiagnostics = { totalRows: 0, validRows: 0, rejectedRows: 0, invalidValueRows: 0, invalidDateRows: 0, aggregateRows: 0 };
+  if (!sheet || !sheet.rows.length) return { titles: [], errors: ["Aba selecionada está vazia."], diagnostics: emptyDiagnostics };
 
   const startRow = mapping.headerRowIndex >= 0 ? mapping.headerRowIndex + 1 : 0;
   const titles: ReceivableTitle[] = [];
   const errors: string[] = [];
+  const diagnostics = { ...emptyDiagnostics };
 
   for (let i = startRow; i < sheet.rows.length; i++) {
-    const r = sheet.rows[i];
-    if (!r || !r.length) continue;
-
-    const rawAmount = parseExcelNumber(r[mapping.valueCol]);
+    const row = sheet.rows[i];
+    if (!row || !row.some((cell) => String(cell ?? "").trim() !== "")) continue;
+    diagnostics.totalRows += 1;
+    const rawAmount = parseExcelNumber(row[mapping.valueCol]);
     const amount = Math.abs(rawAmount);
-    const dueDate = parseExcelDate(r[mapping.dueDateCol]);
-    if (!dueDate || amount <= 0) continue;
-
-    const customer = mapping.customerCol !== undefined && mapping.customerCol >= 0 ? (r[mapping.customerCol] || "").trim() : "";
-    if (isAggregateRowLabel(customer)) continue;
-
-    const rawDoc = mapping.documentCol !== undefined && mapping.documentCol >= 0 && r[mapping.documentCol]
-      ? r[mapping.documentCol].trim()
-      : `TIT-${i + 1}`;
-    const bankAccount = mapping.bankAccountCol !== undefined && mapping.bankAccountCol >= 0 && r[mapping.bankAccountCol]
-      ? r[mapping.bankAccountCol].trim()
-      : undefined;
-    const rawDocId = mapping.customerDocCol !== undefined && mapping.customerDocCol >= 0 && r[mapping.customerDocCol]
-      ? r[mapping.customerDocCol].trim()
-      : "";
+    const dueDate = parseExcelDate(row[mapping.dueDateCol]);
+    if (amount <= 0 || !dueDate) {
+      diagnostics.rejectedRows += 1;
+      if (amount <= 0) diagnostics.invalidValueRows += 1;
+      if (!dueDate) diagnostics.invalidDateRows += 1;
+      if (errors.length < 5) {
+        const reason = [amount <= 0 ? "valor ausente ou inválido" : "", !dueDate ? "data ausente ou inválida" : ""].filter(Boolean).join(" e ");
+        errors.push(`Linha ${i + 1}: ${reason}.`);
+      }
+      continue;
+    }
+    const customer = mapping.customerCol !== undefined && mapping.customerCol >= 0 ? (row[mapping.customerCol] || "").trim() : "";
+    if (isAggregateRowLabel(customer)) { diagnostics.aggregateRows += 1; continue; }
+    const rawDoc = mapping.documentCol !== undefined && mapping.documentCol >= 0 && row[mapping.documentCol] ? row[mapping.documentCol].trim() : `TIT-${i + 1}`;
+    const bankAccount = mapping.bankAccountCol !== undefined && mapping.bankAccountCol >= 0 && row[mapping.bankAccountCol] ? row[mapping.bankAccountCol].trim() : undefined;
+    const rawDocId = mapping.customerDocCol !== undefined && mapping.customerDocCol >= 0 && row[mapping.customerDocCol] ? row[mapping.customerDocCol].trim() : "";
     const customerDoc = rawDocId && rawDocId.toUpperCase() !== "N/D" ? rawDocId : undefined;
-    const paidAmount = mapping.paidCol !== undefined && mapping.paidCol >= 0 ? Math.abs(parseExcelNumber(r[mapping.paidCol])) : 0;
-
+    const paidAmount = mapping.paidCol !== undefined && mapping.paidCol >= 0 ? Math.abs(parseExcelNumber(row[mapping.paidCol])) : 0;
     let isPayable = mapping.directionMode === "payable";
     if (mapping.directionMode === "auto") {
-      const typeStr = mapping.typeCol !== undefined && mapping.typeCol >= 0 ? cleanString(r[mapping.typeCol] || "") : "";
+      const typeStr = mapping.typeCol !== undefined && mapping.typeCol >= 0 ? cleanString(row[mapping.typeCol] || "") : "";
       const typeIndicatesPayable = typeStr === "p" || typeStr === "d" || typeStr === "-" ||
         typeStr.includes("pagar") || typeStr.includes("despesa") || typeStr.includes("saida") || typeStr.includes("debito");
       isPayable = rawAmount < 0 || typeIndicatesPayable;
     }
-
     titles.push({
       id: `tit-map-${i}-${Date.now().toString(36)}`,
       documentNumber: rawDoc,
       customerName: customer || (isPayable ? "Fornecedor Não Identificado" : "Cliente Não Identificado"),
-      customerDoc,
-      amount: Math.round(amount * 100) / 100,
-      dueDate,
-      bankAccount,
-      paidAmount,
+      customerDoc, amount: Math.round(amount * 100) / 100, dueDate, bankAccount, paidAmount,
       category: isPayable ? "payable" : "receivable",
       status: paidAmount >= amount && amount > 0 ? "baixado" : paidAmount > 0 ? "parcial" : "pendente"
     });
+    diagnostics.validRows += 1;
   }
-
-  return { titles, errors };
+  if (!titles.length && diagnostics.totalRows > 0) errors.unshift("Nenhuma linha válida foi encontrada. Confira o mapeamento de Valor e Vencimento/Data.");
+  return { titles, errors, diagnostics };
 }
-
-
