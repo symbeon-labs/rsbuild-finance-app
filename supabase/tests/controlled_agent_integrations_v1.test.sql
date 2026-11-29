@@ -257,7 +257,7 @@ reset role;
 -- intelligence disable cascade and audit evidence.
 insert into public.organizations (id,legal_name,display_name,slug)
 values
- ('e8888888-8888-4888-8888-888888888888','Non QA Ltda','Non QA','governance_non_qa'),
+ ('e8888888-8888-4888-8888-888888888888','Non QA Ltda','Non QA','governance_nonqa'),
  ('e9999999-9999-4999-8999-999999999999','Second QA Ltda','Second QA','governance_second_qa')
 on conflict (id) do nothing;
 
