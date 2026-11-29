@@ -9,6 +9,7 @@ import { Metric } from "@/app/components/finance/common";
 import { OmieIntegrationCard, OmieIntegrationStatus } from "@/app/components/admin/omie-integration-card";
 import { computeCashFlowProjection, PayableTitleInput } from "@/lib/cash-flow";
 import { buildControllershipSummary, ControllershipAuditInput } from "@/lib/controllership";
+import { buildBankDistribution, FinancialAccountAliasSource } from "@/lib/financial-account-aliases";
 
 interface TorreControleViewProps {
   organizationId?: string;
@@ -204,13 +205,7 @@ export function TorreControleView({
 
   // Distribuição por carteira: usa o cadastro ativo de contas como registro canônico.
   // bankAccount pode conter valores monetários por erro de mapeamento; nunca os exiba como bancos.
-  const [financialAccounts, setFinancialAccounts] = useState<Array<{
-    id: string;
-    name: string;
-    institution: string | null;
-    bank_code?: string | null;
-    external_reference?: string | null;
-  }>>([]);
+  const [financialAccounts, setFinancialAccounts] = useState<FinancialAccountAliasSource[]>([]);
 
   useEffect(() => {
     if (!organizationId) {
@@ -229,39 +224,10 @@ export function TorreControleView({
     return () => { active = false; };
   }, [organizationId]);
 
-  const bankDistribution = useMemo(() => {
-    const normalize = (value: string) =>
-      value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/g, "");
-
-    const accounts = new Map<string, { bank: string; count: number; total: number }>();
-    const aliases = new Map<string, string>();
-    financialAccounts.forEach((account) => {
-      const label = account.institution?.trim() || account.name.trim();
-      if (label) accounts.set(account.id, { bank: label, count: 0, total: 0 });
-      [account.institution, account.name, account.bank_code, account.external_reference]
-        .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-        .forEach((value) => aliases.set(normalize(value), account.id));
-    });
-
-    const unidentified = { bank: "Conta não identificada", count: 0, total: 0 };
-    titles.forEach((title) => {
-      const raw = typeof title.bankAccount === "string" ? title.bankAccount.trim() : "";
-      const normalized = raw ? normalize(raw) : "";
-      const looksLikeAmount = /^-?\\d+(?:[.,]\\d{1,2})?$/.test(raw.replace(/\\s/g, ""));
-      const accountId = !looksLikeAmount && normalized ? aliases.get(normalized) : undefined;
-      const target = accountId ? accounts.get(accountId) : undefined;
-      if (target) {
-        target.count += 1;
-        target.total += title.amount;
-      } else {
-        unidentified.count += 1;
-        unidentified.total += title.amount;
-      }
-    });
-
-    return [...Array.from(accounts.values()), ...(unidentified.count > 0 ? [unidentified] : [])]
-      .sort((a, b) => b.total - a.total);
-  }, [titles, financialAccounts]);
+  const bankDistribution = useMemo(
+    () => buildBankDistribution(titles, financialAccounts),
+    [titles, financialAccounts]
+  );
 
   // Síntese calculada a partir dos dados disponíveis
   const rsGuardiaoDiagnosis = useMemo(() => {
