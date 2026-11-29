@@ -10,8 +10,11 @@ on:
       - "public/sw.js"
       - "app/components/pwa/**"
       - "app/pwa.css"
+      - "app/pwa-install.css"
       - "tests/pwa-service-worker.test.ts"
+      - "tests/pwa-install-experience.test.ts"
       - "docs/product/PWA_SECURE_SERVICE_WORKER_V1.md"
+      - "docs/product/PWA_MOBILE_INSTALLED_EXPERIENCE_V1.md"
       - "docs/product/PWA_FOUNDATION_V1.md"
       - "package.json"
       - "package-lock.json"
@@ -22,7 +25,7 @@ on:
       ref:
         description: "Branch, tag or commit to verify"
         required: true
-        default: "feat/pwa-secure-service-worker-v1"
+        default: "feat/pwa-mobile-installed-experience-v1"
         type: string
 
 permissions:
@@ -96,6 +99,7 @@ jobs:
             echo "- Locked dependencies installed with npm ci"
             echo "- PWA PNG assets validated"
             echo "- Service Worker cache-boundary tests passed"
+            echo "- Mobile install and navigation tests passed"
             echo "- Automated tests passed"
             echo "- TypeScript validation passed"
             echo "- Next.js production build passed"

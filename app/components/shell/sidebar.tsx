@@ -271,7 +271,7 @@ export function Sidebar({
         {currentModuleConfig.menuLabel}
       </div>}
 
-      <nav className="nav-list" aria-label="Navegação principal">
+      <nav className="nav-list" aria-label="Navegação principal" tabIndex={0}>
         {navItems.map((item, index) => {
           const showGroupLabel =
             isRsbuildWorkspace &&
@@ -283,7 +283,9 @@ export function Sidebar({
                 <div className="nav-group-label">{NAV_GROUP_LABELS[item.group!]}</div>
               )}
               <button
+                type="button"
                 className={section === item.id ? "nav-item active" : "nav-item"}
+                aria-current={section === item.id ? "page" : undefined}
                 onClick={() => onSelectSection(item.id)}
               >
                 <span className="nav-icon"><RsbuildIcon name={item.icon} size={19} tone={section === item.id ? "accent" : "secondary"} /></span>
