@@ -63,7 +63,7 @@ export function CanhotosView({
         </div>
       </div>
 
-      <div className="inline-note" style={{ marginTop: "12px" }}>Os comprovantes importados e as conferências desta tela permanecem apenas na sessão atual. A tela não autentica assinatura, não comprova entrega por conta própria e não libera protesto ou cobrança.</div>
+      <div className="inline-note" style={{ marginTop: "12px" }}>Os comprovantes importados são persistidos no banco da organização ativa. A tela não autentica assinatura, não comprova entrega por conta própria e não libera protesto ou cobrança.</div>
 
       <div className="metric-grid">
         <Metric

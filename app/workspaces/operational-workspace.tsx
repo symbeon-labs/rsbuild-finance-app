@@ -3,6 +3,7 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "@/app/auth/actions";
+import { encodeWindows1252 } from "@/lib/windows-1252";
 import {
   BankMetadata,
   FinancialRecord,
@@ -686,19 +687,27 @@ export default function OperationalWorkspace({
 
   function handleExportOmie(targetRecords?: FinancialRecord[]) {
     const list = targetRecords && targetRecords.length ? targetRecords : filteredRecords.length ? filteredRecords : records;
-    if (!list.length) return;
-    const ofxContent = generateOmieOfx(list, pendingMetadata || undefined);
-    const blob = new Blob([ofxContent], { type: "application/x-ofx;charset=windows-1252" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const dateStr = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `extrato_padronizado_omie_${dateStr}.ofx`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setNotice(`Arquivo OFX normalizado para o Omie exportado com sucesso (${list.length} registros).`);
+    if (!list.length) {
+      setNotice("Não há movimentações disponíveis para exportar.");
+      return;
+    }
+    try {
+      const ofxContent = generateOmieOfx(list, pendingMetadata || undefined);
+      if (!ofxContent.trim()) throw new Error("A exportação OFX não gerou conteúdo.");
+      const blob = new Blob([encodeWindows1252(ofxContent)], { type: "application/x-ofx;charset=windows-1252" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      anchor.href = url;
+      anchor.download = `extrato_padronizado_omie_${dateStr}.ofx`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(`Arquivo OFX normalizado para o Omie exportado com sucesso (${list.length} registros).`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Falha ao gerar o arquivo OFX.");
+    }
   }
 
   const [pendingMapperFile, setPendingMapperFile] = useState<{ fileName: string; sheets: SpreadsheetSheetPreview[] } | null>(null);
@@ -773,7 +782,7 @@ export default function OperationalWorkspace({
     }
   }
 
-  function handleExportBatchSettlement(customMatches?: ReconciliationMatch[]) {
+  async function handleExportBatchSettlement(customMatches?: ReconciliationMatch[]) {
     if (!canApproveBatchSettlement(membershipRole)) {
       setNotice("Ação bloqueada: somente Owner ou Admin pode gerar o lote oficial de baixas.");
       return;
@@ -783,43 +792,44 @@ export default function OperationalWorkspace({
       setNotice("Não há títulos com correspondência bancária pronta para baixa.");
       return;
     }
-    const settlements = buildSettlementItems(target);
-    const dateStr = new Date().toISOString().slice(0, 10);
-    
-    // Buscar configuração de ERP da organização via API
-    fetch(`/api/erp-export-config?organizationId=${organizationId}`)
-      .then((res) => res.json())
-      .then(({ config: erpConfig }) => {
-        const erpFormat = erpConfig?.erp_format as "omie" | "bling" | "tiny" | "contaazul" | "generic" | undefined;
-        
-        let csvContent: string;
-        let filename: string;
-        
-        if (erpFormat && erpFormat !== "omie") {
-          // Usar formato específico do ERP configurado
-          csvContent = generateSettlementErpCsv(settlements as any, {
+
+    try {
+      const settlements = buildSettlementItems(target);
+      if (!settlements.length) {
+        setNotice("Nenhum item válido foi encontrado para exportação.");
+        return;
+      }
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const response = await fetch(`/api/erp-export-config?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Não foi possível carregar a configuração de exportação ERP.");
+      const payload = await response.json();
+      const erpFormat = payload?.config?.erp_format as "omie" | "bling" | "tiny" | "contaazul" | "generic" | undefined;
+
+      const csvContent = erpFormat && erpFormat !== "omie"
+        ? generateSettlementErpCsv(settlements as any, {
             erpFormat,
             organizationId,
             organizationName: organizationName || "Organização"
-          });
-          filename = `lote_baixas_${erpFormat}_${dateStr}.csv`;
-        } else {
-          // Usar formato Omie padrão
-          csvContent = generateOmieBatchSettlementCsv(settlements);
-          filename = `lote_baixas_omie_${dateStr}.csv`;
-        }
-        
-        const blob = new Blob([csvContent], { type: "text/csv;charset=windows-1252" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+          })
+        : generateOmieBatchSettlementCsv(settlements);
+      const filename = erpFormat && erpFormat !== "omie"
+        ? `lote_baixas_${erpFormat}_${dateStr}.csv`
+        : `lote_baixas_omie_${dateStr}.csv`;
+      if (!csvContent.trim()) throw new Error("A exportação não gerou conteúdo. Nenhum arquivo foi baixado.");
+
+      const blob = new Blob(["\uFEFF", csvContent], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setNotice(`Arquivo CSV gerado para conferência e eventual importação manual no ERP (${settlements.length} itens). Nenhum título foi baixado pelo RSBUILD OS.`);
-    });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Falha ao gerar o arquivo de exportação.");
+    }
   }
 
   async function handleConfirmSettlementInSession() {
@@ -860,24 +870,31 @@ export default function OperationalWorkspace({
   }
 
   async function handleImportProofsFileData(file: File) {
-    const text = await file.text();
-    const result = parseDeliveryCsv(text);
-    if (result.errors.length > 0) {
-      setNotice(`Aviso na importação de canhotos: ${result.errors[0]}`);
-      return;
-    }
     try {
+      const text = await file.text();
+      const result = parseDeliveryCsv(text);
+      if (result.errors.length > 0) {
+        setNotice(`Aviso na importação de canhotos: ${result.errors[0]}`);
+        return;
+      }
+      if (!result.proofs.length) {
+        setNotice("Nenhum comprovante válido foi encontrado no arquivo.");
+        return;
+      }
       const response = await fetch(`/api/proofs?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ proofs: result.proofs })
       });
-      const payload = await response.json();
+      const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Falha ao importar canhotos.");
-      setNotice(`${payload.insertedCount ?? 0} comprovante(s) importado(s) com sucesso.`);
       const refresh = await fetch(`/api/proofs?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
-      const refreshed = await refresh.json();
-      if (refresh.ok) setProofs(Array.isArray(refreshed.proofs) ? refreshed.proofs : []);
+      const refreshed = await refresh.json().catch(() => ({}));
+      if (!refresh.ok || !Array.isArray(refreshed.proofs)) {
+        throw new Error("Os comprovantes foram enviados, mas não foi possível confirmar a leitura dos dados persistidos. Atualize a tela.");
+      }
+      setProofs(refreshed.proofs);
+      setNotice(`${payload.insertedCount ?? 0} comprovante(s) importado(s) e confirmados no banco da organização.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao importar canhotos.");
     }
@@ -888,18 +905,23 @@ export default function OperationalWorkspace({
       setNotice("Não há canhotos ou notas registradas para exportar o protocolo.");
       return;
     }
-    const csvContent = generateDeliveryBlindageCsv(proofs, evaluations);
-    const blob = new Blob([csvContent], { type: "text/csv;charset=windows-1252" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const dateStr = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `protocolo_blindagem_canhotos_${dateStr}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setNotice(`Relatório CSV exportado (${evaluations.length} registros analisados). O arquivo não constitui parecer jurídico nem comprova autenticidade documental.`);
+    try {
+      const csvContent = generateDeliveryBlindageCsv(proofs, evaluations);
+      if (!csvContent.trim()) throw new Error("O relatório não gerou conteúdo. Nenhum arquivo foi baixado.");
+      const blob = new Blob(["\uFEFF", csvContent], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      anchor.href = url;
+      anchor.download = `protocolo_blindagem_canhotos_${dateStr}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(`Relatório CSV exportado (${evaluations.length} registros analisados). O arquivo não constitui parecer jurídico nem comprova autenticidade documental.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Falha ao gerar o relatório de evidências.");
+    }
   }
 
   async function handleLoadSampleProofs() {
@@ -996,18 +1018,23 @@ export default function OperationalWorkspace({
       setNotice("Não há pedidos estruturados para exportar.");
       return;
     }
-    const csvContent = generateOmieSalesOrderCsv(orders);
-    const blob = new Blob([csvContent], { type: "text/csv;charset=windows-1252" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const dateStr = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `pedidos_vendas_omie_hub_acai_${dateStr}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setNotice(`Arquivo de Pedidos de Venda exportado com sucesso para o Omie (${orders.length} pedidos).`);
+    try {
+      const csvContent = generateOmieSalesOrderCsv(orders);
+      if (!csvContent.trim()) throw new Error("A exportação não gerou conteúdo. Nenhum arquivo foi baixado.");
+      const blob = new Blob(["\uFEFF", csvContent], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      anchor.href = url;
+      anchor.download = `pedidos_vendas_omie_hub_acai_${dateStr}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(`Arquivo de Pedidos de Venda exportado com sucesso para o Omie (${orders.length} pedidos).`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Falha ao gerar o CSV de pedidos para o Omie.");
+    }
   }
 
   return (
