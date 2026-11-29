@@ -188,7 +188,7 @@ export function TitlesColumnMapperModal({
           {sheets.length > 1 && (
             <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
               Aba da Planilha
-              <select
+              <select disabled={!!reconciliation}
                 value={sheetIndex}
                 onChange={(e) => handleSheetChange(Number(e.target.value))}
                 style={{ padding: "8px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
@@ -202,7 +202,7 @@ export function TitlesColumnMapperModal({
 
           <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
             Linha do Cabeçalho
-            <select
+            <select disabled={!!reconciliation}
               value={headerRowIndex}
               onChange={(e) => setHeaderRowIndex(Number(e.target.value))}
               style={{ padding: "8px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
@@ -218,7 +218,7 @@ export function TitlesColumnMapperModal({
 
           <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
             Natureza dos Títulos
-            <select
+            <select disabled={!!reconciliation}
               value={directionMode}
               onChange={(e) => setDirectionMode(e.target.value as "auto" | "receivable" | "payable")}
               style={{ padding: "8px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
@@ -233,7 +233,7 @@ export function TitlesColumnMapperModal({
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "12px", marginBottom: "18px" }}>
           <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
             Coluna de Valor *
-            <select
+            <select disabled={!!reconciliation}
               value={valueCol}
               onChange={(e) => setValueCol(Number(e.target.value))}
               style={{ padding: "8px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
@@ -244,7 +244,7 @@ export function TitlesColumnMapperModal({
 
           <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
             Coluna de Vencimento / Data *
-            <select
+            <select disabled={!!reconciliation}
               value={dueDateCol}
               onChange={(e) => setDueDateCol(Number(e.target.value))}
               style={{ padding: "8px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
@@ -255,7 +255,7 @@ export function TitlesColumnMapperModal({
 
           <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
             Cliente / Fornecedor / Descrição
-            <select
+            <select disabled={!!reconciliation}
               value={customerCol}
               onChange={(e) => setCustomerCol(Number(e.target.value))}
               style={{ padding: "8px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
@@ -267,7 +267,7 @@ export function TitlesColumnMapperModal({
 
           <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
             Nº Documento / NF
-            <select
+            <select disabled={!!reconciliation}
               value={documentCol}
               onChange={(e) => setDocumentCol(Number(e.target.value))}
               style={{ padding: "8px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
@@ -279,7 +279,7 @@ export function TitlesColumnMapperModal({
 
           <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
             Conta Bancária / Banco
-            <select
+            <select disabled={!!reconciliation}
               value={bankAccountCol}
               onChange={(e) => setBankAccountCol(Number(e.target.value))}
               style={{ padding: "8px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
@@ -292,7 +292,7 @@ export function TitlesColumnMapperModal({
           {directionMode === "auto" && (
             <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
               Coluna Tipo (Pagar/Receber)
-              <select
+              <select disabled={!!reconciliation}
                 value={typeCol}
                 onChange={(e) => setTypeCol(Number(e.target.value))}
                 style={{ padding: "8px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
