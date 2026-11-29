@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { getAllGuides, type GuideConfig } from "@/lib/guides";
+import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 interface AIPetButtonProps {
   organizationId?: string;
+  currentSection?: string;
   onOpenFeedback?: () => void;
   onOpenGuides?: () => void;
   onOpenTour?: () => void;
@@ -25,7 +26,7 @@ interface PetNotification {
   created_at: string;
 }
 
-export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOpenTour }: AIPetButtonProps) {
+export function AIPetButton({ organizationId, currentSection = "workspace", onOpenFeedback, onOpenGuides, onOpenTour }: AIPetButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [eyeBlink, setEyeBlink] = useState(false);
@@ -34,7 +35,6 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
   const [isFirstVisit, setIsFirstVisit] = useState(false);
   const [notifications, setNotifications] = useState<PetNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const allGuides = getAllGuides();
 
   const supabase = createSupabaseBrowserClient();
 
@@ -549,86 +549,13 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
         }
       `}</style>
 
-      {/* Guides Modal */}
+      {/* Central de Ajuda */}
       {isGuidesModalOpen && (
-        <div
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: "rgba(0,0,0,0.5)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1001
-          }}
-          onClick={() => setIsGuidesModalOpen(false)}
-        >
-          <div
-            style={{
-              background: "var(--surface)",
-              borderRadius: "16px",
-              width: "90%",
-              maxWidth: "500px",
-              maxHeight: "70vh",
-              overflow: "auto",
-              padding: "24px"
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-              <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600 }}>Guias de Ajuda</h2>
-              <button
-                onClick={() => setIsGuidesModalOpen(false)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  fontSize: "24px",
-                  cursor: "pointer",
-                  color: "var(--muted)"
-                }}
-              >
-                ×
-              </button>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-              {allGuides.map(guide => (
-                <button
-                  key={guide.id}
-                  onClick={() => handleRestartGuide(guide.id)}
-                  style={{
-                    padding: "16px",
-                    background: "var(--bg)",
-                    border: "1px solid var(--line)",
-                    borderRadius: "8px",
-                    textAlign: "left",
-                    cursor: "pointer",
-                    transition: "all 0.2s"
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.borderColor = "var(--rsbuild-terracotta)"}
-                  onMouseLeave={(e) => e.currentTarget.style.borderColor = "var(--line)"}
-                >
-                  <div style={{ fontWeight: 600, fontSize: "14px", marginBottom: "4px" }}>
-                    {guide.title}
-                  </div>
-                  <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-                    {guide.description}
-                  </div>
-                  <div style={{ fontSize: "11px", color: "var(--rsbuild-terracotta)", marginTop: "8px" }}>
-                    {guide.steps.length} passos • Clique para rever
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid var(--line)", fontSize: "12px", color: "var(--muted)", textAlign: "center" }}>
-              Clique em um guia para reiniciar o tour passo a passo
-            </div>
-          </div>
-        </div>
+        <HelpCenterModal
+          currentSection={currentSection}
+          onClose={() => setIsGuidesModalOpen(false)}
+          onStartTour={handleRestartGuide}
+        />
       )}
     </>
   );

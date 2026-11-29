@@ -1389,6 +1389,7 @@ export default function OperationalWorkspace({
       {/* AI Assistant Pet */}
       <AIPetButton
         organizationId={organizationId}
+        currentSection={section}
         onOpenFeedback={() => setIsFeedbackOpen(true)}
         onOpenGuides={() => {
           // Clear guide-seen keys and reload
