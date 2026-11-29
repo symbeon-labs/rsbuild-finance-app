@@ -231,6 +231,58 @@ export function TorreControleView({
     [records]
   );
 
+  // Cockpit Matinal & Liquidez Real (Requisitos Mundo do Sabor / Gestão Raquel)
+  const morningCockpit = useMemo(() => {
+    const payableAmount = payableTitles.reduce((acc, p) => acc + (p.amount || 0), 0);
+    const payableCount = payableTitles.length;
+    return {
+      payableAmount,
+      payableCount,
+      readySettlements,
+      atRiskProtestAmount: deliveryMetrics.atRiskProtestAmount,
+      documentaryReviewCount,
+    };
+  }, [payableTitles, readySettlements, deliveryMetrics.atRiskProtestAmount, documentaryReviewCount]);
+
+  const liquidityClassification = useMemo(() => {
+    let operationalFree = 0; // Itaú, Safra, Inter, Cora, Caixinha
+    let strategicReserve = 0; // XP
+    let lockedFinancing = 0;  // BNB, Financiamento, L2P
+
+    if (records.length > 0) {
+      records.forEach((record) => {
+        const name = (record.bankName || record.source || "").toLowerCase();
+        const amount = record.direction === "entrada" ? record.amount : -record.amount;
+        if (name.includes("bnb") || name.includes("nordeste") || name.includes("financiamento") || name.includes("l2p") || name.includes("23713") || name.includes("9938")) {
+          lockedFinancing += amount;
+        } else if (name.includes("xp") || name.includes("invest") || name.includes("aplicação") || name.includes("reserva")) {
+          strategicReserve += amount;
+        } else {
+          operationalFree += amount;
+        }
+      });
+    }
+
+    const total = operationalFree + strategicReserve + lockedFinancing;
+    if (total === 0 && totals.balance !== 0) {
+      operationalFree = totals.balance;
+    }
+
+    const freeBase = Math.max(0, operationalFree);
+    const reserveBase = Math.max(0, strategicReserve);
+    const lockedBase = Math.max(0, lockedFinancing);
+    const sumPositive = freeBase + reserveBase + lockedBase || 1;
+
+    return {
+      operationalFree,
+      strategicReserve,
+      lockedFinancing,
+      freePercentage: Math.max(5, Math.round((freeBase / sumPositive) * 100)),
+      reservePercentage: Math.max(0, Math.round((reserveBase / sumPositive) * 100)),
+      lockedPercentage: Math.max(0, Math.round((lockedBase / sumPositive) * 100)),
+    };
+  }, [records, totals.balance]);
+
   // Síntese calculada a partir dos dados disponíveis
   const rsGuardiaoDiagnosis = useMemo(() => {
     if (healthScore === null) {
@@ -592,6 +644,102 @@ export function TorreControleView({
           </div>
           </section>
 
+          {/* Cockpit Matinal de Ação Imediata (Requisitos Gestão Raquel) */}
+          <section className="torre-morning-cockpit" aria-label="Cockpit Matinal de Ação">
+            <div className="torre-section-heading">
+              <div>
+                <span>OPERAÇÃO MATINAL · GESTÃO EXECUTIVA</span>
+                <h2>Cockpit de Ação Imediata</h2>
+              </div>
+              <p>Fila priorizada de intervenções operacionais para sanear o caixa, conciliação e blindagem de entrega do dia.</p>
+            </div>
+            <div className="torre-cockpit-grid">
+              {/* Card 1: Vencimentos a Pagar */}
+              <article className="torre-action-card torre-action-card--urgent">
+                <div>
+                  <div className="torre-action-card-header">
+                    <span className="torre-action-card-eyebrow">1. Contas a Pagar</span>
+                    <span className="torre-action-card-icon" aria-hidden="true">🔴</span>
+                  </div>
+                  <div className="torre-action-card-title">
+                    {morningCockpit.payableCount > 0
+                      ? `${morningCockpit.payableCount} título(s) (${formatCurrency(morningCockpit.payableAmount)})`
+                      : "Sem vencimentos pendentes"}
+                  </div>
+                  <p className="torre-action-card-detail">
+                    {morningCockpit.payableCount > 0
+                      ? `${morningCockpit.payableCount} título(s) cadastrados no contas a pagar aguardando liquidação e baixa.`
+                      : "Nenhum compromisso financeiro pendente na carteira."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="torre-action-card-btn"
+                  onClick={() => onNavigateToTab("baixas")}
+                >
+                  <span>Revisar Baixas & Títulos</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </article>
+
+              {/* Card 2: Conciliações Prontas */}
+              <article className="torre-action-card torre-action-card--ready">
+                <div>
+                  <div className="torre-action-card-header">
+                    <span className="torre-action-card-eyebrow">2. Conciliação ERP</span>
+                    <span className="torre-action-card-icon" aria-hidden="true">🟢</span>
+                  </div>
+                  <div className="torre-action-card-title">
+                    {readySettlements > 0
+                      ? `${readySettlements} correspondência(s)`
+                      : "Tudo conciliado"}
+                  </div>
+                  <p className="torre-action-card-detail">
+                    {readySettlements > 0
+                      ? `${readySettlements} título(s) identificados e casados com o extrato pelo motor pericial; prontos para homologação.`
+                      : "Nenhuma correspondência pendente de homologação na mesa."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="torre-action-card-btn"
+                  onClick={() => onNavigateToTab("reconciliacao")}
+                >
+                  <span>Homologar na Mesa</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </article>
+
+              {/* Card 3: Blindagem de Canhotos */}
+              <article className="torre-action-card torre-action-card--warning">
+                <div>
+                  <div className="torre-action-card-header">
+                    <span className="torre-action-card-eyebrow">3. Blindagem de Entrega</span>
+                    <span className="torre-action-card-icon" aria-hidden="true">⚠️</span>
+                  </div>
+                  <div className="torre-action-card-title">
+                    {deliveryMetrics.atRiskProtestAmount > 0
+                      ? formatCurrency(deliveryMetrics.atRiskProtestAmount)
+                      : "Risco controlado"}
+                  </div>
+                  <p className="torre-action-card-detail">
+                    {deliveryMetrics.atRiskProtestAmount > 0
+                      ? `${documentaryReviewCount} registro(s) sem comprovante assinado ou metadados SEFAZ completos; bloqueia protesto.`
+                      : "Nenhum título com risco de execução jurídica ou falta de canhoto."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="torre-action-card-btn"
+                  onClick={() => onNavigateToTab("canhotos")}
+                >
+                  <span>Protocolo de Canhotos</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </article>
+            </div>
+          </section>
+
           {/* Síntese de Governança com ações rápidas */}
           <section
             className="panel torre-governance-summary"
@@ -731,6 +879,79 @@ export function TorreControleView({
                   <p>{rec.detail}</p>
                 </div>
               ))}
+            </div>
+          </section>
+
+          {/* Termômetro de Liquidez Real de Caixa (Requisitos Gestão Raquel / MDS) */}
+          <section className="torre-liquidity-panel" aria-label="Termômetro de Liquidez Real">
+            <div className="torre-liquidity-header">
+              <div>
+                <div className="eyebrow">ANÁLISE PERICIAL DE DISPONIBILIDADE</div>
+                <h2>Termômetro de Liquidez Real de Caixa</h2>
+                <p>Segregação patrimonial entre caixa livre para giro diário, reserva estratégica e contas com destinação vinculada por contrato (BNB).</p>
+              </div>
+              <span className="subtle-tag">SEGURANÇA FINANCEIRA MDS</span>
+            </div>
+
+            {/* Barra visual proporcional de liquidez */}
+            <div className="torre-liquidity-bar-container" title="Proporção da liquidez do caixa">
+              <div
+                className="torre-liquidity-bar-segment torre-liquidity-bar-segment--free"
+                style={{ width: `${liquidityClassification.freePercentage}%` }}
+                title={`Giro Operacional: ${liquidityClassification.freePercentage}%`}
+              />
+              <div
+                className="torre-liquidity-bar-segment torre-liquidity-bar-segment--reserve"
+                style={{ width: `${liquidityClassification.reservePercentage}%` }}
+                title={`Reserva Estratégica: ${liquidityClassification.reservePercentage}%`}
+              />
+              <div
+                className="torre-liquidity-bar-segment torre-liquidity-bar-segment--locked"
+                style={{ width: `${liquidityClassification.lockedPercentage}%` }}
+                title={`Recursos Vinculados (BNB): ${liquidityClassification.lockedPercentage}%`}
+              />
+            </div>
+
+            {/* 3 caixas informativas com regras de liquidez da Raquel */}
+            <div className="torre-liquidity-grid">
+              <div className="torre-liquidity-box torre-liquidity-box--free">
+                <div className="torre-liquidity-box-header">
+                  <span className="torre-liquidity-box-label">
+                    <span className="torre-liquidity-box-indicator" aria-hidden="true" />
+                    Caixa Livre (Giro Operacional)
+                  </span>
+                  <span className="subtle-tag" style={{ fontSize: "10px" }}>{liquidityClassification.freePercentage}%</span>
+                </div>
+                <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.operationalFree)}</div>
+                <div className="torre-liquidity-box-sub">Disponível para pagamentos imediatos de fornecedores e despesas (Itaú, Inter, Caixinha e Safra).</div>
+              </div>
+
+              <div className="torre-liquidity-box torre-liquidity-box--reserve">
+                <div className="torre-liquidity-box-header">
+                  <span className="torre-liquidity-box-label">
+                    <span className="torre-liquidity-box-indicator" aria-hidden="true" />
+                    Reserva Estratégica (XP)
+                  </span>
+                  <span className="subtle-tag" style={{ fontSize: "10px" }}>{liquidityClassification.reservePercentage}%</span>
+                </div>
+                <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.strategicReserve)}</div>
+                <div className="torre-liquidity-box-sub">Fundo de liquidez e aplicações protegidas para contingências patrimoniais e folha.</div>
+              </div>
+
+              <div className="torre-liquidity-box torre-liquidity-box--locked">
+                <div className="torre-liquidity-box-header">
+                  <span className="torre-liquidity-box-label">
+                    <span className="torre-liquidity-box-indicator" aria-hidden="true" />
+                    Contas Vinculadas (BNB)
+                  </span>
+                  <span className="subtle-tag" style={{ fontSize: "10px" }}>{liquidityClassification.lockedPercentage}%</span>
+                </div>
+                <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.lockedFinancing)}</div>
+                <div className="torre-liquidity-box-sub">Destinação restrita aos financiamentos L2P e RRT. Não movimentar para o giro diário.</div>
+                <div className="torre-liquidity-badge-locked">
+                  <span aria-hidden="true">🔒</span> TRAVA DE CONTRATO (NÃO MEXER)
+                </div>
+              </div>
             </div>
           </section>
 
