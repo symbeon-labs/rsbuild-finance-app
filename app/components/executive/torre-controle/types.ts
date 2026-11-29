@@ -1,0 +1,32 @@
+import type { FinancialRecord } from "@/lib/finance";
+import type { ReceivableTitle, ReconciliationMatch } from "@/lib/reconciliation";
+import type { DeliveryProof, DeliveryMetrics, ProtestoEvaluation } from "@/lib/delivery";
+import type { ParsedWhatsAppOrder } from "@/lib/orders";
+
+export interface TorreControleViewProps {
+  organizationId?: string;
+  companyName?: string;
+  isDirector?: boolean;
+  canManageIntegration?: boolean;
+  currentUserEmail?: string;
+  isPlatformAdministrator?: boolean;
+  records: FinancialRecord[];
+  totals: { incoming: number; outgoing: number; balance: number };
+  titles: ReceivableTitle[];
+  matches: ReconciliationMatch[];
+  proofs: DeliveryProof[];
+  deliveryMetrics: DeliveryMetrics;
+  evaluations: ProtestoEvaluation[];
+  orders: ParsedWhatsAppOrder[];
+  hubAcaiMetrics: {
+    totalOrders: number;
+    totalBoxes: number;
+    totalRevenue: number;
+    hrOccupancy: number;
+  };
+  hasSprintZone?: boolean; // Zona das Sprints apenas para RSBUILD
+  onNavigateToTab: (tab: any) => void;
+}
+
+export type TorreSubTab = "estrategia" | "fluxo" | "controladoria" | "sincronizacao";
+export type SeverityFilter = "all" | "high" | "medium" | "info";
