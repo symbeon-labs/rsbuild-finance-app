@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./responsive-shell.css";
+import "./pwa.css";
+import { PwaServiceWorker } from "./components/pwa/pwa-service-worker";
 
 export const metadata: Metadata = {
   applicationName: "RSBUILD OS",
@@ -50,7 +52,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           }}
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <PwaServiceWorker />
+      </body>
     </html>
   );
 }
