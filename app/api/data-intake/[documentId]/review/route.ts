@@ -27,7 +27,7 @@ export async function POST(
     return NextResponse.json({ error: "invalid_document_status" }, { status: 400 });
   }
 
-  const guard = await requireOrgContext(request, organizationId, ["owner", "admin"], "finance");
+  const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator"], "finance");
   if (!guard.ok) return guard.response;
 
   const admin = createAdminClient();
