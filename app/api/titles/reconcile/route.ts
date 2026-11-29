@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   }
   const existing: ExistingTitle[] = [
     ...(receivables ?? []).map((row: any) => ({
-      id: row.id, direction: "receivable" as const, documentNumber: row.document_number,
+      id: row.id, direction: row.category === "payable" ? "payable" as const : "receivable" as const, documentNumber: row.document_number,
       counterparty: row.customer_name, counterpartyDocument: row.customer_doc,
       amountMinor: Number(row.amount_minor), dueDate: row.due_date
     })),
