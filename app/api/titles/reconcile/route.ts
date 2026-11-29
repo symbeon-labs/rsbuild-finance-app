@@ -27,13 +27,24 @@ export async function POST(request: Request) {
   if (!valid) return NextResponse.json({ error: "invalid_titles_payload" }, { status: 422 });
 
   const { supabase } = guard.ctx;
+  // Paginação explícita: evita reconciliar contra apenas os primeiros 5.000 títulos.
+  async function readAll<T>(table: "receivable_titles" | "payable_titles", columns: string[]) {
+    const pageSize = 1000;
+    const rows: T[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase.from(table)
+        .select(columns.join(","))
+        .eq("organization_id", organizationId)
+        .range(offset, offset + pageSize - 1);
+      if (error) return { data: null as T[] | null, error };
+      const page = (data ?? []) as T[];
+      rows.push(...page);
+      if (page.length < pageSize) return { data: rows, error: null };
+    }
+  }
   const [{ data: receivables, error: receivableError }, { data: payables, error: payableError }] = await Promise.all([
-    supabase.from("receivable_titles")
-      .select("id,document_number,customer_name,customer_doc,amount_minor,due_date,category")
-      .eq("organization_id", organizationId).limit(MAX_BATCH),
-    supabase.from("payable_titles")
-      .select("id,document_number,supplier_name,supplier_document,amount_minor,due_date")
-      .eq("organization_id", organizationId).limit(MAX_BATCH)
+    readAll<any>("receivable_titles", ["id", "document_number", "customer_name", "customer_doc", "amount_minor", "due_date", "category"]),
+    readAll<any>("payable_titles", ["id", "document_number", "supplier_name", "supplier_document", "amount_minor", "due_date"])
   ]);
   if (receivableError || payableError) {
     console.error(JSON.stringify({ event: "title_reconciliation_read_failed", organizationId,
