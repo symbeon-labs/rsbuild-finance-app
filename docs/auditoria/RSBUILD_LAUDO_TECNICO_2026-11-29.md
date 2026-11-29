@@ -124,3 +124,92 @@ A liberação de cada capacidade deve ser individualizada por organização e am
 - [Hardening de RPC](../../supabase/migrations/20261129000000_revoke_anon_rpc_execute.sql)
 - [Crosswalk README × implementação](../README_IMPLEMENTATION_CROSSWALK.md)
 - [Plano de homologação financeira](../qa/FINAL_FINANCE_HOMOLOGATION.md)
+
+## 7. Atualização — auditoria direta do Supabase remoto
+
+**Projeto consultado:** Finance-app, ref `vsgbzgoeiatgjopasnlu`  
+**Timestamp do banco:** `2026-11-29 23:07:18 UTC`  
+**Método:** leitura do histórico de migrations, catálogo PostgreSQL, policies, grants, views, buckets e Supabase Advisors. Nenhum DDL, DML ou migration foi executado nesta rodada.
+
+### A-09 — Views SECURITY DEFINER expostas e possível vazamento entre organizações
+**Severidade: Crítica | Estado: Confirmado no banco remoto**
+
+O catálogo identificou quatro views em `public` sem `security_invoker=true`, todas com ACL que concede acesso a `authenticated`:
+- `all_client_feedback`;
+- `feedback_analytics`;
+- `user_suggestion_stats`;
+- `pet_notification_summary`.
+
+A definição de `all_client_feedback` faz JOIN direto em `auth.users` e projeta `u.email AS user_email`, além de listar feedbacks sem filtro explícito de tenant. O advisor classifica o caso como **Exposed Auth Users / ERROR**. As outras três views também operam como SECURITY DEFINER e podem agregar dados fora do escopo do usuário se as policies das tabelas-base não forem aplicadas.
+
+**Ação imediata recomendada:** suspender a exposição de `all_client_feedback` a usuários comuns até revisão do contrato consumidor; remover o e-mail da view ou substituir por dado de perfil explicitamente autorizado; converter as views compatíveis para `security_invoker=true` (PostgreSQL 15+) e testar cada consumer com dois tenants. Não alterar a view em produção sem verificar consumidores e regressões.
+
+### A-10 — RPCs SECURITY DEFINER executáveis por anon
+**Severidade: Crítica | Estado: Confirmado no banco remoto**
+
+O catálogo confirmou EXECUTE herdado de `PUBLIC` e grants explícitos para `anon` em:
+- `public.get_unread_pet_notifications_count(uuid, uuid)`;
+- `public.grant_suggestion_reward()`.
+
+A função `get_unread_pet_notifications_count` aceita `p_organization_id` e `p_user_id`, executa como SECURITY DEFINER e sua definição não valida `auth.uid()`, membership nem igualdade entre o usuário solicitado e o usuário autenticado. Isso permite consulta arbitrária de contagens de notificações de outros usuários/organizações por quem consiga invocar a RPC.
+
+`grant_suggestion_reward` é função trigger, mas permanece com EXECUTE público/anon por ACL padrão. Uma função trigger não deve ser exposta como RPC de aplicação.
+
+**Ação imediata recomendada:** revogar EXECUTE de `PUBLIC` e `anon` nas duas assinaturas; manter apenas grants mínimos necessários. Para a função de contagem, exigir usuário autenticado, validar `p_user_id = auth.uid()` (ou regra administrativa formal) e validar membership do tenant; definir `search_path` seguro e qualificar objetos. A função trigger deve permanecer invocável pelo trigger sem ser callable diretamente pela API. Confirmar grants efetivos depois da correção.
+
+### A-11 — Seis tabelas com RLS habilitado, mas sem policy
+**Severidade: Média/Alta | Estado: Confirmado no banco remoto**
+
+As tabelas são:
+- `agent_integrations`;
+- `intelligence_assignments`;
+- `intelligence_registry`;
+- `intelligence_connections`;
+- `organization_document_upload_intents`;
+- `organization_erp_credentials`.
+
+RLS está habilitado e nenhuma policy foi encontrada. Isso normalmente resulta em negação para `anon/authenticated`, não em acesso irrestrito; pode ser intencional para tabelas manipuladas exclusivamente por backend/service role. Contudo, é necessário conferir o modelo de acesso e os consumidores server-side, especialmente credenciais ERP e upload intents. Não criar policies genéricas para “resolver” o advisor.
+
+### A-12 — Histórico remoto de migrations excede a data do banco
+**Severidade: Alta | Estado: Anomalia confirmada; causa não determinada**
+
+O banco informa timestamp `2026-11-29 23:07 UTC`, mas registra **71 migrations** com maior versão `20261206000002` (06/12/2026). Há 18 versões a partir de 29/11, incluindo 14 versões posteriores a 29/11. A listagem inclui recursos de dezembro (ERP export configs, controlled agent integrations, intelligence registry e Data Intake).
+
+Isso pode indicar relógio/snapshot de ambiente, branch/database adiantado, aplicação de migrations datadas no futuro ou divergência entre ambiente e referência temporal do projeto. A auditoria não assume qual hipótese é verdadeira.
+
+**Ação obrigatória:** congelar qualquer tentativa de aplicar migrations pendentes; comparar a lista remota com `supabase/migrations` da branch alvo, conferir projeto/branch/ref e histórico de deploy, e obter confirmação do responsável pelo ambiente antes de qualquer alteração. Não tratar “71 migrations ativas” como quantidade homogênea de funcionalidades homologadas.
+
+### A-13 — Hardening de 29/11 não revogou todo EXECUTE de anon
+**Severidade: Crítica | Estado: Confirmado no banco remoto**
+
+Apesar da migration `20261129000000_revoke_anon_rpc_execute`, o advisor e o catálogo ainda mostram as duas funções SECURITY DEFINER acima executáveis por `anon`. O bloco `RAISE NOTICE` da migration não falha quando encontra permissões remanescentes e não faz revogação global.
+
+**Conclusão:** a migration atual não atende ao objetivo declarado de eliminar EXECUTE anônimo nas RPCs públicas. É necessário um inventário completo por assinatura, role e herança de PUBLIC, seguido de correção explícita e teste fail-closed.
+
+### A-14 — Advisories adicionais de segurança e desempenho
+**Severidade: Média | Estado: Confirmado no Supabase Advisors**
+
+- Leaked Password Protection está desabilitada no Supabase Auth.
+- Três funções têm `search_path` mutável: `grant_suggestion_reward`, `get_unread_pet_notifications_count` e `update_erp_export_configs_updated_at`.
+- Há 13 grupos de policies permissivas sobrepostas; revisar semântica e custo, sem presumir vulnerabilidade apenas pela contagem.
+- Há dois pares de índices duplicados: `financial_records_dedupe_idx` / `financial_records_org_dedup_key_uidx`, e `payable_titles_org_dedup_key_uidx` / `payable_titles_org_dedup_uidx`.
+- O advisor reporta 77 FKs sem índice de cobertura.
+- Há 15 índices não utilizados; não removê-los sem análise de workload e janela de observação.
+- A extensão `pg_net` está instalada em `public`; avaliar migração de schema com documentação e impacto.
+- As tabelas `public` observadas (61) estão todas com RLS habilitado. Seis não têm policies; a ausência de policy é deny-by-default para clientes, mas precisa ser compatível com os serviços esperados.
+
+### A-15 — CI técnico executado; homologação funcional não executada
+**Severidade: Alta | Estado: Confirmado no GitHub Actions**
+
+Para o commit documental `896522eaa3b139d9e52b3ff03d1593c832f0cf35`:
+- workflow **CI**: sucesso; npm audit, testes Node, TypeScript e build concluídos;
+- workflow **Final Finance QA**: validação técnica concluída com sucesso;
+- job **Functional homologation record**: **SKIPPED**.
+
+Portanto, o CI técnico deste commit está verde. Isso não significa que os sete casos de homologação financeira tenham passado. O gate funcional continua aberto.
+
+## 8. Decisão de segurança após a consulta remota
+
+**Bloqueio recomendado para promoção a produção:** resolver ou mitigar A-09, A-10 e A-13 antes de expor as superfícies afetadas. A-12 exige reconciliação de ambiente e migrations antes de qualquer DDL. A-11 deve ser validado por arquitetura de acesso, não corrigido com policies amplas.
+
+Nenhuma migration, policy, grant, view, função, tabela, dado ou configuração foi alterado no Supabase remoto durante esta auditoria.
