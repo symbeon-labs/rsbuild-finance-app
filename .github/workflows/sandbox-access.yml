@@ -26,8 +26,39 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.0.0
+      - name: Allocate isolated Supabase ports
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re
+          import socket
+          from pathlib import Path
+
+          config_path = Path("supabase/config.toml")
+          config = config_path.read_text()
+
+          def free_port():
+              with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                  sock.bind(("127.0.0.1", 0))
+                  return sock.getsockname()[1]
+
+          ports = {
+              ("api", "port"): free_port(),
+              ("db", "port"): free_port(),
+              ("db", "shadow_port"): free_port(),
+          }
+
+          for (section, key), port in ports.items():
+              pattern = rf"(?ms)(^\\[{re.escape(section)}\\].*?^){re.escape(key)}\\s*=\\s*\\d+"
+              config, count = re.subn(pattern, rf"\\g<1>{key} = {port}", config, count=1)
+              if count != 1:
+                  raise SystemExit(f"Could not set {section}.{key} in supabase/config.toml")
+
+          config_path.write_text(config)
+          print("Allocated isolated Supabase ports:", ports)
+          PY
       - name: Start isolated Supabase
-        run: supabase start -x studio,edge-runtime,logflare,vector,inbucket
+        run: supabase start -x studio,edge-runtime,logflare,vector
       - name: Apply every migration from an empty database
         run: supabase db reset
       - name: Run pgTAP database tests
