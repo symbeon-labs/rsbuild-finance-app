@@ -182,3 +182,54 @@ Um teste não aplicável deve conter justificativa, aprovador e risco residual. 
 9. Emitir termo de homologação por tenant e ambiente.
 
 **Este plano não autoriza execução em produção, alteração do banco remoto ou baixa financeira real.**
+
+## 7. Atualização após auditoria remota — bloqueios antes de QA funcional
+
+A consulta direta ao projeto Finance-app em 29/11/2026 confirmou riscos que precisam ser tratados antes de declarar o Ciclo 01 homologado.
+
+### Gate SEC-13 — View de feedback e dados de Auth
+- Inspecionar consumers de `all_client_feedback`.
+- Remover `auth.users.email` da superfície geral ou restringir a uma rota administrativa com autorização server-side explícita.
+- Fazer as views de analytics usarem contexto de segurança do chamador, quando compatível.
+- Testar usuário A, usuário B, viewer e platform admin; nenhuma leitura cruzada de organização.
+- Critério PASS: dados e identificadores só aparecem para os papéis autorizados e no tenant correto.
+
+### Gate SEC-14 — RPCs SECURITY DEFINER expostas
+- Revogar EXECUTE de `PUBLIC` e `anon` de `get_unread_pet_notifications_count(uuid,uuid)` e `grant_suggestion_reward()`.
+- Para contagem, validar usuário autenticado e `p_user_id = auth.uid()`; exceção administrativa deve ser explícita e testada.
+- A função trigger de recompensa não deve ser callable pela Data API.
+- Fixar `search_path` e qualificar referências.
+- Critério PASS: consulta anônima recebe negação; usuário autenticado só consulta a própria contagem/escopo autorizado; trigger continua funcionando.
+
+### Gate SEC-15 — Outras views SECURITY DEFINER
+Revisar `feedback_analytics`, `user_suggestion_stats` e `pet_notification_summary`. Não basta alterar metadado de view sem conferir RLS das tabelas-base, grants e comportamento dos consumidores.
+Critério PASS: testes com duas organizações demonstram ausência de agregação ou inferência de dados alheios.
+
+### Gate DB-10 — Tabelas backend-only
+Validar acesso esperado de `agent_integrations`, `intelligence_assignments`, `intelligence_registry`, `intelligence_connections`, `organization_document_upload_intents` e `organization_erp_credentials`.
+Critério PASS: cliente anon/authenticated não lê nem grava; rotas server-side autorizadas continuam funcionando; nenhum segredo aparece no browser/log.
+
+### Gate DB-11 — Cronologia e paridade de migrations
+O histórico consultado contém 71 migrations e versão máxima `20261206000002`, enquanto o relógio do banco indica 29/11/2026. Antes de qualquer alteração:
+1. Confirmar project ref e branch/database conectado.
+2. Comparar lista remota com o diretório `supabase/migrations` da branch exata.
+3. Verificar pipeline/deploy que aplicou migrations com datas futuras.
+4. Obter aceite do responsável pelo ambiente.
+5. Registrar divergências e plano de reconciliação.
+Critério PASS: ambiente, histórico e branch estão reconciliados. Nenhuma migration deve ser aplicada enquanto isso estiver pendente.
+
+### Gate SEC-16 — Auth password protection
+Habilitar leaked password protection nas configurações Auth após verificar fluxo de criação/recuperação de conta.
+Critério PASS: configuração ativa e teste de senha comprometida rejeitado sem revelar informação excessiva.
+
+### Gate PERF-01 — Índices e policies
+Revisar 77 FKs sem índice, dois pares de índices duplicados, 15 índices não utilizados e 13 grupos de policies permissivas sobrepostas. Não remover nem criar índices em produção apenas para zerar Advisors: justificar por cardinalidade, workload, explain/analyze e janela operacional.
+
+### Estado da rodada
+- CI técnico do commit documental: **PASS**.
+- Registro de homologação funcional no workflow: **SKIPPED**.
+- Auditoria remota de estrutura/RLS/advisors: **EXECUTADA — achados críticos abertos**.
+- Alterações no Supabase remoto: **NENHUMA**.
+- QA autenticado de dois tenants: **NOT RUN**.
+
+**Regra:** SEC-13, SEC-14 e SEC-15 bloqueiam a promoção das superfícies afetadas até correção e reteste. DB-11 bloqueia qualquer DDL/migration remota até reconciliação da cronologia.
