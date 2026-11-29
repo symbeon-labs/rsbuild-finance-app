@@ -3,6 +3,7 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "@/app/auth/actions";
+import { encodeWindows1252 } from "@/lib/windows-1252";
 import {
   BankMetadata,
   FinancialRecord,
@@ -693,7 +694,7 @@ export default function OperationalWorkspace({
     try {
       const ofxContent = generateOmieOfx(list, pendingMetadata || undefined);
       if (!ofxContent.trim()) throw new Error("A exportação OFX não gerou conteúdo.");
-      const blob = new Blob([ofxContent], { type: "application/x-ofx;charset=windows-1252" });
+      const blob = new Blob([encodeWindows1252(ofxContent)], { type: "application/x-ofx;charset=windows-1252" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       const dateStr = new Date().toISOString().slice(0, 10);
