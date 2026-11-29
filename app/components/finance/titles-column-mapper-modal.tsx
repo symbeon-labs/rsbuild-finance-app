@@ -9,7 +9,11 @@ import {
   parseTitlesWithMapping
 } from "@/lib/reconciliation";
 
+type ReconciliationRow = { inputIndex: number; status: "exact" | "divergent" | "probable" | "ambiguous" | "new" | "duplicate_in_file"; matchedTitleIds: string[]; reason: string; differences: string[] };
+type ReconciliationPayload = { results: ReconciliationRow[]; summary: Record<ReconciliationRow["status"], number> };
+
 interface TitlesColumnMapperModalProps {
+  organizationId: string;
   fileName: string;
   sheets: SpreadsheetSheetPreview[];
   onConfirm: (titles: ReceivableTitle[]) => Promise<void> | void;
@@ -17,6 +21,7 @@ interface TitlesColumnMapperModalProps {
 }
 
 export function TitlesColumnMapperModal({
+  organizationId,
   fileName,
   sheets,
   onConfirm,
@@ -40,6 +45,9 @@ export function TitlesColumnMapperModal({
     initialSuggestion.directionMode
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [reconciliation, setReconciliation] = useState<ReconciliationPayload | null>(null);
+  const [selectedNew, setSelectedNew] = useState<number[]>([]);
+  const [reconciliationError, setReconciliationError] = useState("");
 
   const handleSheetChange = (nextIdx: number) => {
     setSheetIndex(nextIdx);
@@ -98,8 +106,39 @@ export function TitlesColumnMapperModal({
   async function handleConfirm() {
     if (!previewResult.titles.length || isSubmitting) return;
     setIsSubmitting(true);
+    setReconciliationError("");
     try {
-      await onConfirm(previewResult.titles);
+      const response = await fetch(`/api/titles/reconcile?organizationId=${encodeURIComponent(organizationId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ titles: previewResult.titles.map((title) => ({
+          direction: title.category === "payable" ? "payable" : "receivable",
+          documentNumber: title.documentNumber,
+          counterparty: title.customerName,
+          counterpartyDocument: title.customerDoc ?? null,
+          dueDate: title.dueDate,
+          amountMinor: Math.round(Math.abs(title.amount) * 100)
+        })) })
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Não foi possível reconciliar os títulos.");
+      const result = payload as ReconciliationPayload;
+      setReconciliation(result);
+      setSelectedNew(result.results.filter((row) => row.status === "new").map((row) => row.inputIndex));
+    } catch (error) {
+      setReconciliationError(error instanceof Error ? error.message : "Falha na reconciliação.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleApproveImport() {
+    if (!reconciliation || isSubmitting) return;
+    const approved = selectedNew.map((index) => previewResult.titles[index]).filter(Boolean);
+    if (!approved.length) return;
+    setIsSubmitting(true);
+    try {
+      await onConfirm(approved);
     } finally {
       setIsSubmitting(false);
     }
@@ -291,6 +330,32 @@ export function TitlesColumnMapperModal({
           </div>
         </div>
 
+        {reconciliation && (
+          <section aria-live="polite" style={{ margin: "16px 0", padding: "14px", border: "1px solid var(--line)", borderRadius: "8px" }}>
+            <div style={{ fontWeight: 700, marginBottom: 8 }}>Resultado da reconciliação</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, fontSize: 12, marginBottom: 12 }}>
+              {Object.entries(reconciliation.summary).map(([status, count]) => (
+                <span key={status} style={{ padding: "4px 8px", borderRadius: 6, background: "var(--surface, rgba(127,127,127,.12))" }}>{status.replaceAll("_", " ")}: {count}</span>
+              ))}
+            </div>
+            <p style={{ fontSize: 12, color: "var(--muted)" }}>Somente títulos classificados como novos podem ser importados nesta etapa. Correspondências exatas, divergentes, prováveis, ambíguas e duplicadas ficam bloqueadas para revisão separada.</p>
+            <div style={{ maxHeight: 220, overflow: "auto" }}>
+              {reconciliation.results.map((row) => {
+                const title = previewResult.titles[row.inputIndex];
+                const canImport = row.status === "new";
+                return <label key={row.inputIndex} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "7px 0", borderTop: "1px solid var(--line)", fontSize: 12, opacity: canImport ? 1 : .7 }}>
+                  <input type="checkbox" disabled={!canImport} checked={selectedNew.includes(row.inputIndex)} onChange={(event) => setSelectedNew((current) => event.target.checked ? [...current, row.inputIndex] : current.filter((index) => index !== row.inputIndex))} />
+                  <span><strong>{title?.customerName || "Contraparte não identificada"}</strong> · {title?.documentNumber} · {row.status}<br /><span style={{ color: "var(--muted)" }}>{row.reason}{row.differences.length ? ` Diferenças: ${row.differences.join(", ")}.` : ""}</span></span>
+                </label>;
+              })}
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+              <button type="button" className="secondary-button" onClick={() => { setReconciliation(null); setSelectedNew([]); }}>Voltar ao mapeamento</button>
+              <button type="button" className="primary-button" disabled={!selectedNew.length || isSubmitting} onClick={handleApproveImport}>{isSubmitting ? "Importando..." : `Importar ${selectedNew.length} novo(s)`}</button>
+            </div>
+          </section>
+        )}
+        {reconciliationError && <div role="alert" style={{ color: "var(--red, #DC2626)", fontSize: 12, margin: "10px 0" }}>{reconciliationError}</div>}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
           <span style={{ fontSize: "13px", color: previewResult.titles.length > 0 ? "var(--green, #16A34A)" : "var(--red, #DC2626)", fontWeight: 600 }}>
             {previewResult.titles.length > 0
@@ -304,10 +369,10 @@ export function TitlesColumnMapperModal({
             <button
               type="button"
               className="primary-button"
-              disabled={previewResult.titles.length === 0 || isSubmitting}
+              disabled={previewResult.titles.length === 0 || isSubmitting || !!reconciliation}
               onClick={handleConfirm}
             >
-              {isSubmitting ? "Importando..." : `Importar ${previewResult.titles.length} Título(s)`}
+              {isSubmitting ? "Analisando..." : reconciliation ? "Reconciliação concluída" : "Analisar títulos"}
             </button>
           </div>
         </div>
