@@ -213,3 +213,12 @@ Portanto, o CI técnico deste commit está verde. Isso não significa que os set
 **Bloqueio recomendado para promoção a produção:** resolver ou mitigar A-09, A-10 e A-13 antes de expor as superfícies afetadas. A-12 exige reconciliação de ambiente e migrations antes de qualquer DDL. A-11 deve ser validado por arquitetura de acesso, não corrigido com policies amplas.
 
 Nenhuma migration, policy, grant, view, função, tabela, dado ou configuração foi alterado no Supabase remoto durante esta auditoria.
+
+### Complemento de A-12 — paridade e estado do ambiente
+
+O projeto está `ACTIVE_HEALTHY`, PostgreSQL `17.11.0.011`, região `us-east-2`, com uma branch Supabase listada (`main`). As 18 migrations com versão a partir de `20261129000000` do histórico remoto foram localizadas também como arquivos na branch GitHub `main`. Portanto, a evidência atual aponta paridade de nomes/arquivos para esse subconjunto, não um descompasso de migration ausente. A cronologia continua anômala em relação ao relógio do banco; a causa não foi determinada e precisa de confirmação do responsável pelo ambiente.
+
+### Complemento de A-08 — prontidão QA sem evidência de execução
+
+Há tenants ativos `mundo_sabor_qa` e `hub_acai_qa`, com membros de perfis admin/operator disponíveis. Existem também `rsbuild_qa_alpha` e `rsbuild_qa_beta`. A tabela `qa_evaluations` contém zero registros. Isso não descarta testes manuais fora do registry, mas não há registro formal de avaliação nessa tabela. A inspeção atual não autenticou como usuários QA e não executou os testes de isolamento entre tenants.
+
