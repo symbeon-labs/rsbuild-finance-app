@@ -686,19 +686,27 @@ export default function OperationalWorkspace({
 
   function handleExportOmie(targetRecords?: FinancialRecord[]) {
     const list = targetRecords && targetRecords.length ? targetRecords : filteredRecords.length ? filteredRecords : records;
-    if (!list.length) return;
-    const ofxContent = generateOmieOfx(list, pendingMetadata || undefined);
-    const blob = new Blob([ofxContent], { type: "application/x-ofx;charset=windows-1252" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const dateStr = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `extrato_padronizado_omie_${dateStr}.ofx`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setNotice(`Arquivo OFX normalizado para o Omie exportado com sucesso (${list.length} registros).`);
+    if (!list.length) {
+      setNotice("Não há movimentações disponíveis para exportar.");
+      return;
+    }
+    try {
+      const ofxContent = generateOmieOfx(list, pendingMetadata || undefined);
+      if (!ofxContent.trim()) throw new Error("A exportação OFX não gerou conteúdo.");
+      const blob = new Blob([ofxContent], { type: "application/x-ofx;charset=windows-1252" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      anchor.href = url;
+      anchor.download = `extrato_padronizado_omie_${dateStr}.ofx`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(`Arquivo OFX normalizado para o Omie exportado com sucesso (${list.length} registros).`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Falha ao gerar o arquivo OFX.");
+    }
   }
 
   const [pendingMapperFile, setPendingMapperFile] = useState<{ fileName: string; sheets: SpreadsheetSheetPreview[] } | null>(null);
