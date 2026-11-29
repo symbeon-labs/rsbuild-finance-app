@@ -14,6 +14,7 @@ on:
       - "tests/pwa-service-worker.test.ts"
       - "tests/pwa-install-experience.test.ts"
       - "docs/product/PWA_SECURE_SERVICE_WORKER_V1.md"
+      - "docs/product/PWA_MOBILE_INSTALLED_EXPERIENCE_V1.md"
       - "docs/product/PWA_FOUNDATION_V1.md"
       - "package.json"
       - "package-lock.json"
