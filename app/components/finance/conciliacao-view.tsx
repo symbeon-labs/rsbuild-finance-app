@@ -22,6 +22,7 @@ import {
 } from "@/lib/permissions";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
+import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
 
 interface ConciliacaoViewProps {
   bankRecords: FinancialRecord[];
@@ -517,6 +518,17 @@ export function ConciliacaoView({
           )}
         </div>
       </div>
+
+      <PageHelpBanner
+        storageKey="conciliacao"
+        title="Guia Operacional: Mesa de Conciliação Bancária Multicontas"
+        tips={[
+          "Selecione um banco nos cards de contas bancárias para isolar e focar na conta em conferência.",
+          "O motor calcula o índice de compatibilidade automática por valor, data e documento (FITID).",
+          "Selecione uma movimentação bancária à esquerda e o lançamento correspondente à direita para ativar o dock de conciliação.",
+          "Utilize os chips de justificativa rápida para registrar a decisão com trilha de auditoria pericial imutável."
+        ]}
+      />
 
       {batchSelectionFeedback && <div className="panel" role="status" aria-live="polite" style={{ padding: 12, marginBottom: 12 }}>{batchSelectionFeedback}{batchQueue.length > 0 && <strong style={{ display: "block", marginTop: 4 }}>Fila ativa: {batchQueue.length} movimentação(ões).</strong>}</div>}
       {omieRecords.length === 0 && <div className="panel" role="status" style={{ padding: 14, marginBottom: 12 }}><strong>Arquivo de movimentações Omie ainda não carregado.</strong><p style={{ margin: "6px 0 0" }}>Na V1, importe manualmente o CSV de movimentos exportado do Omie para comparar com o extrato bancário. A integração por API fica fora deste fluxo.</p></div>}
