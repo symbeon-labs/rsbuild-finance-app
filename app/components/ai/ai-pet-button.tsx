@@ -6,6 +6,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 interface AIPetButtonProps {
   organizationId?: string;
+  currentSection?: string;
   onOpenFeedback?: () => void;
   onOpenGuides?: () => void;
   onOpenTour?: () => void;
@@ -25,7 +26,7 @@ interface PetNotification {
   created_at: string;
 }
 
-export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOpenTour }: AIPetButtonProps) {
+export function AIPetButton({ organizationId, currentSection = "workspace", onOpenFeedback, onOpenGuides, onOpenTour }: AIPetButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [eyeBlink, setEyeBlink] = useState(false);
@@ -551,6 +552,7 @@ export function AIPetButton({ organizationId, onOpenFeedback, onOpenGuides, onOp
       {/* Central de Ajuda */}
       {isGuidesModalOpen && (
         <HelpCenterModal
+          currentSection={currentSection}
           onClose={() => setIsGuidesModalOpen(false)}
           onStartTour={handleRestartGuide}
         />
