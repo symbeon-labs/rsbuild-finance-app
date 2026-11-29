@@ -7,7 +7,7 @@ const WINDOWS_1252_SPECIAL: Record<number, number> = {
   0x017e: 0x9e, 0x0178: 0x9f
 };
 
-export function encodeWindows1252(value: string): Uint8Array {
+export function encodeWindows1252(value: string): Uint8Array<ArrayBuffer> {
   const bytes: number[] = [];
   for (const character of value) {
     const codePoint = character.codePointAt(0)!;
@@ -19,5 +19,7 @@ export function encodeWindows1252(value: string): Uint8Array {
     if (mapped === undefined) throw new Error(`Caractere não suportado na exportação Windows-1252: U+${codePoint.toString(16).toUpperCase()}.`);
     bytes.push(mapped);
   }
-  return new Uint8Array(bytes);
+  const output = new Uint8Array(new ArrayBuffer(bytes.length));
+  output.set(bytes);
+  return output;
 }
