@@ -58,7 +58,7 @@ test("does not assign a duplicated external reference", () => {
 test("does not assign monetary values as bank aliases", () => {
   const result = buildBankDistribution(
     [{ bankAccount: "10289.97", amount: 89.97 }, { bankAccount: "1.396,19", amount: 10 }],
-    [account("1", "10289.97", "Banco Exemplo")]
+    [account("1", "10289.97", "Banco Exemplo"), account("2", "139619", "Outro Banco")]
   );
   assert.equal(item(result, "Banco Exemplo")?.count, 0);
   assert.equal(item(result, "Conta não identificada")?.count, 2);
