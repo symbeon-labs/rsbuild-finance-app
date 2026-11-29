@@ -1,0 +1,126 @@
+# Laudo técnico de auditoria — RSBUILD OS
+
+**Data de referência:** 29/11/2026  
+**Repositório:** `symbeon-labs/rsbuild-finance-app`  
+**Branch-base inspecionada:** `main`  
+**Snapshot identificado no crosswalk:** `ebf52704751fdc95feae576a1b0e0200bfbaefef`  
+**Natureza:** auditoria estática documental e de código-fonte. Não constitui pentest, auditoria independente certificada nem homologação de produção.
+
+## 1. Conclusão executiva
+
+O repositório contém uma base significativa de aplicação multi-organização, autorização server-side, ingestão financeira, matching assistido, decisões de conciliação, geração de CSV de baixa e observabilidade. Entretanto, o relatório executivo que motivou esta auditoria contém afirmações mais amplas do que as evidências verificadas permitem sustentar.
+
+**Parecer:** maturidade de implementação relevante, com homologação ponta a ponta ainda parcialmente não demonstrada. Não classificar o sistema integralmente como “100% homologado”, “blindado” ou “excelência operacional” sem fechar os gates de banco remoto, CI atual, segurança adversarial e QA autenticado por tenant.
+
+## 2. Escopo efetivamente inspecionado
+
+Foram lidos diretamente no repositório:
+- `package.json`, `README.md` e `tsconfig.test.json`;
+- `lib/permissions.ts` e `tests/permissions.test.ts`;
+- `lib/reconciliation.ts`;
+- `app/api/omie/settlement-csv/route.ts`;
+- `app/api/reconciliation-decisions/route.ts`;
+- migration `supabase/migrations/20261129000000_revoke_anon_rpc_execute.sql`;
+- `docs/README_IMPLEMENTATION_CROSSWALK.md`;
+- `docs/qa/FINAL_FINANCE_HOMOLOGATION.md`;
+- `docs/qa/IMPORT_EXPORT_HOMOLOGATION_V1.md`;
+- `docs/D02_CAPABILITY_MATRIX.md`;
+- `docs/ARQUITETURA_INFRAESTRUTURA_E_DECISOES.md`.
+
+A leitura do GitHub não executa comandos no ambiente, não consulta automaticamente o Supabase remoto nem prova qual commit está implantado em cada ambiente.
+
+## 3. Achados relevantes
+
+### A-01 — Divergência entre RBAC descrito e RBAC implementado
+**Severidade: Alta | Estado: Confirmado no código**
+
+`lib/permissions.ts` define os papéis `owner`, `admin`, `operator` e `viewer`. Aprovação de baixa em lote e de conciliação divergente é permitida a `owner/admin`. Isso não corresponde literalmente à formulação do relatório de “Diretoria/Holding” e não existe papel `director` no tipo. Além disso, `canAccessSprintZone` libera somente `owner` com slug `rsbuild`; o teste confirma que `admin` é negado.
+
+**Implicação:** revisar a matriz institucional e alinhar documentação, UX, regras de negócio e testes. Não traduzir automaticamente `owner` como Holding ou `admin` como único perfil de Diretoria sem decisão formal.
+
+### A-02 — A geração de CSV Omie não é integração transacional
+**Severidade: Alta | Estado: Confirmado no código**
+
+`app/api/omie/settlement-csv/route.ts` declara expressamente que o endpoint não envia dados ao Omie: gera um CSV para importação manual. A presença de `buildOmieReceiptPayload` em `lib/reconciliation.ts` comprova construção de payload, não chamada autenticada nem aceite pelo ERP.
+
+**Implicação:** classificar como exportação assistida/manual. Integração direta exige credenciais seguras, chamada real, idempotência, tratamento de erros, reconciliação de resposta e homologação com ambiente Omie de teste.
+
+### A-03 — O matching não corresponde integralmente ao algoritmo narrado no relatório
+**Severidade: Alta | Estado: Confirmado no código**
+
+`matchTitlesWithRecords` prioriza número de documento/nosso número, correspondência por cliente e valor, valor exato com janela de data e, por fim, aproximação percentual. A direção é selecionada por `title.category === "payable"` (saídas) ou, no caso padrão, entradas. O trecho inspecionado não demonstra uma prioridade FITID como Tier 1 nem o scoring multidimensional formal descrito no relatório.
+
+O conjunto `matchedRecordIds` impede reutilização de uma movimentação dentro de uma execução do algoritmo; não comprova bloqueio concorrente ou unicidade persistente entre execuções.
+
+**Implicação:** atualizar a especificação para refletir o algoritmo real e adicionar testes de colisão, títulos sem categoria, sinais opostos, FITID repetido, concorrência e reexecução.
+
+### A-04 — Decisões de conciliação: persistência parcial e consistência distribuída
+**Severidade: Alta | Estado: Parcialmente confirmado; requer validação de schema**
+
+`app/api/reconciliation-decisions/route.ts` insere linhas em `reconciliation_decisions`, atualiza `financial_records.status` em operações subsequentes e registra auditoria depois. As etapas não aparecem encapsuladas em uma transação única. Uma falha na sincronização de status é apenas registrada em log e a rota ainda pode responder sucesso.
+
+A validação `invalid = rows.filter(r => !r.decision_type)` não rejeita tipos desconhecidos: o mapeamento anterior converte valores desconhecidos para `manual_match`. O endpoint também aceita `financialRecordId` como string sem validação estrutural local visível; o escopo organizacional do update é aplicado por `organization_id`, mas o vínculo de inserção e suas garantias dependem do schema/RLS.
+
+**Implicação:** validar enum estritamente, validar UUIDs, confirmar FK tenant-scoped, tornar inserção + atualização + auditoria atômicas por RPC/transação e testar falhas parciais/repetição.
+
+### A-05 — Hardening de RPC anônima é específico, não prova revogação global
+**Severidade: Alta | Estado: Confirmado no SQL**
+
+A migration `20261129000000_revoke_anon_rpc_execute.sql` revoga EXECUTE de `anon` em quatro assinaturas nomeadas. O bloco final apenas emite `RAISE NOTICE` para funções públicas que ainda tenham EXECUTE; ele não falha a migration nem revoga automaticamente as permissões remanescentes.
+
+**Implicação:** não declarar revogação universal. Adicionar verificação automatizada que falhe se houver grants não autorizados, cobrindo funções, overloads, default privileges e roles efetivas; validar no banco remoto.
+
+### A-06 — Números de testes do relatório não estão demonstrados pelo snapshot
+**Severidade: Média | Estado: Não comprovado**
+
+`package.json` define `npm test` como compilação de `tests/*.test.ts` via `tsconfig.test.json` e execução Node.js. O README registra uma execução histórica de 162 testes Node + 199 verificações pgTAP (361 no total, em 25/11/2026). Isso não confirma 219/219 em 29/11/2026. `npm run typecheck` e `npm test` não foram executados nesta auditoria remota.
+
+**Implicação:** anexar run atual de CI, commit exato, logs e contagens separadas por suíte. Não misturar testes Node, verificações pgTAP e assertions como se fossem a mesma unidade.
+
+### A-07 — Documentação de capacidades contém snapshots e afirmações de datas diferentes
+**Severidade: Média | Estado: Confirmado documentalmente**
+
+`docs/D02_CAPABILITY_MATRIX.md` é datado de 12/11/2026 e descreve ausência de entidade persistida de decisões de conciliação; o endpoint atual em main escreve em `reconciliation_decisions`. Isso pode refletir evolução posterior, mas exige reconciliar a migration/schema e atualizar o documento. O próprio README e o crosswalk são mais cautelosos ao distinguir implementação, deploy e homologação.
+
+**Implicação:** manter data, commit e fonte de verdade em cada diagnóstico. Documentos antigos não devem ser usados como fotografia atual sem revisão.
+
+### A-08 — QA ponta a ponta já tem protocolo, mas não evidência de execução
+**Severidade: Alta | Estado: Pendente de evidência externa**
+
+`docs/qa/FINAL_FINANCE_HOMOLOGATION.md` define sete casos, exige dois tenants de teste, dados sintéticos e evidências; bloqueia quando faltam usuários/organizações. O documento afirma que Preview READY não equivale a homologação. Não foram apresentados nesta inspeção resultados PASS assinados para os sete casos.
+
+**Implicação:** executar o protocolo e registrar commit, URL do Preview, usuários de teste identificados sem PII, resultados e evidências sanitizadas.
+
+## 4. Avaliação por domínio
+
+| Domínio | Parecer de código | Gate ainda necessário |
+|---|---|---|
+| TypeScript e testes | Scripts e configuração existem; números atuais não executados | CI atual no commit candidato |
+| RBAC | Regras centrais implementadas e testes unitários presentes | Testes negativos server-side em cada rota crítica |
+| Multi-tenant | Workspaces e guards documentados; updates observados com escopo de organização | Testes adversariais entre dois tenants e auditoria das policies |
+| RLS | Migrations versionadas e hardening específico presente | Catálogo remoto, grants, policies e testes pgTAP atuais |
+| Importação financeira | Parser/persistência documentados e cobertos por plano de QA | Importação sintética autenticada, dedupe, reload e falhas |
+| Matching | Algoritmo determinístico com prevenção de reuso em memória por execução | Validar regras, colisões e idempotência persistente |
+| Baixa Omie | CSV assistido e payload builder | Não há prova de integração direta; homologar importação manual |
+| Decisões de conciliação | Endpoint persiste decisões e sincroniza status em etapas | Atomicidade, validação estrita, FK tenant-scoped e falhas |
+| Torre de Controle | Componentes e APIs documentados no crosswalk | Conferência de dados, latência e ambiente publicado |
+| UI/UX | Sistema de ícones e temas documentados; adoção parcial registrada | Testes de teclado, leitor de tela e viewports reais |
+
+## 5. Parecer final
+
+O RSBUILD OS apresenta uma arquitetura em evolução consistente e mecanismos reais de governança. A evidência disponível, porém, não sustenta uma declaração global de “100% homologado” ou “blindado”. O status recomendado para o encerramento do Ciclo 01 é:
+
+**IMPLEMENTADO EM PARTE / PRONTO PARA HOMOLOGAÇÃO CONTROLADA — com gates de segurança, consistência transacional e QA operacional ainda abertos.**
+
+A liberação de cada capacidade deve ser individualizada por organização e ambiente, conforme o modelo de maturidade já estabelecido no README.
+
+## 6. Referências de código
+
+- [RBAC](../../lib/permissions.ts)
+- [Testes RBAC](../../tests/permissions.test.ts)
+- [Motor de conciliação](../../lib/reconciliation.ts)
+- [Endpoint de decisões](../../app/api/reconciliation-decisions/route.ts)
+- [Exportação de baixa Omie](../../app/api/omie/settlement-csv/route.ts)
+- [Hardening de RPC](../../supabase/migrations/20261129000000_revoke_anon_rpc_execute.sql)
+- [Crosswalk README × implementação](../README_IMPLEMENTATION_CROSSWALK.md)
+- [Plano de homologação financeira](../qa/FINAL_FINANCE_HOMOLOGATION.md)
