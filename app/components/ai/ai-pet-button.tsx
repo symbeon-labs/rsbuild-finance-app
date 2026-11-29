@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
+import { PetAvatar, type PetAnimationState } from "./pet-avatar";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 interface AIPetButtonProps {
@@ -29,7 +30,6 @@ interface PetNotification {
 export function AIPetButton({ organizationId, currentSection = "workspace", onOpenFeedback, onOpenGuides, onOpenTour }: AIPetButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [eyeBlink, setEyeBlink] = useState(false);
   const [isGuidesModalOpen, setIsGuidesModalOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isFirstVisit, setIsFirstVisit] = useState(false);
@@ -49,15 +49,6 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
         setIsFirstVisit(false);
       }, 3000);
     }
-  }, []);
-
-  // Eye blinking animation
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setEyeBlink(true);
-      setTimeout(() => setEyeBlink(false), 150);
-    }, 3000);
-    return () => clearInterval(interval);
   }, []);
 
   // Load notifications
@@ -156,9 +147,19 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
     }
   };
 
-  // Determine pet color based on notifications
-  const petColor = unreadCount > 0 ? "#dc2626" : "#2B2C2E";
-  const petGlow = unreadCount > 0 ? "0 12px 32px rgba(220, 38, 38, 0.5)" : "0 8px 24px rgba(0,0,0,0.3)";
+  // Determine pet animation state
+  const petState: PetAnimationState = isFirstVisit
+    ? "surprised"
+    : isNotificationsOpen
+      ? "listening"
+      : isMenuOpen
+        ? "happy"
+        : unreadCount > 0
+          ? "attention"
+          : isHovered
+            ? "confident"
+            : "idle";
+  const hasNotifications = unreadCount > 0;
 
   return (
     <>
@@ -172,85 +173,28 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
         }}
       >
         {/* Pet Avatar */}
-        <div
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          onClick={handleClick}
-          style={{
-            width: "64px",
-            height: "64px",
-            borderRadius: "50%",
-            background: `linear-gradient(135deg, ${petColor} 0%, #614943 100%)`,
-            border: "3px solid var(--surface)",
-            boxShadow: isHovered ? petGlow : "0 8px 24px rgba(0,0,0,0.3)",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            transition: "all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",
-            transform: isHovered || isFirstVisit ? "scale(1.1)" : "scale(1)",
-            position: "relative",
-            animation: isFirstVisit ? "pet-zoom-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)" : "none"
-          }}
-        >
-          {/* Eyes */}
-          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            <div
-              style={{
-                width: "8px",
-                height: eyeBlink ? "2px" : "8px",
-                borderRadius: "50%",
-                background: isHovered || unreadCount > 0 ? "#FFD700" : "#fff",
-                transition: "all 0.15s ease",
-                boxShadow: isHovered || unreadCount > 0 ? "0 0 8px #FFD700" : "none"
-              }}
-            />
-            <div
-              style={{
-                width: "8px",
-                height: eyeBlink ? "2px" : "8px",
-                borderRadius: "50%",
-                background: isHovered || unreadCount > 0 ? "#FFD700" : "#fff",
-                transition: "all 0.15s ease",
-                boxShadow: isHovered || unreadCount > 0 ? "0 0 8px #FFD700" : "none"
-              }}
-            />
-          </div>
-
-          {/* Mouth */}
+        <div style={{ position: "relative", display: "inline-block" }}>
           <div
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
+            onClick={handleClick}
             style={{
-              position: "absolute",
-              bottom: "14px",
-              width: "16px",
-              height: "8px",
-              borderBottom: isHovered || unreadCount > 0 ? "2px solid #fff" : "2px solid #D9CCB5",
-              borderRadius: "0 0 8px 8px",
-              transition: "all 0.3s ease"
+              width: "76px",
+              height: "76px",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              transition: "transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease",
+              transform: isHovered || isFirstVisit ? "scale(1.12)" : "scale(1)",
+              filter: isHovered ? "drop-shadow(0 0 14px rgba(255, 215, 0, 0.55))" : hasNotifications ? "drop-shadow(0 0 16px rgba(220, 38, 38, 0.6))" : "drop-shadow(0 10px 18px rgba(0,0,0,0.35))",
+              animation: isFirstVisit ? "pet-zoom-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)" : "none"
             }}
-          />
-
-          {/* Notification Badge */}
+          >
+            <PetAvatar state={petState} size={72} />
+          </div>
           {unreadCount > 0 && (
-            <div
-              style={{
-                position: "absolute",
-                top: "-4px",
-                right: "-4px",
-                minWidth: "20px",
-                height: "20px",
-                borderRadius: "10px",
-                background: "#dc2626",
-                border: "2px solid var(--surface)",
-                fontSize: "10px",
-                fontWeight: 700,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "white",
-                padding: "0 4px"
-              }}
-            >
+            <div style={{ position: "absolute", top: "-4px", right: "-4px", minWidth: "20px", height: "20px", borderRadius: "10px", background: "#dc2626", border: "2px solid var(--surface)", fontSize: "10px", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", color: "white", padding: "0 4px", zIndex: 2 }}>
               {unreadCount > 9 ? "9+" : unreadCount}
             </div>
           )}
