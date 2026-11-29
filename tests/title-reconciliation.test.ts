@@ -35,7 +35,8 @@ test("identifica repetição dentro do próprio lote", () => {
   assert.equal(result.results[1].status, "duplicate_in_file");
   assert.equal(result.summary.duplicate_in_file, 1);
 });
-test("não confunde documentos iguais de contrapartes diferentes", () => {
+test("sinaliza documento existente com contraparte divergente para revisão", () => {
   const result = reconcileTitles([{ ...base, counterparty: "Outra empresa" }], existing);
-  assert.equal(result.results[0].status, "new");
+  assert.equal(result.results[0].status, "divergent");
+  assert.deepEqual(result.results[0].differences, ["contraparte"]);
 });
