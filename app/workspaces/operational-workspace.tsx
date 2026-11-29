@@ -773,7 +773,7 @@ export default function OperationalWorkspace({
     }
   }
 
-  function handleExportBatchSettlement(customMatches?: ReconciliationMatch[]) {
+  async function handleExportBatchSettlement(customMatches?: ReconciliationMatch[]) {
     if (!canApproveBatchSettlement(membershipRole)) {
       setNotice("Ação bloqueada: somente Owner ou Admin pode gerar o lote oficial de baixas.");
       return;
@@ -783,43 +783,44 @@ export default function OperationalWorkspace({
       setNotice("Não há títulos com correspondência bancária pronta para baixa.");
       return;
     }
-    const settlements = buildSettlementItems(target);
-    const dateStr = new Date().toISOString().slice(0, 10);
-    
-    // Buscar configuração de ERP da organização via API
-    fetch(`/api/erp-export-config?organizationId=${organizationId}`)
-      .then((res) => res.json())
-      .then(({ config: erpConfig }) => {
-        const erpFormat = erpConfig?.erp_format as "omie" | "bling" | "tiny" | "contaazul" | "generic" | undefined;
-        
-        let csvContent: string;
-        let filename: string;
-        
-        if (erpFormat && erpFormat !== "omie") {
-          // Usar formato específico do ERP configurado
-          csvContent = generateSettlementErpCsv(settlements as any, {
+
+    try {
+      const settlements = buildSettlementItems(target);
+      if (!settlements.length) {
+        setNotice("Nenhum item válido foi encontrado para exportação.");
+        return;
+      }
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const response = await fetch(`/api/erp-export-config?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Não foi possível carregar a configuração de exportação ERP.");
+      const payload = await response.json();
+      const erpFormat = payload?.config?.erp_format as "omie" | "bling" | "tiny" | "contaazul" | "generic" | undefined;
+
+      const csvContent = erpFormat && erpFormat !== "omie"
+        ? generateSettlementErpCsv(settlements as any, {
             erpFormat,
             organizationId,
             organizationName: organizationName || "Organização"
-          });
-          filename = `lote_baixas_${erpFormat}_${dateStr}.csv`;
-        } else {
-          // Usar formato Omie padrão
-          csvContent = generateOmieBatchSettlementCsv(settlements);
-          filename = `lote_baixas_omie_${dateStr}.csv`;
-        }
-        
-        const blob = new Blob([csvContent], { type: "text/csv;charset=windows-1252" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+          })
+        : generateOmieBatchSettlementCsv(settlements);
+      const filename = erpFormat && erpFormat !== "omie"
+        ? `lote_baixas_${erpFormat}_${dateStr}.csv`
+        : `lote_baixas_omie_${dateStr}.csv`;
+      if (!csvContent.trim()) throw new Error("A exportação não gerou conteúdo. Nenhum arquivo foi baixado.");
+
+      const blob = new Blob(["\\uFEFF", csvContent], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setNotice(`Arquivo CSV gerado para conferência e eventual importação manual no ERP (${settlements.length} itens). Nenhum título foi baixado pelo RSBUILD OS.`);
-    });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Falha ao gerar o arquivo de exportação.");
+    }
   }
 
   async function handleConfirmSettlementInSession() {
@@ -860,24 +861,31 @@ export default function OperationalWorkspace({
   }
 
   async function handleImportProofsFileData(file: File) {
-    const text = await file.text();
-    const result = parseDeliveryCsv(text);
-    if (result.errors.length > 0) {
-      setNotice(`Aviso na importação de canhotos: ${result.errors[0]}`);
-      return;
-    }
     try {
+      const text = await file.text();
+      const result = parseDeliveryCsv(text);
+      if (result.errors.length > 0) {
+        setNotice(`Aviso na importação de canhotos: ${result.errors[0]}`);
+        return;
+      }
+      if (!result.proofs.length) {
+        setNotice("Nenhum comprovante válido foi encontrado no arquivo.");
+        return;
+      }
       const response = await fetch(`/api/proofs?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ proofs: result.proofs })
       });
-      const payload = await response.json();
+      const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Falha ao importar canhotos.");
-      setNotice(`${payload.insertedCount ?? 0} comprovante(s) importado(s) com sucesso.`);
       const refresh = await fetch(`/api/proofs?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
-      const refreshed = await refresh.json();
-      if (refresh.ok) setProofs(Array.isArray(refreshed.proofs) ? refreshed.proofs : []);
+      const refreshed = await refresh.json().catch(() => ({}));
+      if (!refresh.ok || !Array.isArray(refreshed.proofs)) {
+        throw new Error("Os comprovantes foram enviados, mas não foi possível confirmar a leitura dos dados persistidos. Atualize a tela.");
+      }
+      setProofs(refreshed.proofs);
+      setNotice(`${payload.insertedCount ?? 0} comprovante(s) importado(s) e confirmados no banco da organização.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao importar canhotos.");
     }
