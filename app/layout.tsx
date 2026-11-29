@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./responsive-shell.css";
 
 export const metadata: Metadata = {
   title: "RSBUILD OS | Central de Operações",
