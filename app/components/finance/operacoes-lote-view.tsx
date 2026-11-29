@@ -4,6 +4,14 @@ import { useMemo, useState } from "react";
 import type { FinancialRecord } from "@/lib/finance";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
+import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
+import {
+  bankMonogram,
+  directionBadgeClass,
+  directionLabel,
+  statusBadgeClass,
+  statusLabel
+} from "./common";
 
 type Props = { records: FinancialRecord[]; onOpenReconciliation: (recordIds: string[]) => void; canOpenReconciliation: boolean };
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -45,10 +53,21 @@ export function OperacoesLoteView({ records, onOpenReconciliation, canOpenReconc
         </div>
       </header>
 
+      <PageHelpBanner
+        storageKey="operacoes_lote"
+        title="Guia Operacional: Centro de Operações em Lote"
+        tips={[
+          "Selecione múltiplas movimentações utilizando os checkboxes para analisar o impacto conjunto no caixa.",
+          "A seleção é uma prévia operacional segura — nenhum registro financeiro é alterado nesta etapa de conferência.",
+          "Utilize 'Selecionar visíveis' para marcar rapidamente todos os itens filtrados na exibição atual.",
+          "Clique em 'Abrir conciliação' para encaminhar o lote à Mesa de Conciliação Bancária contra títulos do ERP."
+        ]}
+      />
+
       <section className="stats-grid">
-        <article className="stat-card"><span>Movimentações</span><strong>{records.length}</strong></article>
-        <article className="stat-card"><span>Pendentes</span><strong>{records.filter((record) => record.status === "pendente").length}</strong></article>
-        <article className="stat-card"><span>Selecionadas</span><strong>{chosen.length}</strong></article>
+        <article className="stat-card" style={{ borderTop: "3px solid var(--line)" }}><span>Movimentações</span><strong>{records.length}</strong></article>
+        <article className="stat-card" style={{ borderTop: "3px solid #D97706" }}><span>Pendentes</span><strong>{records.filter((record) => record.status === "pendente").length}</strong></article>
+        <article className="stat-card" style={{ borderTop: "3px solid var(--rsbuild-terracotta)" }}><span>Selecionadas</span><strong>{chosen.length}</strong></article>
       </section>
 
       <section className="bulk-sticky-summary" aria-label="Resumo da seleção">
@@ -103,7 +122,7 @@ export function OperacoesLoteView({ records, onOpenReconciliation, canOpenReconc
 
         <div className="bulk-table-wrap" role="region" aria-label="Movimentações filtradas para o lote" tabIndex={0}>
           <table className="data-table">
-            <thead><tr><th></th><th>Data</th><th>Movimentação</th><th>Origem</th><th>Direção</th><th>Valor</th><th>Status</th></tr></thead>
+            <thead><tr><th></th><th>Data</th><th>Movimentação</th><th>Origem</th><th>Direção</th><th className="align-right">Valor</th><th>Status</th></tr></thead>
             <tbody>
               {filtered.map((record) => (
                 <tr key={record.id} className={`bulk-row bulk-row--${record.direction === "entrada" ? "incoming" : "outgoing"}`}>
@@ -111,11 +130,29 @@ export function OperacoesLoteView({ records, onOpenReconciliation, canOpenReconc
                     checked={selected.includes(record.id)}
                     onChange={(event) => setSelected((current) => event.target.checked
                       ? Array.from(new Set([...current, record.id])) : current.filter((id) => id !== record.id))} /></td>
-                  <td className="bulk-date-cell">{record.date}</td><td className="bulk-description-cell">{record.description}</td>
-                  <td><span className="bulk-origin">{record.bankName || record.source || "Origem não identificada"}</span></td>
-                  <td><span className={`bulk-direction bulk-direction--${record.direction === "entrada" ? "incoming" : "outgoing"}`}>{record.direction === "entrada" ? "Entrada" : "Saída"}</span></td>
-                  <td className={`bulk-value-cell bulk-value-cell--${record.direction === "entrada" ? "incoming" : "outgoing"}`}>{money(record.amount)}</td>
-                  <td><span className={`bulk-status bulk-status--${record.status === "conciliado" ? "settled" : record.status === "pendente" ? "pending" : "neutral"}`}>{record.status}</span></td>
+                  <td className="bulk-date-cell">{record.date}</td>
+                  <td className="bulk-description-cell">{record.description}</td>
+                  <td>
+                    <span className="fin-origin-cell">
+                      <span className="fin-origin-monogram">{bankMonogram(record.bankName || record.source || "")}</span>
+                      <span>{record.bankName || record.source || "Origem não identificada"}</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`fin-direction-badge ${directionBadgeClass(record.direction)}`}>
+                      {directionLabel(record.direction)}
+                    </span>
+                  </td>
+                  <td className="align-right">
+                    <span className={record.direction === "entrada" ? "fin-value--entrada" : "fin-value--saida"}>
+                      {record.direction === "entrada" ? "+" : "−"} {money(record.amount)}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`fin-status-badge ${statusBadgeClass(record.status ?? "")}`}>
+                      {statusLabel(record.status ?? "")}
+                    </span>
+                  </td>
                 </tr>
               ))}
               {!filtered.length && <tr><td colSpan={7} style={{ textAlign: "center", padding: 28 }}>Nenhuma movimentação corresponde aos filtros.</td></tr>}

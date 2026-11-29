@@ -4,14 +4,14 @@ import { useState } from "react";
 import { FinancialRecord, formatCurrency, formatDate } from "@/lib/finance";
 
 /** Returns badge CSS modifier for a financial direction value */
-function directionBadgeClass(direction: string): string {
+export function directionBadgeClass(direction: string): string {
   if (direction === "entrada") return "fin-direction-badge--entrada";
   if (direction === "saída" || direction === "saida") return "fin-direction-badge--saida";
   return "";
 }
 
 /** Returns badge CSS modifier for a financial status value */
-function statusBadgeClass(status: string): string {
+export function statusBadgeClass(status: string): string {
   const s = status?.toLowerCase() ?? "";
   if (s === "pendente") return "fin-status-badge--pendente";
   if (s === "conciliado" || s === "reconciliado") return "fin-status-badge--conciliado";
@@ -21,14 +21,14 @@ function statusBadgeClass(status: string): string {
 }
 
 /** Returns human label for direction */
-function directionLabel(direction: string): string {
+export function directionLabel(direction: string): string {
   if (direction === "entrada") return "↑ entrada";
   if (direction === "saída" || direction === "saida") return "↓ saída";
   return direction;
 }
 
 /** Returns human label for status */
-function statusLabel(status: string): string {
+export function statusLabel(status: string): string {
   const map: Record<string, string> = {
     pendente: "pendente",
     conciliado: "conciliado",
@@ -41,7 +41,7 @@ function statusLabel(status: string): string {
 }
 
 /** Returns the first 1–2 uppercase letters for a bank monogram */
-function bankMonogram(name: string): string {
+export function bankMonogram(name: string): string {
   if (!name) return "?";
   const words = name.trim().split(/\s+/);
   if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
@@ -138,6 +138,7 @@ export function RecordTable({ records }: { records: FinancialRecord[] }) {
               <th>Descrição / rastreabilidade</th>
               <th>Categoria</th>
               <th>Origem / Instituição</th>
+              <th>Direção</th>
               <th>Status</th>
               <th className="align-right">Valor</th>
             </tr>
@@ -160,6 +161,11 @@ export function RecordTable({ records }: { records: FinancialRecord[] }) {
                   <span className="fin-origin-cell">
                     <span className="fin-origin-monogram">{bankMonogram(record.bankName || record.source || "")}</span>
                     <span>{record.bankName || record.source || "Não identificada"}</span>
+                  </span>
+                </td>
+                <td>
+                  <span className={`fin-direction-badge ${directionBadgeClass(record.direction)}`}>
+                    {directionLabel(record.direction)}
                   </span>
                 </td>
                 <td>
