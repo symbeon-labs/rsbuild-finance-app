@@ -9,6 +9,7 @@ import { Metric } from "@/app/components/finance/common";
 import { OmieIntegrationCard, OmieIntegrationStatus } from "@/app/components/admin/omie-integration-card";
 import { computeCashFlowProjection, PayableTitleInput } from "@/lib/cash-flow";
 import { buildControllershipSummary, ControllershipAuditInput } from "@/lib/controllership";
+import { buildBankDistribution, FinancialAccountAliasSource } from "@/lib/financial-account-aliases";
 
 interface TorreControleViewProps {
   organizationId?: string;
@@ -202,19 +203,31 @@ export function TorreControleView({
       .sort((a, b) => b.boxes - a.boxes);
   }, [orders]);
 
-  // Distribuição de Títulos por Banco (para RSBUILD e Indústria)
-  const bankDistribution = useMemo(() => {
-    const counts: Record<string, { count: number; total: number }> = {};
-    titles.forEach((t) => {
-      const b = t.bankAccount || "Outros Bancos";
-      if (!counts[b]) counts[b] = { count: 0, total: 0 };
-      counts[b].count += 1;
-      counts[b].total += t.amount;
-    });
-    return Object.entries(counts)
-      .map(([bank, data]) => ({ bank, ...data }))
-      .sort((a, b) => b.total - a.total);
-  }, [titles]);
+  // Distribuição por carteira: usa o cadastro ativo de contas como registro canônico.
+  // bankAccount pode conter valores monetários por erro de mapeamento; nunca os exiba como bancos.
+  const [financialAccounts, setFinancialAccounts] = useState<FinancialAccountAliasSource[]>([]);
+
+  useEffect(() => {
+    if (!organizationId) {
+      setFinancialAccounts([]);
+      return;
+    }
+    let active = true;
+    fetch(`/api/financial-accounts?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
+      .then(async (response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (active) setFinancialAccounts(Array.isArray(data?.accounts) ? data.accounts : []);
+      })
+      .catch(() => {
+        if (active) setFinancialAccounts([]);
+      });
+    return () => { active = false; };
+  }, [organizationId]);
+
+  const bankDistribution = useMemo(
+    () => buildBankDistribution(titles, financialAccounts),
+    [titles, financialAccounts]
+  );
 
   // Síntese calculada a partir dos dados disponíveis
   const rsGuardiaoDiagnosis = useMemo(() => {
