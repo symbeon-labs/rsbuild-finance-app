@@ -19,5 +19,5 @@ test("all 18 pet states have six-frame SVG spritesheets", () => {
 test("PetSprite uses six-step CSS sprite animation", () => {
   const component = readFileSync(join(process.cwd(), "app/components/ai/pet-sprite.tsx"), "utf8");
   assert.match(component, /backgroundSize: "600% 100%"/);
-  assert.match(component, /steps\\(6, end\\)/);
+  assert.match(component, /steps\\(6,end\\)/);
 });
