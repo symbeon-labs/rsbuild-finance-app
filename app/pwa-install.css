@@ -1,0 +1,122 @@
+/* PWA V1 — install guidance and safe-area-aware installed shell. */
+.pwa-install-prompt {
+  position: fixed;
+  z-index: 990;
+  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 13px 15px;
+  border: 1px solid var(--line, #ded8cf);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: var(--ink, #242528);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .22);
+}
+
+.pwa-install-copy { display: grid; gap: 3px; min-width: 0; }
+.pwa-install-copy strong { font-size: 13px; }
+.pwa-install-copy span { color: var(--muted, #77716b); font-size: 11px; line-height: 1.45; }
+.pwa-install-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
+.pwa-install-primary,
+.pwa-install-dismiss,
+.pwa-install-close {
+  min-height: 40px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pwa-install-primary { border: 1px solid var(--rsbuild-terracotta, #b5583c); background: var(--rsbuild-terracotta, #b5583c); color: #fff; }
+.pwa-install-dismiss { border: 1px solid var(--line, #ded8cf); background: transparent; color: var(--muted, #77716b); }
+
+.pwa-install-backdrop {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background: rgba(10, 10, 10, .62);
+}
+.pwa-install-dialog {
+  position: relative;
+  width: min(100%, 440px);
+  max-height: min(82dvh, 680px);
+  overflow-y: auto;
+  padding: 26px;
+  border: 1px solid var(--line, #ded8cf);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+  color: var(--ink, #242528);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .3);
+}
+.pwa-install-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  padding: 0;
+  border: 1px solid var(--line, #ded8cf);
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+}
+.pwa-install-eyebrow { margin: 0 42px 8px 0; color: var(--rsbuild-terracotta, #b5583c); font-size: 9px; font-weight: 800; letter-spacing: .12em; }
+.pwa-install-dialog h2 { margin: 0 32px 18px 0; font-size: 21px; line-height: 1.25; }
+.pwa-install-dialog ol { display: grid; gap: 12px; padding-left: 22px; font-size: 13px; line-height: 1.55; }
+.pwa-install-note { margin: 18px 0; color: var(--muted, #77716b); font-size: 11px; line-height: 1.55; }
+.pwa-install-confirm { width: 100%; }
+
+.pwa-install-prompt button:focus-visible,
+.pwa-install-dialog button:focus-visible,
+.nav-list .nav-item:focus-visible {
+  outline: 2px solid var(--rsbuild-terracotta, #b5583c);
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .pwa-install-prompt { align-items: stretch; flex-direction: column; gap: 10px; }
+  .pwa-install-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .pwa-install-dialog { padding: 23px 20px; }
+}
+
+/* Installed mode uses the full dynamic viewport and respects device cutouts. */
+@media (display-mode: standalone) {
+  html, body { min-height: 100dvh; }
+  .app-shell { min-height: 100dvh; }
+}
+
+@media (max-width: 760px) {
+  .sidebar {
+    padding-top: max(9px, env(safe-area-inset-top));
+  }
+  .nav-list {
+    scroll-padding-inline: 12px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+  .nav-list > .nav-item,
+  .nav-list > * {
+    scroll-snap-align: start;
+  }
+  .nav-list .nav-item {
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 12px;
+  }
+  .content {
+    padding-bottom: max(44px, calc(44px + env(safe-area-inset-bottom)));
+  }
+}
+
+@media (max-width: 420px) {
+  .pwa-install-copy strong { font-size: 12px; }
+  .pwa-install-copy span { font-size: 10px; }
+}
