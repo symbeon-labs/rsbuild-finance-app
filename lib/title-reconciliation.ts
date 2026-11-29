@@ -28,7 +28,8 @@ function normalizeText(value: string | null | undefined): string {
 function normalizeDocument(value: string | null | undefined): string | null {
   const raw = (value ?? "").trim();
   if (!raw || /^(n\/?d|nd|na|n\.?a\.?|s\/?n|sem documento|-)$/i.test(raw)) return null;
-  const normalized = raw.toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]/g, "");
+  let normalized = raw.toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]/g, "");
+  if (/^\d+$/.test(normalized)) normalized = normalized.replace(/^0+(?=\d)/, "");
   return normalized || null;
 }
 function cents(value: number): number { return Math.round(value); }
