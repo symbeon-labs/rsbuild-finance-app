@@ -257,7 +257,7 @@ export function HelpCenterModal({
                 {!filtered.length && <div className="help-center-empty">Nenhum guia corresponde à busca. Tente outro termo ou remova o filtro de perfil.</div>}
               </div>
             </>
-          )}
+          ) : null}
         </div>
         <footer className="help-center-footer"><span>Conteúdo operacional · RSBUILD Finance · Documentação v0.3.0</span><span>As ações permanecem sujeitas às permissões do seu perfil.</span></footer>
       </section>
