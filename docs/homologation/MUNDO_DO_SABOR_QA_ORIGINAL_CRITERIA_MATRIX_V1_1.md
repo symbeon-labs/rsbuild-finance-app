@@ -2,13 +2,13 @@
 
 **Projeto:** Mundo do Sabor  
 **Ambiente:** Mundo do Sabor QA  
-**Classificação de dados:** amostras de dados reais (controladas, conforme informação do responsável; controles de autorização, minimização e anonimização ainda precisam ser comprovados)  
+**Classificação de dados:** amostras de dados reais presentes no QA, conforme informação do responsável; controles de autorização, minimização, segregação e anonimização ainda precisam ser comprovados  
 **Versão da matriz:** 1.1  
 **Data:** 2026-11-29
 
 ## 1. Premissas e interpretação
 
-O ambiente QA utiliza amostras de dados reais, não dados sintéticos. A classificação não deve ser confundida com prova de que os dados estão anonimizados ou de que o ambiente está isolado da operação.
+O ambiente QA utiliza amostras de dados reais, não dados sintéticos, conforme informação do responsável. A classificação não deve ser confundida com prova de que os dados estão anonimizados ou de que o ambiente está isolado da operação. A migration histórica `20261116230315_sandbox_validation_foundation.sql` descreve a fundação dos checks como `synthetic-only`; isso se refere à implementação original do catálogo/harness e está em divergência com a classificação atual do conjunto de dados do QA. Essa divergência documental precisa ser reconciliada sem presumir que o conteúdo atualmente presente no ambiente seja sintético.
 
 A existência de amostras reais não transforma resultados do harness local em testes integrados. Os resultados abaixo preservam a avaliação técnica já realizada: testes automatizados disponíveis são unitários/em memória, e não demonstram execução end-to-end no banco/API/UI do Mundo do Sabor QA.
 
