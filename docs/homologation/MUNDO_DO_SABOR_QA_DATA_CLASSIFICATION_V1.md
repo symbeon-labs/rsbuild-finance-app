@@ -7,7 +7,7 @@
 
 ## 1. Correção de classificação
 
-O ambiente Mundo do Sabor QA utiliza **amostras de dados reais**. Essas amostras não devem ser descritas como dados sintéticos.
+O ambiente Mundo do Sabor QA utiliza **amostras de dados reais**, conforme informação do responsável pelo projeto. Essas amostras não devem ser descritas como dados sintéticos. A existência de controles efetivos sobre essas amostras ainda precisa ser verificada; portanto, neste documento, 'amostra real controlada' designa a classe de tratamento exigida, não uma certificação de que os controles já estão implementados.
 
 Esta classificação corrige descrições anteriores que caracterizavam genericamente os dados do ambiente como sintéticos. A correção de classificação, por si só, não comprova anonimização, autorização jurídica, isolamento técnico ou aprovação funcional.
 
@@ -79,7 +79,11 @@ Todo novo laboratório RSBUILD deve declarar no onboarding:
 
 O laboratório não pode ser marcado como pronto para homologação enquanto a classificação e os limites de uso dos dados não estiverem documentados.
 
-## 8. Pendências de comprovação do Mundo do Sabor QA
+## 8. Divergência com a especificação histórica
+
+A migration `supabase/migrations/20261116230315_sandbox_validation_foundation.sql` contém o comentário `synthetic-only financial checks` e descreve fixtures sintéticas para alguns casos bancários. Isso documenta a intenção original daquele catálogo/harness, mas não descreve corretamente a origem das amostras atualmente presentes no ambiente Mundo do Sabor QA. A migration não deve ser interpretada como prova de que o conteúdo atual do QA é sintético. A divergência entre a classificação do ambiente e a documentação histórica deve ser resolvida em revisão própria, preservando o histórico e sem alterar migrations aplicadas de forma retroativa.
+
+## 9. Pendências de comprovação do Mundo do Sabor QA
 
 Este documento registra a classificação informada pelo responsável do projeto. Não afirma que os seguintes pontos já foram tecnicamente verificados:
 
