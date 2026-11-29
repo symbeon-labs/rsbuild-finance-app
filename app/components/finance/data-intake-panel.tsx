@@ -49,6 +49,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [reviewingId, setReviewingId] = useState("");
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -66,6 +67,27 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
   }, [organizationId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  async function reviewDocument(documentId: string, status: "under_review" | "accepted" | "rejected") {
+    setReviewingId(documentId);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/data-intake/${encodeURIComponent(documentId)}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, status })
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || payload.error || "Não foi possível atualizar a revisão.");
+      setNotice(status === "under_review" ? "Documento encaminhado para análise." : status === "accepted" ? "Documento aceito." : "Documento rejeitado.");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Falha ao atualizar documento.");
+    } finally {
+      setReviewingId("");
+    }
+  }
 
   async function upload(file?: File) {
     if (!file) return;
