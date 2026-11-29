@@ -166,26 +166,26 @@ export function PetAvatar({ state, size = 76 }: PetAvatarProps) {
 
         {/* Olhos — posição/expressão no grupo externo, piscar no interno
             (evita que a animação sobrescreva o transform da expressão) */}
-        <g className="pet-eye-pos" style={{ transform: `translateX(${-expr.eyeSpread / 2}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}>
+        <g className="pet-eye-pos" style={{ transform: `translateX(${-expr.eyeSpread * 0.4}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}>
           <g className="pet-eye">
             <ellipse
               cx="48"
               cy={eyeCy}
-              rx="6"
-              ry="8.5"
+              rx="5.5"
+              ry="8"
               fill="#FFC978"
               opacity={expr.eyeGlow}
               style={{ filter: `drop-shadow(0 0 ${4 * expr.eyeGlow}px rgba(255,201,120,0.85))` }}
             />
           </g>
         </g>
-        <g className="pet-eye-pos" style={{ transform: `translateX(${expr.eyeSpread / 2}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}>
+        <g className="pet-eye-pos" style={{ transform: `translateX(${expr.eyeSpread * 0.4}px) scaleY(${Math.max(0.1, expr.eyeScaleY)})` }}>
           <g className="pet-eye">
             <ellipse
               cx="48"
               cy={eyeCy}
-              rx="6"
-              ry="8.5"
+              rx="5.5"
+              ry="8"
               fill="#FFC978"
               opacity={expr.eyeGlow}
               style={{ filter: `drop-shadow(0 0 ${4 * expr.eyeGlow}px rgba(255,201,120,0.85))` }}
