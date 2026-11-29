@@ -1,0 +1,122 @@
+export type BankDirection = "entrada" | "saída";
+export type BankMovement = {
+  id: string; transactionDate: string; description: string;
+  amountMinor: number; direction: BankDirection; sourceRecordId: string | null;
+  availableMinor: number;
+};
+export type FinancialTitle = {
+  id: string; direction: "receivable" | "payable"; counterparty: string;
+  documentNumber: string | null; dueDate: string; amountMinor: number;
+  remainingMinor: number;
+};
+export type BankTitleSuggestion = {
+  titleId: string; direction: "receivable" | "payable";
+  status: "exact" | "probable" | "partial" | "grouped" | "ambiguous";
+  confidence: number; movementIds: string[]; matchedMinor: number;
+  remainingAfterMinor: number; reasons: string[];
+};
+
+function normalize(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
+}
+function tokens(value: string): Set<string> {
+  return new Set(normalize(value).split(/\s+/).filter(t => t.length >= 3));
+}
+function similarity(a: string, b: string): number {
+  const left = tokens(a), right = tokens(b);
+  if (!left.size || !right.size) return 0;
+  const overlap = [...left].filter(t => right.has(t)).length;
+  return overlap / Math.max(left.size, right.size);
+}
+function daysBetween(a: string, b: string): number {
+  const left = Date.parse(a + "T00:00:00Z"), right = Date.parse(b + "T00:00:00Z");
+  return Math.round(Math.abs(left - right) / 86_400_000);
+}
+function expectedDirection(title: FinancialTitle): BankDirection {
+  return title.direction === "payable" ? "saída" : "entrada";
+}
+function scoreMovement(title: FinancialTitle, movement: BankMovement): number {
+  if (movement.direction !== expectedDirection(title) || movement.availableMinor <= 0) return 0;
+  const days = daysBetween(title.dueDate, movement.transactionDate);
+  if (days > 14) return 0;
+  const nameScore = similarity(title.counterparty, movement.description);
+  if (nameScore < 0.18) return 0;
+  const amountRatio = Math.min(movement.availableMinor, title.remainingMinor) /
+    Math.max(movement.availableMinor, title.remainingMinor);
+  const dateScore = Math.max(0, 1 - days / 15);
+  return nameScore * 0.55 + amountRatio * 0.30 + dateScore * 0.15;
+}
+
+export function suggestBankTitleMatches(
+  titles: FinancialTitle[], movements: BankMovement[]
+): BankTitleSuggestion[] {
+  const available = new Map(movements.filter(m => m.availableMinor > 0).map(m => [m.id, m]));
+  const suggestions: BankTitleSuggestion[] = [];
+  const orderedTitles = [...titles].filter(t => t.remainingMinor > 0)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
+  for (const title of orderedTitles) {
+    const ranked = [...available.values()]
+      .map(movement => ({ movement, score: scoreMovement(title, movement) }))
+      .filter(item => item.score >= 0.24)
+      .sort((a, b) => b.score - a.score);
+    if (!ranked.length) continue;
+
+    const exact = ranked.filter(item => item.movement.availableMinor === title.remainingMinor &&
+      daysBetween(title.dueDate, item.movement.transactionDate) <= 7 && item.score >= 0.52);
+    if (exact.length === 1) {
+      const item = exact[0];
+      suggestions.push({ titleId: title.id, direction: title.direction, status: "exact",
+        confidence: Math.min(0.99, item.score), movementIds: [item.movement.id],
+        matchedMinor: title.remainingMinor, remainingAfterMinor: 0,
+        reasons: ["Valor integral disponível", "Contraparte compatível", "Data dentro de 7 dias"] });
+      available.delete(item.movement.id);
+      continue;
+    }
+    if (exact.length > 1) {
+      suggestions.push({ titleId: title.id, direction: title.direction, status: "ambiguous",
+        confidence: 0.4, movementIds: exact.map(x => x.movement.id),
+        matchedMinor: title.remainingMinor, remainingAfterMinor: 0,
+        reasons: ["Mais de uma movimentação atende aos critérios; exige escolha manual"] });
+      continue;
+    }
+
+    const grouped: typeof ranked = [];
+    let sum = 0;
+    for (const item of ranked) {
+      if (grouped.length === 3) break;
+      if (item.score < 0.30 || daysBetween(title.dueDate, item.movement.transactionDate) > 7) continue;
+      if (sum + item.movement.availableMinor > title.remainingMinor) continue;
+      grouped.push(item); sum += item.movement.availableMinor;
+      if (sum === title.remainingMinor) break;
+    }
+    if (grouped.length >= 2 && sum === title.remainingMinor) {
+      suggestions.push({ titleId: title.id, direction: title.direction, status: "grouped",
+        confidence: Math.min(0.94, grouped.reduce((v, x) => v + x.score, 0) / grouped.length),
+        movementIds: grouped.map(x => x.movement.id), matchedMinor: sum, remainingAfterMinor: 0,
+        reasons: ["Soma de movimentações cobre o saldo exato", "Cada movimentação será reservada para uma única sugestão"] });
+      grouped.forEach(x => available.delete(x.movement.id));
+      continue;
+    }
+
+    const partial = ranked.find(item => item.movement.availableMinor < title.remainingMinor &&
+      item.score >= 0.34 && daysBetween(title.dueDate, item.movement.transactionDate) <= 14);
+    if (partial) {
+      suggestions.push({ titleId: title.id, direction: title.direction, status: "partial",
+        confidence: Math.min(0.88, partial.score), movementIds: [partial.movement.id],
+        matchedMinor: partial.movement.availableMinor,
+        remainingAfterMinor: title.remainingMinor - partial.movement.availableMinor,
+        reasons: ["Movimentação cobre apenas parte do saldo", "A confirmação deve preservar o saldo remanescente"] });
+      available.delete(partial.movement.id);
+    } else if (ranked[0].score < 0.45) {
+      suggestions.push({ titleId: title.id, direction: title.direction, status: "probable",
+        confidence: ranked[0].score, movementIds: [ranked[0].movement.id],
+        matchedMinor: Math.min(title.remainingMinor, ranked[0].movement.availableMinor),
+        remainingAfterMinor: Math.max(0, title.remainingMinor - ranked[0].movement.availableMinor),
+        reasons: ["Correspondência aproximada por contraparte, valor e data; requer conferência"] });
+      // Probable suggestions do not reserve the movement.
+    }
+  }
+  return suggestions.sort((a, b) => b.confidence - a.confidence);
+}
