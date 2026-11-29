@@ -222,3 +222,8 @@ O projeto está `ACTIVE_HEALTHY`, PostgreSQL `17.11.0.011`, região `us-east-2`,
 
 Há tenants ativos `mundo_sabor_qa` e `hub_acai_qa`, com membros de perfis admin/operator disponíveis. Existem também `rsbuild_qa_alpha` e `rsbuild_qa_beta`. A tabela `qa_evaluations` contém zero registros. Isso não descarta testes manuais fora do registry, mas não há registro formal de avaliação nessa tabela. A inspeção atual não autenticou como usuários QA e não executou os testes de isolamento entre tenants.
 
+
+### Correção de A-11 — ausência de policy em seis tabelas é compatível com backend-only
+
+Consulta de privilégios efetivos confirmou que as seis tabelas não concedem SELECT/INSERT/UPDATE/DELETE a `anon` nem a `authenticated`; `service_role` possui os privilégios necessários. A ausência de policies, portanto, parece intencional e resulta em negação para clientes. Classificar A-11 como **Informativo / backend-only confirmado no catálogo**, mantendo a revisão de rotas server-side e da não exposição de service_role como validação residual. Não criar policies adicionais apenas para remover o aviso do Advisor.
+
