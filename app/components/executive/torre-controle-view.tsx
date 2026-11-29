@@ -549,7 +549,9 @@ export function TorreControleView({
         {hasSprintZone && (
           <button
             type="button"
-            onClick={() => onNavigateToTab("projetos")}
+            onClick={() => {
+              window.location.href = "/?organizationId=0269fe05-0990-41a8-a28c-2919691eaf0f&tab=projetos";
+            }}
             className="torre-command-tab"
             style={{ marginLeft: "auto" }}
           >
@@ -703,7 +705,7 @@ export function TorreControleView({
                 <button
                   type="button"
                   className="torre-action-card-btn"
-                  onClick={() => onNavigateToTab("reconciliacao")}
+                  onClick={() => onNavigateToTab("conciliacao")}
                 >
                   <span>Homologar na Mesa</span>
                   <span aria-hidden="true">→</span>
