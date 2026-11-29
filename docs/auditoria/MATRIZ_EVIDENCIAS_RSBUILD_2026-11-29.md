@@ -76,3 +76,73 @@ Um item só pode receber status **COMPROVADO PONTA A PONTA** quando as evidênci
 Não usar status “A+”, “blindado”, “100%”, “homologado” ou “pronto para produção” sem apontar o ID da evidência e o commit/ambiente correspondente. Toda evidência deve ter data, responsável, origem, escopo e limite conhecido.
 
 **Resultado inicial desta matriz:** há evidência de implementação em diversos domínios; os gates CI atual, banco remoto atual, segurança adversarial, deploy e homologação operacional permanecem sem comprovação nesta inspeção.
+
+## 6. Atualização com evidência direta do Supabase e GitHub Actions
+
+**Projeto Supabase Finance-app:** `vsgbzgoeiatgjopasnlu`  
+**Timestamp observado no banco:** `2026-11-29T23:07:18Z`  
+**Consulta:** histórico de migrations, catálogo PostgreSQL, RLS/policies, views, ACLs, Storage e Advisors. Leitura somente; sem alteração remota.
+
+| Afirmação | Evidência remota | Status | Ação |
+|---|---|---|---|
+| Existem 68 migrations aplicadas | Histórico remoto contém **71** versões | **NÚMERO DIVERGENTE** | Reconciliar com migrations da branch e data de ambiente |
+| Histórico corresponde ao dia 29/11 | Banco marca 29/11, mas maior versão é `20261206000002` | **ANOMALIA TEMPORAL** | Congelar DDL e confirmar ambiente/snapshot com responsável |
+| Todas as tabelas públicas têm RLS | 61 tabelas `public` observadas; nenhuma sem RLS | **COMPROVADO PARA O SNAPSHOT** | Manter teste automatizado em futuras migrations |
+| Todas as tabelas com RLS têm policies | Seis tabelas estão sem policy | **NÃO** | Confirmar que são backend-only e que grants não permitem uso indevido |
+| Views respeitam RLS | Quatro views estão com `security_invoker=false` e grants a authenticated | **RISCO CRÍTICO** | Converter para invoker ou restringir grants; revisar consumidores |
+| Feedback não expõe Auth | `all_client_feedback` seleciona `auth.users.email` e não filtra tenant | **RISCO CRÍTICO / ADVISOR ERROR** | Remover email ou proteger por autorização explícita; restringir view |
+| Nenhuma RPC SECURITY DEFINER é callable por anon | `get_unread_pet_notifications_count` e `grant_suggestion_reward` têm EXECUTE para anon/PUBLIC | **FALSO NO REMOTO** | Revogar grants, validar identidade/tenant e fechar search_path |
+| Hardening RPC de 29/11 resolveu o problema | Advisors continuam reportando duas funções anon-executable | **NÃO RESOLVIDO** | Migration corretiva e teste fail-closed |
+| Leaked Password Protection ativa | Auth Advisor indica desabilitada | **NÃO** | Habilitar no Auth Settings após validação de política/UX |
+| Storage de documentos é privado | `rsbuild-source-artifacts`, `feedback-screenshots`, `rsbuild-data-intake` são privados; branding é público | **PARCIALMENTE COMPROVADO** | Validar acesso real por tenant e bucket; público de branding deve conter apenas assets públicos |
+| CI técnico verde | CI e Technical validation em Final Finance QA passaram no SHA documental | **PASS NO SHA INFORMADO** | Reexecutar no SHA final após correções |
+| Homologação funcional concluída | Job `Functional homologation record` foi SKIPPED | **NÃO EXECUTADA** | Executar QA-01 a QA-07 com evidências |
+
+### Findings do Supabase Advisors
+
+| Finding | Quantidade / severidade | Interpretação |
+|---|---|---|
+| Exposed Auth Users (`all_client_feedback`) | 1 / ERROR | View do schema público expõe email de Auth |
+| Security Definer Views | 4 / ERROR | Views não aplicam RLS do chamador |
+| SECURITY DEFINER callable por anon | 2 / WARN | Grants efetivos ainda permitem RPC anônima |
+| RLS sem policy | 6 / INFO | Deny-by-default; validar se backend-only |
+| Mutable search_path | 3 / WARN | Fixar search_path e qualificar referências |
+| Leaked Password Protection | 1 / WARN | Proteção Auth desabilitada |
+| Multiple permissive policies | 13 / WARN | Revisar redundância e custo |
+| Duplicate indexes | 2 / WARN | Índices duplicados em financial_records e payable_titles |
+| Unindexed foreign keys | 77 / INFO | Revisar índices com workload |
+| Unused indexes | 15 / INFO | Não remover sem análise de carga |
+| Extension in public | 1 / WARN | Avaliar schema de pg_net |
+
+### Views identificadas
+
+- `all_client_feedback`: inclui `auth.users.email`, feedback e organização; grant a authenticated.
+- `feedback_analytics`: agregação por organização/categoria/status, SECURITY DEFINER.
+- `user_suggestion_stats`: agregação por usuário/organização e recompensas, SECURITY DEFINER.
+- `pet_notification_summary`: contagem por usuário/organização, SECURITY DEFINER.
+
+### Tabelas com RLS e sem policy
+
+`agent_integrations`, `intelligence_assignments`, `intelligence_registry`, `intelligence_connections`, `organization_document_upload_intents`, `organization_erp_credentials`.
+
+A ausência de policy não deve ser “corrigida” com `USING (true)`. Para credenciais e upload intents, preferir acesso server-side com service role guardada e nunca exposta ao cliente.
+
+## 7. Execuções CI
+
+| Workflow | Run ID | Resultado | Limite |
+|---|---:|---|---|
+| CI | 46321188149 | SUCCESS | npm audit, testes Node, typecheck e build |
+| Final Finance QA — Technical validation | 46321188168 | SUCCESS | Job técnico verde |
+| Final Finance QA — Functional homologation record | 46321188168 | SKIPPED | Não representa homologação funcional |
+
+Os resultados acima correspondem ao commit documental `896522eaa3b139d9e52b3ff03d1593c832f0cf35`; não devem ser atribuídos automaticamente a outros SHAs ou ao deploy de produção.
+
+## 8. Bloqueios prioritários de segurança
+
+1. **P0 — View de feedback:** revisar `all_client_feedback`, que projeta e-mail de `auth.users` e dados de múltiplos tenants.
+2. **P0 — RPC de contagem:** `get_unread_pet_notifications_count` é SECURITY DEFINER, callable por anon e não valida `auth.uid()` contra `p_user_id`.
+3. **P0 — Grants de função trigger:** revogar EXECUTE público/anon de `grant_suggestion_reward`.
+4. **P1 — Views restantes:** `feedback_analytics`, `user_suggestion_stats`, `pet_notification_summary` precisam respeitar RLS ou ter grants/regras de escopo restritos.
+5. **P1 — Cronologia de migrations:** 71 migrations com versões até 06/12 em banco cujo relógio marca 29/11; esclarecer antes de qualquer DDL.
+6. **P1 — Auth:** ativar proteção contra senhas vazadas após avaliação do impacto de onboarding.
+7. **P1 — Search path:** fixar nas três funções listadas pelos Advisors.
