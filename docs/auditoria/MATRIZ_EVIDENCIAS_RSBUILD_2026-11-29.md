@@ -146,3 +146,13 @@ Os resultados acima correspondem ao commit documental `896522eaa3b139d9e52b3ff03
 5. **P1 — Cronologia de migrations:** 71 migrations com versões até 06/12 em banco cujo relógio marca 29/11; esclarecer antes de qualquer DDL.
 6. **P1 — Auth:** ativar proteção contra senhas vazadas após avaliação do impacto de onboarding.
 7. **P1 — Search path:** fixar nas três funções listadas pelos Advisors.
+
+### Confirmação adicional — paridade das migrations mais recentes e prontidão dos tenants QA
+
+- Projeto Supabase está `ACTIVE_HEALTHY`, PostgreSQL `17.11.0.011`, região `us-east-2`; foi listada somente a branch Supabase `main`.
+- As 18 migrations com versão a partir de `20261129000000` que aparecem no histórico remoto foram encontradas também como arquivos em `main` no GitHub. Para esse subconjunto, não foi observada divergência de nome/arquivo entre o histórico remoto e a árvore da branch.
+- A anomalia temporal permanece: banco e branch registram migrations até 06/12/2026, embora o timestamp de execução da consulta seja 29/11/2026. A paridade dos arquivos não explica a cronologia; confirmar se o snapshot/projeto foi avançado ou se há diferença entre o relógio de referência e a linha do tempo do ambiente.
+- Existem organizações ativas `mundo_sabor_qa` e `hub_acai_qa`, cada uma com dois membros admin e um operator; também existem `rsbuild_qa_alpha` e `rsbuild_qa_beta`, cada uma com um membro.
+- A tabela `qa_evaluations` está vazia (0 registros; sem última avaliação). Isso não prova que nenhum teste manual tenha ocorrido, mas não há registro formal de avaliação QA nesse repositório de evidência.
+- Como os conectores disponíveis não autenticam como os usuários desses tenants, o isolamento A→B/B→A não foi exercitado. A existência dos membros torna o teste viável, não o comprova.
+
