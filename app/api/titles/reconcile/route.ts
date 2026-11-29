@@ -35,6 +35,8 @@ export async function POST(request: Request) {
       const { data, error } = await supabase.from("receivable_titles")
         .select("id,document_number,customer_name,customer_doc,amount_minor,due_date,category")
         .eq("organization_id", organizationId)
+        .is("legacy_migrated_at", null)
+        .neq("category", "payable")
         .order("id", { ascending: true })
         .range(offset, offset + pageSize - 1);
       if (error) return { data: null as any[] | null, error };
