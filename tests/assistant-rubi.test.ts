@@ -99,7 +99,9 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
   assert.match(css, /@keyframes rs-rubi-breathe/);
   assert.match(css, /@keyframes rs-rubi-blink/);
   assert.match(css, /animation: rs-rubi-blink 3s linear infinite/);
-  assert.match(css, /scaleY\(0\.12\)/);
+  assert.match(css, /scaleY\(0\.1\)/);
+  assert.match(css, /@keyframes rs-rubi-blink-lid/);
+  assert.match(css, /@keyframes rs-rubi-blink-eyes/);
   assert.match(css, /@keyframes rs-rubi-pirouette/);
   assert.match(css, /@keyframes rs-rubi-glance/);
   assert.match(css, /rs-rubi-pirouette/);
@@ -116,6 +118,7 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
   assert.match(sprite, /rs-rubi-glyph-waves/);
   assert.match(sprite, /rs-rubi-glyph-code/);
   assert.match(sprite, /rs-rubi-eye-blink/);
+  assert.match(sprite, /rs-rubi-lid/);
   assert.doesNotMatch(sprite, /rs-rubi-brow|rs-rubi-mouth/);
   assert.match(css, /rs-rubi-halo-hot/);
   assert.match(css, /@keyframes rs-rubi-spin/);

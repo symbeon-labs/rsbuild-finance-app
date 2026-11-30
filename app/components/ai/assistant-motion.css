@@ -171,8 +171,15 @@
 }
 
 .rs-rubi-eye-blink {
-  /* Os dois olhos compartilham o mesmo ciclo: um piscar curto a cada 3 s. */
   animation: rs-rubi-blink 3s linear infinite;
+}
+
+.rs-rubi-lid {
+  opacity: 0;
+}
+
+.rs-rubi-lid rect {
+  fill: #E7A88A;
 }
 
 @property --rubi-spin {
@@ -251,7 +258,7 @@
 .rs-rubi-smile {
   fill: none;
   stroke: #E8B39A;
-  stroke-width: 1.65px;
+  stroke-width: 2.35px;
   stroke-linecap: round;
   opacity: 0;
 }
@@ -318,6 +325,36 @@
 .rs-rubi[data-state="idle"] .rs-rubi-eye-gaze {
   transform: translate(var(--rubi-gx), var(--rubi-gy));
   transition: none;
+}
+
+/* Pisca os olhos abertos (e os bem abertos) com opacidade.
+   O scaleY sozinho some no iPhone: ~60 ms num olho de poucos pixels, e o WebKit
+   pode ignorar o transform do SVG. A pálpebra fica fora do scale, então o
+   fechar continua no lugar. */
+.rs-rubi[data-state="idle"] .rs-rubi-eyes-open,
+.rs-rubi[data-state="confident"] .rs-rubi-eyes-open,
+.rs-rubi[data-state="thinking"] .rs-rubi-eyes-open,
+.rs-rubi[data-state="analyzing"] .rs-rubi-eyes-open,
+.rs-rubi[data-state="writing"] .rs-rubi-eyes-open,
+.rs-rubi[data-state="uncertain"] .rs-rubi-eyes-open,
+.rs-rubi[data-state="listening"] .rs-rubi-eyes-open,
+.rs-rubi[data-state="executing"] .rs-rubi-eyes-open,
+.rs-rubi[data-state="surprised"] .rs-rubi-eyes-wide,
+.rs-rubi[data-state="attention"] .rs-rubi-eyes-wide {
+  animation: rs-rubi-blink-eyes 3s linear infinite;
+}
+
+.rs-rubi[data-state="idle"] .rs-rubi-lid,
+.rs-rubi[data-state="confident"] .rs-rubi-lid,
+.rs-rubi[data-state="thinking"] .rs-rubi-lid,
+.rs-rubi[data-state="analyzing"] .rs-rubi-lid,
+.rs-rubi[data-state="writing"] .rs-rubi-lid,
+.rs-rubi[data-state="uncertain"] .rs-rubi-lid,
+.rs-rubi[data-state="listening"] .rs-rubi-lid,
+.rs-rubi[data-state="executing"] .rs-rubi-lid,
+.rs-rubi[data-state="surprised"] .rs-rubi-lid,
+.rs-rubi[data-state="attention"] .rs-rubi-lid {
+  animation: rs-rubi-blink-lid 3s linear infinite;
 }
 
 .rs-rubi[data-state="thinking"] .rs-rubi-eye-gaze {
@@ -497,8 +534,18 @@
 }
 
 @keyframes rs-rubi-blink {
-  0%, 7%, 15%, 100% { transform: scaleY(1); }
-  10%, 12% { transform: scaleY(0.12); }
+  0%, 5%, 14.2%, 100% { transform: scaleY(1); }
+  6.7%, 12.5% { transform: scaleY(0.1); }
+}
+
+@keyframes rs-rubi-blink-eyes {
+  0%, 5%, 14.2%, 100% { opacity: 1; }
+  6.7%, 12.5% { opacity: 0; }
+}
+
+@keyframes rs-rubi-blink-lid {
+  0%, 5%, 14.2%, 100% { opacity: 0; }
+  6.7%, 12.5% { opacity: 1; }
 }
 
 @keyframes rs-rubi-pirouette {
@@ -526,13 +573,13 @@
     animation-timing-function: ease-in-out;
   }
   62% {
-    --rubi-gx: -6.4px;
-    --rubi-gy: 0.35px;
+    --rubi-gx: -4.8px;
+    --rubi-gy: 0.3px;
     animation-timing-function: ease-in-out;
   }
   64.2% {
-    --rubi-gx: 6.4px;
-    --rubi-gy: -0.25px;
+    --rubi-gx: 4.8px;
+    --rubi-gy: -0.2px;
     animation-timing-function: ease-in-out;
   }
   66.5%, 100% {
@@ -594,6 +641,9 @@
   .rs-rubi-sway,
   .rs-rubi-breathe,
   .rs-rubi-eye-blink,
+  .rs-rubi-eyes-open,
+  .rs-rubi-eyes-wide,
+  .rs-rubi-lid,
   .rs-rubi-eye-gaze,
   .rs-rubi-pirouette,
   .rs-rubi-glyph-spark,
@@ -638,6 +688,9 @@
 .rs-rubi-force-reduce .rs-rubi-sway,
 .rs-rubi-force-reduce .rs-rubi-breathe,
 .rs-rubi-force-reduce .rs-rubi-eye-blink,
+.rs-rubi-force-reduce .rs-rubi-eyes-open,
+.rs-rubi-force-reduce .rs-rubi-eyes-wide,
+.rs-rubi-force-reduce .rs-rubi-lid,
 .rs-rubi-force-reduce .rs-rubi-eye-gaze,
 .rs-rubi-force-reduce .rs-rubi-pirouette,
 .rs-rubi-force-reduce .rs-rubi-glyph-spark,
@@ -858,7 +911,22 @@
 
 .rs-rubi-mark svg { display: block; }
 
-.rs-rubi-force-blink .rs-rubi-eye-blink {
+.rs-rubi-force-blink .rs-rubi-eye-blink,
+.rs-rubi-force-blink .rs-rubi-eyes-open,
+.rs-rubi-force-blink .rs-rubi-eyes-wide,
+.rs-rubi-force-blink .rs-rubi-lid {
   animation: none !important;
-  transform: scaleY(0.12);
+}
+
+.rs-rubi-force-blink .rs-rubi-eye-blink {
+  transform: scaleY(0.1);
+}
+
+.rs-rubi-force-blink .rs-rubi-eyes-open,
+.rs-rubi-force-blink .rs-rubi-eyes-wide {
+  opacity: 0 !important;
+}
+
+.rs-rubi-force-blink .rs-rubi-lid {
+  opacity: 1 !important;
 }

@@ -120,7 +120,7 @@ export function AssistantPreview() {
       <div className="rs-rubi-sheet">
         <h2>Expressões</h2>
         <p className="rs-rubi-preview-lead">
-          Rosto só com olhos, sem sobrancelha. No repouso há um arco curto de sorriso. Nos outros estados o humor vem do formato dos olhos e de um glifo pequeno. Os dois olhos piscam juntos a cada 3 s. A cada 6 s o disco gira no ar ou os olhos olham para os lados, longe do piscar. Com movimento reduzido, o repouso fica parado, com o sorriso.
+          Rosto só com olhos, sem sobrancelha. No repouso os olhos são maiores e mais altos, com um arco curto de sorriso bem abaixo. Nos outros estados o humor vem do formato dos olhos e de um glifo pequeno. Os dois olhos fecham juntos por um instante a cada 3 s. A cada 6 s o disco gira no ar ou os olhos olham para os lados, longe do piscar. Com movimento reduzido, o repouso fica parado, com o sorriso.
         </p>
         <section className="rs-rubi-gallery" aria-label="Estados da Rubi">
           {ASSISTANT_STATES.map((item) => (

@@ -8,8 +8,8 @@ interface RubiSpriteProps {
   className?: string;
 }
 
-const EYE_LEFT = { cx: 35.2, cy: 51 };
-const EYE_RIGHT = { cx: 60.8, cy: 51 };
+const EYE_LEFT = { cx: 33.4, cy: 42.6 };
+const EYE_RIGHT = { cx: 62.6, cy: 42.6 };
 
 const SPIN_DOTS = Array.from({ length: 8 }, (_, index) => {
   const angle = -Math.PI / 2 + (index / 8) * Math.PI * 2;
@@ -37,25 +37,28 @@ function Eye({
         <g className="rs-rubi-eye-scale">
           <g className="rs-rubi-eye-blink">
             <g className="rs-rubi-eyes-open">
-              <ellipse rx="6.2" ry="6.5" fill="#C2694A" opacity="0.1" />
-              <ellipse rx="4.85" ry="5.15" fill={`url(#${eyeId})`} />
-              <ellipse cx="-0.65" cy="-1.05" rx="0.9" ry="0.95" fill="#F3CDBD" opacity="0.4" />
+              <ellipse rx="9.6" ry="9.8" fill="#C2694A" opacity="0.1" />
+              <ellipse rx="8.3" ry="8.4" fill={`url(#${eyeId})`} />
+              <ellipse cx="-1.35" cy="-2.15" rx="1.55" ry="1.6" fill="#F4D5C8" opacity="0.42" />
             </g>
             <g className="rs-rubi-eyes-wide">
-              <circle r="8.2" fill="#B5583C" opacity="0.12" />
-              <circle r="7.3" fill="none" stroke="#F0C2A4" strokeWidth="1.8" />
-              <circle r="2.85" fill={`url(#${eyeId})`} />
-              <circle cx="-0.9" cy="-1" r="0.9" fill="#FFF8F4" />
+              <circle r="11.2" fill="#B5583C" opacity="0.12" />
+              <circle r="10.4" fill="none" stroke="#F0C2A4" strokeWidth="2" />
+              <circle r="4.15" fill={`url(#${eyeId})`} />
+              <circle cx="-1.25" cy="-1.45" r="1.15" fill="#FFF8F4" opacity="0.85" />
             </g>
           </g>
         </g>
-        <path className="rs-rubi-eyes-joy" d="M-7.4 2.6Q0 -5.4 7.4 2.6" />
-        <path className="rs-rubi-eyes-soft" d="M-6.2 1.8Q0 -3.2 6.2 1.8" />
-        <path className="rs-rubi-eyes-calm" d="M-5.2 1.3Q0 -2.2 5.2 1.3" />
-        <rect className="rs-rubi-eyes-shut" x="-6.2" y="-1.25" width="12.4" height="2.5" rx="1.25" />
+        <g className="rs-rubi-lid">
+          <rect x="-9.1" y="-1.7" width="18.2" height="3.4" rx="1.7" />
+        </g>
+        <path className="rs-rubi-eyes-joy" d="M-10.6 2.4Q0 -8.2 10.6 2.4" />
+        <path className="rs-rubi-eyes-soft" d="M-9.2 1.8Q0 -5.2 9.2 1.8" />
+        <path className="rs-rubi-eyes-calm" d="M-7.6 1.4Q0 -3.4 7.6 1.4" />
+        <rect className="rs-rubi-eyes-shut" x="-8.8" y="-1.45" width="17.6" height="2.9" rx="1.45" />
         <g className="rs-rubi-eyes-x">
-          <path d="M-5.2 -5.2L5.2 5.2" />
-          <path d="M5.2 -5.2L-5.2 5.2" />
+          <path d="M-6.4 -6.4L6.4 6.4" />
+          <path d="M6.4 -6.4L-6.4 6.4" />
         </g>
       </g>
     </g>
@@ -158,7 +161,7 @@ export function RubiSprite({ state, className }: RubiSpriteProps) {
               <ellipse cx="39" cy="33" rx="13" ry="7.5" fill="#FFFFFF" opacity="0.08" />
               <Eye side="l" eyeId={eyeId} />
               <Eye side="r" eyeId={eyeId} />
-              <path className="rs-rubi-smile" d="M41.2 62.4Q48 66.2 54.8 62.4" />
+              <path className="rs-rubi-smile" d="M38.2 70.2Q48 74.6 57.8 70.2" />
               <Glyphs />
             </g>
           </g>
