@@ -116,7 +116,7 @@ export function PetNotificationsPanel({ organizationId }: { organizationId: stri
     <div
       style={{
         position: "fixed",
-        bottom: "90px",
+        bottom: "112px",
         right: "24px",
         zIndex: 999,
         background: "var(--surface)",
@@ -130,6 +130,8 @@ export function PetNotificationsPanel({ organizationId }: { organizationId: stri
     >
       {/* Header */}
       <button
+        type="button"
+        aria-label={unreadCount > 0 ? `Rubi, ${unreadCount} ${unreadCount === 1 ? "aviso não lido" : "avisos não lidos"}` : "Avisos da Rubi"}
         onClick={() => setIsExpanded(!isExpanded)}
         style={{
           width: "100%",
@@ -148,7 +150,7 @@ export function PetNotificationsPanel({ organizationId }: { organizationId: stri
         <span style={{ fontSize: "20px" }}>{unreadCount > 0 ? "🔔" : "📭"}</span>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--ink)" }}>
-            {unreadCount > 0 ? `${unreadCount} nova(s)` : "Notificações"}
+            {unreadCount > 0 ? `${unreadCount} ${unreadCount === 1 ? "aviso novo" : "avisos novos"}` : "Avisos da Rubi"}
           </div>
           <div style={{ fontSize: "10px", color: "var(--muted)" }}>
             {notifications.length} total

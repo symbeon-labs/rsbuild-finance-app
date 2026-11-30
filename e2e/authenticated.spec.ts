@@ -14,14 +14,14 @@ test.describe("fluxos autenticados", () => {
     await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
   });
 
-  test("workspace carrega sidebar, pet e saudação", async ({ page }) => {
+  test("workspace carrega sidebar, Rubi e saudação", async ({ page }) => {
     await expect(page.locator(".sidebar")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Assistente RSBUILD" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Rubi, assistente RSBUILD" })).toBeVisible();
     await expect(page.locator(".main-area")).toBeVisible();
   });
 
-  test("pet abre menu de ações", async ({ page }) => {
-    await page.getByRole("button", { name: "Assistente RSBUILD" }).click();
+  test("Rubi abre menu de ações", async ({ page }) => {
+    await page.getByRole("button", { name: "Rubi, assistente RSBUILD" }).click();
     await expect(page.getByText(/guias|tour|feedback/i).first()).toBeVisible({ timeout: 10_000 });
   });
 

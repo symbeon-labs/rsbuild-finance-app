@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { ALL_NAV_ITEMS } from "../app/types/workspace.js";
+import {
+  ASSISTANT_STATES,
+  assistantAccessibleName,
+  resolveAssistantState
+} from "../lib/assistant-motion.js";
+
+const root = process.cwd();
+
+function source(path: string) {
+  return readFileSync(join(root, path), "utf8");
+}
+
+test("Rubi tem os 18 estados e a prioridade do botão", () => {
+  assert.equal(ASSISTANT_STATES.length, 18);
+  assert.equal(resolveAssistantState({
+    isFirstVisit: true,
+    isNotificationsOpen: true,
+    isMenuOpen: true,
+    hasAttention: true,
+    isEngaged: true
+  }), "surprised");
+  assert.equal(resolveAssistantState({
+    isFirstVisit: false,
+    isNotificationsOpen: true,
+    isMenuOpen: true,
+    hasAttention: true,
+    isEngaged: true
+  }), "listening");
+  assert.equal(resolveAssistantState({
+    isFirstVisit: false,
+    isNotificationsOpen: false,
+    isMenuOpen: true,
+    hasAttention: true,
+    isEngaged: true
+  }), "happy");
+  assert.equal(resolveAssistantState({
+    isFirstVisit: false,
+    isNotificationsOpen: false,
+    isMenuOpen: false,
+    hasAttention: true,
+    isEngaged: true
+  }), "attention");
+  assert.equal(resolveAssistantState({
+    isFirstVisit: false,
+    isNotificationsOpen: false,
+    isMenuOpen: false,
+    hasAttention: false,
+    isEngaged: true
+  }), "confident");
+  assert.equal(resolveAssistantState({
+    isFirstVisit: false,
+    isNotificationsOpen: false,
+    isMenuOpen: false,
+    hasAttention: false,
+    isEngaged: false
+  }), "idle");
+});
+
+test("o nome acessível da Rubi inclui a contagem de avisos", () => {
+  assert.equal(assistantAccessibleName(0), "Rubi, assistente RSBUILD");
+  assert.equal(assistantAccessibleName(1), "Rubi, assistente RSBUILD, 1 aviso não lido");
+  assert.equal(assistantAccessibleName(3), "Rubi, assistente RSBUILD, 3 avisos não lidos");
+});
+
+test("o item de menu da equipe se chama Notificações da Rubi", () => {
+  const item = ALL_NAV_ITEMS.find((entry) => entry.id === "notificacoes");
+  assert.equal(item?.label, "Notificações da Rubi");
+  assert.doesNotMatch(item?.label ?? "", /\bpet\b|mascote/i);
+});
+
+test("a cópia visível não chama a Rubi de pet ou mascote", () => {
+  const files = [
+    "app/components/ai/ai-pet-button.tsx",
+    "app/components/ai/pet-notifications-admin.tsx",
+    "app/components/ai/pet-notifications-panel.tsx",
+    "app/components/executive/holding-workspace-management-view.tsx",
+    "app/dev/assistente/assistant-preview.tsx",
+    "app/dev/assistente/page.tsx"
+  ];
+  const forbidden = /Notificações Pet|Notificações do Pet|Assistente RSBUILD"|assistente AI|mascote|\b[Pp]et\b/;
+  for (const file of files) {
+    const text = source(file)
+      .replace(/pet_notifications/g, "")
+      .replace(/pet-first-visit/g, "")
+      .replace(/pet-sprite/g, "")
+      .replace(/pet-notifications-admin/g, "")
+      .replace(/pet-notifications-panel/g, "");
+    assert.doesNotMatch(text, forbidden, file);
+  }
+});
+
+test("o movimento usa transform e opacity e respeita reduced-motion", () => {
+  const css = source("app/components/ai/assistant-motion.css");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /animation: none !important/);
+  assert.match(css, /@keyframes rs-rubi-breathe/);
+  assert.match(css, /@keyframes rs-rubi-blink/);
+  assert.match(css, /animation: rs-rubi-blink 4\.8s linear infinite/);
+  assert.match(css, /scaleY\(0\.12\)/);
+  assert.match(css, /@keyframes rs-rubi-attention/);
+  const sprite = source("app/components/ai/pet-sprite.tsx");
+  assert.match(sprite, /#2E3036/);
+  assert.match(sprite, /#17181B/);
+  assert.match(sprite, /#B5583C/);
+  assert.match(sprite, /#C2694A/);
+  const button = source("app/components/ai/ai-pet-button.tsx");
+  assert.match(button, /window\.clearTimeout\(timeoutId\)/);
+  assert.match(button, /if \(isNotificationsOpen\)/);
+  assert.match(button, /rubi-notifications-panel/);
+  assert.match(button, /rubi-actions-panel/);
+  assert.doesNotMatch(button, /aria-haspopup=/);
+  assert.doesNotMatch(css, /steps\(/);
+  assert.doesNotMatch(css, /animation:[^;]*\b(width|height|left|top|margin)\b/);
+});
