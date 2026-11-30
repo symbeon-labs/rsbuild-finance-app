@@ -159,9 +159,6 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
             />
           ) : (
           <>
-          <div className="inline-note" role="note">
-            Títulos, canhotos e pedidos são persistidos no Supabase com isolamento por organização.
-          </div>
           {isLoadingRecords && <div className="inline-note" role="status">Carregando movimentos financeiros da organização...</div>}
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
             <button
