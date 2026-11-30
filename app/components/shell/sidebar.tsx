@@ -233,9 +233,11 @@ export function Sidebar({
         <div
           className="module-switcher-container"
           style={{
-            display: "grid",
-            gridTemplateColumns: availableModules.length > 2 ? "repeat(2, 1fr)" : `repeat(${availableModules.length}, 1fr)`,
-            gap: "4px"
+            display: "flex",
+            flexDirection: "column",
+            gap: "4px",
+            width: "100%",
+            boxSizing: "border-box"
           }}
         >
           {availableModules.map((mod) => {
@@ -248,14 +250,36 @@ export function Sidebar({
                 onClick={() => onSelectModule(mod.id)}
                 title={mod.title}
                 style={{
-                  height: "32px",
-                  padding: "0 6px",
+                  height: "34px",
+                  padding: "0 10px",
                   fontSize: "12px",
-                  letterSpacing: "0.5px"
+                  fontWeight: 700,
+                  letterSpacing: "0.5px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "flex-start",
+                  gap: "8px",
+                  width: "100%",
+                  boxSizing: "border-box"
                 }}
               >
-                <RsbuildIcon name={mod.icon} size={18} tone={isActive ? "accent" : "secondary"} />
-                <span>{availableModules.length > 2 ? mod.shortLabel : mod.label}</span>
+                <RsbuildIcon name={mod.icon} size={16} tone={isActive ? "accent" : "secondary"} />
+                <span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {mod.shortLabel || mod.label}
+                </span>
+                {isActive && (
+                  <span
+                    style={{
+                      width: "6px",
+                      height: "6px",
+                      borderRadius: "50%",
+                      backgroundColor: "#ffffff",
+                      opacity: 0.9,
+                      flexShrink: 0
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             );
           })}
