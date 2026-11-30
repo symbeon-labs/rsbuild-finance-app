@@ -230,7 +230,7 @@ export function discoverCsvColumns(headerLine: string): CsvColumnMatch[] {
   });
 }
 
-export function parseCsv(text: string): ImportResult {
+export function parseCsv(text: string, filenameHint?: string): ImportResult {
   const delimiter = detectDelimiter(text);
   if (!delimiter) return { records: [], errors: ["Delimitador CSV ambíguo ou ausente; use cabeçalhos separados por vírgula, ponto e vírgula ou tabulação."] };
   const parsed = parseRows(text, delimiter);
@@ -248,6 +248,29 @@ export function parseCsv(text: string): ImportResult {
   if ([dateIndex, descriptionIndex, amountIndex].some((i) => i < 0)) {
     return { records: [], errors: [...errors, "Cabeçalhos obrigatórios: Data, Descrição e Valor."] };
   }
+
+  // Identificação do banco via nome do arquivo ou conteúdo textual das primeiras linhas
+  let detectedBankInfo: { code: string; name: string } | undefined;
+  if (filenameHint) {
+    const matched = KNOWN_ORG_KEYWORDS.find((k) => k.pattern.test(filenameHint));
+    if (matched) {
+      detectedBankInfo = { code: matched.code, name: matched.name };
+    }
+  }
+  if (!detectedBankInfo) {
+    const headerSnippet = text.split(/\r?\n/).slice(0, 5).join(" ");
+    const matched = KNOWN_ORG_KEYWORDS.find((k) => k.pattern.test(headerSnippet));
+    if (matched) {
+      detectedBankInfo = { code: matched.code, name: matched.name };
+    }
+  }
+
+  const metadata: BankMetadata | undefined = detectedBankInfo
+    ? {
+        bankId: detectedBankInfo.code !== "0000" ? detectedBankInfo.code : undefined,
+        bankName: detectedBankInfo.name
+      }
+    : undefined;
 
   const importBatchId = batchId();
   const records: FinancialRecord[] = [];
@@ -274,10 +297,13 @@ export function parseCsv(text: string): ImportResult {
       id: `csv-${importBatchId}-${row.line}`, date, description,
       amount: amount.cents / 100, direction,
       category: categoryIndex >= 0 ? (row.cells[categoryIndex] || "Não classificado") : "Não classificado",
-      source: "Importação CSV", status: "pendente", importBatchId
+      source: detectedBankInfo?.name ?? "Importação CSV",
+      bankName: detectedBankInfo?.name,
+      bankCode: detectedBankInfo && detectedBankInfo.code !== "0000" ? detectedBankInfo.code : undefined,
+      status: "pendente", importBatchId
     });
   }
-  return { records, errors };
+  return { records, errors, metadata };
 }
 
 /**

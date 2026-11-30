@@ -580,7 +580,7 @@ export default function OperationalWorkspace({
         setNotice(`⚠️ Arquivo exportado pelo RSBUILD OS detectado. Proveniência: ${reverseImport.provenance.source}`);
       }
       
-      const result = extension === "ofx" ? parseOfx(text, file.name) : parseCsv(text);
+      const result = extension === "ofx" ? parseOfx(text, file.name) : parseCsv(text, file.name);
       pendingFileRef.current = file;
       setFileName(file.name);
       setPendingImport(result.records);
