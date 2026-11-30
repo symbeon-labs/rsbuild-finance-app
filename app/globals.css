@@ -1668,9 +1668,9 @@ tbody tr:last-child td { border-bottom: 0; }
   height: 33px;
   padding: 0 11px;
   border-radius: 7px;
-  border: 1px solid var(--rsbuild-terracotta, #B5583C);
-  background: var(--rsbuild-terracotta-soft, rgba(181, 88, 60, 0.08));
-  color: var(--rsbuild-terracotta, #B5583C);
+  border: 1px solid rgba(97, 73, 67, 0.18);
+  background: linear-gradient(135deg, rgba(97, 73, 67, 0.08) 0%, rgba(97, 73, 67, 0.12) 100%);
+  color: var(--rsbuild-deep-brown, #614943);
   font-family: var(--font-brand);
   font-size: 12px;
   font-weight: 700;
@@ -1679,13 +1679,15 @@ tbody tr:last-child td { border-bottom: 0; }
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   user-select: none;
+  box-shadow: 0 1px 2px rgba(97, 73, 67, 0.10);
 }
 
 .pwa-install-topbar-btn:hover {
-  border-color: var(--rsbuild-terracotta, #B5583C);
+  border-color: var(--rsbuild-deep-brown, #614943);
   color: #FFFFFF;
-  background: var(--rsbuild-terracotta, #B5583C);
-  box-shadow: 0 2px 8px rgba(181, 88, 60, 0.3);
+  background: linear-gradient(135deg, rgba(97, 73, 67, 0.12) 0%, rgba(97, 73, 67, 0.16) 100%);
+  box-shadow: 0 2px 4px rgba(97, 73, 67, 0.14);
+  transform: translateY(-1px);
 }
 
 .pwa-install-topbar-btn svg {
