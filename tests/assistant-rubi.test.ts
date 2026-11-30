@@ -100,7 +100,14 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
   assert.match(css, /animation: none !important/);
   assert.match(css, /@keyframes rs-rubi-breathe/);
   assert.match(css, /@keyframes rs-rubi-blink/);
+  assert.match(css, /animation: rs-rubi-blink 4\.8s linear infinite/);
+  assert.match(css, /scaleY\(0\.12\)/);
   assert.match(css, /@keyframes rs-rubi-attention/);
+  const sprite = source("app/components/ai/pet-sprite.tsx");
+  assert.match(sprite, /#2E3036/);
+  assert.match(sprite, /#17181B/);
+  assert.match(sprite, /#B5583C/);
+  assert.match(sprite, /#C2694A/);
   assert.doesNotMatch(css, /steps\(/);
   assert.doesNotMatch(css, /animation:[^;]*\b(width|height|left|top|margin)\b/);
 });
