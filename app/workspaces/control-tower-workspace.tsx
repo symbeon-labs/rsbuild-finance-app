@@ -33,7 +33,6 @@ import { AIPetButton } from "@/app/components/ai/ai-pet-button";
 import { FeedbackModal } from "@/app/components/feedback/feedback-modal";
 import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rewards-badge";
 import { FeedbackAdminPanel } from "@/app/components/feedback/feedback-admin-panel";
-import { PetNotificationsPanel } from "@/app/components/ai/pet-notifications-panel";
 import { PetNotificationsAdmin } from "@/app/components/ai/pet-notifications-admin";
 
 type ControlTowerWorkspaceProps = {
@@ -450,9 +449,6 @@ export default function ControlTowerWorkspace({
 
       {/* Suggestion Rewards Badge */}
       <SuggestionRewardsBadge organizationId={organizationId} />
-
-      {/* Pet Notifications Panel */}
-      <PetNotificationsPanel organizationId={organizationId} />
     </main>
   );
 }

@@ -10,6 +10,7 @@ import {
   formatCurrency,
   parseOmieMovementsCsv
 } from "@/lib/finance";
+import { resolveBatchReconciliationSelection } from "@/lib/batch-reconciliation-selection";
 import { detectInternalTransfers } from "@/lib/internal-transfers";
 import { suggestOmieCandidates, type OmieCandidate } from "@/lib/reconciliation-suggestions";
 import {
@@ -39,6 +40,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     onImportOmieRecordsPersist,
     onReconciliationDecision,
     initialSelectedBankIds = EMPTY_BANK_IDS,
+    isLoadingBankRecords = false,
     titles = [],
     matches = [],
     matchStats,
@@ -76,22 +78,20 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const { matched, unmatchedBank, unmatchedOmie } = matchResults;
 
   useEffect(() => {
-    if (!initialSelectedBankIds.length) {
-      setBatchQueue([]);
-      setBatchSelectionFeedback("");
-      return;
-    }
-    const pendingIds = initialSelectedBankIds.filter((id) => unmatchedBank.some((record) => record.id === id));
-    const matchedCount = initialSelectedBankIds.length - pendingIds.length;
-    setBatchQueue(pendingIds);
-    setSelectedBankId(pendingIds[0] ?? null);
+    const resolution = resolveBatchReconciliationSelection({
+      selectedIds: initialSelectedBankIds,
+      unmatchedIds: unmatchedBank.map((record) => record.id),
+      isLedgerLoading: isLoadingBankRecords
+    });
+    if (resolution.status === "waiting") return;
+    setBatchQueue(resolution.pendingIds);
+    setBatchSelectionFeedback(resolution.feedback);
+    if (resolution.status !== "ready") return;
+    setSelectedBankId(resolution.pendingIds[0] ?? null);
     setSelectedOmieId(null);
     setManualJustification("");
     setSelectedTab("unmatched");
-    setBatchSelectionFeedback(pendingIds.length
-      ? `${pendingIds.length} de ${initialSelectedBankIds.length} movimentação(ões) selecionada(s) aguardam conciliação.${matchedCount ? ` ${matchedCount} já possuem correspondência automática ou não estão mais pendentes.` : ""}`
-      : `Nenhuma das ${initialSelectedBankIds.length} movimentação(ões) selecionadas está pendente nesta visão. Verifique filtros, período ou correspondências automáticas.`);
-  }, [initialSelectedBankIds, unmatchedBank]);
+  }, [initialSelectedBankIds, unmatchedBank, isLoadingBankRecords]);
 
   const suggestionsByBankId = useMemo(() => {
     const map = new Map<string, OmieCandidate[]>();

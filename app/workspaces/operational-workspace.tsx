@@ -24,7 +24,7 @@ import { OrganizationAdminPanel } from "@/app/components/admin/organization-admi
 import { AIPetButton } from "@/app/components/ai/ai-pet-button";
 import { FeedbackModal } from "@/app/components/feedback/feedback-modal";
 import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rewards-badge";
-import { PetNotificationsPanel } from "@/app/components/ai/pet-notifications-panel";
+import { batchSelectionIds } from "@/lib/batch-reconciliation-selection";
 import { ProductTourModal } from "@/app/components/shell/product-tour-modal";
 import { FinanceEvaluationGuide } from "@/app/components/finance/finance-evaluation-guide";
 import { useOperationalWorkspace } from "./operational/use-operational-workspace";
@@ -219,8 +219,9 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {section === "operacoes-lote" && enabledModules.finance && (
             <OperacoesLoteView
               records={filteredRecords}
+              ledgerRecords={records}
               onOpenReconciliation={(recordIds) => {
-                setPendingReconciliationIds(recordIds);
+                setPendingReconciliationIds(batchSelectionIds(recordIds, records.map((record) => record.id)));
                 navigateTo("conciliacao");
               }}
               canOpenReconciliation={enabledModules.reconciliation}
@@ -256,7 +257,8 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           )}
           {section === "conciliacao" && (
             <ConciliacaoView
-              bankRecords={filteredRecords}
+              bankRecords={records}
+              isLoadingBankRecords={isLoadingRecords}
               omieRecords={omieRecords}
               author={currentUserEmail}
               role={effectiveRole}
@@ -429,7 +431,6 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
       {/* Suggestion Rewards Badge */}
       <SuggestionRewardsBadge organizationId={organizationId} />
 
-      <PetNotificationsPanel organizationId={organizationId} />
       <ConfirmDialog
         open={confirmReset}
         title="Limpar dados temporários desta sessão?"

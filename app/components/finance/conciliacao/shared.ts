@@ -22,6 +22,7 @@ export interface ConciliacaoViewProps {
   onImportTitlesFile?: (file: File) => void;
   onReconciliationDecision?: (recordId: string, decisionType: "manual_match" | "unmatch", counterpartLabel?: string, justification?: string) => Promise<void>;
   initialSelectedBankIds?: string[];
+  isLoadingBankRecords?: boolean;
   // Deep Integration de Títulos Omie (Receber & Pagar)
   titles?: ReceivableTitle[];
   matches?: ReconciliationMatch[];
