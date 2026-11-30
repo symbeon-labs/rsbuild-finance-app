@@ -55,6 +55,26 @@ export function todayIsoDateSaoPaulo(now: Date = new Date()): string {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+/** Máscara dd/mm/aaaa a partir de dígitos. */
+export function maskPtBrDate(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  const day = digits.slice(0, 2);
+  const month = digits.slice(2, 4);
+  const year = digits.slice(4, 8);
+  if (digits.length <= 2) return day;
+  if (digits.length <= 4) return `${day}/${month}`;
+  return `${day}/${month}/${year}`;
+}
+
+/** Converte dd/mm/aaaa completo em ISO yyyy-mm-dd, ou "" se incompleto/inválido. */
+export function parsePtBrDate(value: string): string {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
+  if (!match) return "";
+  const [, day, month, year] = match;
+  const iso = `${year}-${month}-${day}`;
+  return formatDatePtBr(iso) === `${day}/${month}/${year}` ? iso : "";
+}
+
 /** Converte valor de data para input[type=date], preservando datas-calendário. */
 export function toDateInputValue(value: string | null | undefined): string {
   if (!value) return "";

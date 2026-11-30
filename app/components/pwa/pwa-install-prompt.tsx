@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDialogBehavior } from "@/app/components/ui/dialog";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -23,9 +24,24 @@ export function PwaInstallPrompt() {
   const [showIosGuide, setShowIosGuide] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [visible, setVisible] = useState(false);
+  const iosDialogRef = useRef<HTMLElement>(null);
+  useDialogBehavior(showIosGuide, () => setShowIosGuide(false), iosDialogRef);
+
+  function dismiss() {
+    try { localStorage.setItem("rsbuild_pwa_install_dismissed", "1"); } catch {}
+    setVisible(false);
+  }
+
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-pwa-banner", visible);
+    return () => document.documentElement.removeAttribute("data-pwa-banner");
+  }, [visible]);
 
   useEffect(() => {
     if (isStandalone()) return;
+    try {
+      if (localStorage.getItem("rsbuild_pwa_install_dismissed") === "1") return;
+    } catch {}
 
     const ios = isIosDevice();
     setIsIos(ios);
@@ -74,7 +90,7 @@ export function PwaInstallPrompt() {
           <button type="button" className="pwa-install-primary" onClick={handleInstall}>
             {isIos && !installEvent ? "Como instalar" : "Instalar"}
           </button>
-          <button type="button" className="pwa-install-dismiss" onClick={() => setVisible(false)} aria-label="Dispensar aviso de instalação">
+          <button type="button" className="pwa-install-dismiss" onClick={dismiss} aria-label="Dispensar aviso de instalação">
             Agora não
           </button>
         </div>
@@ -83,6 +99,8 @@ export function PwaInstallPrompt() {
       {showIosGuide && (
         <div className="pwa-install-backdrop" role="presentation" onClick={() => setShowIosGuide(false)}>
           <section
+            ref={iosDialogRef}
+            tabIndex={-1}
             className="pwa-install-dialog"
             role="dialog"
             aria-modal="true"

@@ -222,9 +222,10 @@ export default async function Home({ searchParams }: Props) {
     userRoleTitle: typeof user.user_metadata?.role_title === "string" ? user.user_metadata.role_title : undefined,
     preferredTheme: user.user_metadata?.preferred_theme === "dark" || user.user_metadata?.preferred_theme === "sand" ? user.user_metadata.preferred_theme : undefined
   };
+  const holdingOrganizationId = organizations.find((organization) => organization.slug === "rsbuild")?.id ?? null;
   return (
     <Suspense fallback={null}>
-      {isRsbuild ? <ControlTowerWorkspace {...workspaceProps} canAccessSandbox={canAccessSandbox} /> : <OperationalWorkspace {...workspaceProps} />}
+      {isRsbuild ? <ControlTowerWorkspace {...workspaceProps} canAccessSandbox={canAccessSandbox} /> : <OperationalWorkspace {...workspaceProps} holdingOrganizationId={holdingOrganizationId} />}
     </Suspense>
   );
 }

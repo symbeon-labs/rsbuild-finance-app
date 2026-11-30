@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { type ErpFormat } from "@/lib/erp-export";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
+import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { getGuide } from "@/lib/guides";
 
 interface ErpExportConfig {
@@ -90,6 +91,7 @@ export function ErpExportSettings({ organizationId, onClose }: ErpExportSettings
   const [isDefault, setIsDefault] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   useEffect(() => {
     loadConfigs();
@@ -157,16 +159,20 @@ export function ErpExportSettings({ organizationId, onClose }: ErpExportSettings
     }
   }
 
-  async function handleDelete(configId: string) {
-    if (confirm("Remover esta configuração de exportação?")) {
-      try {
-        await fetch(`/api/erp-export-config?configId=${configId}`, {
-          method: "DELETE"
-        });
-        await loadConfigs();
-      } catch (error) {
-        console.error("Error deleting config:", error);
-      }
+  function handleDelete(configId: string) {
+    setPendingDelete(configId);
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    const configId = pendingDelete;
+    try {
+      await fetch(`/api/erp-export-config?configId=${configId}`, {
+        method: "DELETE"
+      });
+      await loadConfigs();
+    } catch (error) {
+      console.error("Error deleting config:", error);
     }
   }
 
@@ -223,7 +229,7 @@ export function ErpExportSettings({ organizationId, onClose }: ErpExportSettings
                 >
                   <div style={{ fontWeight: 600, fontSize: "14px" }}>{erp.label}</div>
                   {config && (
-                    <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "4px" }}>
+                    <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
                       {config.is_default && "⭐ Padrão · "}
                       {Object.keys(config.field_mapping).length} campos mapeados
                     </div>
@@ -306,12 +312,19 @@ export function ErpExportSettings({ organizationId, onClose }: ErpExportSettings
         </div>
       </div>
 
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Remover esta configuração de exportação?"
+        description="A configuração deixa de ser usada nas próximas exportações."
+        confirmLabel="Remover"
+        onConfirm={() => { void confirmDelete(); }}
+        onClose={() => setPendingDelete(null)}
+      />
       {/* Guide Balloon */}
       {getGuide("erp_settings") && (
         <GuideBalloon
           guideId="erp_settings"
           steps={getGuide("erp_settings")!.steps}
-          autoStart={true}
         />
       )}
     </div>

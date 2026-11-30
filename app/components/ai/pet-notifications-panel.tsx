@@ -152,7 +152,7 @@ export function PetNotificationsPanel({ organizationId }: { organizationId: stri
           <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--ink)" }}>
             {unreadCount > 0 ? `${unreadCount} ${unreadCount === 1 ? "aviso novo" : "avisos novos"}` : "Avisos da Rubi"}
           </div>
-          <div style={{ fontSize: "10px", color: "var(--muted)" }}>
+          <div style={{ fontSize: "12px", color: "var(--muted)" }}>
             {notifications.length} total
           </div>
         </div>
@@ -175,7 +175,7 @@ export function PetNotificationsPanel({ organizationId }: { organizationId: stri
                   border: "1px solid var(--line)",
                   borderRadius: "6px",
                   cursor: "pointer",
-                  fontSize: "11px",
+                  fontSize: "12px",
                   color: "var(--muted)"
                 }}
               >
@@ -192,7 +192,7 @@ export function PetNotificationsPanel({ organizationId }: { organizationId: stri
                   padding: "12px",
                   marginBottom: "8px",
                   background: notification.is_read ? "var(--bg)" : "rgba(181, 88, 60, 0.05)",
-                  border: `1px solid ${notification.is_read ? "var(--line)" : "var(--rsbuild-terracotta)"}`,
+                  border: `1px solid ${notification.is_read ? "var(--line)" : "var(--accent-action)"}`,
                   borderRadius: "8px",
                   cursor: "pointer",
                   transition: "all 0.2s"
@@ -212,7 +212,7 @@ export function PetNotificationsPanel({ organizationId }: { organizationId: stri
                         style={{
                           padding: "2px 6px",
                           borderRadius: "4px",
-                          fontSize: "9px",
+                          fontSize: "12px",
                           fontWeight: 600,
                           textTransform: "uppercase",
                           background: `${PRIORITY_COLORS[notification.priority]}20`,
@@ -226,14 +226,14 @@ export function PetNotificationsPanel({ organizationId }: { organizationId: stri
                       {notification.message}
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: "10px", color: "var(--muted)" }}>
+                      <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                         {new Date(notification.created_at).toLocaleDateString("pt-BR")}
                       </span>
                       {notification.action_url && (
                         <a
                           href={notification.action_url}
                           style={{
-                            fontSize: "11px",
+                            fontSize: "12px",
                             color: "var(--rsbuild-terracotta)",
                             textDecoration: "none",
                             fontWeight: 600

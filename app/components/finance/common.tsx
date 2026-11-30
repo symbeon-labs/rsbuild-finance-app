@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { FinancialRecord, formatCurrency, formatDate } from "@/lib/finance";
+import { useState, type ReactNode } from "react";
+import { FinancialRecord, formatCurrency } from "@/lib/finance";
+import { formatDatePtBr } from "@/lib/date-format";
+import { DataTable } from "@/app/components/ui/data-table";
 
 /** Returns badge CSS modifier for a financial direction value */
 export function directionBadgeClass(direction: string): string {
@@ -59,7 +61,7 @@ export function Metric({
   value: string;
   tone: string;
   detail: string;
-  icon: string;
+  icon: ReactNode;
 }) {
   return (
     <div className="metric-card">
@@ -130,59 +132,74 @@ export function RecordTable({ records }: { records: FinancialRecord[] }) {
           <p><b>ID do lote</b><span>Identifica a importação que originou o registro e permite agrupar itens do mesmo arquivo.</span></p>
         </div>
       </details>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Data</th>
-              <th>Descrição / rastreabilidade</th>
-              <th>Categoria</th>
-              <th>Origem / Instituição</th>
-              <th>Direção</th>
-              <th>Status</th>
-              <th className="align-right">Valor</th>
-            </tr>
-          </thead>
-          <tbody>
-            {records.map((record) => (
-              <tr key={record.id}>
-                <td>{formatDate(record.date)}</td>
-                <td className="description-cell">
-                  <div>{record.description}</div>
-                  <div className="record-origin-mobile"><span>ORIGEM / INSTITUIÇÃO</span><strong>{record.bankName || record.source || "Origem não identificada"}</strong></div>
-                  <div className="traceability-stack">
-                    <CopyableReference label="RSBUILD" value={record.id} />
-                    {record.sourceRecordId && <CopyableReference label="ORIGEM" value={record.sourceRecordId} />}
-                    {record.importBatchId && <CopyableReference label="LOTE" value={record.importBatchId} />}
-                  </div>
-                </td>
-                <td>{record.category}</td>
-                <td>
-                  <span className="fin-origin-cell">
-                    <span className="fin-origin-monogram">{bankMonogram(record.bankName || record.source || "")}</span>
-                    <span>{record.bankName || record.source || "Não identificada"}</span>
-                  </span>
-                </td>
-                <td>
-                  <span className={`fin-direction-badge ${directionBadgeClass(record.direction)}`}>
-                    {directionLabel(record.direction)}
-                  </span>
-                </td>
-                <td>
-                  <span className={`fin-status-badge ${statusBadgeClass(record.status ?? "")}`}>
-                    {statusLabel(record.status ?? "")}
-                  </span>
-                </td>
-                <td className="align-right">
-                  <span className={record.direction === "entrada" ? "fin-value--entrada" : "fin-value--saida"}>
-                    {record.direction === "entrada" ? "+" : "−"} {formatCurrency(record.amount)}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        caption="Lançamentos financeiros do período"
+        rows={records}
+        rowKey={(record) => record.id}
+        columns={[
+          { id: "date", header: "Data", sortValue: (record) => record.date, cell: (record) => formatDatePtBr(record.date) },
+          {
+            id: "description",
+            header: "Descrição / rastreabilidade",
+            sortValue: (record) => record.description,
+            cell: (record) => (
+              <div className="description-cell">
+                <div>{record.description}</div>
+                <div className="record-origin-mobile"><span>ORIGEM / INSTITUIÇÃO</span><strong>{record.bankName || record.source || "Origem não identificada"}</strong></div>
+                <div className="traceability-stack">
+                  <CopyableReference label="RSBUILD" value={record.id} />
+                  {record.sourceRecordId && <CopyableReference label="ORIGEM" value={record.sourceRecordId} />}
+                  {record.importBatchId && <CopyableReference label="LOTE" value={record.importBatchId} />}
+                </div>
+              </div>
+            )
+          },
+          { id: "category", header: "Categoria", sortValue: (record) => record.category, cell: (record) => record.category },
+          {
+            id: "origin",
+            header: "Origem / instituição",
+            sortValue: (record) => record.bankName || record.source || "",
+            cell: (record) => (
+              <span className="fin-origin-cell">
+                <span className="fin-origin-monogram">{bankMonogram(record.bankName || record.source || "")}</span>
+                <span>{record.bankName || record.source || "Não identificada"}</span>
+              </span>
+            )
+          },
+          {
+            id: "direction",
+            header: "Direção",
+            sortValue: (record) => record.direction,
+            cell: (record) => (
+              <span className={`fin-direction-badge ${directionBadgeClass(record.direction)}`}>
+                {directionLabel(record.direction)}
+              </span>
+            )
+          },
+          {
+            id: "status",
+            header: "Status",
+            sortValue: (record) => record.status ?? "",
+            cell: (record) => (
+              <span className={`fin-status-badge ${statusBadgeClass(record.status ?? "")}`}>
+                {statusLabel(record.status ?? "")}
+              </span>
+            )
+          },
+          {
+            id: "amount",
+            header: "Valor",
+            numeric: true,
+            align: "end",
+            sortValue: (record) => record.direction === "entrada" ? record.amount : -Math.abs(record.amount),
+            cell: (record) => (
+              <span className={record.direction === "entrada" ? "fin-value--entrada" : "fin-value--saida"}>
+                {record.direction === "entrada" ? "+" : "−"} {formatCurrency(record.amount)}
+              </span>
+            )
+          }
+        ]}
+      />
     </>
   );
 }

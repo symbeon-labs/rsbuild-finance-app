@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./components/ai/assistant-motion.css";
+import "./components/ui/ui.css";
 import "./responsive-shell.css";
 import "./pwa.css";
 import "./pwa-install.css";

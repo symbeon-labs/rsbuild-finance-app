@@ -3,7 +3,7 @@
   position: fixed;
   z-index: 990;
   inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  top: max(12px, env(safe-area-inset-top));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -19,8 +19,9 @@
 }
 
 .pwa-install-copy { display: grid; gap: 3px; min-width: 0; }
-.pwa-install-copy strong { font-size: 13px; }
-.pwa-install-copy span { color: var(--muted, #77716b); font-size: 11px; line-height: 1.45; }
+.pwa-install-copy strong { font-size: 14px; }
+.pwa-install-copy span { color: var(--muted, #77716b); font-size: 14px; line-height: 1.45; }
+html[data-pwa-banner] body { padding-top: 96px; }
 .pwa-install-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 
 .pwa-install-primary,
@@ -33,7 +34,7 @@
   font-size: 12px;
   font-weight: 700;
 }
-.pwa-install-primary { border: 1px solid var(--rsbuild-terracotta, #b5583c); background: var(--rsbuild-terracotta, #b5583c); color: #fff; }
+.pwa-install-primary { border: 1px solid var(--accent-action, #b5583c); background: var(--accent-action, #b5583c); color: #fff; }
 .pwa-install-dismiss { border: 1px solid var(--line, #ded8cf); background: transparent; color: var(--muted, #77716b); }
 
 .pwa-install-backdrop {
@@ -68,10 +69,10 @@
   color: inherit;
   font-size: 22px;
 }
-.pwa-install-eyebrow { margin: 0 42px 8px 0; color: var(--rsbuild-terracotta, #b5583c); font-size: 9px; font-weight: 800; letter-spacing: .12em; }
+.pwa-install-eyebrow { margin: 0 42px 8px 0; color: var(--rsbuild-terracotta, #b5583c); font-size: 12px; font-weight: 800; letter-spacing: .12em; }
 .pwa-install-dialog h2 { margin: 0 32px 18px 0; font-size: 21px; line-height: 1.25; }
 .pwa-install-dialog ol { display: grid; gap: 12px; padding-left: 22px; font-size: 13px; line-height: 1.55; }
-.pwa-install-note { margin: 18px 0; color: var(--muted, #77716b); font-size: 11px; line-height: 1.55; }
+.pwa-install-note { margin: 18px 0; color: var(--muted, #77716b); font-size: 12px; line-height: 1.55; }
 .pwa-install-confirm { width: 100%; }
 
 .pwa-install-prompt button:focus-visible,
@@ -118,5 +119,5 @@
 
 @media (max-width: 420px) {
   .pwa-install-copy strong { font-size: 12px; }
-  .pwa-install-copy span { font-size: 10px; }
+  .pwa-install-copy span { font-size: 12px; }
 }

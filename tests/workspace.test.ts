@@ -52,9 +52,9 @@ test("GOV-02: Produto 2 (Reconciliação ERP) opera de forma 100% independente d
     return item.module === "reconciliation";
   });
 
-  // Deve ter Visão Geral e a tela de Baixas & Reconciliação ERP
-  assert.ok(visibleItems.some((i) => i.id === "visao-geral"), "Visão Geral deve estar acessível");
-  assert.ok(visibleItems.some((i) => i.id === "baixas"), "Baixas & Reconciliação deve estar acessível");
+  // Visão financeira pertence ao módulo de finanças e não aparece só com reconciliação.
+  assert.ok(!visibleItems.some((i) => i.id === "visao-geral"), "Visão financeira não faz parte da reconciliação isolada");
+  assert.ok(visibleItems.some((i) => i.id === "baixas"), "Títulos e baixas devem estar acessíveis");
   assert.ok(!visibleItems.some((i) => i.id === "movimentacoes"), "Movimentações de finanças não devem aparecer");
   assert.ok(!visibleItems.some((i) => i.id === "pedidos-ha"), "Pedidos de logística não devem aparecer");
 });
@@ -62,9 +62,9 @@ test("GOV-02: Produto 2 (Reconciliação ERP) opera de forma 100% independente d
 test("GOV-03: Produto 4 (Governança) mantém a área de controle no módulo de auditoria", () => {
   const auditItems = ALL_NAV_ITEMS.filter((i) => i.module === "audit");
   assert.equal(auditItems.length, 4);
-  assert.ok(auditItems.some((i) => i.id === "torre-controle" && i.label === "Governança & Controle"));
+  assert.ok(auditItems.some((i) => i.id === "torre-controle" && i.label === "Torre de controle"));
   assert.ok(auditItems.some((i) => i.id === "agentes" && i.label === "Agentes & IA"));
-  assert.ok(auditItems.some((i) => i.id === "auditoria" && i.label === "Auditoria"));
+  assert.ok(auditItems.some((i) => i.id === "auditoria" && i.label === "Trilha de auditoria"));
   assert.ok(auditItems.some((i) => i.id === "acessos" && i.label === "Acessos & Identidades"));
 });
 
@@ -85,6 +85,7 @@ test("GOV-04: Filtragem de menu respeita estritamente o módulo ativo e os produ
   };
 
   const finItems = getItems("finance", allActive);
+  assert.ok(finItems.some((i) => i.id === "visao-geral" && i.label === "Visão financeira"));
   assert.ok(finItems.some((i) => i.id === "movimentacoes"));
   assert.ok(finItems.some((i) => i.id === "importacoes"));
   assert.ok(finItems.some((i) => i.id === "relatorios"));

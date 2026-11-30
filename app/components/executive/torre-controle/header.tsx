@@ -44,14 +44,14 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
                 color: "var(--ink)",
                 border: "1px solid var(--line)",
                 fontWeight: 600,
-                fontSize: "9.5px",
+                fontSize: "12px",
                 padding: "2px 8px"
               }}
             >
               MÓDULO DE GOVERNANÇA E CONTROLE
             </span>
           </div>
-          <h1>Torre de Governança &amp; Controle</h1>
+          <h1>Torre de controle</h1>
           <p>
             Acompanhamento operacional do workspace <strong>{companyName}</strong>: organização de dados, identificação de
             inconsistências e acompanhamento de pendências para revisão pelos responsáveis.
@@ -86,7 +86,7 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
         <TorreTabButton
           active={activeSubTab === "estrategia"}
           icon="⎈"
-          label="Visão Executiva"
+          label="Visão executiva"
           onClick={() => setActiveSubTab("estrategia")}
         />
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 
 interface FeedbackItem {
   id: string;
@@ -52,6 +53,7 @@ const STATUS_COLORS = {
 export function FeedbackAdminPanel() {
   const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [actionNotice, setActionNotice] = useState("");
   const [selectedFeedback, setSelectedFeedback] = useState<FeedbackItem | null>(null);
   const [responseText, setResponseText] = useState("");
   const [responseType, setResponseType] = useState<"acknowledgment" | "update" | "resolution" | "rejection">("acknowledgment");
@@ -119,7 +121,7 @@ export function FeedbackAdminPanel() {
       setResponseType("acknowledgment");
     } catch (error) {
       console.error("Failed to respond to feedback:", error);
-      alert("Erro ao enviar resposta");
+      setActionNotice("Erro ao enviar resposta");
     }
   }
 
@@ -253,7 +255,7 @@ export function FeedbackAdminPanel() {
                   style={{
                     padding: "4px 8px",
                     borderRadius: "4px",
-                    fontSize: "11px",
+                    fontSize: "12px",
                     fontWeight: 600,
                     textTransform: "uppercase",
                     background: feedback.category === "bug" ? "rgba(220, 38, 38, 0.1)" :
@@ -272,7 +274,7 @@ export function FeedbackAdminPanel() {
                   style={{
                     padding: "4px 8px",
                     borderRadius: "4px",
-                    fontSize: "11px",
+                    fontSize: "12px",
                     fontWeight: 600,
                     background: `${STATUS_COLORS[feedback.status]}20`,
                     color: STATUS_COLORS[feedback.status]
@@ -281,12 +283,12 @@ export function FeedbackAdminPanel() {
                   {STATUS_LABELS[feedback.status]}
                 </span>
                 {feedback.severity && (
-                  <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                  <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                     Severidade: {feedback.severity}
                   </span>
                 )}
               </div>
-              <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+              <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                 {new Date(feedback.created_at).toLocaleString("pt-BR")}
               </span>
             </div>
@@ -295,7 +297,7 @@ export function FeedbackAdminPanel() {
               {feedback.description}
             </p>
 
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--muted)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "var(--muted)" }}>
               <span>{feedback.organization_name}</span>
               <span>{feedback.user_email}</span>
             </div>
@@ -398,7 +400,7 @@ export function FeedbackAdminPanel() {
                   resize: "vertical"
                 }}
               />
-              <div style={{ textAlign: "right", fontSize: "11px", color: "var(--muted)", marginTop: "4px" }}>
+              <div style={{ textAlign: "right", fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
                 {responseText.length}/1000
               </div>
             </div>
@@ -424,7 +426,7 @@ export function FeedbackAdminPanel() {
                   padding: "10px 20px",
                   borderRadius: "6px",
                   border: "none",
-                  background: "var(--rsbuild-terracotta)",
+                  background: "var(--accent-action)",
                   color: "white",
                   cursor: responseText.trim() ? "pointer" : "not-allowed",
                   opacity: responseText.trim() ? 1 : 0.5,
@@ -438,6 +440,7 @@ export function FeedbackAdminPanel() {
           </div>
         </div>
       )}
+      <ConfirmDialog open={Boolean(actionNotice)} title="Não foi possível responder" description={actionNotice || "Tente novamente."} confirmLabel="Entendi" cancelLabel="" destructive={false} onConfirm={() => undefined} onClose={() => setActionNotice("")} />
     </div>
   );
 }

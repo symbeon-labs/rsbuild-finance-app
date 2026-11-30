@@ -2,6 +2,9 @@
 
 import React, { Fragment } from "react";
 import { formatDatePtBr } from "@/lib/date-format";
+import { ORGANIZATION_PRESETS } from "@/app/types/workspace";
+import { deriveAccessibleAccent } from "@/lib/color-contrast";
+import { DateField } from "@/app/components/ui/date-field";
 import { useProjectPortfolio } from "./portfolio/use-project-portfolio";
 import { SprintDetailPanel } from "./portfolio/sprint-detail";
 import {
@@ -146,8 +149,8 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
           >
             {projects.map((project) => {
               const isSelected = selectedProjectId === project.id;
-              const isMds = project.project_key === "mundo-do-sabor";
-              const brandColor = isMds ? "#2563EB" : "#7C3AED";
+              const slug = project.project_key === "mundo-do-sabor" ? "mundo_sabor" : project.project_key === "hub-acai" ? "hub_acai" : "rsbuild";
+              const brandColor = deriveAccessibleAccent(ORGANIZATION_PRESETS.find((preset) => preset.id === slug)?.brandColor ?? "#B5583C").action;
               const pTasks = project.project_sprints.flatMap((s) => s.project_tasks);
               const pDone = pTasks.filter((t) => t.status === "done").length;
               const pRate = pTasks.length > 0 ? Math.round((pDone / pTasks.length) * 100) : 0;
@@ -176,7 +179,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span
                       style={{
-                        fontSize: "10px",
+                        fontSize: "12px",
                         fontWeight: 700,
                         color: brandColor,
                         background: `${brandColor}15`,
@@ -186,12 +189,12 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                     >
                       {project.client_display_name}
                     </span>
-                    <span style={{ fontSize: "11px", fontWeight: 700, color: pRate === 100 ? "#10B981" : brandColor }}>
+                    <span style={{ fontSize: "12px", fontWeight: 700, color: pRate === 100 ? "#10B981" : brandColor }}>
                       {pRate}%
                     </span>
                   </div>
                   <strong style={{ fontSize: "14px", color: "var(--foreground)" }}>{project.name}</strong>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--muted)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "var(--muted)" }}>
                     <span>{project.project_sprints.length} Sprints</span>
                     <span>{pDone}/{pTasks.length} concluídas</span>
                   </div>
@@ -241,8 +244,8 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                       <textarea maxLength={3000} value={sprintObjective} onChange={(event) => setSprintObjective(event.target.value)} placeholder="Objetivo e resultado esperado" rows={3} />
                       <textarea maxLength={3000} value={sprintCompletionCriteria} onChange={(event) => setSprintCompletionCriteria(event.target.value)} placeholder="Critérios de conclusão da sprint" rows={2} />
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                        <label>Início<input type="date" value={sprintStart} onChange={(event) => setSprintStart(event.target.value)} /></label>
-                        <label>Fim<input type="date" value={sprintEnd} onChange={(event) => setSprintEnd(event.target.value)} /></label>
+                        <label>Início<DateField label="Início do sprint" value={sprintStart} onChange={setSprintStart} /></label>
+                        <label>Fim<DateField label="Fim do sprint" value={sprintEnd} onChange={setSprintEnd} /></label>
                       </div>
                       <div style={{ display: "flex", gap: 8 }}>
                         <button className="primary-button" type="submit" disabled={savingSprint}>{savingSprint ? "Salvando..." : "Criar sprint"}</button>
@@ -289,7 +292,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                                 <div>
                                   {/* Topo do Bloco: Número e Badge de Status */}
                                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                                    <span style={{ fontSize: "11px", fontWeight: 800, color: "var(--rsbuild-terracotta)", letterSpacing: "0.5px" }}>
+                                    <span style={{ fontSize: "12px", fontWeight: 800, color: "var(--rsbuild-terracotta)", letterSpacing: "0.5px" }}>
                                       SPRINT {String(sprint.sprint_number).padStart(2, "0")}
                                     </span>
                                     {isSprintActive ? (
@@ -298,7 +301,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                                           display: "inline-flex",
                                           alignItems: "center",
                                           gap: "5px",
-                                          fontSize: "10px",
+                                          fontSize: "12px",
                                           fontWeight: 800,
                                           padding: "2px 8px",
                                           borderRadius: "12px",
@@ -320,7 +323,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                                     ) : isCompleted ? (
                                       <span
                                         style={{
-                                          fontSize: "10px",
+                                          fontSize: "12px",
                                           fontWeight: 700,
                                           padding: "2px 8px",
                                           borderRadius: "12px",
@@ -334,7 +337,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                                     ) : isBlocked ? (
                                       <span
                                         style={{
-                                          fontSize: "10px",
+                                          fontSize: "12px",
                                           fontWeight: 700,
                                           padding: "2px 8px",
                                           borderRadius: "12px",
@@ -348,7 +351,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                                     ) : (
                                       <span
                                         style={{
-                                          fontSize: "10px",
+                                          fontSize: "12px",
                                           fontWeight: 600,
                                           padding: "2px 8px",
                                           borderRadius: "12px",
@@ -363,7 +366,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                                   </div>
 
                                   {/* Datas */}
-                                  <div style={{ fontSize: "11px", color: "var(--muted)", marginBottom: "6px" }}>
+                                  <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "6px" }}>
                                     {sprint.start_date && sprint.end_date
                                       ? `${formatDatePtBr(sprint.start_date)} → ${formatDatePtBr(sprint.end_date)}`
                                       : "Janela a definir"}
@@ -390,7 +393,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
 
                                 {/* Barra de Progresso do Bloco */}
                                 <div>
-                                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", marginBottom: "4px" }}>
+                                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
                                     <span style={{ color: "var(--muted)" }}>{sDone}/{sTotal} tarefas</span>
                                     <span style={{ fontWeight: 700, color: isCompleted ? "#10B981" : isSprintActive ? "var(--rsbuild-terracotta)" : isBlocked ? "#F59E0B" : "var(--muted)" }}>
                                       {sProgress}%
@@ -408,7 +411,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                                       style={{
                                         width: `${sProgress}%`,
                                         height: "100%",
-                                        background: isCompleted ? "#10B981" : isSprintActive ? "var(--rsbuild-terracotta)" : isBlocked ? "#F59E0B" : "rgba(99, 102, 241, 0.4)",
+                                        background: isCompleted ? "#10B981" : isSprintActive ? "var(--accent-action)" : isBlocked ? "#F59E0B" : "rgba(99, 102, 241, 0.4)",
                                         borderRadius: "3px"
                                       }}
                                     />
@@ -522,7 +525,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                       </select>
                       <input maxLength={160} value={dependencyResponsible} onChange={(event) => setDependencyResponsible(event.target.value)} placeholder="Responsável" />
                     </div>
-                    <label>Prazo necessário<input type="date" value={dependencyDueDate} onChange={(event) => setDependencyDueDate(event.target.value)} /></label>
+                    <label>Prazo necessário<DateField label="Prazo necessário" value={dependencyDueDate} onChange={setDependencyDueDate} /></label>
                     <div style={{ display: "flex", gap: 8 }}>
                       <button className="primary-button" type="submit" disabled={savingDependency}>{savingDependency ? "Salvando..." : "Registrar dependência"}</button>
                       <button className="secondary-button" type="button" onClick={() => setShowDependencyForm(false)}>Cancelar</button>
@@ -545,7 +548,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                         }}
                       >
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "4px" }}>
-                          <span style={{ fontSize: "10px", fontWeight: 700, color: "var(--rsbuild-terracotta)", background: "var(--rsbuild-terracotta-soft)", padding: "1px 6px", borderRadius: "4px" }}>
+                          <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta)", background: "var(--rsbuild-terracotta-soft)", padding: "1px 6px", borderRadius: "4px" }}>
                             {dependencyTypeLabels[dependency.dependency_type] || dependency.dependency_type}
                           </span>
                           {canManage ? (
@@ -555,7 +558,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                               disabled={statusUpdatingFor === dependency.id}
                               onChange={(e) => void updateDependencyStatus(selectedProject.id, dependency.id, e.target.value)}
                               style={{
-                                fontSize: "10px",
+                                fontSize: "12px",
                                 fontWeight: 700,
                                 padding: "2px 6px",
                                 borderRadius: "6px",
@@ -575,7 +578,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                           ) : (
                             <span
                               style={{
-                                fontSize: "10px",
+                                fontSize: "12px",
                                 fontWeight: 700,
                                 padding: "2px 8px",
                                 borderRadius: "12px",
@@ -596,11 +599,11 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                             {dependency.description}
                           </p>
                         )}
-                        <div style={{ fontSize: "11px", color: "var(--muted)" }}>
+                        <div style={{ fontSize: "12px", color: "var(--muted)" }}>
                           Responsável: <strong>{dependency.responsible_label || "Não atribuído"}</strong>
                         </div>
                         {dependency.due_date && (
-                          <div style={{ fontSize: "11px", color: "#D97706", marginTop: "2px" }}>
+                          <div style={{ fontSize: "12px", color: "#D97706", marginTop: "2px" }}>
                             Prazo: {formatDatePtBr(dependency.due_date)}
                           </div>
                         )}

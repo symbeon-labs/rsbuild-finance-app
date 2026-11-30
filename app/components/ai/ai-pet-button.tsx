@@ -250,7 +250,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
               </span>
               <div>
                 <div>Guias de Ajuda</div>
-                <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
+                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
                   Aprenda a usar cada funcionalidade
                 </div>
               </div>
@@ -281,7 +281,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
                 </span>
                 <div>
                   <div>Guia Ciclo 01</div>
-                  <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
+                  <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
                     Funcionalidades homologadas
                   </div>
                 </div>
@@ -312,7 +312,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
               </span>
               <div>
                 <div>Feedback e Sugestões</div>
-                <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
+                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
                   Conte-nos sua experiência
                 </div>
               </div>
@@ -323,7 +323,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
                 padding: "12px 16px",
                 borderTop: "1px solid var(--line)",
                 background: "rgba(181, 88, 60, 0.05)",
-                fontSize: "11px",
+                fontSize: "12px",
                 color: "var(--muted)",
                 textAlign: "center"
               }}
@@ -359,7 +359,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
                   background: "transparent",
                   border: "none",
                   color: "var(--rsbuild-terracotta)",
-                  fontSize: "11px",
+                  fontSize: "12px",
                   cursor: "pointer",
                   fontWeight: 600
                 }}
@@ -398,14 +398,14 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
                           {notification.message}
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span style={{ fontSize: "10px", color: "var(--muted)" }}>
+                          <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                             {new Date(notification.created_at).toLocaleDateString("pt-BR")}
                           </span>
                           {notification.action_url && (
                             <a
                               href={notification.action_url}
                               style={{
-                                fontSize: "11px",
+                                fontSize: "12px",
                                 color: "var(--rsbuild-terracotta)",
                                 textDecoration: "none",
                                 fontWeight: 600

@@ -216,33 +216,33 @@ export interface NavItem {
 
 export const ALL_NAV_ITEMS: NavItem[] = [
   // Entrada do workspace operacional
-  { id: "workspace", label: "Workspace", icon: "control-tower", module: "all", group: "principal" },
-  // Visão Global
-  { id: "visao-geral", label: "Visão Geral", icon: "analytics", module: "all", group: "principal" },
+  { id: "workspace", label: "Início", icon: "control-tower", module: "all", group: "principal" },
+  // Visão financeira pertence ao módulo de finanças e não troca o módulo ativo ao abrir o início.
+  { id: "visao-geral", label: "Visão financeira", icon: "analytics", module: "finance", group: "principal" },
   { id: "projetos", label: "Projetos e Sprints", icon: "document", module: "all", group: "gestao" },
-  { id: "mensagens", label: "Caixa de mensagens", icon: "document", module: "all", group: "gestao" },
+  { id: "mensagens", label: "Leads", icon: "document", module: "all", group: "gestao" },
 
   // 1. Módulo Financeiro
-  { id: "movimentacoes", label: "Movimentações", icon: "finance", module: "finance" },
-  { id: "operacoes-lote", label: "Operações em Lote", icon: "matching", module: "finance" },
-  { id: "importacoes", label: "Importações Extratos", icon: "import", module: "finance" },
-  { id: "relatorios", label: "Relatórios DRE", icon: "analytics", module: "finance" },
+  { id: "movimentacoes", label: "Lançamentos", icon: "finance", module: "finance" },
+  { id: "operacoes-lote", label: "Operações em lote", icon: "matching", module: "finance" },
+  { id: "importacoes", label: "Importações", icon: "import", module: "finance" },
+  { id: "relatorios", label: "DRE gerencial", icon: "analytics", module: "finance" },
 
   // 2. Módulo Reconciliação ERP (Independente)
-  { id: "conciliacao", label: "Conciliação Extrato × Omie", icon: "reconciliation", module: "reconciliation" },
-  { id: "baixas", label: "Baixas & Títulos", icon: "matching", module: "reconciliation" },
+  { id: "conciliacao", label: "Conciliação bancária", icon: "reconciliation", module: "reconciliation" },
+  { id: "baixas", label: "Títulos e baixas", icon: "matching", module: "reconciliation" },
 
   // 3. Módulo Logística & Expedição
-  { id: "pedidos-ha", label: "Entrada de Pedidos", icon: "integration", module: "logistics" },
-  { id: "canhotos", label: "Comprovantes & Canhotos", icon: "delivery", module: "logistics" },
+  { id: "pedidos-ha", label: "Pedidos", icon: "integration", module: "logistics" },
+  { id: "canhotos", label: "Comprovantes e canhotos", icon: "delivery", module: "logistics" },
 
-  // 4. Sandbox (Ambiente de Testes) — acesso controlado no workspace RSBUILD
-  { id: "sandbox", label: "Sandbox", icon: "approval", module: "all", group: "governanca" },
+  // 4. Ambiente de testes — acesso controlado no workspace RSBUILD
+  { id: "sandbox", label: "Ambiente de testes", icon: "approval", module: "all", group: "governanca" },
 
-  // 5. Módulo Auditoria & Inteligência Jurídica (RS Guardião / JEV)
-  { id: "auditoria", label: "Auditoria", icon: "audit", module: "audit", group: "governanca" },
+  // 5. Módulo de governança
+  { id: "auditoria", label: "Trilha de auditoria", icon: "audit", module: "audit", group: "governanca" },
   { id: "agentes", label: "Agentes & IA", icon: "integration", module: "audit", group: "governanca" },
-  { id: "torre-controle", label: "Governança & Controle", icon: "control-tower", module: "audit" },
+  { id: "torre-controle", label: "Torre de controle", icon: "control-tower", module: "audit" },
   { id: "acessos", label: "Acessos & Identidades", icon: "users", module: "audit", group: "governanca" },
 
   // 6. Feedback & Sugestões (RSBUILD Team Only)

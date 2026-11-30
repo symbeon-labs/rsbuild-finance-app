@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useDialogBehavior } from "@/app/components/ui/dialog";
 import { EnabledModulesConfig, OrganizationPreset, ORGANIZATION_PRESETS, OrganizationId } from "@/app/types/workspace";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 import { getWorkspaceCapabilityAvailability, getCapabilityLicensingData, setCapabilityLicense } from "@/app/actions/capability-licenses";
@@ -13,14 +14,6 @@ function getPresetIdentity(preset: OrganizationPreset) {
   return { label: "INDÚSTRIA", icon: "finance" as RsbuildIconName };
 }
 
-const ORG_ID_BY_SLUG: Record<string, string> = {
-  rsbuild: "0269fe05-0990-41a8-a28c-2919691eaf0f",
-  hub_acai: "ff3cdab7-3b25-4ea7-aabf-5ae4f9cd9a76",
-  mundo_sabor: "c5356414-adce-4fdc-941b-15cfe26b991e",
-  hub_acai_qa: "550e8400-e29b-41d4-a716-446655440001",
-  mundo_sabor_qa: "550e8400-e29b-41d4-a716-446655440002",
-};
-
 interface WorkspaceModalProps {
   isOpen: boolean;
   companyName: string;
@@ -29,6 +22,7 @@ interface WorkspaceModalProps {
   currentOrgRealId?: string;
   currentEnvironment?: "qa" | "production";
   availableOrganizationSlugs?: string[];
+  organizations?: { id: string; slug: string; name: string }[];
   isSuperAdmin: boolean;
   /** Somente Platform Admin pode alterar a disponibilidade de capacidades. */
   canManageModules?: boolean;
@@ -47,6 +41,7 @@ export function WorkspaceModal({
   currentOrgRealId,
   currentEnvironment = "production",
   availableOrganizationSlugs = [],
+  organizations = [],
   isSuperAdmin,
   canManageModules = false,
   enabledModules,
@@ -56,6 +51,13 @@ export function WorkspaceModal({
   onUploadLogo
 }: WorkspaceModalProps) {
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(isOpen, onClose, dialogRef);
+
+  function organizationIdFor(slug: string) {
+    return organizations.find((organization) => organization.slug === slug)?.id
+      ?? (slug === currentOrgId ? currentOrgRealId : undefined);
+  }
   const [activeTab, setActiveTab] = useState<"marca" | "modulos" | "dados">("marca");
   const [selectedOrg, setSelectedOrg] = useState<OrganizationId>(currentOrgId);
   const [typedName, setTypedName] = useState<string>(companyName);
@@ -84,7 +86,7 @@ export function WorkspaceModal({
 
   useEffect(() => {
     let active = true;
-    const selectedOrgRealId = ORG_ID_BY_SLUG[selectedOrg] ?? currentOrgRealId;
+    const selectedOrgRealId = organizationIdFor(selectedOrg) ?? currentOrgRealId;
     const selectedEnvironment = selectedOrg.endsWith("_qa") ? "qa" : currentEnvironment;
     // A holding RSBUILD não consome o catálogo comercial de capacidades dos workspaces clientes.
     if (selectedOrg === "rsbuild") {
@@ -145,7 +147,7 @@ export function WorkspaceModal({
   const selectedEnvironment = selectedOrg.endsWith("_qa") ? "qa" : currentEnvironment;
 
   async function handleCapabilityAccessChange(capabilityKey: string, shouldGrant: boolean) {
-    const selectedOrgRealId = ORG_ID_BY_SLUG[selectedOrg] ?? currentOrgRealId;
+    const selectedOrgRealId = organizationIdFor(selectedOrg) ?? currentOrgRealId;
     if (!canManageModules || !selectedOrgRealId || selectedOrg === "rsbuild") return;
     setSavingCapability(capabilityKey);
     setCapabilityActionError("");
@@ -195,7 +197,12 @@ export function WorkspaceModal({
   return (
     <div className="workspace-modal-backdrop" onClick={onClose} style={{ overflowY: "auto", padding: "16px" }}>
       <div
+        ref={dialogRef}
         className="workspace-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="workspace-config-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: "680px",
@@ -209,8 +216,8 @@ export function WorkspaceModal({
         {/* Cabeçalho Fixo */}
         <div className="workspace-modal-header" style={{ marginBottom: "12px", flexShrink: 0 }}>
           <div>
-            <span className="eyebrow" style={{ fontSize: "10px", letterSpacing: "1px" }}>CUSTOMIZAÇÃO CORPORATIVA</span>
-            <h3 style={{ fontSize: "18px" }}>Configurações do Workspace</h3>
+            <span className="eyebrow" style={{ fontSize: "12px", letterSpacing: "1px" }}>CUSTOMIZAÇÃO CORPORATIVA</span>
+            <h3 id="workspace-config-title" style={{ fontSize: "18px" }}>Configurações do Workspace</h3>
           </div>
           <button
             type="button"
@@ -239,7 +246,7 @@ export function WorkspaceModal({
             style={{
               padding: "6px 12px",
               borderRadius: "6px",
-              fontSize: "11px",
+              fontSize: "12px",
               fontWeight: 700,
               fontFamily: "var(--font-brand)",
               border: activeTab === "marca" ? "1.5px solid var(--rsbuild-terracotta)" : "1px solid transparent",
@@ -256,7 +263,7 @@ export function WorkspaceModal({
             style={{
               padding: "6px 12px",
               borderRadius: "6px",
-              fontSize: "11px",
+              fontSize: "12px",
               fontWeight: 700,
               fontFamily: "var(--font-brand)",
               border: activeTab === "modulos" ? "1.5px solid var(--rsbuild-terracotta)" : "1px solid transparent",
@@ -274,7 +281,7 @@ export function WorkspaceModal({
               style={{
                 padding: "6px 12px",
                 borderRadius: "6px",
-                fontSize: "11px",
+                fontSize: "12px",
                 fontWeight: 700,
                 fontFamily: "var(--font-brand)",
                 border: activeTab === "dados" ? "1.5px solid var(--rsbuild-terracotta)" : "1px solid transparent",
@@ -311,7 +318,7 @@ export function WorkspaceModal({
             const targetLogo = urlInput ? (urlInput.value || companyLogoUrl) : companyLogoUrl;
 
             // Tenant switching: if the selected org differs from the current one, navigate directly
-            const selectedOrgRealId = ORG_ID_BY_SLUG[selectedOrg];
+            const selectedOrgRealId = organizationIdFor(selectedOrg);
             const isOrgChange = currentOrgRealId
               ? selectedOrgRealId && selectedOrgRealId !== currentOrgRealId
               : selectedOrg !== currentOrgId;
@@ -333,7 +340,7 @@ export function WorkspaceModal({
           <div style={{ flex: 1, overflowY: "auto", paddingRight: "4px", display: "grid", gap: "14px", alignContent: "start" }}>
             {activeTab === "marca" && canManageModules && (
               <>
-                <label className="login-field" style={{ fontSize: "11px" }}>
+                <label className="login-field" style={{ fontSize: "12px" }}>
                   <span>NOME DA EMPRESA OU WORKSPACE</span>
                   <input
                     name="companyName"
@@ -354,7 +361,7 @@ export function WorkspaceModal({
                 </label>
 
                 <div style={{ display: "grid", gap: "6px" }}>
-                  <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--ink)", fontFamily: "var(--font-brand)" }}>
+                  <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--ink)", fontFamily: "var(--font-brand)" }}>
                     LOGOTIPO DA EMPRESA (OPCIONAL)
                   </span>
                   <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
@@ -362,7 +369,7 @@ export function WorkspaceModal({
                       type="button"
                       className="secondary-button"
                       onClick={() => logoInputRef.current?.click()}
-                      style={{ fontSize: "11px", padding: "6px 12px" }}
+                      style={{ fontSize: "12px", padding: "6px 12px" }}
                     >
                       <RsbuildIcon name="import" size={15} tone="secondary" /> Fazer upload de imagem
                     </button>
@@ -371,7 +378,7 @@ export function WorkspaceModal({
                         type="button"
                         className="secondary-button"
                         onClick={() => onSave(typedName, "", enabledModules, selectedOrg, currentColor)}
-                        style={{ fontSize: "11px", color: "var(--red)", padding: "6px 10px" }}
+                        style={{ fontSize: "12px", color: "var(--red)", padding: "6px 10px" }}
                       >
                         Remover logo
                       </button>
@@ -392,7 +399,7 @@ export function WorkspaceModal({
                       border: "1px solid var(--line)",
                       borderRadius: "6px",
                       padding: "0 12px",
-                      fontSize: "11px",
+                      fontSize: "12px",
                       background: "var(--bg)",
                       color: "var(--ink)"
                     }}
@@ -402,20 +409,20 @@ export function WorkspaceModal({
                 {/* Seletor de Paleta / Identidade Visual da Marca */}
                 <div style={{ display: "grid", gap: "8px", padding: "10px 12px", borderRadius: "8px", background: "var(--surface)", border: "1px solid var(--line)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ink)", fontFamily: "var(--font-brand)" }}>
+                    <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--ink)", fontFamily: "var(--font-brand)" }}>
                       PALETA DE CORES DA INTERFACE
                     </span>
-                    <span style={{ fontSize: "10px", color: "var(--muted)" }}>
+                    <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                       Padrão: Laranja RSBUILD (#B5583C)
                     </span>
                   </div>
                   <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
                     {[
-                      { name: "Laranja RSBUILD (Padrão)", color: "#B5583C" },
-                      { name: "Roxo Hub Açaí", color: "#7C3AED" },
-                      { name: "Azul Mundo do Sabor", color: "#2563EB" },
-                      { name: "Verde Esmeralda", color: "#059669" },
-                      { name: "Grafite Corporativo", color: "#374151" }
+                      { name: "Terracota", color: "#B5583C" },
+                      { name: "Violeta", color: "#7C3AED" },
+                      { name: "Âmbar", color: "#E56A2F" },
+                      { name: "Verde", color: "#12704E" },
+                      { name: "Grafite", color: "#374151" }
                     ].map((swatch) => {
                       const isSelected = currentColor.toLowerCase() === swatch.color.toLowerCase();
                       return (
@@ -453,7 +460,7 @@ export function WorkspaceModal({
                         }}
                         title="Selecionar cor personalizada"
                       />
-                      <span style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--ink)", fontWeight: 600 }}>
+                      <span style={{ fontSize: "12px", fontFamily: "monospace", color: "var(--ink)", fontWeight: 600 }}>
                         {currentColor.toUpperCase()}
                       </span>
                     </div>
@@ -470,10 +477,10 @@ export function WorkspaceModal({
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--green-text, #10B981)" }} />
-                        <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ink)", fontFamily: "var(--font-brand)", letterSpacing: "0.5px" }}>
+                        <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--ink)", fontFamily: "var(--font-brand)", letterSpacing: "0.5px" }}>
                           NÚCLEO: {currentPreset?.name ?? selectedOrg}
                         </span>
-                        <span style={{ fontSize: "9px", background: "rgba(16, 185, 129, 0.12)", color: "var(--green-text, #10B981)", padding: "2px 6px", borderRadius: "4px", fontWeight: 700 }}>
+                        <span style={{ fontSize: "12px", background: "rgba(16, 185, 129, 0.12)", color: "var(--green-text, #10B981)", padding: "2px 6px", borderRadius: "4px", fontWeight: 700 }}>
                           <RsbuildIcon name="guardian" size={11} tone="secondary" /> Acesso restrito
                         </span>
                       </div>
@@ -481,7 +488,7 @@ export function WorkspaceModal({
                         type="button"
                         onClick={() => setShowTenantSelector(!showTenantSelector)}
                         style={{
-                          fontSize: "10px",
+                          fontSize: "12px",
                           background: "transparent",
                           border: "1px solid var(--line)",
                           color: "var(--muted)",
@@ -514,14 +521,14 @@ export function WorkspaceModal({
                                   cursor: "pointer"
                                 }}
                               >
-                                <span style={{ fontSize: "9px", fontWeight: 700, color: "var(--rsbuild-terracotta)", display: "block" }}>
+                                <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta)", display: "block" }}>
                                   <RsbuildIcon name={getPresetIdentity(preset).icon} size={15} tone="accent" />
                                   {getPresetIdentity(preset).label}
                                 </span>
-                                <strong style={{ fontSize: "11px", color: "var(--ink)", display: "block", marginTop: "5px" }}>
+                                <strong style={{ fontSize: "12px", color: "var(--ink)", display: "block", marginTop: "5px" }}>
                                   {preset.name}
                                 </strong>
-                                <span style={{ display: "block", fontSize: "9px", color: "var(--muted)", marginTop: "3px", lineHeight: 1.35 }}>
+                                <span style={{ display: "block", fontSize: "12px", color: "var(--muted)", marginTop: "3px", lineHeight: 1.35 }}>
                                   {preset.tagline}
                                 </span>
                               </button>
@@ -569,10 +576,10 @@ export function WorkspaceModal({
                 /* Catálogo: estado informativo derivado da licença real do tenant. */
                 <div style={{ display: "grid", gap: "10px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: "11px", fontWeight: 800, color: "var(--rsbuild-terracotta)", letterSpacing: "1px", fontFamily: "var(--font-brand)" }}>
+                    <span style={{ fontSize: "12px", fontWeight: 800, color: "var(--rsbuild-terracotta)", letterSpacing: "1px", fontFamily: "var(--font-brand)" }}>
                       CATÁLOGO DE CAPACIDADES RSBUILD
                     </span>
-                    <span style={{ fontSize: "9px", background: "var(--rsbuild-terracotta-soft)", color: "var(--rsbuild-terracotta)", padding: "3px 7px", borderRadius: "5px", fontWeight: 700 }}>
+                    <span style={{ fontSize: "12px", background: "var(--rsbuild-terracotta-soft)", color: "var(--rsbuild-terracotta)", padding: "3px 7px", borderRadius: "5px", fontWeight: 700 }}>
                       <RsbuildIcon name="guardian" size={12} tone="accent" /> DISPONIBILIDADE CONTROLADA PELA RSBUILD
                     </span>
                   </div>
@@ -583,11 +590,11 @@ export function WorkspaceModal({
                     </div>
                   )}
                   {!selectedOrg.endsWith("_qa") && (
-                    <p style={{ margin: 0, color: "var(--muted)", fontSize: "10px", lineHeight: 1.45 }}>
+                    <p style={{ margin: 0, color: "var(--muted)", fontSize: "12px", lineHeight: 1.45 }}>
                       A situação abaixo reflete a licença desta organização para o ambiente PRODUÇÃO. Os indicadores são informativos; a gestão de licenças ocorre na governança da plataforma.
                     </p>
                   )}
-                  <p style={{ margin: 0, color: "var(--muted)", fontSize: "9px", lineHeight: 1.4 }}>
+                  <p style={{ margin: 0, color: "var(--muted)", fontSize: "12px", lineHeight: 1.4 }}>
                     O Sandbox é um laboratório interno isolado, acessado pela Central RSBUILD. Ele não é um workspace QA nem utiliza este catálogo de licenças diretamente.
                   </p>
                   {canManageModules && (
@@ -665,7 +672,7 @@ export function WorkspaceModal({
 
             {activeTab === "dados" && selectedOrg !== "rsbuild" && (
               <RelationshipsRegistry
-                organizationId={ORG_ID_BY_SLUG[selectedOrg] ?? currentOrgRealId ?? ""}
+                organizationId={organizationIdFor(selectedOrg) ?? currentOrgRealId ?? ""}
                 environment={selectedEnvironment}
               />
             )}
@@ -683,7 +690,7 @@ export function WorkspaceModal({
               flexShrink: 0
             }}
           >
-            <div style={{ fontSize: "11px", color: "var(--muted)" }}>
+            <div style={{ fontSize: "12px", color: "var(--muted)" }}>
               Ambiente selecionado: <strong style={{ color: "var(--ink)" }}>{currentPreset?.name ?? selectedOrg}</strong>
             </div>
             <div style={{ display: "flex", gap: "10px" }}>
@@ -696,7 +703,7 @@ export function WorkspaceModal({
                 Cancelar
               </button>
               {(() => {
-                const selectedOrgRealId = ORG_ID_BY_SLUG[selectedOrg];
+                const selectedOrgRealId = organizationIdFor(selectedOrg);
                 const isOrgChange = currentOrgRealId
                   ? Boolean(selectedOrgRealId && selectedOrgRealId !== currentOrgRealId)
                   : selectedOrg !== currentOrgId;

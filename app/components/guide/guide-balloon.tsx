@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useDialogBehavior } from "@/app/components/ui/dialog";
 import { GuideStep } from "@/lib/guide-types";
 
 interface GuideBalloonProps {
@@ -132,6 +133,8 @@ export function GuideBalloon({ guideId, steps, onComplete, autoStart = false }: 
     setHasSeen(false);
   };
 
+  useDialogBehavior(isVisible, handleSkip, balloonRef);
+
   if (!isVisible) return null;
 
   const step = steps[currentStep];
@@ -158,6 +161,10 @@ export function GuideBalloon({ guideId, steps, onComplete, autoStart = false }: 
       {/* Balloon */}
       <div
         ref={balloonRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Guia do módulo"
+        tabIndex={-1}
         className="guide-balloon"
         style={{
           position: "fixed",
@@ -187,7 +194,7 @@ export function GuideBalloon({ guideId, steps, onComplete, autoStart = false }: 
 
         {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-          <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
             {currentStep + 1} de {steps.length}
           </div>
           <button
@@ -222,7 +229,7 @@ export function GuideBalloon({ guideId, steps, onComplete, autoStart = false }: 
             style={{
               height: "100%",
               width: `${((currentStep + 1) / steps.length) * 100}%`,
-              background: "var(--rsbuild-terracotta)",
+              background: "var(--accent-action)",
               transition: "width 0.3s ease"
             }}
           />

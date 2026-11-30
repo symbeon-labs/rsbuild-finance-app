@@ -48,7 +48,7 @@ export function OperacoesLoteView({ records, onOpenReconciliation, canOpenReconc
       <header className="page-heading">
         <div>
           <div className="eyebrow">GOVERNANÇA FINANCEIRA · OPERAÇÕES</div>
-          <h1>Centro de Operações em Lote</h1>
+          <h1>Operações em lote</h1>
           <p>Selecione movimentações, confira os valores e encaminhe o conjunto para conciliação.</p>
         </div>
       </header>

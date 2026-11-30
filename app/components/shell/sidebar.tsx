@@ -55,9 +55,9 @@ export const MODULE_CONFIGS: {
   {
     id: "reconciliation",
     label: "Reconciliação",
-    shortLabel: "Reconcil.",
+    shortLabel: "Conciliação",
     title: "Conciliação e revisão de títulos",
-    menuLabel: "MENU CONCILIAÇÃO",
+    menuLabel: "CONCILIAÇÃO",
     icon: "reconciliation"
   },
   {
@@ -70,10 +70,10 @@ export const MODULE_CONFIGS: {
   },
   {
     id: "audit",
-    label: "Auditoria",
-    shortLabel: "Auditoria",
+    label: "Governança",
+    shortLabel: "Governança",
     title: "Governança e auditoria operacional",
-    menuLabel: "MENU GOVERNANÇA",
+    menuLabel: "GOVERNANÇA",
     icon: "guardian"
   }
 ];
@@ -250,7 +250,7 @@ export function Sidebar({
                 style={{
                   height: "32px",
                   padding: "0 6px",
-                  fontSize: "10px",
+                  fontSize: "12px",
                   letterSpacing: "0.5px"
                 }}
               >
@@ -289,7 +289,7 @@ export function Sidebar({
                 onClick={() => onSelectSection(item.id)}
               >
                 <span className="nav-icon"><RsbuildIcon name={item.icon} size={19} tone={section === item.id ? "accent" : "secondary"} /></span>
-                <span style={{ flex: 1 }}>{item.id === "mensagens" ? "Central de Leads" : item.label}</span>
+                <span style={{ flex: 1 }}>{item.label}</span>
               </button>
             </Fragment>
           );
@@ -307,7 +307,7 @@ export function Sidebar({
             alignItems: "center",
             justifyContent: "center",
             gap: "6px",
-            fontSize: "11px",
+            fontSize: "12px",
             fontWeight: 600,
             color: "var(--rsbuild-warm-beige, #D9CCB5)",
             background: "rgba(255, 255, 255, 0.05)",
@@ -320,11 +320,11 @@ export function Sidebar({
           }}
         >
           <span>Página Institucional RSBUILD</span>
-          <span style={{ fontSize: "11px", opacity: 0.8 }}>↗</span>
+          <span style={{ fontSize: "12px", opacity: 0.8 }}>↗</span>
         </a>
-        {!projectCollaboratorOnly && <div
+        {!projectCollaboratorOnly && <button
+          type="button"
           className="sidebar-user-row"
-          style={{ cursor: "pointer" }}
           onClick={onOpenConfig}
           title="Clique para personalizar empresa e logotipo"
         >
@@ -333,10 +333,10 @@ export function Sidebar({
             <strong>{companyName}</strong>
             <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
               <span>Personalizar workspace</span>
-              <span style={{ fontSize: "10px", color: "var(--rsbuild-terracotta)" }}>✎</span>
+              <span style={{ fontSize: "12px", color: "var(--rsbuild-terracotta)" }}>✎</span>
             </span>
           </div>
-        </div>}
+        </button>}
         <a href="/account/security" className="sidebar-inst-link" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", fontSize: "12px", fontWeight: 600, color: "var(--rsbuild-warm-beige, #D9CCB5)", background: "rgba(255, 255, 255, 0.035)", border: "1px solid rgba(217, 204, 181, 0.12)", borderRadius: "6px", padding: "8px 12px", margin: "0 0 8px", textDecoration: "none" }}>
           <span aria-hidden="true">⌑</span><span>Segurança da conta</span>
         </a>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatDatePtBr, formatDateTimePtBr, todayIsoDateSaoPaulo, toDateInputValue } from "../lib/date-format";
+import { formatDatePtBr, formatDateTimePtBr, todayIsoDateSaoPaulo, toDateInputValue, maskPtBrDate, parsePtBrDate } from "../lib/date-format";
 
 test("formatDatePtBr formats calendar dates without timezone drift", () => {
   assert.equal(formatDatePtBr("2026-11-18"), "18/11/2026");
@@ -34,4 +34,16 @@ test("toDateInputValue preserves date-only values and rejects invalid dates", ()
 
 test("toDateInputValue converts timestamps to the Sao Paulo calendar day", () => {
   assert.equal(toDateInputValue("2026-11-18T02:30:00.000Z"), "2026-11-17");
+});
+
+test("maskPtBrDate formata a digitação como dd/mm/aaaa", () => {
+  assert.equal(maskPtBrDate("1"), "1");
+  assert.equal(maskPtBrDate("18112026"), "18/11/2026");
+  assert.equal(maskPtBrDate("18/11/2026"), "18/11/2026");
+});
+
+test("parsePtBrDate aceita data real e rejeita dia impossível", () => {
+  assert.equal(parsePtBrDate("18/11/2026"), "2026-11-18");
+  assert.equal(parsePtBrDate("31/02/2026"), "");
+  assert.equal(parsePtBrDate("18/11"), "");
 });

@@ -85,6 +85,8 @@ export function useOperationalWorkspace({
   const [section, setSection] = useState<NavSection>(initialSection);
   const [activeModule, setActiveModule] = useState<ModuleType>(
     getOperationalModuleForSection(initialSection, organizationSlug)
+      ?? ORGANIZATION_PRESETS.find((preset) => preset.id === organizationSlug)?.defaultModule
+      ?? "finance"
   );
   const sectionRef = useRef(section);
   sectionRef.current = section;
@@ -93,7 +95,8 @@ export function useOperationalWorkspace({
     const nextSection: NavSection =
       urlTab && OPERATIONAL_NAV_SECTIONS.includes(urlTab) ? urlTab : "workspace";
     setSection(nextSection);
-    setActiveModule(getOperationalModuleForSection(nextSection, organizationSlug));
+    const nextModule = getOperationalModuleForSection(nextSection, organizationSlug);
+    if (nextModule) setActiveModule(nextModule);
     if (!urlTab || !OPERATIONAL_NAV_SECTIONS.includes(urlTab)) {
       router.replace(`/?organizationId=${encodeURIComponent(organizationId)}&tab=workspace`, { scroll: false });
     }
@@ -102,9 +105,8 @@ export function useOperationalWorkspace({
   function navigateTo(nextSection: NavSection) {
     if (!modulesResolved || !canAccessWorkspaceSection(nextSection, enabledModules)) return;
     setSection(nextSection);
-    if (nextSection !== "visao-geral") {
-      setActiveModule(getOperationalModuleForSection(nextSection, organizationSlug));
-    }
+    const nextModule = getOperationalModuleForSection(nextSection, organizationSlug);
+    if (nextModule) setActiveModule(nextModule);
     router.push(`/?organizationId=${encodeURIComponent(organizationId)}&tab=${nextSection}`, { scroll: false });
   }
 
@@ -155,6 +157,8 @@ export function useOperationalWorkspace({
   const [isTourOpen, setIsTourOpen] = useState(false);
 
   const [theme, setTheme] = useState<"sand" | "dark">(preferredTheme || "sand");
+  const [brandColor, setBrandColor] = useState<string>("#B5583C");
+  const [confirmReset, setConfirmReset] = useState(false);
 
   function toggleTheme() {
     const next = theme === "sand" ? "dark" : "sand";
@@ -164,10 +168,9 @@ export function useOperationalWorkspace({
     } catch {}
     if (typeof document !== "undefined") {
       document.documentElement.setAttribute("data-theme", next);
+      applyBrandColor(brandColor);
     }
   }
-
-  const [brandColor, setBrandColor] = useState<string>("#B5583C");
 
   const organizationPreset = ORGANIZATION_PRESETS.find((preset) => preset.id === currentOrgId);
   const [enabledModules, setEnabledModules] = useState<EnabledModulesConfig>({ finance: false, reconciliation: false, logistics: false, audit: false });
@@ -216,6 +219,11 @@ export function useOperationalWorkspace({
 
   useEffect(() => {
     let active = true;
+    if (!modulesResolved || !enabledModules.finance) {
+      setRecords([]);
+      setIsLoadingRecords(false);
+      return () => { active = false; };
+    }
     setRecords([]);
     setIsLoadingRecords(true);
     fetch(`/api/imports?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
@@ -234,10 +242,14 @@ export function useOperationalWorkspace({
         if (active) setIsLoadingRecords(false);
       });
     return () => { active = false; };
-  }, [organizationId]);
+  }, [organizationId, modulesResolved, enabledModules.finance]);
 
   useEffect(() => {
     let active = true;
+    if (!modulesResolved || !enabledModules.reconciliation) {
+      setTitles([]);
+      return () => { active = false; };
+    }
     fetch(`/api/titles?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
@@ -251,10 +263,14 @@ export function useOperationalWorkspace({
         if (active) console.error("Falha ao carregar títulos:", error);
       });
     return () => { active = false; };
-  }, [organizationId]);
+  }, [organizationId, modulesResolved, enabledModules.reconciliation]);
 
   useEffect(() => {
     let active = true;
+    if (!modulesResolved || !enabledModules.logistics) {
+      setProofs([]);
+      return () => { active = false; };
+    }
     fetch(`/api/proofs?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
@@ -268,10 +284,14 @@ export function useOperationalWorkspace({
         if (active) console.error("Falha ao carregar canhotos:", error);
       });
     return () => { active = false; };
-  }, [organizationId]);
+  }, [organizationId, modulesResolved, enabledModules.logistics]);
 
   useEffect(() => {
     let active = true;
+    if (!modulesResolved || !enabledModules.logistics) {
+      setOrders([]);
+      return () => { active = false; };
+    }
     fetch(`/api/orders?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
@@ -285,10 +305,14 @@ export function useOperationalWorkspace({
         if (active) console.error("Falha ao carregar pedidos:", error);
       });
     return () => { active = false; };
-  }, [organizationId]);
+  }, [organizationId, modulesResolved, enabledModules.logistics]);
 
   useEffect(() => {
     let active = true;
+    if (!modulesResolved || (!enabledModules.finance && !enabledModules.reconciliation)) {
+      setOmieRecords([]);
+      return () => { active = false; };
+    }
     fetch(`/api/erp-movements?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
@@ -302,7 +326,7 @@ export function useOperationalWorkspace({
         if (active) console.error("Falha ao carregar lançamentos ERP:", error);
       });
     return () => { active = false; };
-  }, [organizationId]);
+  }, [organizationId, modulesResolved, enabledModules.finance, enabledModules.reconciliation]);
 
   useEffect(() => {
     try {
@@ -409,9 +433,10 @@ export function useOperationalWorkspace({
   }
 
   function resetSession() {
-    if (typeof window !== "undefined" && !window.confirm("Limpar dados temporários desta sessão? Dados persistidos no servidor não serão alterados.")) {
-      return;
-    }
+    setConfirmReset(true);
+  }
+
+  function confirmResetSession() {
     setOmieRecords([]);
     setPendingImport([]);
     setPendingMetadata(null);
@@ -1028,7 +1053,7 @@ export function useOperationalWorkspace({
     organizationPreset, enabledModules, setEnabledModules, modulesResolved, setModulesResolved,
     titles, setTitles, proofs, setProofs, orders, setOrders,
     whatsAppText, setWhatsAppText, parsedPreview, setParsedPreview, isSyncingOmie,
-    handleSaveCompanyConfig, resetSession,
+    handleSaveCompanyConfig, resetSession, confirmReset, setConfirmReset, confirmResetSession,
     filteredRecords, deliveryMetrics, evaluations, hubAcaiMetrics, totals,
     matches, matchStats, opsStats,
     cancelImport, handleExportOmie, persistImportedTitles,

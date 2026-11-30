@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { recordAuditEvent } from "@/lib/api/audit";
+import { shouldRecordAccessDenial } from "@/lib/api/access-audit-policy";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import { resolveOrganizationEnvironment } from "@/lib/platform-authorization";
 
@@ -141,21 +142,23 @@ export async function requireOrgContext(
     });
 
     if (!hasAnyValid) {
-      await recordAuditEvent({
-        organizationId,
-        actorId: user.id,
-        actorEmail: user.email ?? null,
-        eventType: "access.denied",
-        entityType: "capability",
-        entityId: null,
-        metadata: {
-          reason: "capability_not_entitled",
-          capabilities: requiredList,
-          environment,
-          path: pathname,
-          method: request.method
-        }
-      });
+      if (shouldRecordAccessDenial("capability_not_entitled")) {
+        await recordAuditEvent({
+          organizationId,
+          actorId: user.id,
+          actorEmail: user.email ?? null,
+          eventType: "access.denied",
+          entityType: "capability",
+          entityId: null,
+          metadata: {
+            reason: "capability_not_entitled",
+            capabilities: requiredList,
+            environment,
+            path: pathname,
+            method: request.method
+          }
+        });
+      }
       return deny(403, "capability_not_entitled");
     }
   }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useDialogBehavior } from "@/app/components/ui/dialog";
 import {
   SpreadsheetSheetPreview,
   TitleColumnMapping,
@@ -27,6 +28,8 @@ export function TitlesColumnMapperModal({
   onConfirm,
   onClose
 }: TitlesColumnMapperModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(true, onClose, dialogRef);
   const [sheetIndex, setSheetIndex] = useState(0);
   const currentSheet = sheets[sheetIndex] || { name: fileName, rows: [] };
   const initialSuggestion = useMemo(
@@ -158,6 +161,11 @@ export function TitlesColumnMapperModal({
       }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Mapear colunas de ${fileName}`}
+        tabIndex={-1}
         className="panel"
         style={{
           width: "min(880px, 100%)",
@@ -327,7 +335,7 @@ export function TitlesColumnMapperModal({
               <thead>
                 <tr>
                   {columnOptions.map((o) => (
-                    <th key={o.idx} style={{ fontSize: "11px", whiteSpace: "nowrap" }}>{o.label}</th>
+                    <th key={o.idx} style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{o.label}</th>
                   ))}
                 </tr>
               </thead>

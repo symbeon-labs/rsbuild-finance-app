@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Icon, type IconName } from "@/app/components/ui/rs-icon";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 interface Organization {
@@ -14,19 +15,19 @@ interface User {
   email: string;
 }
 
-const NOTIFICATION_TYPES = [
-  { value: "info", label: "Informação", icon: "ℹ️" },
-  { value: "update", label: "Atualização", icon: "🔄" },
-  { value: "feature", label: "Novo Recurso", icon: "✨" },
-  { value: "announcement", label: "Anúncio", icon: "📢" },
-  { value: "warning", label: "Aviso", icon: "⚠️" }
+const NOTIFICATION_TYPES: { value: string; label: string; icon: IconName }[] = [
+  { value: "info", label: "Informação", icon: "info" },
+  { value: "update", label: "Atualização", icon: "refresh" },
+  { value: "feature", label: "Novo Recurso", icon: "spark" },
+  { value: "announcement", label: "Anúncio", icon: "megaphone" },
+  { value: "warning", label: "Aviso", icon: "warning" }
 ];
 
 const PRIORITIES = [
-  { value: "low", label: "Baixa", color: "#6b7280" },
-  { value: "normal", label: "Normal", color: "#3b82f6" },
-  { value: "high", label: "Alta", color: "#f59e0b" },
-  { value: "urgent", label: "Urgente", color: "#dc2626" }
+  { value: "low", label: "Baixa", color: "var(--muted)" },
+  { value: "normal", label: "Normal", color: "var(--accent-text)" },
+  { value: "high", label: "Alta", color: "var(--warning)" },
+  { value: "urgent", label: "Urgente", color: "var(--red)" }
 ];
 
 export function PetNotificationsAdmin() {
@@ -61,11 +62,15 @@ export function PetNotificationsAdmin() {
     try {
       const { data, error } = await supabase
         .from("organizations")
-        .select("id, name, slug")
-        .order("name");
+        .select("id, display_name, slug")
+        .order("display_name");
 
       if (error) throw error;
-      setOrganizations(data || []);
+      setOrganizations((data || []).map((org) => ({
+        id: org.id,
+        name: org.display_name,
+        slug: org.slug
+      })));
     } catch (error) {
       console.error("Failed to load organizations:", error);
     }
@@ -75,13 +80,13 @@ export function PetNotificationsAdmin() {
     try {
       const { data, error } = await supabase
         .from("organization_memberships")
-        .select("user_id, users!inner(email)")
+        .select("user_id")
         .eq("organization_id", orgId);
 
       if (error) throw error;
-      const userList = data?.map(m => ({
-        id: m.user_id,
-        email: (m.users as any).email
+      const userList = data?.map((membership) => ({
+        id: membership.user_id,
+        email: membership.user_id
       })) || [];
       setUsers(userList);
     } catch (error) {
@@ -225,16 +230,17 @@ export function PetNotificationsAdmin() {
                     style={{
                       padding: "8px 12px",
                       borderRadius: "20px",
-                      border: type === t.value ? "2px solid var(--rsbuild-terracotta)" : "1px solid var(--line)",
-                      background: type === t.value ? "rgba(181, 88, 60, 0.1)" : "var(--bg)",
+                      border: type === t.value ? "2px solid var(--accent-action)" : "1px solid var(--border-control)",
+                      background: type === t.value ? "var(--accent-soft)" : "var(--surface)",
+                      color: "var(--ink)",
                       cursor: "pointer",
-                      fontSize: "12px",
+                      fontSize: "14px",
                       display: "flex",
                       alignItems: "center",
                       gap: "6px"
                     }}
                   >
-                    <span>{t.icon}</span>
+                    <Icon name={t.icon} size={16} />
                     <span>{t.label}</span>
                   </button>
                 ))}
@@ -311,7 +317,7 @@ export function PetNotificationsAdmin() {
                   resize: "vertical"
                 }}
               />
-              <div style={{ textAlign: "right", fontSize: "11px", color: "var(--muted)", marginTop: "4px" }}>
+              <div style={{ textAlign: "right", fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
                 {message.length}/500
               </div>
             </div>
@@ -412,7 +418,7 @@ export function PetNotificationsAdmin() {
                 padding: "12px 24px",
                 borderRadius: "8px",
                 border: "none",
-                background: "var(--rsbuild-terracotta)",
+                background: "var(--accent-action)",
                 color: "white",
                 cursor: submitting || !selectedOrg || !selectedUser || !title || !message ? "not-allowed" : "pointer",
                 opacity: submitting || !selectedOrg || !selectedUser || !title || !message ? 0.5 : 1,
@@ -481,7 +487,7 @@ export function PetNotificationsAdmin() {
                         borderRadius: "50%",
                         background: "#dc2626",
                         border: "2px solid var(--surface)",
-                        fontSize: "10px",
+                        fontSize: "12px",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",

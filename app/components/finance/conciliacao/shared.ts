@@ -93,7 +93,7 @@ export function getBankVisualTheme(bankName: string): { accent: string; soft: st
     .map((w) => w[0]?.toUpperCase() || "")
     .join("");
   return {
-    accent: "var(--rsbuild-terracotta)",
+    accent: "var(--accent-action)",
     soft: "var(--rsbuild-terracotta-soft)",
     monogram: letters || "BK"
   };

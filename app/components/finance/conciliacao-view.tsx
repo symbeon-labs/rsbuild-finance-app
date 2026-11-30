@@ -6,6 +6,7 @@ import { formatDatePtBr } from "@/lib/date-format";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
 import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
+import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { useConciliacao } from "./conciliacao/use-conciliacao";
 import { UnmatchedTab } from "./conciliacao/tab-unmatched";
 import { BaixasView } from "./baixas-view";
@@ -24,7 +25,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
   } = props;
   const ctx = useConciliacao(props);
   const {
-    selectedTab, setSelectedTab,
+    selectedTab, setSelectedTab, blockingNotice, setBlockingNotice,
     selectedBankId, setSelectedBankId,
     selectedOmieId, setSelectedOmieId,
     expandedBankId, setExpandedBankId,
@@ -49,7 +50,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
       <div className="page-heading">
         <div>
           <div className="eyebrow">RECONCILIAÇÃO ERP & EXTRATOS</div>
-          <h1>Conciliação Bancária Multicontas</h1>
+          <h1>Conciliação bancária</h1>
           <p>Motor autônomo de conferência de extratos bancários contra lançamentos e títulos do Omie ERP com trilha de auditoria imutável.</p>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "flex-start", flexWrap: "wrap" }}>
@@ -96,7 +97,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
                 Importar lançamentos Omie (CSV)
               </button>
               {omieImportFeedback && (
-                <span style={{ fontSize: "11px", color: "var(--muted)", maxWidth: "320px", textAlign: "right" }}>
+                <span style={{ fontSize: "12px", color: "var(--muted)", maxWidth: "320px", textAlign: "right" }}>
                   {omieImportFeedback}
                 </span>
               )}
@@ -248,7 +249,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         >
           <span>📑 Títulos Omie ({ctx.titles?.length ?? 0})</span>
           {kpis.titlesReadyCount > 0 && (
-            <span className="badge badge-green" style={{ fontSize: "10px", padding: "1px 6px" }}>
+            <span className="badge badge-green" style={{ fontSize: "12px", padding: "1px 6px" }}>
               {kpis.titlesReadyCount} prontos
             </span>
           )}
@@ -360,7 +361,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
                           <div style={{ flex: 1, height: "6px", background: "var(--line)", borderRadius: "3px", overflow: "hidden" }}>
                             <div style={{ height: "100%", width: `${percentage}%`, background: "var(--rsbuild-green, #10B981)" }} />
                           </div>
-                          <span style={{ fontSize: "11px", fontWeight: 600 }}>{percentage}%</span>
+                          <span style={{ fontSize: "12px", fontWeight: 600 }}>{percentage}%</span>
                         </div>
                       </td>
                     </tr>
@@ -410,21 +411,21 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
                       <div style={{ padding: "10px", borderRadius: "6px", background: "var(--surface-raised, rgba(255,255,255,0.04))" }}>
                         <div className="eyebrow">SAÍDA</div>
                         <strong style={{ display: "block", margin: "5px 0" }}>{formatCurrency(transfer.outgoing.amount)}</strong>
-                        <div style={{ fontSize: "11px", color: "var(--muted)" }}>{formatDatePtBr(transfer.outgoing.date)} · {outgoingAccount}</div>
+                        <div style={{ fontSize: "12px", color: "var(--muted)" }}>{formatDatePtBr(transfer.outgoing.date)} · {outgoingAccount}</div>
                         <div style={{ fontSize: "12px", marginTop: "6px" }}>{transfer.outgoing.description}</div>
                       </div>
                       <div style={{ padding: "10px", borderRadius: "6px", background: "var(--surface-raised, rgba(255,255,255,0.04))" }}>
                         <div className="eyebrow">ENTRADA</div>
                         <strong style={{ display: "block", margin: "5px 0" }}>{formatCurrency(transfer.incoming.amount)}</strong>
-                        <div style={{ fontSize: "11px", color: "var(--muted)" }}>{formatDatePtBr(transfer.incoming.date)} · {incomingAccount}</div>
+                        <div style={{ fontSize: "12px", color: "var(--muted)" }}>{formatDatePtBr(transfer.incoming.date)} · {incomingAccount}</div>
                         <div style={{ fontSize: "12px", marginTop: "6px" }}>{transfer.incoming.description}</div>
                       </div>
                     </div>
-                    <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", marginTop: "10px", fontSize: "11px", color: "var(--muted)" }}>
+                    <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", marginTop: "10px", fontSize: "12px", color: "var(--muted)" }}>
                       <span>Diferença de valor: {formatCurrency(transfer.amountDifference)}</span>
                       <span>Distância entre datas: {transfer.dateDifferenceDays} dia(s)</span>
                     </div>
-                    <ul style={{ margin: "10px 0 0", paddingLeft: "18px", fontSize: "11px", color: "var(--muted)" }}>
+                    <ul style={{ margin: "10px 0 0", paddingLeft: "18px", fontSize: "12px", color: "var(--muted)" }}>
                       {transfer.reasons.map((reason) => <li key={reason}>{reason}</li>)}
                     </ul>
                   </article>
@@ -479,7 +480,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
                       </span>
                     </td>
                     <td>{m.matchScore ? `${m.matchScore}%` : "-"}</td>
-                    <td className="cell-justify" style={{ fontSize: "11px", color: "var(--muted)" }}>
+                    <td className="cell-justify" style={{ fontSize: "12px", color: "var(--muted)" }}>
                       {m.matchReason || m.bankRecord.matchJustification || "-"}
                     </td>
                     <td>
@@ -521,11 +522,20 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
       {selectedTab === "unmatched" && <UnmatchedTab ctx={ctx} />}
 
       {/* Guide Balloon */}
+      <ConfirmDialog
+        open={Boolean(blockingNotice)}
+        title="Não foi possível conciliar"
+        description={blockingNotice}
+        confirmLabel="Entendi"
+        cancelLabel=""
+        destructive={false}
+        onConfirm={() => undefined}
+        onClose={() => setBlockingNotice("")}
+      />
       {getGuide("conciliacao") && (
         <GuideBalloon
           guideId="conciliacao"
           steps={getGuide("conciliacao")!.steps}
-          autoStart={true}
         />
       )}
     </div>

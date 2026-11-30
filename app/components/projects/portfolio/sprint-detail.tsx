@@ -49,7 +49,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
                             <div>
                               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                <span style={{ fontSize: "11px", fontWeight: 800, color: "var(--rsbuild-terracotta)", background: "var(--rsbuild-terracotta-soft)", padding: "2px 8px", borderRadius: "4px" }}>
+                                <span style={{ fontSize: "12px", fontWeight: 800, color: "var(--rsbuild-terracotta)", background: "var(--rsbuild-terracotta-soft)", padding: "2px 8px", borderRadius: "4px" }}>
                                   SPRINT {String(selectedSprint.sprint_number).padStart(2, "0")} EM FOCO
                                 </span>
                                 {(selectedSprint.start_date || selectedSprint.end_date) && (
@@ -157,7 +157,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                               <strong style={{ fontSize: "13px" }}>
                                 Atividades ({selectedSprint.project_tasks.length})
                               </strong>
-                              <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                              <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                                 {selectedSprint.project_tasks.filter((t) => t.status === "done").length} concluídas
                               </span>
                             </div>
@@ -189,7 +189,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                                           <span
                                             style={{
-                                              fontSize: "10px",
+                                              fontSize: "12px",
                                               fontWeight: 700,
                                               padding: "1px 6px",
                                               borderRadius: "4px",
@@ -209,7 +209,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                           </div>
                                         )}
                                         {task.responsible_label && (
-                                          <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
+                                          <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
                                             Responsável: <strong>{task.responsible_label}</strong>
                                           </div>
                                         )}

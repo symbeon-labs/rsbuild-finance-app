@@ -171,7 +171,7 @@ export function BaixasView({
       <div className="page-heading">
         <div>
           <div className="eyebrow">INTEGRAÇÃO ERP · RECONCILIAÇÃO DE TÍTULOS</div>
-          <h1>Reconciliação de Títulos (Receber &amp; Pagar)</h1>
+          <h1>Títulos e baixas</h1>
           <p>
             Cruzamento automatizado entre títulos a receber e a pagar do ERP, extratos bancários (Itaú / Safra) e comprovantes de entrega (Canhotos).
           </p>
@@ -181,10 +181,10 @@ export function BaixasView({
             <button
               className="secondary-button"
               onClick={onLoadOperationalData}
-              title="Carrega os 423 títulos operacionais reais da Mundo do Sabor e 395 extratos OFX Itaú/Safra"
-              style={{ fontWeight: 600, borderColor: "var(--accent, #EA580C)", color: "var(--accent, #EA580C)" }}
+              title="Carrega os títulos e extratos operacionais deste ambiente"
+              style={{ fontWeight: 600 }}
             >
-              ⚡ Insumos Reais (Mundo do Sabor)
+              Carregar insumos operacionais
             </button>
           )}
 
@@ -367,12 +367,12 @@ export function BaixasView({
                       <td>
                         <strong style={{ fontSize: "13px" }}>{t.documentNumber}</strong>
                         {t.ourNumber && (
-                          <span style={{ display: "block", fontSize: "11px", color: "var(--muted)" }}>
+                          <span style={{ display: "block", fontSize: "12px", color: "var(--muted)" }}>
                             Nosso Nº: {t.ourNumber}
                           </span>
                         )}
                         {t.issueDate && (
-                          <span style={{ display: "block", fontSize: "11px", color: "var(--muted)" }}>
+                          <span style={{ display: "block", fontSize: "12px", color: "var(--muted)" }}>
                             Emissão: {formatDate(t.issueDate)}
                           </span>
                         )}
@@ -382,7 +382,7 @@ export function BaixasView({
                           <span
                             style={{
                               display: "inline-block",
-                              fontSize: "10px",
+                              fontSize: "12px",
                               fontWeight: 600,
                               padding: "1px 6px",
                               borderRadius: "4px",
@@ -395,7 +395,7 @@ export function BaixasView({
                           </span>
                           {t.customerName}
                         </div>
-                        <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                        <span style={{ fontSize: "12px", color: "var(--muted)" }}>
                           Previsão: {t.bankAccount || "Conta Geral"}
                         </span>
                       </td>
@@ -410,7 +410,7 @@ export function BaixasView({
                               display: "inline-block",
                               marginLeft: "6px",
                               padding: "1px 6px",
-                              fontSize: "10px",
+                              fontSize: "12px",
                               background: "rgba(239, 68, 68, 0.12)",
                               color: "var(--red, #DC2626)",
                               borderColor: "var(--red, #DC2626)"
@@ -423,7 +423,7 @@ export function BaixasView({
                       <td className="align-right">
                         <strong>{formatCurrency(t.amount)}</strong>
                         {t.balance !== undefined && t.balance !== t.amount && (
-                          <span style={{ display: "block", fontSize: "11px", color: "var(--muted)" }}>
+                          <span style={{ display: "block", fontSize: "12px", color: "var(--muted)" }}>
                             Saldo: {formatCurrency(t.balance)}
                           </span>
                         )}
@@ -471,7 +471,7 @@ export function BaixasView({
                             <strong style={{ fontSize: "12px", color: "var(--ink)" }}>
                               {formatCurrency(m.statementRecord.amount)} em {formatDate(m.statementRecord.date)}
                             </strong>
-                            <span style={{ display: "block", fontSize: "11px", color: "var(--muted)" }}>
+                            <span style={{ display: "block", fontSize: "12px", color: "var(--muted)" }}>
                               {m.statementRecord.source} {m.statementRecord.bankName ? `· ${m.statementRecord.bankName}` : ""}
                             </span>
                           </div>
@@ -545,7 +545,6 @@ export function BaixasView({
         <GuideBalloon
           guideId="baixas"
           steps={getGuide("baixas")!.steps}
-          autoStart={true}
         />
       )}
     </>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { DateField } from "@/app/components/ui/date-field";
 import { BankMetadata, CsvColumnMatch, FinancialRecord, formatCurrency } from "@/lib/finance";
 import { RecordTable } from "./common";
 import { DataIntakePanel } from "./data-intake-panel";
@@ -191,10 +192,10 @@ export function ImportacoesView({
                 </select>
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 12 }}>De
-                <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                <DateField label="Data inicial" value={dateFrom} onChange={setDateFrom} />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 12 }}>Até
-                <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                <DateField label="Data final" value={dateTo} onChange={setDateTo} />
               </label>
             </div>
             <div className="import-filter-summary">
@@ -243,7 +244,6 @@ export function ImportacoesView({
         <GuideBalloon
           guideId="importacoes"
           steps={getGuide("importacoes")!.steps}
-          autoStart={true}
         />
       )}
     </>

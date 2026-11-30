@@ -1,3 +1,4 @@
+import { getRequiredModuleForSection } from "@/lib/workspace-module-access";
 import {
   type ModuleType,
   type NavSection,
@@ -17,6 +18,8 @@ export type OperationalWorkspaceProps = {
   userFullName?: string;
   userRoleTitle?: string;
   preferredTheme?: "sand" | "dark";
+  holdingOrganizationId?: string | null;
+  availableOrganizations?: { id: string; slug: string; name: string }[];
 };
 
 export const OPERATIONAL_NAV_SECTIONS: NavSection[] = [
@@ -24,14 +27,11 @@ export const OPERATIONAL_NAV_SECTIONS: NavSection[] = [
   "operacoes-lote", "importacoes", "conciliacao", "baixas", "canhotos", "pedidos-ha", "relatorios"
 ];
 
-export function getOperationalModuleForSection(section: NavSection, organizationSlug: OrganizationId): ModuleType {
-  if (section === "baixas" || section === "conciliacao") return "reconciliation";
-  if (section === "pedidos-ha" || section === "canhotos") return "logistics";
-  if (section === "torre-controle" || section === "auditoria") return "audit";
-  if (section === "workspace") {
-    return ORGANIZATION_PRESETS.find((preset) => preset.id === organizationSlug)?.defaultModule ?? "finance";
-  }
-  return "finance";
+export function getOperationalModuleForSection(section: NavSection, organizationSlug: OrganizationId): ModuleType | null {
+  const required = getRequiredModuleForSection(section);
+  if (required) return required;
+  if (section === "workspace") return null;
+  return ORGANIZATION_PRESETS.find((preset) => preset.id === organizationSlug)?.defaultModule ?? null;
 }
 
 export function formatOperationalNotice(message: string): string {
