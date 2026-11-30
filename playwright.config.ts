@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
-const envFile = ".env.e2e";
-if (existsSync(envFile)) {
+for (const envFile of [".env.e2e", ".env.local"]) {
+  if (!existsSync(envFile)) continue;
   for (const line of readFileSync(envFile, "utf8").split(/\r?\n/)) {
     const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
     if (match && !line.trimStart().startsWith("#") && process.env[match[1]] === undefined) {
