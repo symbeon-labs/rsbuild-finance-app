@@ -108,6 +108,12 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
   assert.match(sprite, /#17181B/);
   assert.match(sprite, /#B5583C/);
   assert.match(sprite, /#C2694A/);
+  const button = source("app/components/ai/ai-pet-button.tsx");
+  assert.match(button, /window\.clearTimeout\(timeoutId\)/);
+  assert.match(button, /if \(isNotificationsOpen\)/);
+  assert.match(button, /rubi-notifications-panel/);
+  assert.match(button, /rubi-actions-panel/);
+  assert.doesNotMatch(button, /aria-haspopup=/);
   assert.doesNotMatch(css, /steps\(/);
   assert.doesNotMatch(css, /animation:[^;]*\b(width|height|left|top|margin)\b/);
 });
