@@ -5,6 +5,7 @@ import { getRoleMetadata } from "@/lib/permissions";
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 import { DateField } from "@/app/components/ui/date-field";
 import { Icon } from "@/app/components/ui/rs-icon";
+import { PwaInstallButton } from "@/app/components/pwa/pwa-install-prompt";
 
 interface TopbarProps {
   companyName: string;
@@ -124,6 +125,9 @@ export function Topbar({
             )}
           </>
         )}
+
+        {/* Botão Discreto de Instalar Aplicativo (PWA) */}
+        <PwaInstallButton />
 
         {/* Botão de Alternância de Tema */}
         <button

@@ -189,7 +189,7 @@
   .topbar-right select { flex: 1 1 150px; min-width: 0; min-height: 38px; font-size: 12px; }
   .topbar-right .date-range-container { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 6px; }
   .topbar-right .date-range-container input { flex: 1 1 120px; min-width: 0; min-height: 38px; }
-  .theme-toggle-btn, .reset-session-btn, .workspace-switcher-trigger {
+  .theme-toggle-btn, .reset-session-btn, .pwa-install-topbar-btn, .workspace-switcher-trigger {
     min-height: 38px !important;
     margin-left: 0 !important;
     padding: 0 10px !important;
@@ -208,7 +208,7 @@
   .brand-tagline span { font-size: 12px; letter-spacing: 1px; }
   .topbar { padding-inline: 12px; }
   .topbar-right { gap: 6px; }
-  .theme-toggle-btn, .reset-session-btn { padding-inline: 8px !important; }
+  .theme-toggle-btn, .reset-session-btn, .pwa-install-topbar-btn { padding-inline: 8px !important; }
   .content { padding-inline: 11px; }
 }
 

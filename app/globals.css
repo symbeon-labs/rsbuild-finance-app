@@ -1644,6 +1644,40 @@ tbody tr:last-child td { border-bottom: 0; }
   background: var(--rsbuild-terracotta-soft);
 }
 
+.pwa-install-topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 33px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--rsbuild-terracotta, #B5583C);
+  background: var(--rsbuild-terracotta-soft, rgba(181, 88, 60, 0.08));
+  color: var(--rsbuild-terracotta, #B5583C);
+  font-family: var(--font-brand);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+.pwa-install-topbar-btn:hover {
+  border-color: var(--rsbuild-terracotta, #B5583C);
+  color: #FFFFFF;
+  background: var(--rsbuild-terracotta, #B5583C);
+  box-shadow: 0 2px 8px rgba(181, 88, 60, 0.3);
+}
+
+.pwa-install-topbar-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  flex-shrink: 0;
+}
+
 .theme-toggle-btn svg {
   width: 14px;
   height: 14px;
