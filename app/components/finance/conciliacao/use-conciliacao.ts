@@ -21,21 +21,34 @@ import {
   getBankAccountIdentity,
   matchesSearchTerm,
   type BankAccountFilter,
-  type ConciliacaoViewProps
+  type ConciliacaoViewProps,
+  type TitleCandidateMatch
 } from "./shared";
+import type { ReconciliationMatch } from "@/lib/reconciliation";
 
-export function useConciliacao({
-  bankRecords,
-  omieRecords,
-  author,
-  role,
-  onRecordsUpdated,
-  onImportOmieRecords,
-  onImportOmieRecordsPersist,
-  onReconciliationDecision,
-  initialSelectedBankIds = []
-}: ConciliacaoViewProps) {
-  const [selectedTab, setSelectedTab] = useState<"summary" | "matched" | "unmatched" | "transfers">("summary");
+export function useConciliacao(props: ConciliacaoViewProps) {
+  const {
+    bankRecords,
+    omieRecords,
+    author,
+    role,
+    onRecordsUpdated,
+    onImportOmieRecords,
+    onImportOmieRecordsPersist,
+    onReconciliationDecision,
+    initialSelectedBankIds = [],
+    titles = [],
+    matches = [],
+    matchStats,
+    proofs = [],
+    onConfirmSettlementInSession,
+    onConfirmSingleTitleSettlement,
+    onExportBatchSettlement,
+    onLoadOperationalData,
+    onSyncOmieTitles,
+    isSyncingOmie = false
+  } = props;
+  const [selectedTab, setSelectedTab] = useState<"summary" | "matched" | "unmatched" | "transfers" | "titulos">("summary");
   const [selectedBankId, setSelectedBankId] = useState<string | null>(null);
   const [selectedOmieId, setSelectedOmieId] = useState<string | null>(null);
   const [expandedBankId, setExpandedBankId] = useState<string | null>(null);
@@ -86,6 +99,84 @@ export function useConciliacao({
     return map;
   }, [unmatchedBank, unmatchedOmie]);
 
+  // Mapeamento de matches de títulos existentes por id do registro bancário
+  const titleMatchesByBankId = useMemo(() => {
+    const map = new Map<string, ReconciliationMatch[]>();
+    for (const m of matches) {
+      if (m.statementRecord?.id) {
+        const existing = map.get(m.statementRecord.id) || [];
+        existing.push(m);
+        map.set(m.statementRecord.id, existing);
+      }
+    }
+    return map;
+  }, [matches]);
+
+  // Candidatos de títulos Omie (Receber/Pagar) por extrato bancário pendente
+  const titleCandidatesByBankId = useMemo(() => {
+    const map = new Map<string, TitleCandidateMatch[]>();
+    if (!titles.length) return map;
+
+    const openTitles = titles.filter((t) => t.status !== "baixado");
+
+    for (const bankRecord of unmatchedBank) {
+      // 1. Matches formais do motor de títulos
+      const exacts = titleMatchesByBankId.get(bankRecord.id);
+      if (exacts && exacts.length > 0) {
+        map.set(
+          bankRecord.id,
+          exacts.map((m) => ({
+            title: m.title,
+            confidence: m.confidence,
+            amountDifference: m.amountDifference,
+            notes: m.notes
+          }))
+        );
+        continue;
+      }
+
+      // 2. Heurística direta por valor e direção para extratos pendentes
+      const isBankCredit = bankRecord.amount > 0 || bankRecord.direction === "entrada";
+      const candidates: TitleCandidateMatch[] = [];
+
+      for (const title of openTitles) {
+        const isPayable = title.category === "payable";
+        if (isBankCredit === isPayable) continue;
+
+        const bankAbs = Math.abs(bankRecord.amount);
+        const titleAmount = title.balance ?? title.amount;
+        const diff = Math.abs(bankAbs - titleAmount);
+
+        if (diff < 0.01) {
+          candidates.push({
+            title,
+            confidence: "exato",
+            amountDifference: 0,
+            notes: ["Valor idêntico ao saldo do título"]
+          });
+        } else if (diff <= Math.max(5.0, titleAmount * 0.05)) {
+          candidates.push({
+            title,
+            confidence: "aproximado",
+            amountDifference: bankAbs - titleAmount,
+            notes: [`Diferença de valor: ${formatCurrency(bankAbs - titleAmount)}`]
+          });
+        }
+      }
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => {
+          if (a.confidence === "exato" && b.confidence !== "exato") return -1;
+          if (b.confidence === "exato" && a.confidence !== "exato") return 1;
+          return Math.abs(a.amountDifference) - Math.abs(b.amountDifference);
+        });
+        map.set(bankRecord.id, candidates.slice(0, 3));
+      }
+    }
+
+    return map;
+  }, [titles, unmatchedBank, titleMatchesByBankId]);
+
   const internalTransfers = useMemo(
     () => detectInternalTransfers(bankRecords),
     [bankRecords]
@@ -125,6 +216,10 @@ export function useConciliacao({
     const matchedAmount = matched.reduce((acc, item) => acc + item.bankRecord.amount, 0);
     const unmatchedBankAmount = unmatchedBank.reduce((acc, item) => acc + item.amount, 0);
     const suggestedCount = suggestionsByBankId.size;
+    const titlesCount = titles.length;
+    const titlesReadyCount = matchStats?.ready.length ?? 0;
+    const titlesReadyAmount = matchStats?.totalReadyAmount ?? 0;
+    const titlesSuggestedCount = titleCandidatesByBankId.size;
     return {
       totalBankCount,
       matchedCount,
@@ -134,9 +229,13 @@ export function useConciliacao({
       unmatchedBankAmount,
       suggestedCount,
       internalTransfersCount: internalTransfers.length,
-      suggestedTransfersCount: suggestedTransfers.length
+      suggestedTransfersCount: suggestedTransfers.length,
+      titlesCount,
+      titlesReadyCount,
+      titlesReadyAmount,
+      titlesSuggestedCount
     };
-  }, [bankRecords.length, matched, unmatchedBank, suggestionsByBankId.size, internalTransfers.length, suggestedTransfers.length]);
+  }, [bankRecords.length, matched, unmatchedBank, suggestionsByBankId.size, internalTransfers.length, suggestedTransfers.length, titles.length, matchStats, titleCandidatesByBankId.size]);
 
   const selectedBankRecord = useMemo(
     () => unmatchedBank.find((record) => record.id === selectedBankId) ?? null,
@@ -372,6 +471,10 @@ export function useConciliacao({
     accountTotals, kpis,
     selectedBankRecord, selectedOmieRecord, selectedBankCandidateMap,
     filteredUnmatchedBank, filteredUnmatchedOmie,
+    titles, matches, matchStats, proofs,
+    titleMatchesByBankId, titleCandidatesByBankId,
+    onConfirmSettlementInSession, onConfirmSingleTitleSettlement, onExportBatchSettlement,
+    onLoadOperationalData, onSyncOmieTitles, isSyncingOmie,
     handleClearSelection, handleSelectAccountCard, handleManualMatch, handleUnmatch, handleOmieFile
   };
 }

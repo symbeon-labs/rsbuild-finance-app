@@ -8,6 +8,7 @@ import { getGuide } from "@/lib/guides";
 import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
 import { useConciliacao } from "./conciliacao/use-conciliacao";
 import { UnmatchedTab } from "./conciliacao/tab-unmatched";
+import { BaixasView } from "./baixas-view";
 import {
   formatCompactAccountId,
   getBankVisualTheme,
@@ -199,6 +200,26 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
             <span aria-hidden="true">→</span>
           </span>
         </button>
+
+        <button
+          type="button"
+          className={`reconciliation-kpi-card reconciliation-kpi-card--green${selectedTab === "titulos" ? " reconciliation-kpi-card--active" : ""}`}
+          onClick={() => setSelectedTab("titulos")}
+          style={{ borderColor: selectedTab === "titulos" ? "#059669" : undefined }}
+        >
+          <span className="reconciliation-kpi-label">
+            <span>Títulos Omie (Receber &amp; Pagar)</span>
+            <span className="reconciliation-kpi-icon" aria-hidden="true">📑</span>
+          </span>
+          <strong className="reconciliation-kpi-value">{kpis.titlesCount}</strong>
+          <span className="reconciliation-kpi-sub">
+            {kpis.titlesReadyCount} pronto(s) para baixa ({formatCurrency(kpis.titlesReadyAmount)})
+          </span>
+          <span className="reconciliation-kpi-cta">
+            <span>Mesa de títulos &amp; baixas</span>
+            <span aria-hidden="true">→</span>
+          </span>
+        </button>
       </div>
 
       <div className="tabs">
@@ -219,6 +240,18 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           onClick={() => setSelectedTab("unmatched")}
         >
           Pendentes / Não Casados ({unmatchedBank.length + unmatchedOmie.length})
+        </button>
+        <button
+          className={selectedTab === "titulos" ? "tab-active" : "tab"}
+          onClick={() => setSelectedTab("titulos")}
+          style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+        >
+          <span>📑 Títulos Omie ({ctx.titles?.length ?? 0})</span>
+          {kpis.titlesReadyCount > 0 && (
+            <span className="badge badge-green" style={{ fontSize: "10px", padding: "1px 6px" }}>
+              {kpis.titlesReadyCount} prontos
+            </span>
+          )}
         </button>
         <button
           className={selectedTab === "transfers" ? "tab-active" : "tab"}
@@ -464,6 +497,24 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
             </tbody>
           </table>
           </div>
+        </section>
+      )}
+
+      {selectedTab === "titulos" && (
+        <section className="panel" style={{ padding: "8px 0", background: "transparent", border: "none" }}>
+          <BaixasView
+            titles={ctx.titles || []}
+            matches={ctx.matches || []}
+            matchStats={ctx.matchStats || { ready: [], divergent: [], pending: [], totalReadyAmount: 0 }}
+            proofs={ctx.proofs || []}
+            role={role}
+            onImportTitlesFile={onImportTitlesFile || (() => {})}
+            onConfirmSettlementInSession={ctx.onConfirmSettlementInSession || (() => {})}
+            onExportBatchSettlement={ctx.onExportBatchSettlement || (() => {})}
+            onLoadOperationalData={ctx.onLoadOperationalData}
+            onSyncOmieTitles={ctx.onSyncOmieTitles}
+            isSyncingOmie={ctx.isSyncingOmie}
+          />
         </section>
       )}
 

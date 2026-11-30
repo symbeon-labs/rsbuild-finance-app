@@ -68,7 +68,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
     handleLoadOperationalMdsData, handleExportBatchSettlement,
     handleExportBlindageReport, handleParseWhatsApp, handleExportOmieSalesOrders,
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
-    handleConfirmSettlementInSession, handleFile, handleImportProofsFileData,
+    handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,
     handleImportTitlesFileData, handleLoadSampleProofs, handleLogoUploadFile,
     handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles
   } = useOperationalWorkspace(props);
@@ -288,6 +288,17 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onImportOmieRecordsPersist={handleOmieImportPersist}
               onReconciliationDecision={handleReconciliationDecision}
               initialSelectedBankIds={pendingReconciliationIds}
+              titles={titles}
+              matches={matches}
+              matchStats={matchStats}
+              proofs={proofs}
+              onImportTitlesFile={handleImportTitlesFileData}
+              onConfirmSettlementInSession={handleConfirmSettlementInSession}
+              onConfirmSingleTitleSettlement={handleConfirmSingleTitleSettlement}
+              onExportBatchSettlement={handleExportBatchSettlement}
+              onLoadOperationalData={organizationSlug.endsWith("_qa") ? handleLoadOperationalMdsData : undefined}
+              onSyncOmieTitles={handleSyncOmieTitles}
+              isSyncingOmie={isSyncingOmie}
             />
           )}
           {section === "baixas" && (

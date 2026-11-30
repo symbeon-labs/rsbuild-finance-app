@@ -1,6 +1,15 @@
 "use client";
 
 import { FinancialRecord, OmieRecord, identifyBank } from "@/lib/finance";
+import type { ReceivableTitle, ReconciliationMatch, MatchConfidence } from "@/lib/reconciliation";
+import type { DeliveryProof } from "@/lib/delivery";
+
+export interface TitleCandidateMatch {
+  title: ReceivableTitle;
+  confidence: MatchConfidence;
+  amountDifference: number;
+  notes?: string[];
+}
 
 export interface ConciliacaoViewProps {
   bankRecords: FinancialRecord[];
@@ -13,6 +22,22 @@ export interface ConciliacaoViewProps {
   onImportTitlesFile?: (file: File) => void;
   onReconciliationDecision?: (recordId: string, decisionType: "manual_match" | "unmatch", counterpartLabel?: string, justification?: string) => Promise<void>;
   initialSelectedBankIds?: string[];
+  // Deep Integration de Títulos Omie (Receber & Pagar)
+  titles?: ReceivableTitle[];
+  matches?: ReconciliationMatch[];
+  matchStats?: {
+    ready: ReconciliationMatch[];
+    divergent: ReconciliationMatch[];
+    pending: ReconciliationMatch[];
+    totalReadyAmount: number;
+  };
+  proofs?: DeliveryProof[];
+  onConfirmSettlementInSession?: () => void;
+  onConfirmSingleTitleSettlement?: (titleId: string, statementRecordId?: string) => Promise<void>;
+  onExportBatchSettlement?: () => void;
+  onLoadOperationalData?: () => void;
+  onSyncOmieTitles?: () => Promise<void> | void;
+  isSyncingOmie?: boolean;
 }
 
 export type BankAccountFilter = {

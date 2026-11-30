@@ -12,6 +12,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     directionFilter, setDirectionFilter, sortBy, setSortBy,
     selectedBankAccountFilter, setSelectedBankAccountFilter,
     filteredUnmatchedBank, unmatchedBank, suggestionsByBankId,
+    titleCandidatesByBankId, onConfirmSingleTitleSettlement, setSelectedTab,
     expandedBankId, setExpandedBankId,
     selectedBankId, setSelectedBankId, selectedOmieId, setSelectedOmieId,
     selectedBankCandidateMap, selectedBankRecord,
@@ -118,7 +119,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                   ) : (
                     filteredUnmatchedBank.map((record) => {
                       const candidates = suggestionsByBankId.get(record.id) ?? [];
+                      const titleCandidates = titleCandidatesByBankId?.get(record.id) ?? [];
                       const topScore = candidates[0]?.score ?? 0;
+                      const hasSuggestions = candidates.length > 0 || titleCandidates.length > 0;
                       const expanded = expandedBankId === record.id;
                       const isSelected = selectedBankId === record.id;
                       return (
@@ -140,70 +143,175 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                             <td><strong>{formatCurrency(record.amount)}</strong></td>
                             <td>{record.bankName || "-"}</td>
                             <td onClick={(e) => e.stopPropagation()}>
-                              {candidates.length > 0 ? (
-                                <button
-                                  type="button"
-                                  className="reconciliation-confidence-badge"
-                                  onClick={() => setExpandedBankId(expanded ? null : record.id)}
-                                  title="Ver lançamentos Omie candidatos com score e evidências"
-                                >
-                                  {expanded ? "Ocultar" : `${candidates.length} cand. · até ${topScore} pts`}
-                                </button>
+                              {hasSuggestions ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                                  {titleCandidates.length > 0 && (
+                                    <button
+                                      type="button"
+                                      className="reconciliation-confidence-badge"
+                                      style={{
+                                        background: "rgba(16, 185, 129, 0.12)",
+                                        color: "#059669",
+                                        borderColor: "rgba(16, 185, 129, 0.3)"
+                                      }}
+                                      onClick={() => setExpandedBankId(expanded ? null : record.id)}
+                                      title="Títulos Omie (Receber/Pagar) compatíveis"
+                                    >
+                                      {expanded && candidates.length === 0 ? "Ocultar" : `📑 ${titleCandidates.length} título(s)`}
+                                    </button>
+                                  )}
+                                  {candidates.length > 0 && (
+                                    <button
+                                      type="button"
+                                      className="reconciliation-confidence-badge"
+                                      onClick={() => setExpandedBankId(expanded ? null : record.id)}
+                                      title="Ver lançamentos Omie candidatos com score e evidências"
+                                    >
+                                      {expanded && titleCandidates.length === 0 ? "Ocultar" : `${candidates.length} Omie · até ${topScore} pts`}
+                                    </button>
+                                  )}
+                                </div>
                               ) : (
                                 <span style={{ fontSize: "11px", color: "var(--muted)" }}>—</span>
                               )}
                             </td>
                           </tr>
-                          {expanded && candidates.length > 0 && (
+                          {expanded && hasSuggestions && (
                             <tr key={`${record.id}-candidates`}>
-                              <td colSpan={6} style={{ background: "var(--surface-raised)", padding: "10px 14px" }}>
-                                <div style={{ fontSize: "11px", color: "var(--muted)", marginBottom: "8px" }}>
-                                  Candidatos Omie sugeridos pelo motor (valor, data, documento e descrição). A seleção não confirma a conciliação — a confirmação exige justificativa auditada abaixo.
-                                </div>
-                                <div style={{ display: "grid", gap: "8px" }}>
-                                  {candidates.map((candidate) => (
-                                    <div
-                                      key={candidate.omieRecord.id}
-                                      style={{
-                                        display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap",
-                                        padding: "8px 10px", border: "1px solid var(--line)", borderRadius: "6px", background: "var(--surface)"
-                                      }}
-                                    >
-                                      <div style={{ minWidth: 0, flex: 1 }}>
-                                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                                          <strong style={{ fontSize: "12px" }}>{formatCurrency(candidate.omieRecord.amount)}</strong>
-                                          <span style={{ fontSize: "11px", color: "var(--muted)" }}>{formatDatePtBr(candidate.omieRecord.date)}</span>
-                                          {candidate.amountDifference !== 0 && (
-                                            <span className="badge badge-blue">dif. {formatCurrency(candidate.amountDifference)}</span>
-                                          )}
-                                          <span className="badge badge-green" title="Score de similaridade (0-130)">{candidate.score} pts</span>
-                                        </div>
-                                        <div style={{ fontSize: "11px", marginTop: "4px" }}>
-                                          {candidate.omieRecord.description}
-                                          {candidate.omieRecord.documentNumber && (
-                                            <span style={{ color: "var(--muted)" }}> · doc {candidate.omieRecord.documentNumber}</span>
-                                          )}
-                                        </div>
-                                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
-                                          {candidate.evidence.map((item) => (
-                                            <span key={item} style={{ fontSize: "10px", color: "var(--muted)", border: "1px solid var(--line)", borderRadius: "4px", padding: "1px 6px" }}>{item}</span>
-                                          ))}
-                                        </div>
+                              <td colSpan={6} style={{ background: "var(--surface-raised)", padding: "12px 14px" }}>
+                                {/* TÍTULOS OMIE COMPATÍVEIS */}
+                                {titleCandidates.length > 0 && (
+                                  <div style={{ marginBottom: candidates.length > 0 ? "14px" : 0 }}>
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px", flexWrap: "wrap", gap: "6px" }}>
+                                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                        <span style={{ fontSize: "14px" }}>📑</span>
+                                        <strong style={{ fontSize: "12px", color: "var(--ink)" }}>Títulos Omie Compatíveis (Receber &amp; Pagar)</strong>
+                                        <span className="badge badge-green" style={{ fontSize: "10px" }}>{titleCandidates.length} identificado(s)</span>
                                       </div>
-                                      <button
-                                        type="button"
-                                        className="secondary-button"
-                                        onClick={() => {
-                                          setSelectedBankId(record.id);
-                                          setSelectedOmieId(candidate.omieRecord.id);
-                                          setExpandedBankId(null);
-                                        }}
-                                      >
-                                        Selecionar par
-                                      </button>
+                                      {setSelectedTab && (
+                                        <button
+                                          type="button"
+                                          className="text-button"
+                                          style={{ fontSize: "11px", color: "var(--rsbuild-terracotta)", fontWeight: 600 }}
+                                          onClick={() => setSelectedTab("titulos")}
+                                        >
+                                          Ver na Mesa de Títulos →
+                                        </button>
+                                      )}
                                     </div>
-                                  ))}
-                                </div>
+                                    <div style={{ display: "grid", gap: "8px" }}>
+                                      {titleCandidates.map((cand) => {
+                                        const isPayable = cand.title.category === "payable";
+                                        return (
+                                          <div
+                                            key={cand.title.id}
+                                            style={{
+                                              display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap",
+                                              padding: "10px 12px", border: "1px solid rgba(16, 185, 129, 0.3)", borderRadius: "6px", background: "var(--surface)"
+                                            }}
+                                          >
+                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                                <strong style={{ fontSize: "12px", color: isPayable ? "#dc2626" : "#059669" }}>
+                                                  {formatCurrency(cand.title.balance ?? cand.title.amount)}
+                                                </strong>
+                                                <span className={`badge ${isPayable ? "badge-red" : "badge-green"}`} style={{ fontSize: "10px" }}>
+                                                  {isPayable ? "A Pagar" : "A Receber"}
+                                                </span>
+                                                <span className="badge badge-blue" style={{ fontSize: "10px" }}>
+                                                  Venc: {formatDatePtBr(cand.title.dueDate)}
+                                                </span>
+                                                {cand.amountDifference !== 0 && (
+                                                  <span className="badge badge-amber" style={{ fontSize: "10px" }}>
+                                                    dif. {formatCurrency(cand.amountDifference)}
+                                                  </span>
+                                                )}
+                                                {cand.title.hasProof && (
+                                                  <span className="badge badge-green" style={{ fontSize: "10px" }}>✓ Canhoto Anexado</span>
+                                                )}
+                                              </div>
+                                              <div style={{ fontSize: "11px", fontWeight: 600, marginTop: "4px" }}>
+                                                Doc: {cand.title.documentNumber || "S/N"} · {cand.title.customerName}
+                                              </div>
+                                              {cand.notes && cand.notes.length > 0 && (
+                                                <div style={{ fontSize: "10px", color: "var(--muted)", marginTop: "2px" }}>
+                                                  {cand.notes.join(" · ")}
+                                                </div>
+                                              )}
+                                            </div>
+                                            {onConfirmSingleTitleSettlement && (
+                                              <button
+                                                type="button"
+                                                className="primary-button"
+                                                style={{ fontSize: "11px", padding: "6px 12px", whiteSpace: "nowrap" }}
+                                                onClick={async () => {
+                                                  await onConfirmSingleTitleSettlement(cand.title.id, record.id);
+                                                  setExpandedBankId(null);
+                                                }}
+                                                title="Concilia este extrato com o título e liquida no ERP"
+                                              >
+                                                ✓ Conciliar &amp; Baixar Título
+                                              </button>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* LANÇAMENTOS DE CONTA-CORRENTE OMIE */}
+                                {candidates.length > 0 && (
+                                  <div>
+                                    <div style={{ fontSize: "11px", color: "var(--muted)", marginBottom: "8px" }}>
+                                      Candidatos de conta-corrente Omie (valor, data, documento e descrição). A seleção carrega o par para conciliação auditada.
+                                    </div>
+                                    <div style={{ display: "grid", gap: "8px" }}>
+                                      {candidates.map((candidate) => (
+                                        <div
+                                          key={candidate.omieRecord.id}
+                                          style={{
+                                            display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap",
+                                            padding: "8px 10px", border: "1px solid var(--line)", borderRadius: "6px", background: "var(--surface)"
+                                          }}
+                                        >
+                                          <div style={{ minWidth: 0, flex: 1 }}>
+                                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                              <strong style={{ fontSize: "12px" }}>{formatCurrency(candidate.omieRecord.amount)}</strong>
+                                              <span style={{ fontSize: "11px", color: "var(--muted)" }}>{formatDatePtBr(candidate.omieRecord.date)}</span>
+                                              {candidate.amountDifference !== 0 && (
+                                                <span className="badge badge-blue">dif. {formatCurrency(candidate.amountDifference)}</span>
+                                              )}
+                                              <span className="badge badge-green" title="Score de similaridade (0-130)">{candidate.score} pts</span>
+                                            </div>
+                                            <div style={{ fontSize: "11px", marginTop: "4px" }}>
+                                              {candidate.omieRecord.description}
+                                              {candidate.omieRecord.documentNumber && (
+                                                <span style={{ color: "var(--muted)" }}> · doc {candidate.omieRecord.documentNumber}</span>
+                                              )}
+                                            </div>
+                                            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
+                                              {candidate.evidence.map((item) => (
+                                                <span key={item} style={{ fontSize: "10px", color: "var(--muted)", border: "1px solid var(--line)", borderRadius: "4px", padding: "1px 6px" }}>{item}</span>
+                                              ))}
+                                            </div>
+                                          </div>
+                                          <button
+                                            type="button"
+                                            className="secondary-button"
+                                            onClick={() => {
+                                              setSelectedBankId(record.id);
+                                              setSelectedOmieId(candidate.omieRecord.id);
+                                              setExpandedBankId(null);
+                                            }}
+                                          >
+                                            Selecionar par
+                                          </button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
                               </td>
                             </tr>
                           )}

@@ -802,6 +802,46 @@ export function useOperationalWorkspace({
     }
   }
 
+  async function handleConfirmSingleTitleSettlement(titleId: string, statementRecordId?: string) {
+    if (!canApproveBatchSettlement(membershipRole)) {
+      setNotice("Ação bloqueada: somente Owner ou Admin pode confirmar baixas.");
+      return;
+    }
+    const targetTitle = titles.find((t) => t.id === titleId);
+    if (!targetTitle) return;
+
+    const match = matches.find((m) => m.title.id === titleId);
+    const stRecord = match?.statementRecord || filteredRecords.find((r) => r.id === statementRecordId);
+    const paidAmount = stRecord ? Math.abs(stRecord.amount) : (targetTitle.balance ?? targetTitle.amount);
+    const settlementDate = stRecord?.date || new Date().toISOString().slice(0, 10);
+
+    const settlement = {
+      receivableTitleId: targetTitle.id,
+      documentNumber: targetTitle.documentNumber,
+      customerName: targetTitle.customerName,
+      amount: paidAmount,
+      settlementDate,
+      sourceRecordId: stRecord?.id,
+      observation: "Baixa conciliada via Mesa Integrada de Conciliação Bancária"
+    };
+
+    try {
+      const response = await fetch(`/api/settlements?organizationId=${encodeURIComponent(organizationId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settlements: [settlement] })
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Falha ao persistir baixa.");
+      setNotice(`Título ${targetTitle.documentNumber} (${targetTitle.customerName}) baixado e conciliado com sucesso.`);
+      setTitles((curr) =>
+        curr.map((t) => (t.id === titleId ? { ...t, status: "baixado" as const, paidAmount, settlementDate } : t))
+      );
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Falha ao persistir baixa.");
+    }
+  }
+
   async function handleImportProofsFileData(file: File) {
     try {
       const text = await file.text();
@@ -996,7 +1036,7 @@ export function useOperationalWorkspace({
     handleLoadOperationalMdsData, handleExportBatchSettlement,
     handleExportBlindageReport, handleParseWhatsApp, handleExportOmieSalesOrders,
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
-    handleConfirmSettlementInSession, handleFile, handleImportProofsFileData,
+    handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,
     handleImportTitlesFileData, handleLoadSampleProofs, handleLogoUploadFile,
     handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles
   };
