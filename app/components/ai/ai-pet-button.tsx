@@ -47,10 +47,11 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
     if (!hasSeen) {
       setIsFirstVisit(true);
       // Mark as seen after 3 seconds
-      setTimeout(() => {
+      const timeoutId = window.setTimeout(() => {
         localStorage.setItem("pet-first-visit", "true");
         setIsFirstVisit(false);
       }, 3000);
+      return () => window.clearTimeout(timeoutId);
     }
   }, []);
 
@@ -99,11 +100,18 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
   }, [organizationId, supabase]);
 
   const handleClick = () => {
-    if (unreadCount > 0) {
-      setIsNotificationsOpen(true);
-    } else {
-      setIsMenuOpen(!isMenuOpen);
+    if (isNotificationsOpen) {
+      setIsNotificationsOpen(false);
+      return;
     }
+
+    if (unreadCount > 0) {
+      setIsMenuOpen(false);
+      setIsNotificationsOpen(true);
+      return;
+    }
+
+    setIsMenuOpen((open) => !open);
   };
 
   const handleFeedback = () => {
@@ -194,6 +202,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
           arriving={isFirstVisit}
           label={accessibleName}
           expanded={isMenuOpen || isNotificationsOpen}
+          controls={isNotificationsOpen ? "rubi-notifications-panel" : "rubi-actions-panel"}
           badgeCount={unreadCount}
           onClick={handleClick}
           onHoverChange={setIsHovered}
@@ -202,7 +211,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
 
         {/* Menu */}
         {isMenuOpen && (
-          <div className="rs-rubi-menu" role="group" aria-label="Ações da Rubi">
+          <div id="rubi-actions-panel" className="rs-rubi-menu" role="group" aria-label="Ações da Rubi">
             <div
               style={{
                 padding: "12px 16px",
@@ -329,7 +338,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
 
         {/* Notifications Panel */}
         {isNotificationsOpen && (
-          <div className="rs-rubi-notices" role="group" aria-label="Avisos da Rubi">
+          <div id="rubi-notifications-panel" className="rs-rubi-notices" role="group" aria-label="Avisos da Rubi">
             <div
               style={{
                 padding: "12px 16px",
