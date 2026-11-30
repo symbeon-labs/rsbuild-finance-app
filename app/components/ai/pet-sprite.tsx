@@ -135,6 +135,7 @@ interface RubiFaceButtonProps {
   arriving?: boolean;
   label: string;
   expanded?: boolean;
+  controls?: string;
   badgeCount?: number;
   onClick?: () => void;
   onHoverChange?: (hovered: boolean) => void;
@@ -147,6 +148,7 @@ export const RubiFaceButton = forwardRef<HTMLButtonElement, RubiFaceButtonProps>
   arriving = false,
   label,
   expanded = false,
+  controls,
   badgeCount = 0,
   onClick,
   onHoverChange,
@@ -165,7 +167,7 @@ export const RubiFaceButton = forwardRef<HTMLButtonElement, RubiFaceButtonProps>
       ].filter(Boolean).join(" ")}
       aria-label={label}
       aria-expanded={expanded}
-      aria-haspopup="true"
+      aria-controls={controls}
       onClick={onClick}
       onMouseEnter={() => onHoverChange?.(true)}
       onMouseLeave={() => onHoverChange?.(false)}
