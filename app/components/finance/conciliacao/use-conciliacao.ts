@@ -453,6 +453,8 @@ export function useConciliacao(props: ConciliacaoViewProps) {
 
   return {
     author,
+    bankRecords,
+    omieRecords,
     selectedTab, setSelectedTab,
     selectedBankId, setSelectedBankId,
     selectedOmieId, setSelectedOmieId,

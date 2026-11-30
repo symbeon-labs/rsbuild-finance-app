@@ -8,7 +8,7 @@ import type { ConciliacaoCtx } from "./use-conciliacao";
 
 export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const {
-    author, batchQueue, searchQuery, setSearchQuery,
+    author, bankRecords, omieRecords, batchQueue, searchQuery, setSearchQuery,
     directionFilter, setDirectionFilter, sortBy, setSortBy,
     selectedBankAccountFilter, setSelectedBankAccountFilter,
     filteredUnmatchedBank, unmatchedBank, suggestionsByBankId,
@@ -27,8 +27,45 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
             Selecione uma linha do extrato bancário e uma do Omie ERP para realizar a reconciliação manual com justificativa registrada.
           </p>
           {batchQueue.length > 0 && (
-            <div className="inline-note" role="status" style={{ marginBottom: 16 }}>
-              Lote recebido do Centro de Operações: <strong>{batchQueue.length} movimentação(ões) pendente(s)</strong>. A conciliação continua individual: confira o par Omie, registre a justificativa e confirme cada decisão. O próximo item será selecionado após cada confirmação.
+            <div className="panel" style={{ marginBottom: 16, padding: 16, border: "1px solid var(--border)" }}>
+              <div className="inline-note" role="status" style={{ marginBottom: 12 }}>
+                Lote recebido do Centro de Operações: <strong>{batchQueue.length} movimentação(ões) pendente(s)</strong>. A fila preserva os itens selecionados e avança após cada confirmação individual.
+              </div>
+              <div style={{ display: "grid", gap: 8 }}>
+                <strong style={{ fontSize: 13 }}>Fila de movimentações do lote</strong>
+                {batchQueue.map((id, index) => {
+                  const record = bankRecords.find((item) => item.id === id);
+                  if (!record) return null;
+                  const active = selectedBankId === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedBankId(id);
+                        setSelectedOmieId(null);
+                        setManualJustification("");
+                      }}
+                      aria-pressed={active}
+                      className={active ? "tab-active" : "tab"}
+                      style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 12px", textAlign: "left", border: active ? "1px solid var(--primary)" : "1px solid var(--border)", borderRadius: 8 }}
+                    >
+                      <span style={{ minWidth: 0 }}>
+                        <strong>{index + 1}. {record.description}</strong>
+                        <small style={{ display: "block", color: "var(--muted)", marginTop: 3 }}>{record.date} · {record.bankName || record.source || "Origem não identificada"}</small>
+                      </span>
+                      <strong style={{ whiteSpace: "nowrap" }}>{formatCurrency(record.amount)}</strong>
+                    </button>
+                  );
+                })}
+              </div>
+              {omieRecords.length === 0 && (
+                <div role="status" style={{ marginTop: 12, padding: 12, borderRadius: 8, background: "var(--surface-muted, rgba(0,0,0,.04))" }}>
+                  <strong>Próxima etapa: carregar os lançamentos do Omie.</strong>
+                  <p style={{ margin: "4px 0 0", fontSize: 12 }}>A fila bancária já foi recebida. Para comparar e concluir a conciliação, importe o CSV de movimentos do Omie pelo botão “Importar lançamentos Omie” no cabeçalho desta tela. Nenhuma movimentação será alterada até você confirmar uma decisão com justificativa.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
