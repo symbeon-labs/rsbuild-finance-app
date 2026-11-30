@@ -126,7 +126,7 @@ export async function POST(request: Request) {
     }, { status: 422 });
   }
 
-  const parsed = file.name.toLowerCase().endsWith(".ofx") ? parseOfx(sourceText, file.name) : parseCsv(sourceText);
+  const parsed = file.name.toLowerCase().endsWith(".ofx") ? parseOfx(sourceText, file.name) : parseCsv(sourceText, file.name);
   if (parsed.errors.length || !parsed.records.length || parsed.records.length > MAX_RECORDS) {
     return NextResponse.json({
       error: "source_parse_failed",

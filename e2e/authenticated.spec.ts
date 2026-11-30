@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+
+const email = process.env.E2E_EMAIL;
+const password = process.env.E2E_PASSWORD;
+
+test.describe("fluxos autenticados", () => {
+  test.skip(!email || !password, "E2E_EMAIL/E2E_PASSWORD não configurados");
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/login");
+    await page.locator('input[name="email"]').fill(email!);
+    await page.locator('input[name="password"]').fill(password!);
+    await page.locator("button.login-submit").click();
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
+  });
+
+  test("workspace carrega sidebar, pet e saudação", async ({ page }) => {
+    await expect(page.locator(".sidebar")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Assistente RSBUILD" })).toBeVisible();
+    await expect(page.locator(".main-area")).toBeVisible();
+  });
+
+  test("pet abre menu de ações", async ({ page }) => {
+    await page.getByRole("button", { name: "Assistente RSBUILD" }).click();
+    await expect(page.getByText(/guias|tour|feedback/i).first()).toBeVisible({ timeout: 10_000 });
+  });
+
+  test("navegação pela sidebar troca de seção", async ({ page }) => {
+    const sidebar = page.locator(".sidebar");
+    const firstNavItem = sidebar.locator("button, a").filter({ hasText: /visão geral|workspace/i }).first();
+    if (await firstNavItem.count()) {
+      await firstNavItem.click();
+      await expect(page).toHaveURL(/tab=/);
+    }
+  });
+});

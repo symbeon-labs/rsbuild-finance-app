@@ -9,6 +9,7 @@ import { generateErpCsv, type ErpFormat } from "@/lib/erp-export";
 import { ErpExportSettings } from "./erp-export-settings";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
+import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
 
 interface MovimentacoesViewProps {
   records: FinancialRecord[];
@@ -128,6 +129,17 @@ export function MovimentacoesView({
           </button>
         </div>
       </div>
+
+      <PageHelpBanner
+        storageKey="movimentacoes"
+        title="Guia Operacional: Consulta e Gestão de Movimentações"
+        tips={[
+          "Utilize os filtros combinados de instituição, categoria e período para refinar os lançamentos financeiros.",
+          "Consulte o código de rastreabilidade pericial completo em cada linha (ID RSBUILD, FITID bancário e Lote).",
+          "Movimentações com status 'pendente' aguardam conciliação bancária contra os títulos do ERP.",
+          "Exporte o lote padronizado em OFX ou Excel para conciliação contábil externa ou Omie."
+        ]}
+      />
 
       <section className="panel movements-panel">
         <div className="table-toolbar movements-toolbar">

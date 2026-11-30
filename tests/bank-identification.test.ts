@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveBankIdentity, resolveImportSourceIdentity } from "../lib/bank-identification";
-import { identifyBank, parseOfx } from "../lib/finance";
+import { identifyBank, parseCsv, parseOfx } from "../lib/finance";
 
 test("resolves known Brazilian bank codes without losing the original identifier", () => {
   const result = resolveBankIdentity({ bankId: "0341", accountId: "123", accountType: "CHECKING" });
@@ -161,4 +161,50 @@ test("parseOfx identifica banco pelo nome do arquivo quando BANKID e ORG estão 
   assert.equal(parsed.records.length, 1);
   assert.equal(parsed.records[0].bankName, "Itaú Unibanco");
   assert.equal(parsed.records[0].bankCode, "0341");
+});
+
+test("parseCsv identifica banco pelo nome do arquivo ou cabeçalho e preenche metadata", () => {
+  const csvContent = [
+    "Data;Descrição;Valor;Tipo",
+    "01/11/2026;PIX RECEBIDO CLIENTE;500,00;Entrada"
+  ].join("\n");
+
+  // Pelo nome do arquivo
+  const parsedNubank = parseCsv(csvContent, "extrato_nubank_novembro.csv");
+  assert.equal(parsedNubank.errors.length, 0);
+  assert.equal(parsedNubank.records.length, 1);
+  assert.equal(parsedNubank.metadata?.bankName, "Nubank");
+  assert.equal(parsedNubank.metadata?.bankId, "0260");
+  assert.equal(parsedNubank.records[0].source, "Nubank");
+  assert.equal(parsedNubank.records[0].bankCode, "0260");
+
+  const parsedSantander = parseCsv(csvContent, "santander_extrato_pj.csv");
+  assert.equal(parsedSantander.metadata?.bankName, "Santander");
+  assert.equal(parsedSantander.metadata?.bankId, "0033");
+
+  // Sem nome de arquivo, preserva fallback neutro
+  const parsedGeneric = parseCsv(csvContent);
+  assert.equal(parsedGeneric.metadata, undefined);
+  assert.equal(parsedGeneric.records[0].source, "Importação CSV");
+});
+
+test("Catálogo COMPE ampliado: resolve bancos adicionais de investimento, digitais e estaduais", () => {
+  // Banco do Brasil
+  assert.equal(resolveBankIdentity({ bankId: "001" }).institutionName, "Banco do Brasil");
+  // Caixa
+  assert.equal(resolveBankIdentity({ bankId: "104" }).institutionName, "Caixa Econômica Federal");
+  // Bradesco
+  assert.equal(resolveBankIdentity({ bankId: "237" }).institutionName, "Bradesco");
+  // BTG Pactual
+  assert.equal(resolveBankIdentity({ bankId: "208" }).institutionName, "BTG Pactual");
+  // C6 Bank
+  assert.equal(resolveBankIdentity({ bankId: "336" }).institutionName, "C6 Bank");
+  // Banco Master
+  assert.equal(resolveBankIdentity({ bankId: "243" }).institutionName, "Banco Master");
+  // Banrisul
+  assert.equal(resolveBankIdentity({ bankId: "041" }).institutionName, "Banrisul");
+  // Cresol
+  assert.equal(resolveBankIdentity({ bankId: "133" }).institutionName, "Cresol Confederação");
+  // Unicred
+  assert.equal(resolveBankIdentity({ bankId: "136" }).institutionName, "Unicred do Brasil");
 });

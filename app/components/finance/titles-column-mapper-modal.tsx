@@ -308,6 +308,20 @@ export function TitlesColumnMapperModal({
           <div style={{ fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}>
             Prévia das primeiras linhas ({previewResult.titles.length} título(s) válido(s) reconhecido(s))
           </div>
+          <div role="status" aria-live="polite" style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8, fontSize: 12 }}>
+            <span><strong>{previewResult.diagnostics.validRows}</strong> válidos</span>
+            <span>·</span>
+            <span><strong>{previewResult.diagnostics.rejectedRows}</strong> rejeitados</span>
+            <span>·</span>
+            <span><strong>{previewResult.diagnostics.aggregateRows}</strong> totalizadores ignorados</span>
+            {previewResult.diagnostics.invalidValueRows > 0 && <span>· {previewResult.diagnostics.invalidValueRows} com valor inválido</span>}
+            {previewResult.diagnostics.invalidDateRows > 0 && <span>· {previewResult.diagnostics.invalidDateRows} com data inválida</span>}
+          </div>
+          {previewResult.errors.length > 0 && (
+            <div style={{ padding: "8px 10px", marginBottom: 8, borderRadius: 6, background: "rgba(220, 38, 38, .08)", color: "var(--red, #DC2626)", fontSize: 12 }}>
+              {previewResult.errors.slice(0, 4).map((error, index) => <div key={index}>{error}</div>)}
+            </div>
+          )}
           <div className="table-wrap" style={{ maxHeight: "190px", overflow: "auto", border: "1px solid var(--line)", borderRadius: "8px" }}>
             <table>
               <thead>

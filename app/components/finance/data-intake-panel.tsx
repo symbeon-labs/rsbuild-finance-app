@@ -49,6 +49,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [reviewingId, setReviewingId] = useState("");
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -66,6 +67,36 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
   }, [organizationId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  async function reviewDocument(documentId: string, status: "under_review" | "accepted" | "rejected") {
+    setReviewingId(documentId);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/data-intake/${encodeURIComponent(documentId)}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, status })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const messages: Record<string, string> = {
+          invalid_document_transition: "O documento mudou de estado. Atualize a lista e tente novamente.",
+          document_not_found: "Documento não encontrado nesta organização.",
+          insufficient_role: "Seu perfil não permite revisar documentos.",
+          organization_access_denied: "Você não tem acesso a esta organização."
+        };
+        throw new Error(messages[payload.error] || payload.message || payload.error || "Não foi possível atualizar a revisão.");
+      }
+      setNotice(status === "under_review" ? "Documento encaminhado para análise." : status === "accepted" ? "Documento aceito." : "Documento rejeitado.");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Falha ao atualizar documento.");
+    } finally {
+      setReviewingId("");
+    }
+  }
+
 
   async function upload(file?: File) {
     if (!file) return;
@@ -204,6 +235,24 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
                 </span>
                 {document.description && <span style={{ display: "block", marginTop: 3, color: "var(--muted)", fontSize: 10 }}>{document.description}</span>}
                 <span style={{ display: "block", marginTop: 3, color: "var(--muted)", fontSize: 9 }}>SHA-256: {document.file_sha256.slice(0, 16)}… · {STATUS[document.status]}</span>
+                {canWrite && document.status !== "accepted" && document.status !== "rejected" && (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
+                    {document.status === "received" ? (
+                      <button type="button" className="secondary-button" disabled={reviewingId === document.id} onClick={() => void reviewDocument(document.id, "under_review")}>
+                        {reviewingId === document.id ? "Atualizando…" : "Iniciar análise"}
+                      </button>
+                    ) : (
+                      <>
+                        <button type="button" className="primary-button" disabled={reviewingId === document.id} onClick={() => void reviewDocument(document.id, "accepted")}>
+                          {reviewingId === document.id ? "Atualizando…" : "Aceitar"}
+                        </button>
+                        <button type="button" className="secondary-button" disabled={reviewingId === document.id} onClick={() => void reviewDocument(document.id, "rejected")}>
+                          Rejeitar
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
               <a
                 className="secondary-button"

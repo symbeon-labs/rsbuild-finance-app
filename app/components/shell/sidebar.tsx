@@ -185,9 +185,9 @@ export function Sidebar({
               alt={companyName}
               className="brand-logo-img"
               onError={(event) => {
-                const fallback = currentOrgId === "hub_acai_qa"
+                const fallback = currentOrgId === "hub_acai" || currentOrgId === "hub_acai_qa"
                   ? "/branding/qa/hub_a%C3%A7ai.png"
-                  : currentOrgId === "mundo_sabor_qa"
+                  : currentOrgId === "mundo_sabor" || currentOrgId === "mundo_sabor_qa"
                     ? "/branding/qa/mundo_do_sabor.png"
                     : "/brand/rsbuild-logo-primary.svg";
                 const image = event.currentTarget;
@@ -271,7 +271,7 @@ export function Sidebar({
         {currentModuleConfig.menuLabel}
       </div>}
 
-      <nav className="nav-list" aria-label="Navegação principal">
+      <nav className="nav-list" aria-label="Navegação principal" tabIndex={0}>
         {navItems.map((item, index) => {
           const showGroupLabel =
             isRsbuildWorkspace &&
@@ -283,7 +283,9 @@ export function Sidebar({
                 <div className="nav-group-label">{NAV_GROUP_LABELS[item.group!]}</div>
               )}
               <button
+                type="button"
                 className={section === item.id ? "nav-item active" : "nav-item"}
+                aria-current={section === item.id ? "page" : undefined}
                 onClick={() => onSelectSection(item.id)}
               >
                 <span className="nav-icon"><RsbuildIcon name={item.icon} size={19} tone={section === item.id ? "accent" : "secondary"} /></span>

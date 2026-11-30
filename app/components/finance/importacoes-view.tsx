@@ -6,6 +6,7 @@ import { RecordTable } from "./common";
 import { DataIntakePanel } from "./data-intake-panel";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
+import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
 
 interface ImportacoesViewProps {
   organizationId: string;
@@ -92,6 +93,17 @@ export function ImportacoesView({
           <p>Carregue extratos e revise os registros antes de adicioná-los.</p>
         </div>
       </div>
+
+      <PageHelpBanner
+        storageKey="importacoes"
+        title="Guia Operacional: Importação e Validação de Extratos"
+        tips={[
+          "Carregue extratos bancários em formato OFX ou planilhas CSV de qualquer instituição (Itaú, Safra, Bradesco, etc.).",
+          "O RSBUILD reconhece automaticamente o banco emissor, conta e saldo a partir dos metadados oficiais do arquivo.",
+          "Confira a prévia de lançamentos antes de confirmar — nenhum registro é gravado sem aprovação explícita.",
+          "Após a confirmação, as movimentações são roteadas para conciliação contra os títulos e lançamentos do ERP."
+        ]}
+      />
 
       <section className="panel import-panel">
         <div className="upload-zone">

@@ -329,3 +329,37 @@ test("Importação financeira: CSV preserva TOTAL BRASIL, reconhece banco e esta
   assert.equal(result.titles[0].paidAmount, 1000);
   assert.equal(result.titles[0].status, "parcial");
 });
+
+test("Conciliação Híbrida: matchTitlesWithRecords vincula títulos abertos com extratos bancários para exibição na conciliação", () => {
+  const titles: ReceivableTitle[] = [
+    {
+      id: "rec-1",
+      documentNumber: "NF-9988",
+      customerName: "MERCADO POPULAR LTDA",
+      amount: 1500.0,
+      dueDate: "2026-11-28",
+      category: "receivable",
+      status: "pendente"
+    }
+  ];
+
+  const bankRecords: FinancialRecord[] = [
+    {
+      id: "bk-rec-1",
+      date: "2026-11-28",
+      amount: 1500.0,
+      direction: "entrada",
+      category: "Recebimento",
+      status: "pendente",
+      description: "PIX RECEB MERCADO POPULAR NF 9988",
+      bankName: "Itaú Unibanco",
+      source: "OFX Itaú"
+    }
+  ];
+
+  const matches = matchTitlesWithRecords(titles, bankRecords);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].suggestedStatus, "pronto_para_baixa");
+  assert.equal(matches[0].statementRecord?.id, "bk-rec-1");
+  assert.equal(matches[0].title.documentNumber, "NF-9988");
+});
