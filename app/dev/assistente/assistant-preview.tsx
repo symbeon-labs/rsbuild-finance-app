@@ -11,6 +11,29 @@ import {
 } from "@/lib/assistant-motion";
 
 type Scenario = "idle" | "attention" | "arrive" | "menu" | "listen";
+type Mark = "ok" | "bad";
+
+const INTERACTIONS: {
+  id: string;
+  label: string;
+  hint: string;
+  state: AssistantState;
+  className?: string;
+  badge?: number;
+  mark?: Mark;
+}[] = [
+  { id: "normal", label: "Repouso", hint: "Estado base", state: "idle" },
+  { id: "hover", label: "Hover", hint: "Brilho mais forte", state: "confident", className: "is-hover" },
+  { id: "press", label: "Pressão", hint: "Toque", state: "confident", className: "is-pressed" },
+  { id: "blink", label: "Piscar", hint: "Quadro do piscar", state: "idle", className: "rs-rubi-force-blink" },
+  { id: "loading", label: "Carregando", hint: "Pontos em giro", state: "analyzing" },
+  { id: "success", label: "Sucesso", hint: "Selo verde", state: "happy", mark: "ok" },
+  { id: "error", label: "Erro", hint: "Selo vermelho", state: "error", mark: "bad" },
+  { id: "notice", label: "Notificação", hint: "Selo laranja", state: "idle", className: "has-unread", badge: 1 },
+  { id: "pulse", label: "Pulso", hint: "Chamada de atenção", state: "attention", className: "is-attention" },
+  { id: "unread", label: "Não lidos", hint: "Como no produto", state: "attention", className: "has-unread is-attention", badge: 2 },
+  { id: "exit", label: "Saída", hint: "Encerramento", state: "happy", className: "is-exit" }
+];
 
 const SCENARIOS: { id: Scenario; label: string }[] = [
   { id: "idle", label: "Repouso" },
@@ -56,7 +79,7 @@ export function AssistantPreview() {
     <main className={reduced ? "rs-rubi-preview rs-rubi-force-reduce" : "rs-rubi-preview"}>
       <h1>Rubi</h1>
       <p className="rs-rubi-preview-lead">
-        A Rubi é a assistente contextual da RSBUILD. Prévia local com dados fictícios, para ver repouso, atenção, chegada, menu e escuta nos temas claro e escuro.
+        A Rubi é a assistente contextual da RSBUILD. Prévia local com dados fictícios, para ver repouso, atenção, chegada, menu e escuta nos temas claro e escuro. A folha abaixo isola cada expressão.
       </p>
 
       <div className="rs-rubi-controls">
@@ -94,15 +117,55 @@ export function AssistantPreview() {
         />
       </div>
 
-      <section className="rs-rubi-gallery" aria-label="Estados da Rubi">
-        {ASSISTANT_STATES.map((item) => (
-          <article key={item} className="rs-rubi-card">
-            <RubiSprite state={item} />
-            <strong>{ASSISTANT_STATE_LABELS[item]}</strong>
-          </article>
-        ))}
-      </section>
+      <div className="rs-rubi-sheet">
+        <h2>Expressões</h2>
+        <p className="rs-rubi-preview-lead">
+          Rosto só com olhos. O humor vem do formato — arco, aberto, traço ou X — e de um glifo pequeno. Sem sobrancelha e sem boca.
+        </p>
+        <section className="rs-rubi-gallery" aria-label="Estados da Rubi">
+          {ASSISTANT_STATES.map((item) => (
+            <article key={item} className="rs-rubi-card" data-rubi-state={item}>
+              <RubiSprite state={item} />
+              <strong>{ASSISTANT_STATE_LABELS[item]}</strong>
+            </article>
+          ))}
+        </section>
+
+        <h2>Interações</h2>
+        <p className="rs-rubi-preview-lead">
+          O botão no produto combina repouso, surpresa na primeira visita, alegre com o menu, atenção com avisos não lidos, confiante no hover e ouvindo com o painel aberto. Sucesso, erro e carregando aparecem aqui como linguagem visual, sem fluxo novo.
+        </p>
+        <section className="rs-rubi-gallery" aria-label="Interações da Rubi">
+          {INTERACTIONS.map((item) => (
+            <article key={item.id} className="rs-rubi-card rs-rubi-card-pose" data-rubi-pose={item.id}>
+              <div className={["rs-rubi-button", item.className].filter(Boolean).join(" ")} aria-hidden="true">
+                <span className="rs-rubi-ring" />
+                <RubiSprite state={item.state} />
+                {item.badge ? <span className="rs-rubi-badge">{item.badge}</span> : null}
+                {item.mark ? <PoseMark tone={item.mark} /> : null}
+              </div>
+              <strong>{item.label}</strong>
+              <em>{item.hint}</em>
+            </article>
+          ))}
+        </section>
+      </div>
     </main>
+  );
+}
+
+function PoseMark({ tone }: { tone: Mark }) {
+  const isOk = tone === "ok";
+  return (
+    <span className={isOk ? "rs-rubi-mark rs-rubi-mark-ok" : "rs-rubi-mark rs-rubi-mark-bad"}>
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+        {isOk ? (
+          <path d="M2.2 6.2 4.7 8.7 9.8 3.4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        ) : (
+          <path d="M3 3 9 9M9 3 3 9" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+        )}
+      </svg>
+    </span>
   );
 }
 

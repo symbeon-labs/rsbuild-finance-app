@@ -106,6 +106,18 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
   assert.match(sprite, /#17181B/);
   assert.match(sprite, /#B5583C/);
   assert.match(sprite, /#C2694A/);
+  assert.match(sprite, /rs-rubi-eyes-joy/);
+  assert.match(sprite, /rs-rubi-eyes-wide/);
+  assert.match(sprite, /rs-rubi-eyes-x/);
+  assert.match(sprite, /rs-rubi-glyph-spin/);
+  assert.match(sprite, /rs-rubi-glyph-waves/);
+  assert.match(sprite, /rs-rubi-glyph-code/);
+  assert.match(sprite, /rs-rubi-eye-blink/);
+  assert.doesNotMatch(sprite, /rs-rubi-brow|rs-rubi-mouth/);
+  assert.match(css, /rs-rubi-halo-hot/);
+  assert.match(css, /@keyframes rs-rubi-spin/);
+  assert.match(css, /@keyframes rs-rubi-wave/);
+  assert.match(css, /rs-rubi-force-blink \.rs-rubi-eye-blink/);
   const button = source("app/components/ai/ai-pet-button.tsx");
   assert.match(button, /window\.clearTimeout\(timeoutId\)/);
   assert.match(button, /if \(isNotificationsOpen\)/);
