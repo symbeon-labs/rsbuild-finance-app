@@ -171,8 +171,42 @@
 }
 
 .rs-rubi-eye-blink {
-  /* Base do #169: um piscar de ~200 ms a cada 1,2 s, com folgas irregulares. */
-  animation: rs-rubi-blink 4.8s linear infinite;
+  /* Os dois olhos compartilham o mesmo ciclo: um piscar curto a cada 3 s. */
+  animation: rs-rubi-blink 3s linear infinite;
+}
+
+@property --rubi-spin {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+@property --rubi-lift {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --rubi-gx {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --rubi-gy {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+.rs-rubi-pirouette {
+  transform-box: view-box;
+  transform-origin: 48px 48px;
+  animation: rs-rubi-pirouette 12s linear infinite;
+}
+
+.rs-rubi-eye-gaze {
+  animation: rs-rubi-glance 12s linear infinite;
 }
 
 .rs-rubi-eye-scale {
@@ -213,6 +247,18 @@
 .rs-rubi-eyes-joy { stroke-width: 2.7px; }
 .rs-rubi-eyes-soft { stroke-width: 2.5px; }
 .rs-rubi-eyes-calm { stroke-width: 2.4px; }
+
+.rs-rubi-smile {
+  fill: none;
+  stroke: #E8B39A;
+  stroke-width: 1.65px;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.rs-rubi[data-state="idle"] .rs-rubi-smile {
+  opacity: 0.92;
+}
 
 .rs-rubi-eyes-shut {
   fill: #E7A88A;
@@ -265,8 +311,13 @@
   transform: scaleY(0.62);
 }
 
+.rs-rubi[data-state="idle"] .rs-rubi-pirouette {
+  transform: translateY(var(--rubi-lift)) rotate(var(--rubi-spin));
+}
+
 .rs-rubi[data-state="idle"] .rs-rubi-eye-gaze {
-  animation: rs-rubi-gaze 7.3s ease-in-out infinite;
+  transform: translate(var(--rubi-gx), var(--rubi-gy));
+  transition: none;
 }
 
 .rs-rubi[data-state="thinking"] .rs-rubi-eye-gaze {
@@ -446,23 +497,49 @@
 }
 
 @keyframes rs-rubi-blink {
-  0%,
-  11.04%, 16.46%,
-  38.96%, 44.38%,
-  61.25%, 66.67%,
-  91.88%, 97.29%,
-  100% { transform: scaleY(1); }
-  11.67%, 15.83%,
-  39.58%, 43.75%,
-  61.88%, 66.04%,
-  92.5%, 96.67% { transform: scaleY(0.12); }
+  0%, 7%, 15%, 100% { transform: scaleY(1); }
+  10%, 12% { transform: scaleY(0.12); }
 }
 
-@keyframes rs-rubi-gaze {
-  0%, 100% { transform: translate(0, 0); }
-  34% { transform: translate(1px, 0.35px); }
-  61% { transform: translate(-0.85px, 0.2px); }
-  82% { transform: translate(0.25px, -0.45px); }
+@keyframes rs-rubi-pirouette {
+  0%, 10% {
+    --rubi-spin: 0deg;
+    --rubi-lift: 0px;
+    animation-timing-function: ease-in;
+  }
+  13% {
+    --rubi-spin: 190deg;
+    --rubi-lift: -6px;
+    animation-timing-function: ease-out;
+  }
+  16%, 100% {
+    --rubi-spin: 360deg;
+    --rubi-lift: 0px;
+    animation-timing-function: linear;
+  }
+}
+
+@keyframes rs-rubi-glance {
+  0%, 59.5% {
+    --rubi-gx: 0px;
+    --rubi-gy: 0px;
+    animation-timing-function: ease-in-out;
+  }
+  62% {
+    --rubi-gx: -6.4px;
+    --rubi-gy: 0.35px;
+    animation-timing-function: ease-in-out;
+  }
+  64.2% {
+    --rubi-gx: 6.4px;
+    --rubi-gy: -0.25px;
+    animation-timing-function: ease-in-out;
+  }
+  66.5%, 100% {
+    --rubi-gx: 0px;
+    --rubi-gy: 0px;
+    animation-timing-function: linear;
+  }
 }
 
 @keyframes rs-rubi-attention {
@@ -518,6 +595,7 @@
   .rs-rubi-breathe,
   .rs-rubi-eye-blink,
   .rs-rubi-eye-gaze,
+  .rs-rubi-pirouette,
   .rs-rubi-glyph-spark,
   .rs-rubi-glyph-z,
   .rs-rubi-glyph-spin,
@@ -561,6 +639,7 @@
 .rs-rubi-force-reduce .rs-rubi-breathe,
 .rs-rubi-force-reduce .rs-rubi-eye-blink,
 .rs-rubi-force-reduce .rs-rubi-eye-gaze,
+.rs-rubi-force-reduce .rs-rubi-pirouette,
 .rs-rubi-force-reduce .rs-rubi-glyph-spark,
 .rs-rubi-force-reduce .rs-rubi-glyph-z,
 .rs-rubi-force-reduce .rs-rubi-glyph-spin,

@@ -37,12 +37,12 @@ function Eye({
         <g className="rs-rubi-eye-scale">
           <g className="rs-rubi-eye-blink">
             <g className="rs-rubi-eyes-open">
-              <ellipse rx="7.2" ry="8.6" fill="#C2694A" opacity="0.18" />
-              <ellipse rx="4.15" ry="6.05" fill={`url(#${eyeId})`} />
-              <ellipse cx="-1.15" cy="-2.05" rx="1.35" ry="1.7" fill="#F8E6DE" />
+              <ellipse rx="6.2" ry="6.5" fill="#C2694A" opacity="0.1" />
+              <ellipse rx="4.85" ry="5.15" fill={`url(#${eyeId})`} />
+              <ellipse cx="-0.65" cy="-1.05" rx="0.9" ry="0.95" fill="#F3CDBD" opacity="0.4" />
             </g>
             <g className="rs-rubi-eyes-wide">
-              <circle r="8.2" fill="#C2694A" opacity="0.14" />
+              <circle r="8.2" fill="#B5583C" opacity="0.12" />
               <circle r="7.3" fill="none" stroke="#F0C2A4" strokeWidth="1.8" />
               <circle r="2.85" fill={`url(#${eyeId})`} />
               <circle cx="-0.9" cy="-1" r="0.9" fill="#FFF8F4" />
@@ -133,10 +133,10 @@ export function RubiSprite({ state, className }: RubiSpriteProps) {
           <stop offset="68%" stopColor="#232428" />
           <stop offset="100%" stopColor="#17181B" />
         </radialGradient>
-        <radialGradient id={eyeId} cx="36%" cy="30%" r="72%">
-          <stop offset="0%" stopColor="#F6D2C4" />
-          <stop offset="42%" stopColor="#E08A68" />
-          <stop offset="100%" stopColor="#B5583C" />
+        <radialGradient id={eyeId} cx="38%" cy="34%" r="70%">
+          <stop offset="0%" stopColor="#FBE6DC" />
+          <stop offset="58%" stopColor="#E7A488" />
+          <stop offset="100%" stopColor="#C2694A" />
         </radialGradient>
         <filter id={glowId} x="-70%" y="-70%" width="240%" height="240%" colorInterpolationFilters="sRGB">
           <feGaussianBlur stdDeviation="1.35" />
@@ -150,14 +150,17 @@ export function RubiSprite({ state, className }: RubiSpriteProps) {
 
       <g className="rs-rubi-tilt">
         <g className="rs-rubi-sway">
-          <g className="rs-rubi-breathe">
-            <circle className="rs-rubi-halo" cx="48" cy="48" r="33.2" filter={`url(#${glowId})`} />
-            <circle className="rs-rubi-halo rs-rubi-halo-hot" cx="48" cy="48" r="33.6" filter={`url(#${gradientId}-glow-hot)`} />
-            <circle className="rs-rubi-body" cx="48" cy="48" r="32" fill={`url(#${bodyId})`} />
-            <ellipse cx="39" cy="33" rx="13" ry="7.5" fill="#FFFFFF" opacity="0.08" />
-            <Eye side="l" eyeId={eyeId} />
-            <Eye side="r" eyeId={eyeId} />
-            <Glyphs />
+          <g className="rs-rubi-pirouette">
+            <g className="rs-rubi-breathe">
+              <circle className="rs-rubi-halo" cx="48" cy="48" r="33.2" filter={`url(#${glowId})`} />
+              <circle className="rs-rubi-halo rs-rubi-halo-hot" cx="48" cy="48" r="33.6" filter={`url(#${gradientId}-glow-hot)`} />
+              <circle className="rs-rubi-body" cx="48" cy="48" r="32" fill={`url(#${bodyId})`} />
+              <ellipse cx="39" cy="33" rx="13" ry="7.5" fill="#FFFFFF" opacity="0.08" />
+              <Eye side="l" eyeId={eyeId} />
+              <Eye side="r" eyeId={eyeId} />
+              <path className="rs-rubi-smile" d="M41.2 62.4Q48 66.2 54.8 62.4" />
+              <Glyphs />
+            </g>
           </g>
         </g>
       </g>

@@ -120,7 +120,7 @@ export function AssistantPreview() {
       <div className="rs-rubi-sheet">
         <h2>Expressões</h2>
         <p className="rs-rubi-preview-lead">
-          Rosto só com olhos. O humor vem do formato — arco, aberto, traço ou X — e de um glifo pequeno. Sem sobrancelha e sem boca.
+          Rosto só com olhos, sem sobrancelha. No repouso há um arco curto de sorriso. Nos outros estados o humor vem do formato dos olhos e de um glifo pequeno. Os dois olhos piscam juntos a cada 3 s. A cada 6 s o disco gira no ar ou os olhos olham para os lados, longe do piscar. Com movimento reduzido, o repouso fica parado, com o sorriso.
         </p>
         <section className="rs-rubi-gallery" aria-label="Estados da Rubi">
           {ASSISTANT_STATES.map((item) => (
