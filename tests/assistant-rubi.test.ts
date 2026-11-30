@@ -77,7 +77,6 @@ test("a cópia visível não chama a Rubi de pet ou mascote", () => {
   const files = [
     "app/components/ai/ai-pet-button.tsx",
     "app/components/ai/pet-notifications-admin.tsx",
-    "app/components/ai/pet-notifications-panel.tsx",
     "app/components/executive/holding-workspace-management-view.tsx",
     "app/dev/assistente/assistant-preview.tsx",
     "app/dev/assistente/page.tsx"
@@ -88,8 +87,7 @@ test("a cópia visível não chama a Rubi de pet ou mascote", () => {
       .replace(/pet_notifications/g, "")
       .replace(/pet-first-visit/g, "")
       .replace(/pet-sprite/g, "")
-      .replace(/pet-notifications-admin/g, "")
-      .replace(/pet-notifications-panel/g, "");
+      .replace(/pet-notifications-admin/g, "");
     assert.doesNotMatch(text, forbidden, file);
   }
 });

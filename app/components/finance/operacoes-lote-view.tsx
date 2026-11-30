@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { FinancialRecord } from "@/lib/finance";
+import { batchSelectionIds } from "@/lib/batch-reconciliation-selection";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
 import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
@@ -13,10 +14,15 @@ import {
   statusLabel
 } from "./common";
 
-type Props = { records: FinancialRecord[]; onOpenReconciliation: (recordIds: string[]) => void; canOpenReconciliation: boolean };
+type Props = {
+  records: FinancialRecord[];
+  ledgerRecords?: FinancialRecord[];
+  onOpenReconciliation: (recordIds: string[]) => void;
+  canOpenReconciliation: boolean;
+};
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export function OperacoesLoteView({ records, onOpenReconciliation, canOpenReconciliation }: Props) {
+export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation, canOpenReconciliation }: Props) {
   const [status, setStatus] = useState("pendente");
   const [direction, setDirection] = useState("todos");
   const [query, setQuery] = useState("");
@@ -29,7 +35,11 @@ export function OperacoesLoteView({ records, onOpenReconciliation, canOpenReconc
       .some((value) => String(value ?? "").toLowerCase().includes(query.trim().toLowerCase())))
   ), [records, status, direction, query]);
 
-  const chosen = useMemo(() => records.filter((record) => selected.includes(record.id)), [records, selected]);
+  const selectionRecords = ledgerRecords ?? records;
+  const chosen = useMemo(() => {
+    const ids = new Set(batchSelectionIds(selected, selectionRecords.map((record) => record.id)));
+    return selectionRecords.filter((record) => ids.has(record.id));
+  }, [selectionRecords, selected]);
   const incoming = chosen.filter((record) => record.direction === "entrada").reduce((sum, record) => sum + record.amount, 0);
   const outgoing = chosen.filter((record) => record.direction === "saída").reduce((sum, record) => sum + record.amount, 0);
   const all = filtered.length > 0 && filtered.every((record) => selected.includes(record.id));
@@ -37,7 +47,8 @@ export function OperacoesLoteView({ records, onOpenReconciliation, canOpenReconc
   const hasFilters = Boolean(query.trim() || status !== "pendente" || direction !== "todos");
   const clearFilters = () => { setQuery(""); setStatus("pendente"); setDirection("todos"); };
   const openReconciliation = () => {
-    if (chosen.length && canOpenReconciliation) onOpenReconciliation(chosen.map((record) => record.id));
+    const ids = batchSelectionIds(selected, selectionRecords.map((record) => record.id));
+    if (ids.length && canOpenReconciliation) onOpenReconciliation(ids);
   };
   const toggleAll = () => setSelected((current) => all
     ? current.filter((id) => !filtered.some((record) => record.id === id))
