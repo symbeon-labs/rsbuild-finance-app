@@ -172,17 +172,30 @@ export function Topbar({
             padding: "0 13px",
             marginLeft: "10px",
             borderRadius: "9px",
-            border: "1px solid var(--rsbuild-terracotta, #B5583C)",
-            background: "var(--rsbuild-terracotta-soft, rgba(181, 88, 60, 0.10))",
-            color: "var(--rsbuild-terracotta, #B5583C)",
+            border: "1px solid rgba(43, 44, 46, 0.15)",
+            background: "linear-gradient(135deg, rgba(43, 44, 46, 0.06) 0%, rgba(43, 44, 46, 0.10) 100%)",
+            color: "var(--rsbuild-charcoal, #2B2C2E)",
             cursor: "pointer",
             fontSize: "12px",
             fontWeight: 750,
             letterSpacing: "0.02em",
-            transition: "background 160ms ease, box-shadow 160ms ease, transform 160ms ease"
+            transition: "all 160ms ease",
+            boxShadow: "0 1px 2px rgba(43, 44, 46, 0.08)"
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.borderColor = "var(--rsbuild-charcoal, #2B2C2E)";
+            e.currentTarget.style.background = "linear-gradient(135deg, rgba(43, 44, 46, 0.10) 0%, rgba(43, 44, 46, 0.14) 100%)";
+            e.currentTarget.style.transform = "translateY(-1px)";
+            e.currentTarget.style.boxShadow = "0 2px 4px rgba(43, 44, 46, 0.12)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.borderColor = "rgba(43, 44, 46, 0.15)";
+            e.currentTarget.style.background = "linear-gradient(135deg, rgba(43, 44, 46, 0.06) 0%, rgba(43, 44, 46, 0.10) 100%)";
+            e.currentTarget.style.transform = "translateY(0)";
+            e.currentTarget.style.boxShadow = "0 1px 2px rgba(43, 44, 46, 0.08)";
           }}
         >
-          <RsbuildIcon name="integration" size={17} tone="accent" aria-hidden="true" />
+          <RsbuildIcon name="integration" size={17} tone="primary" aria-hidden="true" />
           <span>WORKSPACES</span>
           <span aria-hidden="true" style={{ fontSize: "13px", lineHeight: 1 }}>⌄</span>
         </button>
