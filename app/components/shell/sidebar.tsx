@@ -185,9 +185,9 @@ export function Sidebar({
               alt={companyName}
               className="brand-logo-img"
               onError={(event) => {
-                const fallback = currentOrgId === "hub_acai_qa"
+                const fallback = currentOrgId === "hub_acai" || currentOrgId === "hub_acai_qa"
                   ? "/branding/qa/hub_a%C3%A7ai.png"
-                  : currentOrgId === "mundo_sabor_qa"
+                  : currentOrgId === "mundo_sabor" || currentOrgId === "mundo_sabor_qa"
                     ? "/branding/qa/mundo_do_sabor.png"
                     : "/brand/rsbuild-logo-primary.svg";
                 const image = event.currentTarget;

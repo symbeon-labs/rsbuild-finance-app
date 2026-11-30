@@ -124,7 +124,7 @@ export const ORGANIZATION_PRESETS: OrganizationPreset[] = [
     id: "mundo_sabor",
     name: "Mundo do Sabor Alimentos",
     tagline: "Indústria & Atacado de Alimentos",
-    logoUrl: "",
+    logoUrl: "/branding/qa/mundo_do_sabor.png",
     badge: "🏭 INDÚSTRIA",
     defaultModule: "finance",
     enabledModules: {

@@ -300,7 +300,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onImportTitlesFile={handleImportTitlesFileData}
               onConfirmSettlementInSession={handleConfirmSettlementInSession}
               onExportBatchSettlement={handleExportBatchSettlement}
-              onLoadOperationalData={handleLoadOperationalMdsData}
+              onLoadOperationalData={organizationSlug.endsWith("_qa") ? handleLoadOperationalMdsData : undefined}
               onSyncOmieTitles={handleSyncOmieTitles}
               isSyncingOmie={isSyncingOmie}
             />
@@ -313,7 +313,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onImportProofsFile={handleImportProofsFileData}
               onExportBlindage={handleExportBlindageReport}
               onConfirmReceipt={handleConfirmReceipt}
-              onLoadSampleProofs={handleLoadSampleProofs}
+              onLoadSampleProofs={organizationSlug.endsWith("_qa") ? handleLoadSampleProofs : undefined}
             />
           )}
           {section === "pedidos-ha" && (
