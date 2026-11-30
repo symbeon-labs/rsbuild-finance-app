@@ -248,8 +248,8 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   // 6. Feedback & Sugestões (RSBUILD Team Only)
   { id: "feedback", label: "Feedback & Sugestões", icon: "document", module: "all", group: "comunicacao" },
 
-  // 7. Notificações do Pet (RSBUILD Team Only)
-  { id: "notificacoes", label: "Notificações Pet", icon: "document", module: "all", group: "comunicacao" },
+  // 7. Avisos da Rubi (equipe RSBUILD)
+  { id: "notificacoes", label: "Notificações da Rubi", icon: "document", module: "all", group: "comunicacao" },
 ];
 
 export const INITIAL_SAMPLE_TITLES: ReceivableTitle[] = [

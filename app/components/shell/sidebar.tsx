@@ -133,8 +133,8 @@ export function Sidebar({
     // A Torre de Controle operacional é de tenants; na RSBUILD a
     // governança vive em Agentes & IA, Auditoria e Acessos
     if (item.id === "torre-controle" && currentOrgId === "rsbuild") return false;
-    // Ferramentas de comunicação interna (feedback admin e notificações do pet)
-    // são exclusivas da equipe RSBUILD — tenants usam o pet para enviar feedback
+    // Ferramentas de comunicação interna (feedback e avisos da Rubi)
+    // são exclusivas da equipe RSBUILD — organizações clientes usam a Rubi para enviar feedback
     if ((item.id === "feedback" || item.id === "notificacoes") && currentOrgId !== "rsbuild") return false;
     // Sandbox só aparece para usuários com acesso confirmado pelo servidor
     if (item.id === "sandbox" && !canAccessSandbox) return false;

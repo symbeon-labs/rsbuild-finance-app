@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
+import { RubiFaceButton } from "@/app/components/ai/pet-sprite";
+import { assistantAccessibleName, resolveAssistantState } from "@/lib/assistant-motion";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 interface AIPetButtonProps {
@@ -28,8 +30,9 @@ interface PetNotification {
 
 export function AIPetButton({ organizationId, currentSection = "workspace", onOpenFeedback, onOpenGuides, onOpenTour }: AIPetButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [eyeBlink, setEyeBlink] = useState(false);
+  const launcherRef = useRef<HTMLButtonElement>(null);
   const [isGuidesModalOpen, setIsGuidesModalOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isFirstVisit, setIsFirstVisit] = useState(false);
@@ -51,14 +54,17 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
     }
   }, []);
 
-  // Eye blinking animation
   useEffect(() => {
-    const interval = setInterval(() => {
-      setEyeBlink(true);
-      setTimeout(() => setEyeBlink(false), 150);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, []);
+    if (!isMenuOpen && !isNotificationsOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setIsMenuOpen(false);
+      setIsNotificationsOpen(false);
+      launcherRef.current?.focus();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isMenuOpen, isNotificationsOpen]);
 
   // Load notifications
   useEffect(() => {
@@ -156,157 +162,47 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
     }
   };
 
-  // Determine pet color based on notifications
-  const petColor = unreadCount > 0 ? "#dc2626" : "#2B2C2E";
-  const petGlow = unreadCount > 0 ? "0 12px 32px rgba(220, 38, 38, 0.5)" : "0 8px 24px rgba(0,0,0,0.3)";
+  const assistantState = resolveAssistantState({
+    isFirstVisit,
+    isNotificationsOpen,
+    isMenuOpen,
+    hasAttention: unreadCount > 0,
+    isEngaged: isHovered || isFocused
+  });
+  const accessibleName = assistantAccessibleName(unreadCount);
+  const showBubble = isFirstVisit || (isHovered && !isMenuOpen && !isNotificationsOpen);
+  const bubbleText = isFirstVisit
+    ? "Oi, eu sou a Rubi"
+    : unreadCount > 0
+      ? `${unreadCount} ${unreadCount === 1 ? "aviso novo" : "avisos novos"}`
+      : "Rubi, assistente contextual";
 
   return (
     <>
-      {/* Pet Container */}
-      <div
-        style={{
-          position: "fixed",
-          bottom: "24px",
-          right: "24px",
-          zIndex: 1000
-        }}
-      >
-        {/* Pet Avatar */}
-        <div
-          role="button"
-          aria-label="Assistente RSBUILD"
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          onClick={handleClick}
-          style={{
-            width: "64px",
-            height: "64px",
-            borderRadius: "50%",
-            background: `linear-gradient(135deg, ${petColor} 0%, #614943 100%)`,
-            border: "3px solid var(--surface)",
-            boxShadow: isHovered ? petGlow : "0 8px 24px rgba(0,0,0,0.3)",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            transition: "all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",
-            transform: isHovered || isFirstVisit ? "scale(1.1)" : "scale(1)",
-            position: "relative",
-            animation: isFirstVisit ? "pet-zoom-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)" : "none"
-          }}
-        >
-          {/* Eyes */}
-          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            <div
-              style={{
-                width: "8px",
-                height: eyeBlink ? "2px" : "8px",
-                borderRadius: "50%",
-                background: isHovered || unreadCount > 0 ? "#FFD700" : "#fff",
-                transition: "all 0.15s ease",
-                boxShadow: isHovered || unreadCount > 0 ? "0 0 8px #FFD700" : "none"
-              }}
-            />
-            <div
-              style={{
-                width: "8px",
-                height: eyeBlink ? "2px" : "8px",
-                borderRadius: "50%",
-                background: isHovered || unreadCount > 0 ? "#FFD700" : "#fff",
-                transition: "all 0.15s ease",
-                boxShadow: isHovered || unreadCount > 0 ? "0 0 8px #FFD700" : "none"
-              }}
-            />
-          </div>
-
-          {/* Mouth */}
-          <div
-            style={{
-              position: "absolute",
-              bottom: "14px",
-              width: "16px",
-              height: "8px",
-              borderBottom: isHovered || unreadCount > 0 ? "2px solid #fff" : "2px solid #D9CCB5",
-              borderRadius: "0 0 8px 8px",
-              transition: "all 0.3s ease"
-            }}
-          />
-
-          {/* Notification Badge */}
-          {unreadCount > 0 && (
-            <div
-              style={{
-                position: "absolute",
-                top: "-4px",
-                right: "-4px",
-                minWidth: "20px",
-                height: "20px",
-                borderRadius: "10px",
-                background: "#dc2626",
-                border: "2px solid var(--surface)",
-                fontSize: "10px",
-                fontWeight: 700,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "white",
-                padding: "0 4px"
-              }}
-            >
-              {unreadCount > 9 ? "9+" : unreadCount}
-            </div>
-          )}
-        </div>
-
-        {/* Speech Bubble */}
-        {isHovered && !isMenuOpen && !isNotificationsOpen && (
-          <div
-            style={{
-              position: "absolute",
-              bottom: "70px",
-              right: "0",
-              background: "var(--surface)",
-              padding: "8px 12px",
-              borderRadius: "12px",
-              boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-              fontSize: "12px",
-              color: "var(--ink)",
-              whiteSpace: "nowrap",
-              animation: "fadeIn 0.2s ease"
-            }}
-          >
-            {unreadCount > 0 ? `${unreadCount} nova(s) notificação(ões)` : "Como posso ajudar?"}
-            <div
-              style={{
-                position: "absolute",
-                bottom: "-6px",
-                right: "20px",
-                width: "0",
-                height: "0",
-                borderLeft: "6px solid transparent",
-                borderRight: "6px solid transparent",
-                borderTop: "6px solid var(--surface)"
-              }}
-            />
+      <div className="rs-rubi-anchor">
+        {showBubble && (
+          <div className="rs-rubi-bubble" aria-hidden="true">
+            {bubbleText}
+            <span className="rs-rubi-bubble-tail" />
           </div>
         )}
 
+        <RubiFaceButton
+          ref={launcherRef}
+          state={assistantState}
+          attention={assistantState === "attention"}
+          arriving={isFirstVisit}
+          label={accessibleName}
+          expanded={isMenuOpen || isNotificationsOpen}
+          badgeCount={unreadCount}
+          onClick={handleClick}
+          onHoverChange={setIsHovered}
+          onFocusChange={setIsFocused}
+        />
+
         {/* Menu */}
         {isMenuOpen && (
-          <div
-            style={{
-              position: "absolute",
-              bottom: "75px",
-              right: "0",
-              background: "var(--surface)",
-              border: "1px solid var(--line)",
-              borderRadius: "12px",
-              boxShadow: "0 8px 32px rgba(0,0,0,0.2)",
-              minWidth: "220px",
-              overflow: "hidden",
-              animation: "slideUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)"
-            }}
-          >
+          <div className="rs-rubi-menu" role="group" aria-label="Ações da Rubi">
             <div
               style={{
                 padding: "12px 16px",
@@ -317,7 +213,8 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
                 color: "var(--ink)"
               }}
             >
-              Como posso ajudar?
+              <div>Rubi</div>
+              <div style={{ fontSize: "12px", fontWeight: 500, color: "var(--muted)", marginTop: "2px" }}>assistente contextual</div>
             </div>
 
             <button
@@ -432,25 +329,11 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
 
         {/* Notifications Panel */}
         {isNotificationsOpen && (
-          <div
-            style={{
-              position: "absolute",
-              bottom: "75px",
-              right: "0",
-              background: "var(--surface)",
-              border: "1px solid var(--line)",
-              borderRadius: "12px",
-              boxShadow: "0 8px 32px rgba(0,0,0,0.2)",
-              minWidth: "300px",
-              maxHeight: "400px",
-              overflow: "hidden",
-              animation: "slideUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)"
-            }}
-          >
+          <div className="rs-rubi-notices" role="group" aria-label="Avisos da Rubi">
             <div
               style={{
                 padding: "12px 16px",
-                background: "linear-gradient(135deg, rgba(220, 38, 38, 0.1) 0%, rgba(220, 38, 38, 0.05) 100%)",
+                background: "linear-gradient(135deg, rgba(181, 88, 60, 0.14) 0%, rgba(181, 88, 60, 0.05) 100%)",
                 borderBottom: "1px solid var(--line)",
                 fontSize: "13px",
                 fontWeight: 600,
@@ -460,7 +343,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
                 alignItems: "center"
               }}
             >
-              <span>Notificações</span>
+              <span>Avisos da Rubi</span>
               <button
                 onClick={handleMarkAllAsRead}
                 style={{
@@ -479,7 +362,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
             <div style={{ maxHeight: "300px", overflowY: "auto", padding: "8px" }}>
               {notifications.length === 0 ? (
                 <div style={{ padding: "20px", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
-                  Nenhuma notificação
+                  Nenhum aviso da Rubi
                 </div>
               ) : (
                 notifications.map(notification => (
@@ -533,23 +416,6 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
           </div>
         )}
       </div>
-
-      {/* CSS Animations */}
-      <style jsx>{`
-        @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(5px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes slideUp {
-          from { opacity: 0; transform: translateY(10px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes pet-zoom-in {
-          0% { transform: scale(0); opacity: 0; }
-          50% { transform: scale(1.2); opacity: 1; }
-          100% { transform: scale(1); opacity: 1; }
-        }
-      `}</style>
 
       {/* Central de Ajuda */}
       {isGuidesModalOpen && (

@@ -14,7 +14,7 @@ const QUICK_LINKS: { section: NavSection; label: string; description: string; ic
   { section: "visao-geral", label: "Visão Geral", description: "Cockpit consolidado das organizações", icon: "analytics" },
   { section: "mensagens", label: "Caixa de mensagens", description: "Leads e contatos recebidos", icon: "document" },
   { section: "feedback", label: "Feedback & Sugestões", description: "Canal direto com os clientes", icon: "document" },
-  { section: "notificacoes", label: "Notificações Pet", description: "Envie avisos pelo assistente", icon: "control-tower" },
+  { section: "notificacoes", label: "Notificações da Rubi", description: "Envie avisos pela Rubi", icon: "control-tower" },
   { section: "agentes", label: "Agentes & IA", description: "Governança de agentes e integrações", icon: "integration" },
   { section: "auditoria", label: "Auditoria", description: "Trilha de ações da plataforma", icon: "audit" },
   { section: "acessos", label: "Acessos & Identidades", description: "Diretório de usuários e papéis", icon: "users" },

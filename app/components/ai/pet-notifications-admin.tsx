@@ -143,10 +143,10 @@ export function PetNotificationsAdmin() {
     <div style={{ padding: "24px" }}>
       <div style={{ marginBottom: "24px" }}>
         <h1 style={{ fontSize: "24px", fontWeight: 700, marginBottom: "8px" }}>
-          Notificações do Pet
+          Notificações da Rubi
         </h1>
         <p style={{ color: "var(--muted)", fontSize: "14px" }}>
-          Envie notificações para usuários através do assistente AI
+          Envie avisos para as pessoas da organização pela Rubi, assistente contextual
         </p>
       </div>
 
@@ -509,7 +509,7 @@ export function PetNotificationsAdmin() {
             </div>
 
             <div style={{ marginTop: "16px", padding: "12px", background: "rgba(181, 88, 60, 0.05)", borderRadius: "8px", fontSize: "12px", color: "var(--muted)" }}>
-              <strong>Nota:</strong> O pet mudará de cor e exibirá um badge quando houver notificações não lidas.
+              <strong>Nota:</strong> A Rubi muda de expressão e mostra um selo quando há avisos não lidos.
             </div>
           </div>
         </div>
