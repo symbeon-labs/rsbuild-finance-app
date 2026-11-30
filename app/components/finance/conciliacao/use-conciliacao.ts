@@ -26,6 +26,8 @@ import {
 } from "./shared";
 import type { ReconciliationMatch } from "@/lib/reconciliation";
 
+const EMPTY_BANK_IDS: string[] = [];
+
 export function useConciliacao(props: ConciliacaoViewProps) {
   const {
     bankRecords,
@@ -36,7 +38,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     onImportOmieRecords,
     onImportOmieRecordsPersist,
     onReconciliationDecision,
-    initialSelectedBankIds = [],
+    initialSelectedBankIds = EMPTY_BANK_IDS,
     titles = [],
     matches = [],
     matchStats,
