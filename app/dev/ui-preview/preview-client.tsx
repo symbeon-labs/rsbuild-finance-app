@@ -11,6 +11,7 @@ import { TorreControleView } from "@/app/components/executive/torre-controle-vie
 import { MovimentacoesView } from "@/app/components/finance/movimentacoes-view";
 import { OperacoesLoteView } from "@/app/components/finance/operacoes-lote-view";
 import { ConciliacaoView } from "@/app/components/finance/conciliacao-view";
+import { RubiFaceButton } from "@/app/components/ai/pet-sprite";
 import type { FinancialRecord, OmieRecord } from "@/lib/finance";
 import type { ReceivableTitle, ReconciliationMatch } from "@/lib/reconciliation";
 import type { DeliveryMetrics } from "@/lib/delivery";
@@ -242,11 +243,10 @@ export function UiPreviewClient() {
         <section className="panel" style={{ display: "grid", gap: 12, padding: 16 }}>
           <div className="eyebrow">ASSISTENTE</div>
           <h1>Notificações da Rubi</h1>
-          <p>O movimento e o desenho escuro da Rubi continuam no PR #207, que ainda não entrou no main. Esta prévia não chama o Supabase.</p>
-          <p>
-            <span className="rs-rubi-badge" style={{ display: "inline-flex", minWidth: 20, height: 20, padding: "0 6px", borderRadius: 10, background: "#dc2626", color: "#fff", fontSize: 12, fontWeight: 700, alignItems: "center", justifyContent: "center" }}>2</span>
-            {" "}avisos não lidos. O selo usa a classe <code>rs-rubi-badge</code>.
-          </p>
+          <p>O desenho escuro, o movimento e o selo vêm do main. Esta prévia não chama o Supabase nem abre o painel de avisos.</p>
+          <div style={{ position: "relative", width: 96, height: 96 }}>
+            <RubiFaceButton state="attention" attention label="Rubi, 2 avisos não lidos" badgeCount={2} />
+          </div>
         </section>
       )}
     </main>
