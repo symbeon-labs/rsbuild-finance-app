@@ -422,12 +422,27 @@ export default function ControlTowerWorkspace({
         isOpen={isTourOpen}
         onClose={() => setIsTourOpen(false)}
         onNavigateToSection={(targetSection) => navigateTo(targetSection)}
+        workspaceContext={{
+          organizationId,
+          organizationSlug: currentOrgId,
+          companyName,
+          activeModule,
+          currentSection: section,
+          enabledModules,
+          userRole: effectiveRole
+        }}
       />
 
-      {/* AI Assistant Pet */}
+      {/* Assistente Contextual Rubi */}
       <AIPetButton
         organizationId={organizationId}
+        organizationSlug={currentOrgId}
+        companyName={companyName}
+        activeModule={activeModule}
         currentSection={section}
+        enabledModules={enabledModules}
+        userRole={effectiveRole}
+        onNavigateToSection={(targetSection) => navigateTo(targetSection)}
         onOpenFeedback={() => setIsFeedbackOpen(true)}
         onOpenGuides={() => {
           // Clear guide-seen keys and reload
@@ -438,6 +453,7 @@ export default function ControlTowerWorkspace({
           });
           window.location.reload();
         }}
+        onOpenTour={() => setIsTourOpen(true)}
       />
 
       {/* Feedback Modal */}

@@ -1,15 +1,29 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
+import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
 import { RubiFaceButton } from "@/app/components/ai/pet-sprite";
+import type { EnabledModulesConfig, ModuleType, NavSection } from "@/app/types/workspace";
 import { assistantAccessibleName, resolveAssistantState } from "@/lib/assistant-motion";
+import {
+  getRubiSectionMeta,
+  isHoldingWorkspace,
+  resolveContextualSkills,
+  type RubiWorkspaceContext
+} from "@/lib/rubi-context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 interface AIPetButtonProps {
   organizationId?: string;
+  organizationSlug?: string;
+  companyName?: string;
+  activeModule?: ModuleType;
   currentSection?: string;
+  enabledModules?: EnabledModulesConfig;
+  userRole?: string;
+  onNavigateToSection?: (section: NavSection) => void;
   onOpenFeedback?: () => void;
   onOpenGuides?: () => void;
   onOpenTour?: () => void;
@@ -29,17 +43,53 @@ interface PetNotification {
   created_at: string;
 }
 
-export function AIPetButton({ organizationId, currentSection = "workspace", onOpenFeedback, onOpenGuides, onOpenTour }: AIPetButtonProps) {
+export function AIPetButton({
+  organizationId,
+  organizationSlug,
+  companyName,
+  activeModule,
+  currentSection = "workspace",
+  enabledModules,
+  userRole,
+  onNavigateToSection,
+  onOpenFeedback,
+  onOpenGuides,
+  onOpenTour
+}: AIPetButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const [isGuidesModalOpen, setIsGuidesModalOpen] = useState(false);
+  const [isChannelOpen, setIsChannelOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isFirstVisit, setIsFirstVisit] = useState(false);
   const [notifications, setNotifications] = useState<PetNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [mounted, setMounted] = useState(false);
+
+  const workspaceContext: RubiWorkspaceContext = useMemo(
+    () => ({
+      organizationId,
+      organizationSlug,
+      companyName,
+      activeModule,
+      currentSection,
+      enabledModules,
+      userRole
+    }),
+    [organizationId, organizationSlug, companyName, activeModule, currentSection, enabledModules, userRole]
+  );
+
+  const sectionMeta = useMemo(() => getRubiSectionMeta(currentSection), [currentSection]);
+  const contextualSkills = useMemo(() => resolveContextualSkills(workspaceContext), [workspaceContext]);
+  const topSkill = contextualSkills[0];
+  const strategicShortcut = useMemo(
+    () => contextualSkills.find((item) => item.targetSection && item.targetSection !== currentSection),
+    [contextualSkills, currentSection]
+  );
+  const companyLabel =
+    companyName?.trim() || (isHoldingWorkspace(workspaceContext) ? "RSBUILD Holding" : "Workspace");
 
   const supabase = createSupabaseBrowserClient();
 
@@ -130,9 +180,20 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
     setIsGuidesModalOpen(true);
   };
 
+  const handleChannel = () => {
+    setIsMenuOpen(false);
+    setIsChannelOpen(true);
+  };
+
   const handleTour = () => {
     setIsMenuOpen(false);
     onOpenTour?.();
+  };
+
+  const handleStrategicShortcut = () => {
+    if (!strategicShortcut?.targetSection || !onNavigateToSection) return;
+    setIsMenuOpen(false);
+    onNavigateToSection(strategicShortcut.targetSection);
   };
 
   const handleRestartGuide = (guideId: string) => {
@@ -179,7 +240,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
   const assistantState = resolveAssistantState({
     isFirstVisit,
     isNotificationsOpen,
-    isMenuOpen,
+    isMenuOpen: isMenuOpen || isChannelOpen,
     hasAttention: unreadCount > 0,
     isEngaged: isHovered || isFocused
   });
@@ -227,7 +288,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
             <div
               style={{
                 padding: "12px 16px",
-                background: "linear-gradient(135deg, rgba(181, 88, 60, 0.1) 0%, rgba(181, 88, 60, 0.05) 100%)",
+                background: "linear-gradient(135deg, rgba(181, 88, 60, 0.12) 0%, rgba(181, 88, 60, 0.04) 100%)",
                 borderBottom: "1px solid var(--line)",
                 fontSize: "13px",
                 fontWeight: 600,
@@ -235,10 +296,45 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
               }}
             >
               <div>Rubi</div>
-              <div style={{ fontSize: "12px", fontWeight: 500, color: "var(--muted)", marginTop: "2px" }}>assistente contextual</div>
+              <div style={{ fontSize: "11.5px", fontWeight: 500, color: "var(--muted)", marginTop: "2px" }}>
+                {companyLabel} · {sectionMeta.title}
+              </div>
             </div>
 
             <button
+              type="button"
+              onClick={handleChannel}
+              style={{
+                width: "100%",
+                padding: "12px 16px",
+                background: "transparent",
+                border: "none",
+                borderBottom: "1px solid var(--line)",
+                textAlign: "left",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                fontSize: "13px",
+                color: "var(--ink)",
+                transition: "background 0.2s"
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
+              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+            >
+              <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
+                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M19.8 7.5 17.2 9M6.8 15l-2.6 1.5"/><circle cx="12" cy="12" r="4"/></svg>
+              </span>
+              <div>
+                <div style={{ fontWeight: 600 }}>Canal Operacional</div>
+                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
+                  {topSkill ? `Skills & JEV · ${topSkill.title}` : "Skills, JEV & LLM gratuito"}
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
               onClick={handleGuides}
               style={{
                 width: "100%",
@@ -263,13 +359,14 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
               <div>
                 <div>Guias de Ajuda</div>
                 <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                  Aprenda a usar cada funcionalidade
+                  Roteiro de {sectionMeta.domain}
                 </div>
               </div>
             </button>
 
             {onOpenTour && (
               <button
+                type="button"
                 onClick={handleTour}
                 style={{
                   width: "100%",
@@ -292,9 +389,42 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
                   <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="5" cy="12" r="2.2"/><circle cx="18.5" cy="5" r="2.2"/><circle cx="18.5" cy="19" r="2.2"/><path d="m7 11 9.4-5M7 13l9.4 5"/></svg>
                 </span>
                 <div>
-                  <div>Guia Ciclo 01</div>
+                  <div>Mapa do Workspace</div>
                   <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                    Funcionalidades homologadas
+                    Fluxo ativo em {companyLabel}
+                  </div>
+                </div>
+              </button>
+            )}
+
+            {strategicShortcut && onNavigateToSection && (
+              <button
+                type="button"
+                onClick={handleStrategicShortcut}
+                style={{
+                  width: "100%",
+                  padding: "12px 16px",
+                  background: "transparent",
+                  border: "none",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  fontSize: "13px",
+                  color: "var(--ink)",
+                  transition: "background 0.2s"
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
+                onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              >
+                <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
+                  <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                </span>
+                <div>
+                  <div>{strategicShortcut.title}</div>
+                  <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
+                    {strategicShortcut.statusLabel}
                   </div>
                 </div>
               </button>
@@ -524,6 +654,16 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
           </div>
         )}
       </div>
+
+      {/* Canal Contextual Operacional */}
+      <RubiChannelDrawer
+        isOpen={isChannelOpen}
+        onClose={() => setIsChannelOpen(false)}
+        workspaceContext={workspaceContext}
+        onNavigateToSection={onNavigateToSection}
+        onOpenGuides={() => setIsGuidesModalOpen(true)}
+        onOpenWorkspaceMap={onOpenTour}
+      />
 
       {/* Central de Ajuda */}
       {isGuidesModalOpen && (
