@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
 import { RubiFaceButton } from "@/app/components/ai/pet-sprite";
 import { assistantAccessibleName, resolveAssistantState } from "@/lib/assistant-motion";
@@ -38,8 +39,13 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
   const [isFirstVisit, setIsFirstVisit] = useState(false);
   const [notifications, setNotifications] = useState<PetNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [mounted, setMounted] = useState(false);
 
   const supabase = createSupabaseBrowserClient();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Check if this is first visit (checkpoint)
   useEffect(() => {
@@ -177,20 +183,25 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
     hasAttention: unreadCount > 0,
     isEngaged: isHovered || isFocused
   });
+  const hasUrgentNotice = notifications.some(
+    (item) => item.priority === "urgent" || item.priority === "high" || item.type === "warning"
+  );
   const accessibleName = assistantAccessibleName(unreadCount);
   const showBubble = isFirstVisit || (isHovered && !isMenuOpen && !isNotificationsOpen);
+  const isNoticeBubble = !isFirstVisit && unreadCount > 0;
   const bubbleText = isFirstVisit
     ? "Oi, eu sou a Rubi"
     : unreadCount > 0
       ? `${unreadCount} ${unreadCount === 1 ? "aviso novo" : "avisos novos"}`
       : "Rubi, assistente contextual";
 
-  return (
+  const assistant = (
     <>
       <div className="rs-rubi-anchor">
         {showBubble && (
-          <div className="rs-rubi-bubble" aria-hidden="true">
-            {bubbleText}
+          <div className={isNoticeBubble ? "rs-rubi-bubble is-notice" : "rs-rubi-bubble"} aria-hidden="true">
+            {isNoticeBubble && <span className="rs-rubi-bubble-dot" />}
+            <span>{bubbleText}</span>
             <span className="rs-rubi-bubble-tail" />
           </div>
         )}
@@ -200,6 +211,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
           state={assistantState}
           attention={assistantState === "attention"}
           arriving={isFirstVisit}
+          urgent={hasUrgentNotice}
           label={accessibleName}
           expanded={isMenuOpen || isNotificationsOpen}
           controls={isNotificationsOpen ? "rubi-notifications-panel" : "rubi-actions-panel"}
@@ -318,6 +330,48 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
               </div>
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                setIsMenuOpen(false);
+                setIsNotificationsOpen(true);
+              }}
+              style={{
+                width: "100%",
+                padding: "12px 16px",
+                background: "transparent",
+                border: "none",
+                borderTop: "1px solid var(--line)",
+                textAlign: "left",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                fontSize: "13px",
+                color: "var(--ink)",
+                transition: "background 0.2s"
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
+              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+            >
+              <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              </span>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                  <span>Avisos da Rubi</span>
+                  {unreadCount > 0 && (
+                    <span className="rs-rubi-notice-pill" data-tone={hasUrgentNotice ? "urgent" : undefined}>
+                      {unreadCount}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
+                  {unreadCount > 0 ? "Ver alertas pendentes" : "Nenhum aviso pendente"}
+                </div>
+              </div>
+            </button>
+
             <div
               style={{
                 padding: "12px 16px",
@@ -349,23 +403,53 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
                 color: "var(--ink)",
                 display: "flex",
                 justifyContent: "space-between",
-                alignItems: "center"
+                alignItems: "center",
+                gap: "8px"
               }}
             >
-              <span>Avisos da Rubi</span>
-              <button
-                onClick={handleMarkAllAsRead}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--rsbuild-terracotta)",
-                  fontSize: "12px",
-                  cursor: "pointer",
-                  fontWeight: 600
-                }}
-              >
-                Marcar todas
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span>Avisos da Rubi</span>
+                {unreadCount > 0 && (
+                  <span className="rs-rubi-notice-pill" data-tone={hasUrgentNotice ? "urgent" : undefined}>
+                    {unreadCount}
+                  </span>
+                )}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsNotificationsOpen(false);
+                    setIsMenuOpen(true);
+                  }}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "var(--muted)",
+                    fontSize: "12px",
+                    cursor: "pointer",
+                    fontWeight: 600
+                  }}
+                >
+                  Ações
+                </button>
+                {notifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllAsRead}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "var(--rsbuild-terracotta)",
+                      fontSize: "12px",
+                      cursor: "pointer",
+                      fontWeight: 600
+                    }}
+                  >
+                    Marcar todas
+                  </button>
+                )}
+              </div>
             </div>
 
             <div style={{ maxHeight: "300px", overflowY: "auto", padding: "8px" }}>
@@ -374,52 +458,67 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
                   Nenhum aviso da Rubi
                 </div>
               ) : (
-                notifications.map(notification => (
-                  <div
-                    key={notification.id}
-                    style={{
-                      padding: "12px",
-                      marginBottom: "8px",
-                      background: "var(--bg)",
-                      border: "1px solid var(--line)",
-                      borderRadius: "8px",
-                      cursor: "pointer",
-                      transition: "all 0.2s"
-                    }}
-                    onClick={() => handleMarkAsRead(notification.id)}
-                  >
-                    <div style={{ display: "flex", gap: "10px", alignItems: "start" }}>
-                      <span style={{ fontSize: "18px", flexShrink: 0 }}>{notification.icon}</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600, fontSize: "13px", marginBottom: "4px" }}>
-                          {notification.title}
-                        </div>
-                        <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "8px" }}>
-                          {notification.message}
-                        </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-                            {new Date(notification.created_at).toLocaleDateString("pt-BR")}
-                          </span>
-                          {notification.action_url && (
-                            <a
-                              href={notification.action_url}
-                              style={{
-                                fontSize: "12px",
-                                color: "var(--rsbuild-terracotta)",
-                                textDecoration: "none",
-                                fontWeight: 600
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {notification.action_label || "Ver mais"} →
-                            </a>
-                          )}
+                notifications.map((notification) => {
+                  const isUrgent = notification.priority === "urgent" || notification.priority === "high" || notification.type === "warning";
+                  const typeLabel =
+                    notification.priority === "urgent"
+                      ? "Urgente"
+                      : notification.type === "warning"
+                        ? "Aviso"
+                        : notification.type === "feature"
+                          ? "Novidade"
+                          : notification.type === "update"
+                            ? "Atualização"
+                            : "Informativo";
+
+                  return (
+                    <div
+                      key={notification.id}
+                      className="rs-rubi-notice-card"
+                      data-priority={notification.priority}
+                      onClick={() => handleMarkAsRead(notification.id)}
+                    >
+                      <div style={{ display: "flex", gap: "10px", alignItems: "start" }}>
+                        <span style={{ fontSize: "18px", flexShrink: 0, lineHeight: 1.2 }}>{notification.icon}</span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", marginBottom: "4px" }}>
+                            <span className="rs-rubi-notice-pill" data-tone={isUrgent ? "urgent" : undefined}>
+                              {typeLabel}
+                            </span>
+                            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                              {new Date(notification.created_at).toLocaleDateString("pt-BR")}
+                            </span>
+                          </div>
+                          <div style={{ fontWeight: 600, fontSize: "13px", marginBottom: "3px", color: "var(--ink)" }}>
+                            {notification.title}
+                          </div>
+                          <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "8px", lineHeight: 1.4 }}>
+                            {notification.message}
+                          </div>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                              Clique para marcar como lido
+                            </span>
+                            {notification.action_url && (
+                              <a
+                                href={notification.action_url}
+                                style={{
+                                  fontSize: "12px",
+                                  color: "var(--rsbuild-terracotta)",
+                                  textDecoration: "none",
+                                  fontWeight: 600
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {notification.action_label || "Ver mais"} →
+                              </a>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -436,4 +535,7 @@ export function AIPetButton({ organizationId, currentSection = "workspace", onOp
       )}
     </>
   );
+
+  if (mounted) return createPortal(assistant, document.body);
+  return assistant;
 }

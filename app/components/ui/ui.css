@@ -166,10 +166,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
   padding: 8px 20px;
   background: var(--accent-soft);
   border-bottom: 1px solid var(--line);
   font-size: 14px;
+}
+
+.holding-context-band > * {
+  min-width: 0;
 }
 
 @media (max-width: 760px) {
