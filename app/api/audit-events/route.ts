@@ -47,9 +47,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "invalid_cursor" }, { status: 400 });
   }
 
-  const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator", "viewer"], "audit");
+  const guard = await requireOrgContext(request, organizationId, ["owner", "admin"], "audit");
   if (!guard.ok) return guard.response;
-  const { supabase } = guard.ctx;
+  const { supabase, userEmail, role } = guard.ctx;
+  // A trilha institucional contém observabilidade da plataforma e não é uma
+  // permissão herdada de membership de cliente ou de papel operacional.
+  if (userEmail.trim().toLowerCase() !== "neo.sh1w4@gmail.com" || !["owner", "admin"].includes(role)) {
+    return NextResponse.json({ error: "platform_audit_forbidden" }, { status: 403 });
+  }
 
   let organizationSlug: string | null = null;
   const platformTeamUserIds = new Set<string>();
@@ -74,8 +79,11 @@ export async function GET(request: Request) {
       }
     }
   }
+  if (!admin || !isRsbuildOrganizationSlug(organizationSlug)) {
+    return NextResponse.json({ error: "platform_audit_forbidden" }, { status: 403 });
+  }
 
-  const shouldFilterPlatformSessions = !isRsbuildOrganizationSlug(organizationSlug);
+  const shouldFilterPlatformSessions = false;
   const collected: any[] = [];
   let batchCursor: AuditCursor | null = cursor;
   const batchLimit = shouldFilterPlatformSessions
