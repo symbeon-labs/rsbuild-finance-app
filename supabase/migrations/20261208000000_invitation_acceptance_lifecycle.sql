@@ -56,9 +56,6 @@ begin
   end if;
 
   if v_invitation.expires_at <= now() then
-    update public.organization_invitations
-      set status = 'expired'
-      where id = v_invitation.id;
     raise exception 'invitation_expired' using errcode = '22023';
   end if;
 
