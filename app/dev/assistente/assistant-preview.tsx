@@ -241,7 +241,7 @@ function Stage({
               <div>Rubi</div>
               <div style={{ fontSize: 12, fontWeight: 500, color: "var(--muted)", marginTop: 2 }}>assistente contextual</div>
             </div>
-            {["Assistente Operacional", "Guias de Ajuda", "Mapa do Workspace", "Feedback e Sugestões"].map((action) => (
+            {["Guias de Ajuda", "Mapa do Workspace", "Feedback e Sugestões"].map((action) => (
               <button key={action} type="button" onClick={() => onDemo?.(action)} style={{ width: "100%", textAlign: "left", padding: "12px 16px", background: "transparent", border: 0, color: "inherit" }}>
                 {action}
               </button>

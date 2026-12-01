@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   buildContextualWorkspaceMap,
   buildLocalRubiAssistReply,
+  canAccessRubiAdvancedChannel,
   resolveContextualSkills
 } from "../lib/rubi-context";
 
@@ -126,7 +127,26 @@ test("UI contracts keep scrollable ProductTourModal sizing and contextual Rubi c
     "utf8"
   );
   assert.ok(rubiSource.includes("Canal Operacional"));
+  assert.ok(rubiSource.includes("canAccessRubiAdvancedChannel(userEmail)"));
+  assert.ok(rubiSource.includes("canUseAdvancedChannel &&"));
   assert.ok(rubiSource.includes("Mapa do Workspace"));
   assert.ok(rubiSource.includes("Guias de Ajuda"));
   assert.ok(!rubiSource.includes("Guia Ciclo 01"));
+});
+
+test("Rubi Skills & JEV channel is strictly gated to neo.sh1w4@gmail.com in helper and API", () => {
+  assert.equal(canAccessRubiAdvancedChannel("neo.sh1w4@gmail.com"), true);
+  assert.equal(canAccessRubiAdvancedChannel(" NEO.SH1W4@GMAIL.COM "), true);
+  assert.equal(canAccessRubiAdvancedChannel("vitorhughes1@gmail.com"), false);
+  assert.equal(canAccessRubiAdvancedChannel("financeiro@mundodosabor.com"), false);
+  assert.equal(canAccessRubiAdvancedChannel("flavio@rs2build.com.br"), false);
+  assert.equal(canAccessRubiAdvancedChannel(null), false);
+  assert.equal(canAccessRubiAdvancedChannel(undefined), false);
+
+  const assistRoute = fs.readFileSync(
+    path.join(ROOT, "app", "api", "rubi", "assist", "route.ts"),
+    "utf8"
+  );
+  assert.ok(assistRoute.includes("canAccessRubiAdvancedChannel(user.email)"));
+  assert.ok(assistRoute.includes("rubi_channel_restricted"));
 });

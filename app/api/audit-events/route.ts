@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
+import { getAdminClient } from "@/lib/supabase/admin";
+import {
+  isHiddenPlatformTeamSessionEvent,
+  isRsbuildOrganizationSlug
+} from "@/lib/audit-session-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -46,29 +51,87 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const { supabase } = guard.ctx;
 
-  let query = supabase
-    .from("audit_events")
-    .select("id, actor_id, event_type, entity_type, entity_id, occurred_at, metadata")
-    .eq("organization_id", organizationId)
-    .order("occurred_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(requestedSize + 1);
-
-  if (cursor) {
-    query = query.or(
-      `occurred_at.lt.${cursor.occurredAt},and(occurred_at.eq.${cursor.occurredAt},id.lt.${cursor.id})`
-    );
+  let organizationSlug: string | null = null;
+  const platformTeamUserIds = new Set<string>();
+  const admin = getAdminClient();
+  if (admin) {
+    const [{ data: targetOrg }, { data: rsbuildOrg }, { data: platformAdmins }] = await Promise.all([
+      admin.from("organizations").select("slug").eq("id", organizationId).maybeSingle(),
+      admin.from("organizations").select("id").eq("slug", "rsbuild").maybeSingle(),
+      admin.from("platform_administrators").select("user_id")
+    ]);
+    organizationSlug = targetOrg?.slug ?? null;
+    for (const row of platformAdmins ?? []) {
+      if (row.user_id) platformTeamUserIds.add(row.user_id);
+    }
+    if (rsbuildOrg?.id && !isRsbuildOrganizationSlug(organizationSlug)) {
+      const { data: rsbuildMembers } = await admin
+        .from("organization_memberships")
+        .select("user_id")
+        .eq("organization_id", rsbuildOrg.id);
+      for (const row of rsbuildMembers ?? []) {
+        if (row.user_id) platformTeamUserIds.add(row.user_id);
+      }
+    }
   }
 
-  const { data, error } = await query;
-  if (error) {
-    console.error(JSON.stringify({ event: "audit_events_read_failed", organizationId, code: error.code }));
-    return NextResponse.json({ error: "audit_events_unavailable" }, { status: 502 });
+  const shouldFilterPlatformSessions = !isRsbuildOrganizationSlug(organizationSlug);
+  const collected: any[] = [];
+  let batchCursor: AuditCursor | null = cursor;
+  const batchLimit = shouldFilterPlatformSessions
+    ? Math.min(MAX_PAGE_SIZE, Math.max(requestedSize * 2, 50))
+    : requestedSize + 1;
+  const maxBatches = shouldFilterPlatformSessions ? 6 : 1;
+
+  for (let batch = 0; batch < maxBatches; batch++) {
+    let query = supabase
+      .from("audit_events")
+      .select("id, actor_id, event_type, entity_type, entity_id, occurred_at, metadata")
+      .eq("organization_id", organizationId)
+      .order("occurred_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(batchLimit);
+
+    if (batchCursor) {
+      query = query.or(
+        `occurred_at.lt.${batchCursor.occurredAt},and(occurred_at.eq.${batchCursor.occurredAt},id.lt.${batchCursor.id})`
+      );
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      console.error(JSON.stringify({ event: "audit_events_read_failed", organizationId, code: error.code }));
+      return NextResponse.json({ error: "audit_events_unavailable" }, { status: 502 });
+    }
+
+    const rows = data ?? [];
+    for (const row of rows) {
+      if (
+        shouldFilterPlatformSessions &&
+        isHiddenPlatformTeamSessionEvent({
+          organizationSlug,
+          eventType: row.event_type,
+          actorId: row.actor_id,
+          actorEmail: row.metadata?.actorEmail ?? null,
+          platformTeamUserIds
+        })
+      ) {
+        continue;
+      }
+      collected.push(row);
+      if (collected.length >= requestedSize + 1) break;
+    }
+
+    if (collected.length >= requestedSize + 1 || rows.length < batchLimit) {
+      break;
+    }
+    const rawLast = rows.at(-1);
+    if (!rawLast) break;
+    batchCursor = { occurredAt: rawLast.occurred_at, id: Number(rawLast.id) };
   }
 
-  const rows = data ?? [];
-  const hasMore = rows.length > requestedSize;
-  const page = hasMore ? rows.slice(0, requestedSize) : rows;
+  const hasMore = collected.length > requestedSize;
+  const page = hasMore ? collected.slice(0, requestedSize) : collected;
   const last = page.at(-1);
   const nextCursor = hasMore && last
     ? encodeCursor({ occurredAt: last.occurred_at, id: Number(last.id) })

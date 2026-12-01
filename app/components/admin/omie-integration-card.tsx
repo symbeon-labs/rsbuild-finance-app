@@ -86,6 +86,7 @@ interface OmieIntegrationCardProps {
   organizationId: string;
   organizationName: string;
   canAdmin: boolean;
+  apiSyncAvailable?: boolean;
   currentUserEmail?: string;
   isPlatformAdministrator?: boolean;
   onStatusChange?: (status: OmieIntegrationStatus) => void;
@@ -95,6 +96,7 @@ export function OmieIntegrationCard({
   organizationId,
   organizationName,
   canAdmin,
+  apiSyncAvailable = true,
   currentUserEmail,
   isPlatformAdministrator = false,
   onStatusChange
@@ -114,15 +116,12 @@ export function OmieIntegrationCard({
   const [genericClientId, setGenericClientId] = useState("");
   const [genericClientSecret, setGenericClientSecret] = useState("");
 
-  // Validação estrita de usuário master (exclusivo para João / neo.sh1w4 ou platform admin)
+  // Validação estrita de usuário master (exclusivo para neo.sh1w4@gmail.com ou platform admin)
+  const normalizedUserEmail = currentUserEmail?.trim().toLowerCase() ?? "";
   const isMasterUser = Boolean(
     isPlatformAdministrator ||
-    (currentUserEmail && (
-      currentUserEmail.toLowerCase() === "neo.sh1w4@gmail.com" ||
-      currentUserEmail.toLowerCase().includes("sh1w4") ||
-      currentUserEmail.toLowerCase().startsWith("joao") ||
-      currentUserEmail.toLowerCase().endsWith("@rsbuild.com.br")
-    ))
+    normalizedUserEmail === "neo.sh1w4@gmail.com" ||
+    normalizedUserEmail.endsWith("@rsbuild.com.br")
   );
 
   useEffect(() => {
@@ -430,7 +429,9 @@ export function OmieIntegrationCard({
                       : "#64748B"
                 }}
               >
-                {omieStatus?.status === "verified"
+                {!apiSyncAvailable
+                  ? "🔒 Em desenvolvimento"
+                  : omieStatus?.status === "verified"
                   ? "● Conectada e Verificada"
                   : omieStatus?.status === "error"
                   ? "● Erro de Conexão"
@@ -441,6 +442,27 @@ export function OmieIntegrationCard({
                   : "○ Não configurada"}
               </span>
             </div>
+
+            {!apiSyncAvailable && (
+              <div
+                role="note"
+                style={{
+                  padding: "12px 14px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--line)",
+                  background: "var(--surface)",
+                  color: "var(--ink)",
+                  fontSize: "12px",
+                  lineHeight: 1.5,
+                  marginBottom: "14px"
+                }}
+              >
+                <strong>🔒 Sincronização direta via API em desenvolvimento</strong>
+                <div style={{ color: "var(--muted)", marginTop: "4px" }}>
+                  Esta integração será liberada após concluirmos a validação no ambiente QA. As importações e exportações manuais em OFX, CSV e XLSX seguem 100% disponíveis.
+                </div>
+              </div>
+            )}
 
             <p style={{ fontSize: "12px", color: "var(--muted)", margin: "0 0 14px", lineHeight: 1.5 }}>
               Conecte a conta Omie de <strong>{organizationName}</strong> para consultar títulos a receber em tempo real e gerar arquivos de baixa em lote sem exposição de segredos.
@@ -572,11 +594,20 @@ export function OmieIntegrationCard({
 
               <button
                 type="submit"
-                disabled={busy || !omieAppKey.trim() || !omieAppSecret.trim()}
+                disabled={!apiSyncAvailable || busy || !omieAppKey.trim() || !omieAppSecret.trim()}
                 className="primary-button"
-                style={{ height: "40px", marginTop: "4px" }}
+                style={{
+                  height: "40px",
+                  marginTop: "4px",
+                  opacity: apiSyncAvailable ? 1 : 0.65,
+                  cursor: apiSyncAvailable ? "pointer" : "not-allowed"
+                }}
               >
-                {busy ? "Validando e salvando..." : "Testar e Salvar Credenciais Omie"}
+                {!apiSyncAvailable
+                  ? "🔒 API Omie · Em desenvolvimento"
+                  : busy
+                  ? "Validando e salvando..."
+                  : "Testar e Salvar Credenciais Omie"}
               </button>
             </form>
           </div>

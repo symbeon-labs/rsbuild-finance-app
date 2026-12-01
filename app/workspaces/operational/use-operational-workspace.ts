@@ -52,7 +52,7 @@ import {
 import { MemberRole, canAccessSprintZone, canApproveBatchSettlement } from "@/lib/permissions";
 import { applyBrandColor, deriveBrandTokens } from "@/app/lib/brand-color";
 import { getWorkspaceCapabilityAvailability } from "@/app/actions/capability-licenses";
-import { canAccessWorkspaceSection } from "@/lib/workspace-module-access";
+import { canAccessWorkspaceSection, isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
 import { withCriticalOperation } from "@/lib/pwa/critical-operation";
 import {
   OPERATIONAL_NAV_SECTIONS,
@@ -739,6 +739,10 @@ export function useOperationalWorkspace({
   }
 
   async function handleSyncOmieTitles() {
+    if (!isOmieApiSyncEnabledForSlug(organizationSlug)) {
+      setNotice("Sincronização direta com a API do Omie está em desenvolvimento e será liberada após validação em QA.");
+      return;
+    }
     setIsSyncingOmie(true);
     try {
       const response = await fetch(`/api/omie/titles?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });

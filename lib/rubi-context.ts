@@ -3,6 +3,16 @@ import { canAccessWorkspaceSection } from "./workspace-module-access";
 
 export type RubiChannelEngine = "skill" | "llm" | "jev" | "workspace";
 
+export const RUBI_ADVANCED_CHANNEL_ALLOWLIST = ["neo.sh1w4@gmail.com"] as const;
+
+export function canAccessRubiAdvancedChannel(userEmail?: string | null): boolean {
+  if (!userEmail) return false;
+  const normalized = userEmail.trim().toLowerCase();
+  return RUBI_ADVANCED_CHANNEL_ALLOWLIST.includes(
+    normalized as (typeof RUBI_ADVANCED_CHANNEL_ALLOWLIST)[number]
+  );
+}
+
 export interface RubiWorkspaceContext {
   organizationId?: string;
   organizationSlug?: string;
@@ -11,6 +21,7 @@ export interface RubiWorkspaceContext {
   currentSection?: NavSection | string;
   enabledModules?: EnabledModulesConfig;
   userRole?: string;
+  userEmail?: string;
 }
 
 export interface RubiSkill {

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import {
   buildLocalRubiAssistReply,
+  canAccessRubiAdvancedChannel,
   formatEnabledModulesList,
   getRubiSectionMeta,
   isHoldingWorkspace,
@@ -158,6 +159,9 @@ async function authorizeRequest(request: Request) {
   } = await client.auth.getUser();
   if (error || !user) {
     return { user: null, error: "unauthenticated" as const };
+  }
+  if (!canAccessRubiAdvancedChannel(user.email)) {
+    return { user: null, error: "rubi_channel_restricted" as const };
   }
   if (!consumeRateLimit(`${user.id}:/api/rubi/assist`, 30)) {
     return { user: null, error: "rate_limited" as const };
