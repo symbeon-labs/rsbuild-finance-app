@@ -40,7 +40,7 @@ export function RubiChannelDrawer({
   const skills = useMemo(() => resolveContextualSkills(workspaceContext), [workspaceContext]);
   const sectionMeta = useMemo(
     () => getRubiSectionMeta(workspaceContext?.currentSection, workspaceContext?.userEmail),
-    [workspaceContext?.currentSection]
+    [workspaceContext?.currentSection, workspaceContext?.userEmail]
   );
   const companyLabel =
     workspaceContext?.companyName?.trim() ||
@@ -467,7 +467,7 @@ export function RubiChannelDrawer({
                   Guias de Ajuda
                 </button>
               )}
-              {isHoldingWorkspace(workspaceContext) && onNavigateToSection && (
+              {isHoldingWorkspace(workspaceContext) && canSeeAdvancedDetails && onNavigateToSection && (
                 <button
                   type="button"
                   className="secondary-button"
