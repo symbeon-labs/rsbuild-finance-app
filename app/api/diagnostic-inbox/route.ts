@@ -63,27 +63,32 @@ export async function GET() {
   }
 
   // Resolve member labels server-side; the service key never leaves this route.
-  const resolvedMembers = await Promise.all((membersResult.data ?? [])
-    .filter((member) => TEAM_ROLES.includes(member.role))
-    .map(async (member) => {
-      const { data } = await admin.auth.admin.getUserById(member.user_id);
-      return {
-        id: member.user_id,
-        email: data.user?.email ?? null,
-        label: data.user?.user_metadata?.full_name
-          || data.user?.user_metadata?.name
-          || data.user?.email
-          || member.user_id,
-        role: member.role,
-        title: member.custom_title ?? ""
-      };
-    }));
+  const resolvedMembers = await Promise.all((membersResult.data ?? []).map(async (member) => {
+    const { data, error } = await admin.auth.admin.getUserById(member.user_id);
+    return {
+      id: member.user_id,
+      email: data.user?.email ?? null,
+      label: data.user?.user_metadata?.full_name
+        || data.user?.user_metadata?.name
+        || data.user?.email
+        || member.user_id,
+      role: member.role,
+      title: member.custom_title ?? "",
+      lookupFailed: Boolean(error || !data.user)
+    };
+  }));
+  // Do not fall back to raw user IDs if identity resolution fails: that could
+  // disclose the platform account in an operational workspace.
+  if (resolvedMembers.some((member) => member.lookupFailed)) {
+    return NextResponse.json({ error: "inbox_unavailable" }, { status: 502 });
+  }
   const masterUserId = resolvedMembers.find(
     (member) => member.email?.trim().toLowerCase() === MASTER_EMAIL
   )?.id;
   const members = resolvedMembers
+    .filter((member) => TEAM_ROLES.includes(member.role))
     .filter((member) => member.email?.trim().toLowerCase() !== MASTER_EMAIL)
-    .map(({ email: _email, ...member }) => member);
+    .map(({ email: _email, lookupFailed: _lookupFailed, ...member }) => member);
 
   // Keep operational history intact, but do not expose the platform identity
   // as a client-facing assignee, assigning actor, or note author.
