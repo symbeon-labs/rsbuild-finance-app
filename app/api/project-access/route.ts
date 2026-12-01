@@ -92,7 +92,7 @@ export async function GET(request: Request) {
     const admin = createAdminClient();
     const resolved = await Promise.all(visibleMembers.map(async (member) => {
       const { data, error: userError } = await admin.auth.admin.getUserById(member.user_id);
-      if (userError) {
+      if (userError || !data.user) {
         return { member, isMaster: false, lookupFailed: true };
       }
       return {
