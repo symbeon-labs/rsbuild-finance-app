@@ -684,6 +684,7 @@ export function useOperationalWorkspace({
   const [reverseImportResult, setReverseImportResult] = useState<ReverseImportResult | null>(null);
 
   async function persistImportedTitles(importedTitles: ReceivableTitle[]) {
+    return withCriticalOperation("Persistência de títulos Omie", async () => {
     const response = await fetch(`/api/titles?organizationId=${encodeURIComponent(organizationId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -706,6 +707,8 @@ export function useOperationalWorkspace({
     } else {
       setTitles(importedTitles);
     }
+  
+    });
   }
 
   async function handleImportTitlesFileData(file: File) {
