@@ -1492,12 +1492,14 @@ tbody tr:last-child td { border-bottom: 0; }
 
 .module-tab {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   height: 35px;
   padding: 0 10px;
+  overflow: hidden;
   font-family: var(--font-brand);
   font-size: 12px;
   font-weight: 700;
@@ -1510,6 +1512,13 @@ tbody tr:last-child td { border-bottom: 0; }
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   user-select: none;
+}
+
+.module-tab span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .module-tab svg {
@@ -2845,6 +2854,63 @@ svg,
 video,
 canvas {
   max-width: 100%;
+}
+
+@media (min-width: 761px) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-x: clip;
+    overflow-y: auto;
+  }
+}
+
+/* Tablet e desktop estreito: abas do módulo em coluna, sem vazar da sidebar. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .sidebar {
+    overflow-x: clip;
+  }
+
+  .module-tab {
+    justify-content: flex-start;
+    height: auto;
+    min-height: 36px;
+    padding-inline: 10px;
+  }
+
+  .nav-item > span:not(.nav-icon),
+  .sidebar-user-row strong,
+  .sidebar-user-row span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .holding-context-band {
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 6px;
+  }
+
+  .holding-context-band .text-button {
+    margin-left: auto;
+    text-align: right;
+  }
+}
+
+@media (max-height: 820px) {
+  .app-shell .holding-context-band,
+  .app-shell .topbar {
+    padding-right: max(108px, calc(env(safe-area-inset-right, 0px) + 96px));
+  }
+}
+
+.main-area > .content {
+  padding-bottom: max(96px, calc(72px + env(safe-area-inset-bottom, 0px) + 28px));
 }
 
 /* TABLETS */

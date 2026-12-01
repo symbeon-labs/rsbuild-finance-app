@@ -8,57 +8,56 @@ interface RubiSpriteProps {
   className?: string;
 }
 
-const EYE_LEFT = { cx: 33.4, cy: 42.6 };
-const EYE_RIGHT = { cx: 62.6, cy: 42.6 };
+const EYE_LEFT = { cx: 34, cy: 47 };
+const EYE_RIGHT = { cx: 62, cy: 47 };
 
 const SPIN_DOTS = Array.from({ length: 8 }, (_, index) => {
   const angle = -Math.PI / 2 + (index / 8) * Math.PI * 2;
-  const radius = 26.5;
+  const radius = 12.5;
   return {
     cx: Number((48 + Math.cos(angle) * radius).toFixed(2)),
     cy: Number((48 + Math.sin(angle) * radius).toFixed(2)),
-    r: Number((1.85 + (index % 4) * 0.32).toFixed(2)),
-    opacity: Number((0.3 + (index / 7) * 0.7).toFixed(2))
+    r: Number((1.65 + (index % 4) * 0.28).toFixed(2)),
+    opacity: Number((0.25 + (index / 7) * 0.75).toFixed(2))
   };
 });
 
 function Eye({
-  side,
-  eyeId
+  side
 }: {
   side: "l" | "r";
-  eyeId: string;
 }) {
   const { cx, cy } = side === "l" ? EYE_LEFT : EYE_RIGHT;
 
   return (
     <g className={`rs-rubi-eye-slot rs-rubi-eye-${side}`} transform={`translate(${cx} ${cy})`}>
       <g className="rs-rubi-eye-gaze">
-        <g className="rs-rubi-eye-scale">
-          <g className="rs-rubi-eye-blink">
-            <g className="rs-rubi-eyes-open">
-              <ellipse rx="9.6" ry="9.8" fill="#C2694A" opacity="0.1" />
-              <ellipse rx="8.3" ry="8.4" fill={`url(#${eyeId})`} />
-              <ellipse cx="-1.35" cy="-2.15" rx="1.55" ry="1.6" fill="#F4D5C8" opacity="0.42" />
-            </g>
-            <g className="rs-rubi-eyes-wide">
-              <circle r="11.2" fill="#B5583C" opacity="0.12" />
-              <circle r="10.4" fill="none" stroke="#F0C2A4" strokeWidth="2" />
-              <circle r="4.15" fill={`url(#${eyeId})`} />
-              <circle cx="-1.25" cy="-1.45" r="1.15" fill="#FFF8F4" opacity="0.85" />
+        <g className="rs-rubi-eye-mood">
+          <g className="rs-rubi-eye-scale">
+            <g className="rs-rubi-eye-blink">
+              <path className="rs-rubi-eyes-joy" d="M -8 2.2 C -5 -4.2 5 -4.2 8 2.2" />
+              <path className="rs-rubi-eyes-soft" d="M -7.5 -2 C -4.5 3.6 4.5 3.6 7.5 -2" />
+              <path className="rs-rubi-eyes-calm" d="M -7 1.2 C -4 -2.2 4 -2.2 7 1.2" />
+              <g className="rs-rubi-eyes-open">
+                <rect x="-4.1" y="-6.8" width="8.2" height="13.6" rx="4.1" />
+                <ellipse cx="-1.1" cy="-2.3" rx="1.1" ry="1.4" fill="#FFFFFF" opacity="0.85" />
+              </g>
+              <g className="rs-rubi-eyes-wide">
+                <ellipse rx="6.2" ry="9" />
+                <ellipse rx="7.8" ry="10.6" fill="none" stroke="#F0C2A4" strokeWidth="1.5" opacity="0.7" />
+                <circle cx="-1.5" cy="-2.6" r="1.4" fill="#FFFFFF" opacity="0.9" />
+              </g>
+              <path className="rs-rubi-eyes-shut" d="M -7.5 -1 Q 0 3.2 7.5 -1" />
+              <rect className="rs-rubi-eyes-flat" x="-7.8" y="-1.4" width="15.6" height="2.8" rx="1.4" />
+              <g className="rs-rubi-eyes-x">
+                <path d="M-5.4 -5.4L5.4 5.4" />
+                <path d="M5.4 -5.4L-5.4 5.4" />
+              </g>
             </g>
           </g>
         </g>
         <g className="rs-rubi-lid">
-          <rect x="-9.1" y="-1.7" width="18.2" height="3.4" rx="1.7" />
-        </g>
-        <path className="rs-rubi-eyes-joy" d="M-10.6 2.4Q0 -8.2 10.6 2.4" />
-        <path className="rs-rubi-eyes-soft" d="M-9.2 1.8Q0 -5.2 9.2 1.8" />
-        <path className="rs-rubi-eyes-calm" d="M-7.6 1.4Q0 -3.4 7.6 1.4" />
-        <rect className="rs-rubi-eyes-shut" x="-8.8" y="-1.45" width="17.6" height="2.9" rx="1.45" />
-        <g className="rs-rubi-eyes-x">
-          <path d="M-6.4 -6.4L6.4 6.4" />
-          <path d="M6.4 -6.4L-6.4 6.4" />
+          <path d="M -8.2 -0.4 Q 0 2.3 8.2 -0.4" />
         </g>
       </g>
     </g>
@@ -67,48 +66,62 @@ function Eye({
 
 function Glyphs() {
   return (
-    <g className="rs-rubi-glyphs" fill="none" stroke="#F0C2A4" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+    <g className="rs-rubi-glyphs" fill="none" stroke="#FFF4EC" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <g className="rs-rubi-glyph rs-rubi-glyph-dots" fill="#F0C2A4" stroke="none">
-        <circle className="rs-rubi-dot" cx="40" cy="29" r="2.15" />
-        <circle className="rs-rubi-dot" cx="48" cy="27.4" r="2.15" />
-        <circle className="rs-rubi-dot" cx="56" cy="29" r="2.15" />
+        <circle className="rs-rubi-dot" cx="40" cy="27.5" r="1.85" />
+        <circle className="rs-rubi-dot" cx="48" cy="26" r="1.85" />
+        <circle className="rs-rubi-dot" cx="56" cy="27.5" r="1.85" />
       </g>
-      <g className="rs-rubi-glyph rs-rubi-glyph-spin" fill="#F0C2A4" stroke="none">
+      <g className="rs-rubi-glyph rs-rubi-glyph-spin" fill="#FFF4EC" stroke="none">
         {SPIN_DOTS.map((dot) => (
           <circle key={`${dot.cx}-${dot.cy}`} cx={dot.cx} cy={dot.cy} r={dot.r} opacity={dot.opacity} />
         ))}
       </g>
-      <g className="rs-rubi-glyph rs-rubi-glyph-type" fill="#F0C2A4" stroke="none">
-        <circle className="rs-rubi-dot" cx="41" cy="67.5" r="2.05" />
-        <circle className="rs-rubi-dot" cx="48" cy="67.5" r="2.05" />
-        <circle className="rs-rubi-dot" cx="55" cy="67.5" r="2.05" />
+      <g className="rs-rubi-glyph rs-rubi-glyph-type" fill="#FFF4EC" stroke="none">
+        <circle className="rs-rubi-dot" cx="36.5" cy="48" r="2.65" />
+        <circle className="rs-rubi-dot" cx="48" cy="48" r="2.65" />
+        <circle className="rs-rubi-dot" cx="59.5" cy="48" r="2.65" />
       </g>
-      <g className="rs-rubi-glyph rs-rubi-glyph-ask" transform="translate(39.2 20)">
-        <path d="M4 6.4C4 3.1 6.1 1.4 9 1.4c2.9 0 5 1.7 5 4.2 0 2.2-1.6 3.2-3.3 4.1-.8.4-1.3.9-1.3 1.7" />
-        <circle cx="9.4" cy="13.6" r="1.15" fill="#F0C2A4" stroke="none" />
+      <g className="rs-rubi-glyph rs-rubi-glyph-ask" transform="translate(61 17)">
+        <path d="M2 5.2C2 2.4 4 1 6.5 1c2.4 0 4.2 1.4 4.2 3.5 0 1.8-1.3 2.7-2.8 3.4-.7.3-1.1.8-1.1 1.5" stroke="#F0C2A4" strokeWidth="2.1" />
+        <circle cx="6.8" cy="12" r="1.25" fill="#F0C2A4" stroke="none" />
       </g>
-      <g className="rs-rubi-glyph rs-rubi-glyph-bang" transform="translate(40 22)">
-        <path d="M8 1.4V7.6" />
-        <circle cx="8" cy="10.4" r="1.15" fill="#F0C2A4" stroke="none" />
+      <g className="rs-rubi-glyph rs-rubi-glyph-bang" transform="translate(64 17)">
+        <circle cx="5.5" cy="7.5" r="7.5" fill="#B5583C" stroke="#FFF4EC" strokeWidth="1.3" />
+        <path d="M5.5 3.6V8.2" stroke="#FFF8F4" strokeWidth="2.1" />
+        <circle cx="5.5" cy="11.1" r="1.15" fill="#FFF8F4" stroke="none" />
       </g>
-      <g className="rs-rubi-glyph rs-rubi-glyph-code" transform="translate(39.6 21)">
-        <path d="M5.2 1.4 1.4 6.6 5.2 11.8" />
-        <path d="M10.8 1.4 14.6 6.6 10.8 11.8" />
-        <path d="M9.1 0.6 6.9 12.6" />
+      <g className="rs-rubi-glyph rs-rubi-glyph-surprise" transform="translate(65 16)">
+        <path d="M1 8.5 3.6 1.5" stroke="#F0C2A4" strokeWidth="2.2" />
+        <path d="M6.8 10.5 11.2 4.5" stroke="#F0C2A4" strokeWidth="2.2" />
       </g>
-      <g className="rs-rubi-glyph rs-rubi-glyph-waves" transform="translate(57 20)">
-        <path className="rs-rubi-wave" d="M0.6 4.4c1.8 1.4 1.8 3.5 0 4.9" />
-        <path className="rs-rubi-wave" d="M4.6 2c2.7 2.2 2.7 6 0 8.2" />
-        <path className="rs-rubi-wave rs-rubi-wave-3" d="M8.6 0.2c3.4 2.8 3.4 7.6 0 10.4" />
+      <g className="rs-rubi-glyph rs-rubi-glyph-code" transform="translate(33 39)">
+        <path d="M8.5 2.5 2 9 8.5 15.5" strokeWidth="2.5" />
+        <path d="M21.5 2.5 28 9 21.5 15.5" strokeWidth="2.5" />
+        <path d="M17.2 1 12.8 17" stroke="#F0C2A4" strokeWidth="2.3" />
       </g>
-      <g className="rs-rubi-glyph rs-rubi-glyph-z" transform="translate(56 21)">
-        <path d="M1.2 1.8H9.2L1.2 8.6H9.2" />
+      <g className="rs-rubi-glyph rs-rubi-glyph-eq" transform="translate(33 36)">
+        <line className="rs-rubi-wave" x1="3" y1="8" x2="3" y2="16" strokeWidth="2.6" />
+        <line className="rs-rubi-wave" x1="9" y1="4" x2="9" y2="20" strokeWidth="2.6" />
+        <line className="rs-rubi-wave" x1="15" y1="1" x2="15" y2="23" stroke="#F0C2A4" strokeWidth="2.8" />
+        <line className="rs-rubi-wave" x1="21" y1="4" x2="21" y2="20" strokeWidth="2.6" />
+        <line className="rs-rubi-wave" x1="27" y1="8" x2="27" y2="16" strokeWidth="2.6" />
+      </g>
+      <g className="rs-rubi-glyph rs-rubi-glyph-waves" transform="translate(64 22)">
+        <path className="rs-rubi-wave" d="M0.6 3.8c1.6 1.2 1.6 3.2 0 4.4" stroke="#F0C2A4" strokeWidth="1.9" />
+        <path className="rs-rubi-wave" d="M4.2 1.8c2.4 1.9 2.4 5.3 0 7.2" stroke="#F0C2A4" strokeWidth="1.9" />
+        <path className="rs-rubi-wave rs-rubi-wave-3" d="M7.8 0c3 2.5 3 6.8 0 9.3" stroke="#F0C2A4" strokeWidth="1.9" />
+      </g>
+      <g className="rs-rubi-glyph rs-rubi-glyph-z" transform="translate(61 19)">
+        <path d="M1 2H7.5L1 7.6H7.5" stroke="#F0C2A4" strokeWidth="1.9" />
+        <path d="M9.5 -2H14.5L9.5 2.4H14.5" stroke="#F0C2A4" strokeWidth="1.6" />
       </g>
       <path
         className="rs-rubi-glyph rs-rubi-glyph-spark"
-        d="M70 16.2 71.5 20.4 75.8 21.6 71.5 22.9 70 27.2 68.5 22.9 64.2 21.6 68.5 20.4Z"
-        fill="#F0C2A4"
-        stroke="none"
+        d="M70 15.5 71.6 20 76.2 21.3 71.6 22.7 70 27.2 68.4 22.7 63.8 21.3 68.4 20Z"
+        fill="#FFF4EC"
+        stroke="#F0C2A4"
+        strokeWidth="0.6"
       />
     </g>
   );
@@ -147,6 +160,11 @@ export function RubiSprite({ state, className }: RubiSpriteProps) {
         <filter id={`${gradientId}-glow-hot`} x="-80%" y="-80%" width="260%" height="260%" colorInterpolationFilters="sRGB">
           <feGaussianBlur stdDeviation="2.5" />
         </filter>
+        <linearGradient id={`${gradientId}-rim`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#F0C2A4" stopOpacity="0.75" />
+          <stop offset="45%" stopColor="#B5583C" stopOpacity="0.3" />
+          <stop offset="100%" stopColor="#17181B" stopOpacity="0.05" />
+        </linearGradient>
       </defs>
 
       <ellipse className="rs-rubi-shadow" cx="48" cy="88" rx="18" ry="3.1" />
@@ -158,10 +176,12 @@ export function RubiSprite({ state, className }: RubiSpriteProps) {
               <circle className="rs-rubi-halo" cx="48" cy="48" r="33.2" filter={`url(#${glowId})`} />
               <circle className="rs-rubi-halo rs-rubi-halo-hot" cx="48" cy="48" r="33.6" filter={`url(#${gradientId}-glow-hot)`} />
               <circle className="rs-rubi-body" cx="48" cy="48" r="32" fill={`url(#${bodyId})`} />
-              <ellipse cx="39" cy="33" rx="13" ry="7.5" fill="#FFFFFF" opacity="0.08" />
-              <Eye side="l" eyeId={eyeId} />
-              <Eye side="r" eyeId={eyeId} />
-              <path className="rs-rubi-smile" d="M38.2 70.2Q48 74.6 57.8 70.2" />
+              <circle cx="48" cy="48" r="30.5" fill="none" stroke={`url(#${gradientId}-rim)`} strokeWidth="1.4" opacity="0.8" />
+              <ellipse cx="38" cy="28" rx="12" ry="6" fill="#FFFFFF" opacity="0.07" transform="rotate(-15 38 28)" />
+              <g className="rs-rubi-face">
+                <Eye side="l" />
+                <Eye side="r" />
+              </g>
               <Glyphs />
             </g>
           </g>
@@ -175,6 +195,7 @@ interface RubiFaceButtonProps {
   state: AssistantState;
   attention?: boolean;
   arriving?: boolean;
+  urgent?: boolean;
   label: string;
   expanded?: boolean;
   controls?: string;
@@ -188,6 +209,7 @@ export const RubiFaceButton = forwardRef<HTMLButtonElement, RubiFaceButtonProps>
   state,
   attention = false,
   arriving = false,
+  urgent = false,
   label,
   expanded = false,
   controls,
@@ -206,6 +228,7 @@ export const RubiFaceButton = forwardRef<HTMLButtonElement, RubiFaceButtonProps>
         "rs-rubi-button",
         attention ? "is-attention" : "",
         arriving ? "is-arriving" : "",
+        urgent ? "is-urgent" : "",
         badgeCount > 0 ? "has-unread" : ""
       ].filter(Boolean).join(" ")}
       aria-label={label}
@@ -218,6 +241,7 @@ export const RubiFaceButton = forwardRef<HTMLButtonElement, RubiFaceButtonProps>
       onBlur={() => onFocusChange?.(false)}
     >
       <span className="rs-rubi-ring" aria-hidden="true" />
+      <span className="rs-rubi-ring rs-rubi-ring-outer" aria-hidden="true" />
       <RubiSprite state={state} />
       {badgeCount > 0 && <span className="rs-rubi-badge">{badge}</span>}
     </button>

@@ -29,9 +29,10 @@ const INTERACTIONS: {
   { id: "loading", label: "Carregando", hint: "Pontos em giro", state: "analyzing" },
   { id: "success", label: "Sucesso", hint: "Selo verde", state: "happy", mark: "ok" },
   { id: "error", label: "Erro", hint: "Selo vermelho", state: "error", mark: "bad" },
-  { id: "notice", label: "Notificação", hint: "Selo laranja", state: "idle", className: "has-unread", badge: 1 },
+  { id: "notice", label: "Notificação", hint: "Selo e anel suave", state: "idle", className: "has-unread", badge: 1 },
   { id: "pulse", label: "Pulso", hint: "Chamada de atenção", state: "attention", className: "is-attention" },
   { id: "unread", label: "Não lidos", hint: "Como no produto", state: "attention", className: "has-unread is-attention", badge: 2 },
+  { id: "urgent", label: "Urgente", hint: "Alerta prioritário", state: "attention", className: "has-unread is-attention is-urgent", badge: 3 },
   { id: "exit", label: "Saída", hint: "Encerramento", state: "happy", className: "is-exit" }
 ];
 
@@ -120,7 +121,7 @@ export function AssistantPreview() {
       <div className="rs-rubi-sheet">
         <h2>Expressões</h2>
         <p className="rs-rubi-preview-lead">
-          Rosto só com olhos, sem sobrancelha. No repouso os olhos são maiores e mais altos, com um arco curto de sorriso bem abaixo. Nos outros estados o humor vem do formato dos olhos e de um glifo pequeno. Os dois olhos fecham juntos por um instante a cada 3 s. A cada 6 s o disco gira no ar ou os olhos olham para os lados, longe do piscar. Com movimento reduzido, o repouso fica parado, com o sorriso.
+          Rosto focado em olhos expressivos e luminosos estilo display digital, sem sobrancelhas nem boca. No repouso os olhos são arcos quentes que piscam suavemente a cada 3 s. Nos outros estados a expressão vem do formato dos olhos (arcos, cápsulas, círculos, cruzes) e de glifos sutis. A cada 6 s a Rubi olha para os lados ou faz um giro suave no ar. Com movimento reduzido, o rosto permanece sereno e estático.
         </p>
         <section className="rs-rubi-gallery" aria-label="Estados da Rubi">
           {ASSISTANT_STATES.map((item) => (
@@ -140,6 +141,7 @@ export function AssistantPreview() {
             <article key={item.id} className="rs-rubi-card rs-rubi-card-pose" data-rubi-pose={item.id}>
               <div className={["rs-rubi-button", item.className].filter(Boolean).join(" ")} aria-hidden="true">
                 <span className="rs-rubi-ring" />
+                <span className="rs-rubi-ring rs-rubi-ring-outer" />
                 <RubiSprite state={item.state} />
                 {item.badge ? <span className="rs-rubi-badge">{item.badge}</span> : null}
                 {item.mark ? <PoseMark tone={item.mark} /> : null}
