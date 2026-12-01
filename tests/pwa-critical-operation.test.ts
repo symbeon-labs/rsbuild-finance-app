@@ -24,6 +24,7 @@ test("financial import, reconciliation and settlement handlers hold the PWA relo
     ["async function confirmImport", "Persistência de importação bancária"],
     ["async function handleOmieImportPersist", "Importação de movimentos Omie"],
     ["async function handleReconciliationDecision", "Decisão de conciliação"],
+    ["async function persistImportedTitles", "Persistência de títulos Omie"],
     ["async function handleImportTitlesFileData", "Leitura de planilha de títulos"],
     ["async function handleConfirmSettlementInSession", "Baixa em lote de títulos"],
     ["async function handleConfirmSingleTitleSettlement", "Baixa individual de título"]
