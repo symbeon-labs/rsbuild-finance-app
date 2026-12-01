@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import {
+  buildContextualWorkspaceMap,
+  buildLocalRubiAssistReply,
+  resolveContextualSkills
+} from "../lib/rubi-context.js";
+
+const ROOT = process.cwd();
+
+test("Holding RSBUILD receives JEV orchestration and holding skills only", () => {
+  const skills = resolveContextualSkills({
+    organizationSlug: "rsbuild",
+    companyName: "RSBUILD Inovação",
+    currentSection: "agentes"
+  });
+
+  const ids = skills.map((s) => s.id);
+  assert.equal(ids[0], "skill-jev-holding");
+  assert.ok(ids.includes("skill-holding-portfolio"));
+  assert.ok(ids.includes("skill-identity-audit"));
+  assert.ok(!ids.includes("skill-dre-review"));
+  assert.ok(!ids.includes("skill-logistics-proof"));
+});
+
+test("Operational workspace without logistics excludes logistics skills and prioritizes active screen", () => {
+  const skills = resolveContextualSkills({
+    organizationSlug: "mundo_sabor_qa",
+    companyName: "Mundo do Sabor QA",
+    currentSection: "relatorios",
+    enabledModules: {
+      finance: true,
+      reconciliation: true,
+      logistics: false,
+      audit: true
+    }
+  });
+
+  const ids = skills.map((s) => s.id);
+  assert.equal(ids[0], "skill-dre-review");
+  assert.ok(!ids.includes("skill-logistics-proof"));
+  assert.ok(!ids.includes("skill-jev-holding"));
+});
+
+test("Operational workspace with logistics prioritizes logistics skill on canhotos screen", () => {
+  const skills = resolveContextualSkills({
+    organizationSlug: "hub_acai",
+    companyName: "Hub Açaí",
+    currentSection: "canhotos",
+    enabledModules: {
+      finance: true,
+      reconciliation: true,
+      logistics: true,
+      audit: true
+    }
+  });
+
+  assert.equal(skills[0]?.id, "skill-logistics-proof");
+});
+
+test("Workspace map dynamically filters steps by enabledModules and removes stale Ciclo 01 / RS Guardião copy", () => {
+  const qaSteps = buildContextualWorkspaceMap({
+    organizationSlug: "mundo_sabor_qa",
+    companyName: "Mundo do Sabor QA",
+    enabledModules: {
+      finance: true,
+      reconciliation: true,
+      logistics: false,
+      audit: true
+    }
+  });
+
+  assert.ok(!qaSteps.some((s) => s.id === "tenant-logistics"));
+  assert.ok(qaSteps.some((s) => s.targetSection === "torre-controle"));
+
+  const hubSteps = buildContextualWorkspaceMap({
+    organizationSlug: "hub_acai",
+    companyName: "Hub Açaí",
+    enabledModules: {
+      finance: true,
+      reconciliation: true,
+      logistics: true,
+      audit: true
+    }
+  });
+
+  assert.ok(hubSteps.some((s) => s.id === "tenant-logistics"));
+
+  const serialized = JSON.stringify([...qaSteps, ...hubSteps]);
+  assert.ok(!serialized.includes("RS Guardião"));
+  assert.ok(!serialized.includes("Em validação"));
+  assert.ok(!serialized.includes("Ciclo 01"));
+});
+
+test("Local contextual brief stays grounded in current workspace and section", () => {
+  const result = buildLocalRubiAssistReply("Revisar DRE", {
+    organizationSlug: "mundo_sabor_qa",
+    companyName: "Mundo do Sabor QA",
+    currentSection: "relatorios",
+    enabledModules: {
+      finance: true,
+      reconciliation: false,
+      logistics: false,
+      audit: true
+    }
+  });
+
+  assert.equal(result.mode, "local_context");
+  assert.ok(result.reply.includes("Mundo do Sabor QA"));
+  assert.ok(result.reply.includes("DRE Gerencial"));
+  assert.equal(result.suggestedSection, "relatorios");
+});
+
+test("UI contracts keep scrollable ProductTourModal sizing and contextual Rubi channel menu", () => {
+  const modalSource = fs.readFileSync(
+    path.join(ROOT, "app", "components", "shell", "product-tour-modal.tsx"),
+    "utf8"
+  );
+  assert.ok(modalSource.includes('maxHeight: "min(88dvh, 660px)"'));
+  assert.ok(modalSource.includes('overflowY: "auto"'));
+
+  const rubiSource = fs.readFileSync(
+    path.join(ROOT, "app", "components", "ai", "ai-pet-button.tsx"),
+    "utf8"
+  );
+  assert.ok(rubiSource.includes("Canal Operacional"));
+  assert.ok(rubiSource.includes("Mapa do Workspace"));
+  assert.ok(rubiSource.includes("Guias de Ajuda"));
+  assert.ok(!rubiSource.includes("Guia Ciclo 01"));
+});

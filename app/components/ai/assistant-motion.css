@@ -621,11 +621,13 @@
   right: 0;
   bottom: 84px;
   width: min(320px, calc(100vw - 40px));
+  max-height: min(480px, calc(100dvh - 120px));
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(43, 44, 46, 0.16);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   animation: slideUp 280ms cubic-bezier(0.22, 0.8, 0.28, 1);
 }
 
