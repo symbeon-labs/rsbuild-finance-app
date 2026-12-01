@@ -190,3 +190,54 @@ export async function PATCH(request: Request) {
     headers: { "Cache-Control": "private, no-store" }
   });
 }
+
+export async function DELETE(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "origin_forbidden" }, { status: 403 });
+  const session = await createClient();
+  const { data: { user }, error } = await session.auth.getUser();
+  if (error || !user) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+
+  let body: { invitationId?: string };
+  try { body = await request.json(); } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
+  if (!body.invitationId || !UUID.test(body.invitationId)) {
+    return NextResponse.json({ error: "invalid_invitation" }, { status: 400 });
+  }
+
+  const admin = createAdminClient();
+  const { data: invitation, error: lookupError } = await admin
+    .from("organization_invitations")
+    .select("id, organization_id, status, email")
+    .eq("id", body.invitationId)
+    .maybeSingle();
+  if (lookupError) return NextResponse.json({ error: "invitation_lookup_failed" }, { status: 502 });
+  if (!invitation) return NextResponse.json({ error: "invitation_not_found" }, { status: 404 });
+
+  const { data: membership, error: membershipError } = await session
+    .from("organization_memberships").select("role")
+    .eq("organization_id", invitation.organization_id).eq("user_id", user.id).maybeSingle();
+  const { data: platformAdminData } = await session.rpc("is_platform_administrator");
+  if (membershipError || (!["owner", "admin"].includes(membership?.role ?? "") && platformAdminData !== true)) {
+    return NextResponse.json({ error: "organization_admin_required" }, { status: 403 });
+  }
+  if (!ACTIVE.includes(invitation.status as typeof ACTIVE[number])) {
+    return NextResponse.json({ error: "invitation_not_pending" }, { status: 409 });
+  }
+
+  const { error: revokeError } = await admin.from("organization_invitations")
+    .update({ status: "revoked", revoked_at: new Date().toISOString() })
+    .eq("id", body.invitationId).in("status", [...ACTIVE]);
+  if (revokeError) return NextResponse.json({ error: "invitation_revoke_failed" }, { status: 502 });
+
+  await recordAuditEvent({
+    organizationId: invitation.organization_id,
+    actorId: user.id,
+    actorEmail: user.email ?? null,
+    eventType: "invitation.revoked",
+    entityType: "organization_invitation",
+    entityId: invitation.id,
+    metadata: { invitedEmail: invitation.email }
+  });
+  return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
+}
