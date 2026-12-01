@@ -172,30 +172,27 @@ export function Topbar({
             padding: "0 13px",
             marginLeft: "10px",
             borderRadius: "9px",
-            padding: "0 13px",
-            marginLeft: "10px",
-            borderRadius: "9px",
-            border: "1px solid rgba(43, 44, 46, 0.15)",
-            background: "linear-gradient(135deg, rgba(43, 44, 46, 0.06) 0%, rgba(43, 44, 46, 0.10) 100%)",
-            color: "var(--rsbuild-charcoal, #2B2C2E)",
+            border: "1px solid rgba(97, 73, 67, 0.18)",
+            background: "linear-gradient(135deg, rgba(97, 73, 67, 0.08) 0%, rgba(97, 73, 67, 0.12) 100%)",
+            color: "var(--rsbuild-deep-brown, #614943)",
             cursor: "pointer",
             fontSize: "12px",
             fontWeight: 750,
             letterSpacing: "0.02em",
             transition: "all 160ms ease",
-            boxShadow: "0 1px 2px rgba(43, 44, 46, 0.08)"
+            boxShadow: "0 1px 2px rgba(97, 73, 67, 0.10)"
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = "var(--rsbuild-charcoal, #2B2C2E)";
-            e.currentTarget.style.background = "linear-gradient(135deg, rgba(43, 44, 46, 0.10) 0%, rgba(43, 44, 46, 0.14) 100%)";
+            e.currentTarget.style.borderColor = "var(--rsbuild-deep-brown, #614943)";
+            e.currentTarget.style.background = "linear-gradient(135deg, rgba(97, 73, 67, 0.12) 0%, rgba(97, 73, 67, 0.16) 100%)";
             e.currentTarget.style.transform = "translateY(-1px)";
-            e.currentTarget.style.boxShadow = "0 2px 4px rgba(43, 44, 46, 0.12)";
+            e.currentTarget.style.boxShadow = "0 2px 4px rgba(97, 73, 67, 0.14)";
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = "rgba(43, 44, 46, 0.15)";
-            e.currentTarget.style.background = "linear-gradient(135deg, rgba(43, 44, 46, 0.06) 0%, rgba(43, 44, 46, 0.10) 100%)";
+            e.currentTarget.style.borderColor = "rgba(97, 73, 67, 0.18)";
+            e.currentTarget.style.background = "linear-gradient(135deg, rgba(97, 73, 67, 0.08) 0%, rgba(97, 73, 67, 0.12) 100%)";
             e.currentTarget.style.transform = "translateY(0)";
-            e.currentTarget.style.boxShadow = "0 1px 2px rgba(43, 44, 46, 0.08)";
+            e.currentTarget.style.boxShadow = "0 1px 2px rgba(97, 73, 67, 0.10)";
           }}
         >
           <RsbuildIcon name="integration" size={17} tone="primary" aria-hidden="true" />
