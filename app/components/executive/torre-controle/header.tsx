@@ -58,6 +58,13 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
           </p>
         </div>
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => onNavigateToTab("acessos")}
+          >
+            👥 Equipe &amp; Identidade
+          </button>
           <button className="secondary-button" onClick={handleCopyMemo}>
             {copiedMemo ? "✓ Memorando Copiado!" : "📋 Copiar Síntese Operacional"}
           </button>

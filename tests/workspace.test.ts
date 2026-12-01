@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   ALL_NAV_ITEMS,
   ORGANIZATION_PRESETS,
@@ -205,4 +207,26 @@ test("GOV-09: rotas institucionais compartilhadas não exigem licença comercial
   assert.equal(getRequiredModuleForSection("baixas"), "reconciliation");
   assert.equal(getRequiredModuleForSection("pedidos-ha"), "logistics");
   assert.equal(getRequiredModuleForSection("acessos"), "audit");
+});
+
+test("GOV-10: Governança abre em Torre de controle e ordena DRE, Identidade e Trilha por último", () => {
+  const sidebar = readFileSync(join(process.cwd(), "app/components/shell/sidebar.tsx"), "utf8");
+  const operational = readFileSync(join(process.cwd(), "app/workspaces/operational-workspace.tsx"), "utf8");
+
+  assert.match(operational, /else if \(mod === "audit"\) navigateTo\("torre-controle"\)/);
+  assert.doesNotMatch(sidebar, /item\.id === "acessos" && currentOrgId !== "rsbuild"/);
+
+  const orderMatch = sidebar.match(/const coreOrder:\s*NavSection\[\]\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(orderMatch, "coreOrder deve estar definido na sidebar");
+  const orderList = orderMatch[1];
+  const idxWorkspace = orderList.indexOf('"workspace"');
+  const idxTorre = orderList.indexOf('"torre-controle"');
+  const idxDre = orderList.indexOf('"relatorios"');
+  const idxAcessos = orderList.indexOf('"acessos"');
+  const idxAuditoria = orderList.indexOf('"auditoria"');
+
+  assert.ok(idxWorkspace >= 0 && idxTorre > idxWorkspace);
+  assert.ok(idxDre > idxTorre);
+  assert.ok(idxAcessos > idxDre);
+  assert.ok(idxAuditoria > idxAcessos);
 });
