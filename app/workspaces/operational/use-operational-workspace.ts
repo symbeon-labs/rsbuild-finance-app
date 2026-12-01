@@ -502,6 +502,7 @@ export function useOperationalWorkspace({
   }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders]);
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    return withCriticalOperation("Leitura de arquivo bancário", async () => {
     const file = event.target.files?.[0];
     if (!file) return;
     setNotice("");
@@ -549,9 +550,12 @@ export function useOperationalWorkspace({
     }
     navigateTo("importacoes");
     event.target.value = "";
+  
+    });
   }
 
   async function confirmImport(accountId: string | null = null) {
+    return withCriticalOperation("Persistência de importação bancária", async () => {
     if (isImporting || !pendingImport.length || importErrors.length) return;
     setIsImporting(true);
     setNotice("");
@@ -584,6 +588,8 @@ export function useOperationalWorkspace({
     } finally {
       setIsImporting(false);
     }
+  
+    });
   }
 
   function cancelImport() {
@@ -597,6 +603,7 @@ export function useOperationalWorkspace({
   }
 
   async function handleOmieImportPersist(newRecords: OmieRecord[]) {
+    return withCriticalOperation("Importação de movimentos Omie", async () => {
     const response = await fetch(`/api/erp-movements?organizationId=${encodeURIComponent(organizationId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -621,6 +628,8 @@ export function useOperationalWorkspace({
     }
     setOmieRecords(refreshed.movements);
     setNotice(`${payload.insertedCount ?? 0} lançamento(s) ERP persistido(s) e confirmados no snapshot.`);
+  
+    });
   }
 
   async function handleReconciliationDecision(
@@ -629,6 +638,7 @@ export function useOperationalWorkspace({
     counterpartLabel?: string,
     justification?: string
   ) {
+    return withCriticalOperation("Decisão de conciliação", async () => {
     const response = await fetch(`/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -640,6 +650,8 @@ export function useOperationalWorkspace({
     const refreshed = await refresh.json().catch(() => ({}));
     if (!refresh.ok || !Array.isArray(refreshed.records)) throw new Error("A decisão foi registrada, mas não foi possível confirmar a atualização dos movimentos. Recarregue a tela para conferir.");
     setRecords(refreshed.records);
+  
+    });
   }
 
   function handleExportOmie(targetRecords?: FinancialRecord[]) {
@@ -696,6 +708,7 @@ export function useOperationalWorkspace({
   }
 
   async function handleImportTitlesFileData(file: File) {
+    return withCriticalOperation("Leitura de planilha de títulos", async () => {
     try {
       const sheets = await extractSpreadsheetPreview(file);
       if (!sheets.some((sheet) => sheet.rows.length > 0)) {
@@ -707,6 +720,8 @@ export function useOperationalWorkspace({
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao preparar a planilha de títulos.");
     }
+  
+    });
   }
 
   function handleLoadOperationalMdsData() {
@@ -790,6 +805,7 @@ export function useOperationalWorkspace({
   }
 
   async function handleConfirmSettlementInSession() {
+    return withCriticalOperation("Baixa em lote de títulos", async () => {
     if (!canApproveBatchSettlement(membershipRole)) {
       setNotice("Ação bloqueada: somente Owner ou Admin pode confirmar baixas.");
       return;
@@ -824,9 +840,12 @@ export function useOperationalWorkspace({
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao persistir baixas.");
     }
+  
+    });
   }
 
   async function handleConfirmSingleTitleSettlement(titleId: string, statementRecordId?: string) {
+    return withCriticalOperation("Baixa individual de título", async () => {
     if (!canApproveBatchSettlement(membershipRole)) {
       setNotice("Ação bloqueada: somente Owner ou Admin pode confirmar baixas.");
       return;
@@ -864,6 +883,8 @@ export function useOperationalWorkspace({
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao persistir baixa.");
     }
+  
+    });
   }
 
   async function handleImportProofsFileData(file: File) {
