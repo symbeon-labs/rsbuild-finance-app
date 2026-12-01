@@ -331,7 +331,7 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
         highlights: [
           "Visão consolidada dos workspaces operacionais conectados.",
           "Acesso direto às trilhas de projetos, leads e sandbox de QA.",
-          "Canal da Rubi pronto para integrar skills internas e motor JEV."
+          "Assistente contextual disponível para apoiar a rotina da organização."
         ],
         targetSection: "workspace",
         ctaLabel: "Ir para Início"
