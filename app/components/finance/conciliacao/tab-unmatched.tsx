@@ -18,7 +18,8 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     selectedBankCandidateMap, selectedBankRecord,
     filteredUnmatchedOmie, unmatchedOmie, selectedOmieRecord,
     roleMeta, manualJustification, setManualJustification,
-    handleClearSelection, handleManualMatch, canMatch
+    handleClearSelection, handleManualMatch, canMatch,
+    titles = [], onConfirmSettlementInSession
   } = ctx;
   return (
         <section className="panel">
@@ -366,6 +367,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                 Lançamentos Omie Pendentes ({filteredUnmatchedOmie.length}
                 {filteredUnmatchedOmie.length !== unmatchedOmie.length ? ` de ${unmatchedOmie.length}` : ""})
               </h3>
+              {filteredUnmatchedOmie.length === 0 && titles.length > 0 && (
+                <div style={{ padding: "12px", background: "var(--surface-muted, rgba(0,0,0,.04))", borderRadius: "8px", marginBottom: "12px" }}>
+                  <strong style={{ fontSize: "12px", color: "var(--muted)" }}>
+                    ℹ️ Nenhum lançamento Omie importado. Use os títulos abaixo para conciliar.
+                  </strong>
+                </div>
+              )}
               <div className="reconciliation-table-wrap" role="region" aria-label="Tabela de conciliação bancária" tabIndex={0}>
           <table className="data-table">
                 <thead>
@@ -381,7 +389,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                   {filteredUnmatchedOmie.length === 0 ? (
                     <tr>
                       <td colSpan={5} style={{ textAlign: "center", color: "var(--muted)", padding: "16px" }}>
-                        Nenhum registro pendente no Omie para os filtros atuais.
+                        {titles.length > 0 ? "Use os títulos abaixo para conciliar." : "Nenhum registro pendente no Omie para os filtros atuais."}
                       </td>
                     </tr>
                   ) : (
@@ -450,6 +458,73 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                 </tbody>
               </table>
           </div>
+
+          {/* Seção de Títulos Omie */}
+          {titles.length > 0 && (
+            <>
+              <h3 style={{ fontSize: "13px", marginTop: "16px", marginBottom: "8px" }}>
+                Títulos Omie Disponíveis ({titles.filter(t => t.status !== "baixado").length})
+              </h3>
+              <div className="reconciliation-table-wrap" role="region" aria-label="Tabela de títulos Omie" tabIndex={0}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Tipo</th>
+                      <th>Vencimento</th>
+                      <th>Cliente/Fornecedor</th>
+                      <th>Valor</th>
+                      <th>Status</th>
+                      <th>Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {titles.filter(t => t.status !== "baixado").slice(0, 10).map((title) => {
+                      const isPayable = title.category === "payable";
+                      const hasMatch = selectedBankRecord && titleCandidatesByBankId.get(selectedBankRecord.id)?.some(c => c.title.id === title.id);
+                      return (
+                        <tr key={title.id} style={{ background: hasMatch ? "var(--accent-soft)" : undefined }}>
+                          <td>
+                            <span className={`badge ${isPayable ? "badge-red" : "badge-green"}`} style={{ fontSize: "12px" }}>
+                              {isPayable ? "Pagar" : "Receber"}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: "12px" }}>{formatDatePtBr(title.dueDate)}</td>
+                          <td style={{ fontSize: "12px" }}>{title.customerName}</td>
+                          <td><strong>{formatCurrency(title.balance ?? title.amount)}</strong></td>
+                          <td>
+                            <span className={`badge ${title.status === "pendente" ? "badge-blue" : "badge-green"}`} style={{ fontSize: "12px" }}>
+                              {title.status === "pendente" ? "Em aberto" : title.status}
+                            </span>
+                          </td>
+                          <td>
+                            {onConfirmSingleTitleSettlement && selectedBankRecord && (
+                              <button
+                                type="button"
+                                className="primary-button"
+                                style={{ fontSize: "12px", padding: "4px 8px" }}
+                                onClick={async () => {
+                                  await onConfirmSingleTitleSettlement(title.id, selectedBankRecord.id);
+                                }}
+                                disabled={!hasMatch}
+                                title={hasMatch ? "Conciliar com extrato selecionado" : "Selecione um extrato compatível primeiro"}
+                              >
+                                ✓ Baixar
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {titles.filter(t => t.status !== "baixado").length > 10 && (
+                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "8px", textAlign: "center" }}>
+                  Mostrando 10 de {titles.filter(t => t.status !== "baixado").length} títulos. Use filtros ou busca para ver mais.
+                </div>
+              )}
+            </>
+          )}
             </div>
           </div>
 
