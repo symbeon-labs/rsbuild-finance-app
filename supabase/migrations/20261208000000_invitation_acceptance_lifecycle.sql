@@ -27,6 +27,7 @@ declare
   v_confirmed_at timestamptz;
   v_invitation public.organization_invitations%rowtype;
   v_existing_role public.rsbuild_member_role;
+  v_effective_role public.rsbuild_member_role;
 begin
   if v_uid is null then
     raise exception 'authentication_required' using errcode = '42501';
@@ -64,15 +65,25 @@ begin
   where m.organization_id = v_invitation.organization_id
     and m.user_id = v_uid;
 
-  if v_existing_role = 'owner' and v_invitation.role <> 'owner' then
-    raise exception 'owner_membership_cannot_be_replaced' using errcode = '42501';
-  end if;
+  -- Existing memberships are immutable through the invitation flow.
+  -- An invitation must never rewrite an established role or access grant.
+  if v_existing_role is not null then
+    v_effective_role := v_existing_role;
+  else
+    insert into public.organization_memberships (organization_id, user_id, role)
+    values (v_invitation.organization_id, v_uid, v_invitation.role)
+    on conflict (organization_id, user_id) do nothing;
 
-  insert into public.organization_memberships (organization_id, user_id, role)
-  values (v_invitation.organization_id, v_uid, v_invitation.role)
-  on conflict (organization_id, user_id)
-  do update set role = excluded.role
-  where public.organization_memberships.role <> 'owner';
+    -- Handle a concurrent membership grant without overwriting its role.
+    select m.role into v_effective_role
+    from public.organization_memberships m
+    where m.organization_id = v_invitation.organization_id
+      and m.user_id = v_uid;
+
+    if v_effective_role is null then
+      raise exception 'membership_provisioning_failed' using errcode = '40001';
+    end if;
+  end if;
 
   update public.organization_invitations
   set status = 'accepted',
@@ -84,7 +95,8 @@ begin
   return jsonb_build_object(
     'ok', true,
     'organization_id', v_invitation.organization_id,
-    'role', v_invitation.role
+    'role', v_effective_role,
+    'membership_preserved', v_existing_role is not null
   );
 end;
 $$;
