@@ -60,6 +60,9 @@ select is(
   (select accepted_by from public.organization_invitations where id='a8555555-5555-4555-8555-555555555555'),
   'a8222222-2222-4222-8222-222222222222'::uuid, 'acceptance records the accepting identity'
 );
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a8222222-2222-4222-8222-222222222222',true);
 select throws_ok(
   $sql$select public.accept_organization_invitation('a8555555-5555-4555-8555-555555555555')$sql$,
   '22023', 'invitation_not_pending', 'an accepted invitation cannot be replayed'
