@@ -83,7 +83,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "platform_audit_forbidden" }, { status: 403 });
   }
 
-  const shouldFilterPlatformSessions = false;
+  const shouldFilterPlatformSessions = !isRsbuildOrganizationSlug(organizationSlug);
   const collected: any[] = [];
   let batchCursor: AuditCursor | null = cursor;
   const batchLimit = shouldFilterPlatformSessions
