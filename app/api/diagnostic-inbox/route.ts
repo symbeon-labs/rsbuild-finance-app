@@ -62,12 +62,13 @@ export async function GET() {
   }
 
   // Resolve member labels server-side; the service key never leaves this route.
-  const members = await Promise.all((membersResult.data ?? [])
+  const resolvedMembers = await Promise.all((membersResult.data ?? [])
     .filter((member) => TEAM_ROLES.includes(member.role))
     .map(async (member) => {
       const { data } = await admin.auth.admin.getUserById(member.user_id);
       return {
         id: member.user_id,
+        email: data.user?.email ?? null,
         label: data.user?.user_metadata?.full_name
           || data.user?.user_metadata?.name
           || data.user?.email
@@ -76,9 +77,9 @@ export async function GET() {
         title: member.custom_title ?? ""
       };
     }));
-  const visibleMembers = members.filter((member) =>
-    member.label.trim().toLowerCase() !== "neo.sh1w4@gmail.com"
-  );
+  const members = resolvedMembers
+    .filter((member) => member.email?.trim().toLowerCase() !== "neo.sh1w4@gmail.com")
+    .map(({ email: _email, ...member }) => member);
 
   return NextResponse.json({
     requests: requestsResult.data ?? [],
