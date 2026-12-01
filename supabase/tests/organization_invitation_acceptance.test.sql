@@ -1,13 +1,14 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(7);
+select plan(9);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
  ('a8111111-1111-4111-8111-111111111111','00000000-0000-0000-0000-000000000000','authenticated','authenticated','inviter@test.invalid','',now(),now(),now()),
  ('a8222222-2222-4222-8222-222222222222','00000000-0000-0000-0000-000000000000','authenticated','authenticated','invitee@test.invalid','',now(),now(),now()),
- ('a8333333-3333-4333-8333-333333333333','00000000-0000-0000-0000-000000000000','authenticated','authenticated','other@test.invalid','',now(),now(),now())
+ ('a8333333-3333-4333-8333-333333333333','00000000-0000-0000-0000-000000000000','authenticated','authenticated','other@test.invalid','',now(),now(),now()),
+ ('a8777777-7777-4777-8777-777777777777','00000000-0000-0000-0000-000000000000','authenticated','authenticated','existing-member@test.invalid','',now(),now(),now())
 on conflict (id) do nothing;
 
 insert into public.organizations (id, legal_name, display_name, slug)
@@ -22,7 +23,8 @@ insert into public.organization_invitations
   (id, organization_id, email, role, invited_by, invited_user_id, status, expires_at)
 values
  ('a8555555-5555-4555-8555-555555555555','a8444444-4444-4444-8444-444444444444','invitee@test.invalid','operator','a8111111-1111-4111-8111-111111111111','a8222222-2222-4222-8222-222222222222','sent',now() + interval '2 days'),
- ('a8666666-6666-4666-8666-666666666666','a8444444-4444-4444-8444-444444444444','other@test.invalid','viewer','a8111111-1111-4111-8111-111111111111','a8333333-3333-4333-8333-333333333333','sent',now() + interval '2 days');
+ ('a8666666-6666-4666-8666-666666666666','a8444444-4444-4444-8444-444444444444','other@test.invalid','viewer','a8111111-1111-4111-8111-111111111111','a8333333-3333-4333-8333-333333333333','sent',now() + interval '2 days'),
+ ('a8888888-8888-4888-8888-888888888888','a8444444-4444-4444-8444-444444444444','existing-member@test.invalid','admin','a8111111-1111-4111-8111-111111111111','a8777777-7777-4777-8777-777777777777','sent',now() + interval '2 days');
 
 select ok(
   has_function_privilege('authenticated','public.accept_organization_invitation(uuid)','EXECUTE')
