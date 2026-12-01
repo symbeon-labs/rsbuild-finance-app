@@ -14,3 +14,13 @@ export function canAccessWorkspaceSection(section: NavSection, modules: EnabledM
   const required = getRequiredModuleForSection(section);
   return required === null || modules[required] === true;
 }
+
+/**
+ * Sincronização direta via API do Omie ERP permanece restrita aos ambientes
+ * QA/Sandbox até conclusão da validação operacional em QA.
+ */
+export function isOmieApiSyncEnabledForSlug(organizationSlug?: string | null): boolean {
+  if (!organizationSlug) return false;
+  const normalized = organizationSlug.trim().toLowerCase();
+  return normalized.endsWith("_qa") || normalized.includes("sandbox");
+}

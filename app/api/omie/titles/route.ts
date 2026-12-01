@@ -9,12 +9,14 @@
  */
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import {
   listAllReceivableTitles,
   OmieClientError,
   OmieListTitlesParams,
 } from "@/lib/omie-client";
+import { isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +26,23 @@ export async function GET(request: Request) {
 
   const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator"], "finance");
   if (!guard.ok) return guard.response;
+
+  const admin = createAdminClient();
+  const { data: org } = await admin
+    .from("organizations")
+    .select("slug")
+    .eq("id", organizationId)
+    .maybeSingle();
+
+  if (!isOmieApiSyncEnabledForSlug(org?.slug)) {
+    return NextResponse.json(
+      {
+        error: "omie_api_sync_in_development",
+        detail: "Sincronização direta via API do Omie em desenvolvimento até validação no ambiente QA.",
+      },
+      { status: 403 }
+    );
+  }
 
   const credentials = await resolveOrgOmieCredentials(organizationId);
   if (!credentials) {

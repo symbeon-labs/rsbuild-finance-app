@@ -26,6 +26,7 @@ interface BaixasViewProps {
   onLoadOperationalData?: () => void;
   onSyncOmieTitles?: () => Promise<void> | void;
   isSyncingOmie?: boolean;
+  omieApiSyncAvailable?: boolean;
 }
 
 type NatureFilter = "todos" | "a_receber" | "a_pagar";
@@ -42,7 +43,8 @@ export function BaixasView({
   onExportBatchSettlement,
   onLoadOperationalData,
   onSyncOmieTitles,
-  isSyncingOmie = false
+  isSyncingOmie = false,
+  omieApiSyncAvailable = true
 }: BaixasViewProps) {
   const titlesInputRef = useRef<HTMLInputElement>(null);
   const [natureFilter, setNatureFilter] = useState<NatureFilter>("todos");
@@ -189,14 +191,27 @@ export function BaixasView({
           )}
 
           {onSyncOmieTitles && (
-            <button
-              className="secondary-button"
-              onClick={onSyncOmieTitles}
-              disabled={isSyncingOmie}
-              title="Sincroniza títulos em aberto diretamente da API do Omie ERP"
-            >
-              {isSyncingOmie ? "🔄 Sincronizando Omie..." : "🔄 Sincronizar API Omie"}
-            </button>
+            omieApiSyncAvailable ? (
+              <button
+                className="secondary-button"
+                onClick={onSyncOmieTitles}
+                disabled={isSyncingOmie}
+                title="Sincroniza títulos em aberto diretamente da API do Omie ERP"
+              >
+                {isSyncingOmie ? "🔄 Sincronizando Omie..." : "🔄 Sincronizar API Omie"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled
+                aria-disabled="true"
+                title="Sincronização direta com a API do Omie em desenvolvimento — aguardando validação em QA. Use 'Importar Títulos (.xlsx/.csv)'."
+                style={{ opacity: 0.72, cursor: "not-allowed" }}
+              >
+                🔒 API Omie · Em desenvolvimento
+              </button>
+            )
           )}
 
           <button

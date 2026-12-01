@@ -515,6 +515,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
             onLoadOperationalData={ctx.onLoadOperationalData}
             onSyncOmieTitles={ctx.onSyncOmieTitles}
             isSyncingOmie={ctx.isSyncingOmie}
+            omieApiSyncAvailable={ctx.omieApiSyncAvailable}
           />
         </section>
       )}

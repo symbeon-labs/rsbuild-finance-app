@@ -2,9 +2,11 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { OmieIntegrationCard } from "@/app/components/admin/omie-integration-card";
+import { isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
 
 type Props = {
   organizationId: string;
+  organizationSlug?: string;
   organizationName: string;
   role: string;
   isPlatformAdministrator?: boolean;
@@ -42,6 +44,7 @@ const ROLE_DESCRIPTIONS: Record<string, { label: string; desc: string; badgeBg: 
 
 export function OrganizationAdminPanel({
   organizationId,
+  organizationSlug,
   organizationName,
   role,
   isPlatformAdministrator = false,
@@ -49,6 +52,7 @@ export function OrganizationAdminPanel({
 }: Props) {
   const canAdmin = role === "owner" || role === "admin" || isPlatformAdministrator;
   const canInviteAdmin = role === "owner" || isPlatformAdministrator;
+  const omieApiSyncAvailable = isOmieApiSyncEnabledForSlug(organizationSlug);
   const [activeTab, setActiveTab] = useState<ActiveTab>("members");
 
   // Equipe & Convites
@@ -620,6 +624,7 @@ export function OrganizationAdminPanel({
           organizationId={organizationId}
           organizationName={organizationName}
           canAdmin={canAdmin}
+          apiSyncAvailable={omieApiSyncAvailable}
           currentUserEmail={currentUserEmail}
           isPlatformAdministrator={isPlatformAdministrator}
         />

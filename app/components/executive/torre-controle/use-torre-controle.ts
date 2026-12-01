@@ -7,10 +7,12 @@ import { OmieIntegrationStatus } from "@/app/components/admin/omie-integration-c
 import { computeCashFlowProjection, PayableTitleInput } from "@/lib/cash-flow";
 import { buildControllershipSummary, ControllershipAuditInput } from "@/lib/controllership";
 import { buildBankMovementDistribution } from "@/lib/executive-bank-distribution";
+import { isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
 import type { TorreControleViewProps, TorreSubTab } from "./types";
 
 export function useTorreControle({
   organizationId = "",
+  organizationSlug = "",
   companyName = "RSBUILD Inovação",
   isDirector = false,
   canManageIntegration = false,
@@ -33,6 +35,7 @@ export function useTorreControle({
   const [auditEvents, setAuditEvents] = useState<ControllershipAuditInput[]>([]);
 
   const canAdminIntegration = canManageIntegration || isDirector;
+  const omieApiSyncAvailable = isOmieApiSyncEnabledForSlug(organizationSlug);
 
   // Contexto operacional (Hub Açaí vs RSBUILD / Indústria)
   const isHubAcai = useMemo(
@@ -401,6 +404,7 @@ export function useTorreControle({
     copiedMemo,
     omieStatus,
     setOmieStatus,
+    omieApiSyncAvailable,
     // derivados
     isHubAcai,
     documentaryReviewCount,

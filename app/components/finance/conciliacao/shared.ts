@@ -39,6 +39,7 @@ export interface ConciliacaoViewProps {
   onLoadOperationalData?: () => void;
   onSyncOmieTitles?: () => Promise<void> | void;
   isSyncingOmie?: boolean;
+  omieApiSyncAvailable?: boolean;
 }
 
 export type BankAccountFilter = {

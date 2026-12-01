@@ -5,6 +5,7 @@ import type { ParsedWhatsAppOrder } from "@/lib/orders";
 
 export interface TorreControleViewProps {
   organizationId?: string;
+  organizationSlug?: string;
   companyName?: string;
   isDirector?: boolean;
   canManageIntegration?: boolean;

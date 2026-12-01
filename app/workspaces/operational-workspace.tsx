@@ -25,6 +25,7 @@ import { AIPetButton } from "@/app/components/ai/ai-pet-button";
 import { FeedbackModal } from "@/app/components/feedback/feedback-modal";
 import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rewards-badge";
 import { batchSelectionIds } from "@/lib/batch-reconciliation-selection";
+import { isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
 import { ProductTourModal } from "@/app/components/shell/product-tour-modal";
 import { FinanceEvaluationGuide } from "@/app/components/finance/finance-evaluation-guide";
 import { useOperationalWorkspace } from "./operational/use-operational-workspace";
@@ -163,6 +164,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {section === "acessos" && (
             <OrganizationAdminPanel
               organizationId={organizationId}
+              organizationSlug={organizationSlug}
               organizationName={organizationName}
               role={effectiveRole}
               isPlatformAdministrator={isPlatformAdministrator}
@@ -189,6 +191,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {section === "torre-controle" && (
             <TorreControleView
               organizationId={organizationId}
+              organizationSlug={organizationSlug}
               companyName={companyName}
               isDirector={isSuperAdmin}
               canManageIntegration={effectiveRole === "owner" || effectiveRole === "admin" || isSuperAdmin}
@@ -271,6 +274,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onLoadOperationalData={organizationSlug.endsWith("_qa") ? handleLoadOperationalMdsData : undefined}
               onSyncOmieTitles={handleSyncOmieTitles}
               isSyncingOmie={isSyncingOmie}
+              omieApiSyncAvailable={isOmieApiSyncEnabledForSlug(organizationSlug)}
             />
           )}
           {section === "baixas" && (
@@ -286,6 +290,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onLoadOperationalData={organizationSlug.endsWith("_qa") ? handleLoadOperationalMdsData : undefined}
               onSyncOmieTitles={handleSyncOmieTitles}
               isSyncingOmie={isSyncingOmie}
+              omieApiSyncAvailable={isOmieApiSyncEnabledForSlug(organizationSlug)}
             />
           )}
           {section === "canhotos" && (
