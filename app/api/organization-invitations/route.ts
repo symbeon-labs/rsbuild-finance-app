@@ -151,7 +151,7 @@ export async function POST(request: Request) {
 
     await recordAuditEvent({
       organizationId, actorId: user.id, actorEmail: user.email ?? null,
-      eventType: "invitation.sent", entityType: "organization_invitation", entityId: write.data.id,
+      eventType: delivery === "email" ? "invitation.sent" : "invitation.pending", entityType: "organization_invitation", entityId: write.data.id,
       metadata: { invitedEmail: email, role, delivery, expiresAt }
     });
 
