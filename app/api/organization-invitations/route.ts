@@ -239,10 +239,11 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "invitation_not_pending" }, { status: 409 });
   }
 
-  const { error: revokeError } = await admin.from("organization_invitations")
+  const { data: revoked, error: revokeError } = await admin.from("organization_invitations")
     .update({ status: "revoked", revoked_at: new Date().toISOString() })
-    .eq("id", body.invitationId).in("status", [...ACTIVE]);
+    .eq("id", body.invitationId).in("status", [...ACTIVE]).select("id").maybeSingle();
   if (revokeError) return NextResponse.json({ error: "invitation_revoke_failed" }, { status: 502 });
+  if (!revoked) return NextResponse.json({ error: "invitation_not_pending" }, { status: 409 });
 
   await recordAuditEvent({
     organizationId: invitation.organization_id,
