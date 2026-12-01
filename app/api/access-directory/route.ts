@@ -142,7 +142,9 @@ export async function GET(request: Request) {
       id: org.id,
       slug: org.slug,
       displayName: org.display_name,
-      members: (membersByOrg.get(org.id) ?? []).map((member: any) => ({
+      members: (membersByOrg.get(org.id) ?? [])
+        .filter((member: any) => org.slug === "rsbuild" || usersById.get(member.user_id)?.email?.trim().toLowerCase() !== MASTER_EMAIL)
+        .map((member: any) => ({
         userId: member.user_id,
         email: usersById.get(member.user_id)?.email ?? null,
         role: member.role,
@@ -167,7 +169,9 @@ export async function GET(request: Request) {
       managingOrganizationId: project.managing_organization_id,
       clientOrganizationId: project.client_organization_id ?? null,
       clientDisplayName: project.client_display_name,
-      memberGrants: (userGrantsByProject.get(project.id) ?? []).map((grant: any) => ({
+      memberGrants: (userGrantsByProject.get(project.id) ?? [])
+        .filter((grant: any) => project.client_organization_id == null || usersById.get(grant.user_id)?.email?.trim().toLowerCase() !== MASTER_EMAIL)
+        .map((grant: any) => ({
         userId: grant.user_id,
         email: usersById.get(grant.user_id)?.email ?? null,
         accessLevel: grant.access_level,
