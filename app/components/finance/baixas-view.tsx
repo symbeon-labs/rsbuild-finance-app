@@ -207,23 +207,6 @@ export function BaixasView({
           >
             ＋ Importar Títulos (Receber/Pagar)
           </button>
-
-          {matchStats.ready.length > 0 && (
-            hasSettlementAuth ? (
-              <button className="primary-button" onClick={onExportBatchSettlement}>
-                📥 Gerar Lote de Baixas ({matchStats.ready.length})
-              </button>
-            ) : (
-              <button
-                className="secondary-button"
-                disabled
-                title="Alçada Restrita: Exige aprovação de perfil Diretoria (Owner ou Admin) para emitir baixas financeiras no ERP."
-                style={{ opacity: 0.6, cursor: "not-allowed", borderStyle: "dashed" }}
-              >
-                🔒 Baixa Restrita à Diretoria
-              </button>
-            )
-          )}
         </div>
       </div>
 
@@ -274,28 +257,38 @@ export function BaixasView({
       <section className="panel" style={{ marginTop: "24px" }}>
         <div className="panel-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
           <div>
-            <h2>Painel de Conciliação e Baixa em Lote</h2>
-            <p>Triangulação entre Títulos do ERP, Entradas Bancárias e Blindagem de Canhotos.</p>
+            <h2>Painel de Baixa de Títulos</h2>
+            <p>
+              {matchStats.ready.length > 0
+                ? `${matchStats.ready.length} títulos casados com extratos bancários prontos para baixa.`
+                : "Importe extratos bancários e use a tela de Conciliação Bancária para casar títulos com movimentos."
+              }
+            </p>
           </div>
 
           {matchStats.ready.length > 0 && (
             <div style={{ display: "flex", gap: "8px" }}>
               <button
-                className="secondary-button"
+                className="primary-button"
                 onClick={onConfirmSettlementInSession}
                 disabled={!hasSettlementAuth}
                 title={!hasSettlementAuth ? "Ação restrita à Diretoria (Owner ou Admin)." : "Marcar títulos como baixados nesta sessão."}
               >
-                {hasSettlementAuth ? "Marcar Baixados na Sessão" : "🔒 Baixa Restrita à Diretoria"}
+                ✓ Marcar {matchStats.ready.length} como Baixados
               </button>
               <button
-                className={hasSettlementAuth ? "primary-button" : "secondary-button"}
+                className="secondary-button"
                 onClick={onExportBatchSettlement}
                 disabled={!hasSettlementAuth}
-                title={!hasSettlementAuth ? "Ação restrita à Diretoria (Owner ou Admin)." : "Gerar CSV para conferência e importação no Omie."}
+                title={!hasSettlementAuth ? "Ação restrita à Diretoria (Owner ou Admin)." : "Exportar lote para importação no ERP Omie."}
               >
-                {hasSettlementAuth ? "Exportar Lote Omie (.csv)" : "🔒 Baixa Restrita à Diretoria"}
+                📥 Exportar Lote Omie (.csv)
               </button>
+            </div>
+          )}
+          {matchStats.ready.length === 0 && (
+            <div style={{ padding: "8px 12px", background: "var(--surface-muted, rgba(0,0,0,.04))", borderRadius: 6, fontSize: "12px", color: "var(--muted)" }}>
+              💡 <strong>Dica:</strong> Vá em <em>Conciliação bancária</em> para casar títulos com extratos. Títulos casados aparecerão aqui prontos para baixa.
             </div>
           )}
         </div>
@@ -304,33 +297,31 @@ export function BaixasView({
         <div className="settlement-filter-panel" aria-label="Filtros de títulos">
           <div className="settlement-filter-group">
             <div className="settlement-filter-heading">
-              <strong>Natureza</strong>
-              <span>Tipo de título</span>
+              <strong>Tipo</strong>
+              <span>Receber ou pagar</span>
             </div>
             <div className="settlement-filter-options" role="group" aria-label="Filtrar por natureza">
               <button type="button" className={natureFilter === "todos" ? "tab-button active" : "tab-button"} aria-pressed={natureFilter === "todos"} onClick={() => setNatureFilter("todos")}>Todos ({titles.length})</button>
-              <button type="button" className={natureFilter === "a_receber" ? "tab-button active" : "tab-button"} aria-pressed={natureFilter === "a_receber"} onClick={() => setNatureFilter("a_receber")}>📥 A Receber ({titles.filter((t) => t.category !== "payable").length})</button>
-              <button type="button" className={natureFilter === "a_pagar" ? "tab-button active" : "tab-button"} aria-pressed={natureFilter === "a_pagar"} onClick={() => setNatureFilter("a_pagar")}>📤 A Pagar ({titles.filter((t) => t.category === "payable").length})</button>
+              <button type="button" className={natureFilter === "a_receber" ? "tab-button active" : "tab-button"} aria-pressed={natureFilter === "a_receber"} onClick={() => setNatureFilter("a_receber")}>📥 A Receber</button>
+              <button type="button" className={natureFilter === "a_pagar" ? "tab-button active" : "tab-button"} aria-pressed={natureFilter === "a_pagar"} onClick={() => setNatureFilter("a_pagar")}>📤 A Pagar</button>
             </div>
           </div>
           <div className="settlement-filter-group">
             <div className="settlement-filter-heading">
-              <strong>Situação</strong>
-              <span>Etapa financeira ou de conciliação</span>
+              <strong>Status</strong>
+              <span>Situação do título</span>
             </div>
             <div className="settlement-filter-options" role="group" aria-label="Filtrar por situação">
-              <button type="button" className={statusFilter === "todos" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "todos"} onClick={() => setStatusFilter("todos")}>Todas ({matches.length})</button>
-              <button type="button" className={statusFilter === "prontos" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "prontos"} onClick={() => setStatusFilter("prontos")}>Prontos p/ Baixa ({matchStats.ready.length})</button>
-              <button type="button" className={statusFilter === "divergentes" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "divergentes"} onClick={() => setStatusFilter("divergentes")}>Divergentes ({matchStats.divergent.length})</button>
-              <button type="button" className={statusFilter === "atraso" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "atraso"} onClick={() => setStatusFilter("atraso")}>Em Atraso ({summary.overdueCount})</button>
-              <button type="button" className={statusFilter === "a_vencer" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "a_vencer"} onClick={() => setStatusFilter("a_vencer")}>A Vencer ({summary.futureCount})</button>
-              <button type="button" className={statusFilter === "baixados" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "baixados"} onClick={() => setStatusFilter("baixados")}>Liquidados ({summary.settledCount})</button>
+              <button type="button" className={statusFilter === "todos" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "todos"} onClick={() => setStatusFilter("todos")}>Todas</button>
+              <button type="button" className={statusFilter === "prontos" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "prontos"} onClick={() => setStatusFilter("prontos")}>✓ Prontos</button>
+              <button type="button" className={statusFilter === "divergentes" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "divergentes"} onClick={() => setStatusFilter("divergentes")}>⚠️ Revisar</button>
+              <button type="button" className={statusFilter === "atraso" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "atraso"} onClick={() => setStatusFilter("atraso")}>⏱ Atraso</button>
+              <button type="button" className={statusFilter === "baixados" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "baixados"} onClick={() => setStatusFilter("baixados")}>✓ Baixados</button>
             </div>
           </div>
           <div className="settlement-search">
-            <label htmlFor="settlement-title-search">Buscar títulos</label>
-            <input id="settlement-title-search" type="text" placeholder="NF, cliente, banco ou nosso número..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="search-input" />
-            <span className="settlement-result-count" aria-live="polite">{filteredMatches.length} de {matches.length} títulos encontrados</span>
+            <input type="text" placeholder="Buscar NF, cliente, banco..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="search-input" />
+            <span className="settlement-result-count" aria-live="polite">{filteredMatches.length} de {matches.length}</span>
           </div>
         </div>
 
@@ -347,7 +338,8 @@ export function BaixasView({
                   <th>Movimento Extrato Bancário</th>
                   <th>Confiança</th>
                   <th>Diferença</th>
-                  <th>Status & Ação</th>
+                  <th>Status</th>
+                  <th>Ação</th>
                 </tr>
               </thead>
               <tbody>
@@ -505,7 +497,7 @@ export function BaixasView({
                       <td>
                         {isSettled ? (
                           <span className="status-pill" style={{ background: "var(--bg)", color: "var(--muted)" }}>
-                            Baixado no ERP
+                            ✓ Baixado
                           </span>
                         ) : isReady ? (
                           <span className="status-pill" style={{ background: "rgba(22, 132, 92, 0.15)", color: "var(--green)", borderColor: "var(--green)" }}>
@@ -513,12 +505,27 @@ export function BaixasView({
                           </span>
                         ) : isDivergent ? (
                           <span className="status-pill" style={{ background: "rgba(234, 179, 8, 0.15)", color: "#B45309", borderColor: "#F59E0B" }}>
-                            Revisar Diferença
+                            Revisar
                           </span>
                         ) : (
                           <span className="status-pill" style={{ background: "var(--bg)", color: "var(--muted)" }}>
-                            Aguardando Extrato
+                            Aguardando
                           </span>
+                        )}
+                      </td>
+                      <td>
+                        {!isSettled && isReady && hasSettlementAuth && (
+                          <button
+                            type="button"
+                            className="primary-button"
+                            style={{ fontSize: "11px", padding: "4px 8px" }}
+                            onClick={() => {
+                              // TODO: implementar baixa individual
+                              alert("Baixa individual - implementar");
+                            }}
+                          >
+                            Baixar
+                          </button>
                         )}
                       </td>
                     </tr>
@@ -531,13 +538,13 @@ export function BaixasView({
           <EmptyState
             icon="💼"
             title="Nenhum título carregado"
-            text="Importe uma planilha do Omie (.xlsx / .csv) ou clique no botão acima para carregar os insumos operacionais reais da Mundo do Sabor."
+            text="Importe uma planilha do Omie (.xlsx / .csv) ou clique no botão acima para carregar os insumos operacionais reais."
           />
         )}
       </section>
 
       <div className="inline-note" style={{ marginTop: "16px" }}>
-        <strong>Governança & Alçadas:</strong> a exportação gera um lote em formato CSV compatível com o Omie para conferência e importação assistida. Nenhuma baixa direta é disparada no ERP sem validação expressa da Diretoria.
+        <strong>Como funciona:</strong> 1) Importe extratos bancários em <em>Importações</em> 2) Use <em>Conciliação bancária</em> para casar títulos com movimentos 3) Títulos casados aparecem aqui prontos para baixa 4) Clique em "Marcar como Baixados" ou "Exportar Lote".
       </div>
 
       {/* Guide Balloon */}
