@@ -16,7 +16,9 @@ values ('a8444444-4444-4444-8444-444444444444','Invite Tenant Ltda','Invite Tena
 on conflict (id) do nothing;
 
 insert into public.organization_memberships (organization_id,user_id,role)
-values ('a8444444-4444-4444-8444-444444444444','a8111111-1111-4111-8111-111111111111','owner')
+values
+ ('a8444444-4444-4444-8444-444444444444','a8111111-1111-4111-8111-111111111111','owner'),
+ ('a8444444-4444-4444-8444-444444444444','a8777777-7777-4777-8777-777777777777','viewer')
 on conflict do nothing;
 
 insert into public.organization_invitations
@@ -68,6 +70,31 @@ select set_config('request.jwt.claim.sub','a8222222-2222-4222-8222-222222222222'
 select throws_ok(
   $sql$select public.accept_organization_invitation('a8555555-5555-4555-8555-555555555555')$sql$,
   '22023', 'invitation_not_pending', 'an accepted invitation cannot be replayed'
+);
+
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a8333333-3333-4333-8333-333333333333',true);
+select is(
+  (select count(*)::int from public.organization_invitations
+   where organization_id='a8444444-4444-4444-8444-444444444444'),
+  0, 'a user without membership cannot read another organization invitations'
+);
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a8777777-7777-4777-8777-777777777777',true);
+select lives_ok(
+  $sql$select public.accept_organization_invitation('a8888888-8888-4888-8888-888888888888')$sql$,
+  'an existing member can close a valid invitation without a new grant'
+);
+reset role;
+select is(
+  (select role::text from public.organization_memberships
+   where organization_id='a8444444-4444-4444-8444-444444444444'
+     and user_id='a8777777-7777-4777-8777-777777777777'),
+  'viewer', 'accepting an admin invitation never changes an existing viewer role'
 );
 
 select * from finish();
