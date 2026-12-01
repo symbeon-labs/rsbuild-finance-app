@@ -7,6 +7,8 @@ type Props = {
   organizationId: string;
   organizationName: string;
   role: string;
+  isPlatformAdministrator?: boolean;
+  currentUserEmail?: string;
 };
 
 type ActiveTab = "members" | "branding" | "integrations";
@@ -38,8 +40,15 @@ const ROLE_DESCRIPTIONS: Record<string, { label: string; desc: string; badgeBg: 
   }
 };
 
-export function OrganizationAdminPanel({ organizationId, organizationName, role }: Props) {
-  const canAdmin = role === "owner" || role === "admin";
+export function OrganizationAdminPanel({
+  organizationId,
+  organizationName,
+  role,
+  isPlatformAdministrator = false,
+  currentUserEmail
+}: Props) {
+  const canAdmin = role === "owner" || role === "admin" || isPlatformAdministrator;
+  const canInviteAdmin = role === "owner" || isPlatformAdministrator;
   const [activeTab, setActiveTab] = useState<ActiveTab>("members");
 
   // Equipe & Convites
@@ -335,7 +344,7 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
                   >
                     <option value="viewer">Visualização (Somente leitura e dashboards)</option>
                     <option value="operator">Operação (Conciliação, baixas e lançamentos)</option>
-                    {role === "owner" && (
+                    {canInviteAdmin && (
                       <option value="admin">Administrador (Gestão de membros e configurações)</option>
                     )}
                   </select>
@@ -611,6 +620,8 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
           organizationId={organizationId}
           organizationName={organizationName}
           canAdmin={canAdmin}
+          currentUserEmail={currentUserEmail}
+          isPlatformAdministrator={isPlatformAdministrator}
         />
       )}
     </section>

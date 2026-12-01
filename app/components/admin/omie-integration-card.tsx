@@ -114,15 +114,12 @@ export function OmieIntegrationCard({
   const [genericClientId, setGenericClientId] = useState("");
   const [genericClientSecret, setGenericClientSecret] = useState("");
 
-  // Validação estrita de usuário master (exclusivo para João / neo.sh1w4 ou platform admin)
+  // Validação estrita de usuário master (exclusivo para neo.sh1w4@gmail.com ou platform admin)
+  const normalizedUserEmail = currentUserEmail?.trim().toLowerCase() ?? "";
   const isMasterUser = Boolean(
     isPlatformAdministrator ||
-    (currentUserEmail && (
-      currentUserEmail.toLowerCase() === "neo.sh1w4@gmail.com" ||
-      currentUserEmail.toLowerCase().includes("sh1w4") ||
-      currentUserEmail.toLowerCase().startsWith("joao") ||
-      currentUserEmail.toLowerCase().endsWith("@rsbuild.com.br")
-    ))
+    normalizedUserEmail === "neo.sh1w4@gmail.com" ||
+    normalizedUserEmail.endsWith("@rsbuild.com.br")
   );
 
   useEffect(() => {

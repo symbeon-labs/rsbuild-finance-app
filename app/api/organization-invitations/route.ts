@@ -38,7 +38,10 @@ export async function POST(request: Request) {
     const { data: membership, error: membershipError } = await session
       .from("organization_memberships").select("role")
       .eq("organization_id", organizationId).eq("user_id", user.id).maybeSingle();
-    if (membershipError || !membership || !["owner", "admin"].includes(membership.role)) {
+    const { data: platformAdminData } = await session.rpc("is_platform_administrator");
+    const isPlatformAdmin = platformAdminData === true;
+    const isOrgAdmin = Boolean(!membershipError && membership && ["owner", "admin"].includes(membership.role));
+    if (!isOrgAdmin && !isPlatformAdmin) {
       await recordAuditEvent({
         organizationId,
         actorId: user.id,
@@ -50,7 +53,7 @@ export async function POST(request: Request) {
       });
       return NextResponse.json({ error: "organization_admin_required" }, { status: 403 });
     }
-    if (role === "admin" && membership.role !== "owner") {
+    if (role === "admin" && membership?.role !== "owner" && !isPlatformAdmin) {
       await recordAuditEvent({
         organizationId,
         actorId: user.id,

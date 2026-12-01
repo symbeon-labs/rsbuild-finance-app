@@ -8,6 +8,7 @@ import { RubiFaceButton } from "@/app/components/ai/pet-sprite";
 import type { EnabledModulesConfig, ModuleType, NavSection } from "@/app/types/workspace";
 import { assistantAccessibleName, resolveAssistantState } from "@/lib/assistant-motion";
 import {
+  canAccessRubiAdvancedChannel,
   getRubiSectionMeta,
   isHoldingWorkspace,
   resolveContextualSkills,
@@ -23,6 +24,7 @@ interface AIPetButtonProps {
   currentSection?: string;
   enabledModules?: EnabledModulesConfig;
   userRole?: string;
+  userEmail?: string;
   onNavigateToSection?: (section: NavSection) => void;
   onOpenFeedback?: () => void;
   onOpenGuides?: () => void;
@@ -51,6 +53,7 @@ export function AIPetButton({
   currentSection = "workspace",
   enabledModules,
   userRole,
+  userEmail,
   onNavigateToSection,
   onOpenFeedback,
   onOpenGuides,
@@ -68,6 +71,8 @@ export function AIPetButton({
   const [unreadCount, setUnreadCount] = useState(0);
   const [mounted, setMounted] = useState(false);
 
+  const canUseAdvancedChannel = canAccessRubiAdvancedChannel(userEmail);
+
   const workspaceContext: RubiWorkspaceContext = useMemo(
     () => ({
       organizationId,
@@ -76,9 +81,10 @@ export function AIPetButton({
       activeModule,
       currentSection,
       enabledModules,
-      userRole
+      userRole,
+      userEmail
     }),
-    [organizationId, organizationSlug, companyName, activeModule, currentSection, enabledModules, userRole]
+    [organizationId, organizationSlug, companyName, activeModule, currentSection, enabledModules, userRole, userEmail]
   );
 
   const sectionMeta = useMemo(() => getRubiSectionMeta(currentSection), [currentSection]);
@@ -301,37 +307,39 @@ export function AIPetButton({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleChannel}
-              style={{
-                width: "100%",
-                padding: "12px 16px",
-                background: "transparent",
-                border: "none",
-                borderBottom: "1px solid var(--line)",
-                textAlign: "left",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                fontSize: "13px",
-                color: "var(--ink)",
-                transition: "background 0.2s"
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
-              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
-            >
-              <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
-                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M19.8 7.5 17.2 9M6.8 15l-2.6 1.5"/><circle cx="12" cy="12" r="4"/></svg>
-              </span>
-              <div>
-                <div style={{ fontWeight: 600 }}>Canal Operacional</div>
-                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                  {topSkill ? `Skills & JEV · ${topSkill.title}` : "Skills, JEV & LLM gratuito"}
+            {canUseAdvancedChannel && (
+              <button
+                type="button"
+                onClick={handleChannel}
+                style={{
+                  width: "100%",
+                  padding: "12px 16px",
+                  background: "transparent",
+                  border: "none",
+                  borderBottom: "1px solid var(--line)",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  fontSize: "13px",
+                  color: "var(--ink)",
+                  transition: "background 0.2s"
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
+                onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              >
+                <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
+                  <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M19.8 7.5 17.2 9M6.8 15l-2.6 1.5"/><circle cx="12" cy="12" r="4"/></svg>
+                </span>
+                <div>
+                  <div style={{ fontWeight: 600 }}>Canal Operacional</div>
+                  <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
+                    {topSkill ? `Skills & JEV · ${topSkill.title}` : "Skills, JEV & LLM gratuito"}
+                  </div>
                 </div>
-              </div>
-            </button>
+              </button>
+            )}
 
             <button
               type="button"
@@ -397,7 +405,7 @@ export function AIPetButton({
               </button>
             )}
 
-            {strategicShortcut && onNavigateToSection && (
+            {canUseAdvancedChannel && strategicShortcut && onNavigateToSection && (
               <button
                 type="button"
                 onClick={handleStrategicShortcut}
@@ -655,15 +663,17 @@ export function AIPetButton({
         )}
       </div>
 
-      {/* Canal Contextual Operacional */}
-      <RubiChannelDrawer
-        isOpen={isChannelOpen}
-        onClose={() => setIsChannelOpen(false)}
-        workspaceContext={workspaceContext}
-        onNavigateToSection={onNavigateToSection}
-        onOpenGuides={() => setIsGuidesModalOpen(true)}
-        onOpenWorkspaceMap={onOpenTour}
-      />
+      {/* Canal Contextual Operacional (restrito a neo.sh1w4@gmail.com) */}
+      {canUseAdvancedChannel && (
+        <RubiChannelDrawer
+          isOpen={isChannelOpen}
+          onClose={() => setIsChannelOpen(false)}
+          workspaceContext={workspaceContext}
+          onNavigateToSection={onNavigateToSection}
+          onOpenGuides={() => setIsGuidesModalOpen(true)}
+          onOpenWorkspaceMap={onOpenTour}
+        />
+      )}
 
       {/* Central de Ajuda */}
       {isGuidesModalOpen && (
