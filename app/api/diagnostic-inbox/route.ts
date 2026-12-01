@@ -76,13 +76,16 @@ export async function GET() {
         title: member.custom_title ?? ""
       };
     }));
+  const visibleMembers = members.filter((member) =>
+    member.label.trim().toLowerCase() !== "neo.sh1w4@gmail.com"
+  );
 
   return NextResponse.json({
     requests: requestsResult.data ?? [],
     reads: readsResult.data ?? [],
     assignments: assignmentsResult.data ?? [],
     notes: notesResult.data ?? [],
-    members,
+    members: visibleMembers,
     currentUserId: user.id,
     permissions: { canChangeStatus: role === "owner" || role === "admin" }
   }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
