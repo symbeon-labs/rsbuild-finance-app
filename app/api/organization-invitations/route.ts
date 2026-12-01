@@ -84,12 +84,20 @@ export async function POST(request: Request) {
       .from("organizations").select("id").eq("id", organizationId).maybeSingle();
     if (orgError || !targetOrg) return NextResponse.json({ error: "organization_not_found" }, { status: 404 });
 
-    const { data: existingMember } = await admin.from("organization_memberships")
-      .select("role").eq("organization_id", organizationId)
-      .in("user_id", (await admin.auth.admin.listUsers({ page: 1, perPage: 1 })).data.users
-        .filter((candidate) => candidate.email?.toLowerCase() === email).map((candidate) => candidate.id));
-    if (existingMember?.length) {
-      return NextResponse.json({ error: "user_already_member" }, { status: 409 });
+    let existingAuthUser: { id: string } | null = null;
+    for (let page = 1; page <= 20 && !existingAuthUser; page++) {
+      const { data: list, error: listError } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+      if (listError) return NextResponse.json({ error: "user_lookup_failed" }, { status: 502 });
+      const found = list.users.find((candidate) => candidate.email?.trim().toLowerCase() === email);
+      if (found) existingAuthUser = { id: found.id };
+      if (!list.users.length || list.users.length < 200) break;
+    }
+
+    if (existingAuthUser) {
+      const { data: existingMember, error: memberLookupError } = await admin.from("organization_memberships")
+        .select("role").eq("organization_id", organizationId).eq("user_id", existingAuthUser.id).maybeSingle();
+      if (memberLookupError) return NextResponse.json({ error: "membership_lookup_failed" }, { status: 502 });
+      if (existingMember) return NextResponse.json({ error: "user_already_member" }, { status: 409 });
     }
 
     const { data: existingInvite, error: lookupError } = await admin
@@ -100,27 +108,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "invitation_already_pending" }, { status: 409 });
     }
 
-    let invitedUserId: string | null = null;
-    let delivery: "email" | "sign_in_required" = "email";
-    const { data: authInvitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-      redirectTo: new URL("/auth/callback?next=/", request.url).toString(),
-      data: { invitation_flow: "organization" }
-    });
-
-    if (authInvitation?.user?.id) {
-      invitedUserId = authInvitation.user.id;
-    } else if (inviteError && /already|exists|registered/i.test(inviteError.message || "")) {
-      delivery = "sign_in_required";
-      for (let page = 1; page <= 20 && !invitedUserId; page++) {
-        const { data: list, error: listError } = await admin.auth.admin.listUsers({ page, perPage: 200 });
-        if (listError) break;
-        const found = list.users.find((candidate) => candidate.email?.trim().toLowerCase() === email);
-        if (found) invitedUserId = found.id;
-        if (!list.users.length || list.users.length < 200) break;
+    let invitedUserId: string | null = existingAuthUser?.id ?? null;
+    let delivery: "email" | "sign_in_required" = existingAuthUser ? "sign_in_required" : "email";
+    if (!existingAuthUser) {
+      const { data: authInvitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+        redirectTo: new URL("/auth/callback?next=/", request.url).toString(),
+        data: { invitation_flow: "organization" }
+      });
+      if (!authInvitation?.user?.id || inviteError) {
+        return NextResponse.json({ error: "invite_delivery_failed" }, { status: 502 });
       }
-      if (!invitedUserId) return NextResponse.json({ error: "existing_account_not_resolved" }, { status: 502 });
-    } else {
-      return NextResponse.json({ error: "invite_delivery_failed" }, { status: 502 });
+      invitedUserId = authInvitation.user.id;
     }
 
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
