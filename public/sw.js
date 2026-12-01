@@ -32,8 +32,9 @@ function isPublicImmutableAsset(response) {
   );
 }
 
-self.addEventListener("install", () => {
-  // Do not force an update over an active session. The UI offers an explicit refresh.
+self.addEventListener("install", (event) => {
+  // Activate new builds automatically; the client defers its reload until safe.
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
