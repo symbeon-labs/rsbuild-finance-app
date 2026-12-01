@@ -194,6 +194,8 @@ test("Diagnostic inbox read model hides platform identity without deleting opera
 
   assert.ok(source.includes('const MASTER_EMAIL = "neo.sh1w4@gmail.com"'));
   assert.ok(source.includes("members,"));
+  assert.ok(source.includes("resolvedMembers.some((member) => member.lookupFailed)"));
+  assert.ok(source.includes("Do not fall back to raw user IDs"));
   assert.ok(!source.includes("members: visibleMembers"));
   assert.ok(source.includes("assignment.assigned_to !== masterUserId"));
   assert.ok(source.includes("assignment.assigned_by === masterUserId ? null"));
