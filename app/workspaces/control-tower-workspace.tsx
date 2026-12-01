@@ -337,7 +337,15 @@ export default function ControlTowerWorkspace({
               <span>{isAdminPanelOpen ? "Fechar Gestão da Empresa" : "Equipe & Identidade da Empresa"}</span>
             </button>
           </div>}
-          {!isProjectCollaborator && isAdminPanelOpen && <OrganizationAdminPanel organizationId={organizationId} organizationName={organizationName} role={effectiveRole} />}
+          {!isProjectCollaborator && isAdminPanelOpen && (
+            <OrganizationAdminPanel
+              organizationId={organizationId}
+              organizationName={organizationName}
+              role={effectiveRole}
+              isPlatformAdministrator={isPlatformAdministrator}
+              currentUserEmail={currentUserEmail}
+            />
+          )}
           {notice && (
             <div className="notice" role="status">
               {notice}
@@ -442,6 +450,7 @@ export default function ControlTowerWorkspace({
         currentSection={section}
         enabledModules={enabledModules}
         userRole={effectiveRole}
+        userEmail={currentUserEmail}
         onNavigateToSection={(targetSection) => navigateTo(targetSection)}
         onOpenFeedback={() => setIsFeedbackOpen(true)}
         onOpenGuides={() => {

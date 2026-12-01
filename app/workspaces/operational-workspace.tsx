@@ -161,7 +161,13 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           <>
           {isLoadingRecords && <div className="inline-note" role="status">Carregando movimentos financeiros da organização...</div>}
           {section === "acessos" && (
-            <OrganizationAdminPanel organizationId={organizationId} organizationName={organizationName} role={effectiveRole} />
+            <OrganizationAdminPanel
+              organizationId={organizationId}
+              organizationName={organizationName}
+              role={effectiveRole}
+              isPlatformAdministrator={isPlatformAdministrator}
+              currentUserEmail={currentUserEmail}
+            />
           )}
           {notice && (
             <div className="notice" role="status">
@@ -410,6 +416,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
         currentSection={section}
         enabledModules={enabledModules}
         userRole={effectiveRole}
+        userEmail={currentUserEmail}
         onNavigateToSection={(targetSection) => navigateTo(targetSection)}
         onOpenFeedback={() => setIsFeedbackOpen(true)}
         onOpenGuides={() => {
