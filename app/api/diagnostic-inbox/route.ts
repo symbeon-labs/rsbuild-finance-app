@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const TEAM_ROLES = ["owner", "admin", "operator"];
+const MASTER_EMAIL = "neo.sh1w4@gmail.com";
 const STATUSES = ["new", "in_review", "qualified", "disqualified", "converted"];
 
 async function getContext() {
@@ -77,16 +78,32 @@ export async function GET() {
         title: member.custom_title ?? ""
       };
     }));
+  const masterUserId = resolvedMembers.find(
+    (member) => member.email?.trim().toLowerCase() === MASTER_EMAIL
+  )?.id;
   const members = resolvedMembers
-    .filter((member) => member.email?.trim().toLowerCase() !== "neo.sh1w4@gmail.com")
+    .filter((member) => member.email?.trim().toLowerCase() !== MASTER_EMAIL)
     .map(({ email: _email, ...member }) => member);
+
+  // Keep operational history intact, but do not expose the platform identity
+  // as a client-facing assignee, assigning actor, or note author.
+  const assignments = (assignmentsResult.data ?? [])
+    .filter((assignment) => !masterUserId || assignment.assigned_to !== masterUserId)
+    .map((assignment) => ({
+      ...assignment,
+      assigned_by: masterUserId && assignment.assigned_by === masterUserId ? null : assignment.assigned_by
+    }));
+  const notes = (notesResult.data ?? []).map((note) => ({
+    ...note,
+    author_id: masterUserId && note.author_id === masterUserId ? null : note.author_id
+  }));
 
   return NextResponse.json({
     requests: requestsResult.data ?? [],
     reads: readsResult.data ?? [],
-    assignments: assignmentsResult.data ?? [],
-    notes: notesResult.data ?? [],
-    members: visibleMembers,
+    assignments,
+    notes,
+    members,
     currentUserId: user.id,
     permissions: { canChangeStatus: role === "owner" || role === "admin" }
   }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
