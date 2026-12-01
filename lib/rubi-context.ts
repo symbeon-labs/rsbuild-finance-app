@@ -351,7 +351,6 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
         ctaLabel: "Abrir Projetos"
       },
       {
-      {
         id: "holding-security",
         title: "Equipe, Identidades & Auditoria",
         domain: "Governança & Risco",
