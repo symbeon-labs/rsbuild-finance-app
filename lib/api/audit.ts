@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { shouldRecordSessionEventForOrganization } from "@/lib/audit-session-scope";
 
 export interface AuditEventInput {
   organizationId: string;
@@ -51,8 +52,8 @@ export async function recordAuditEvent(input: AuditEventInput): Promise<void> {
 
 /**
  * Registra session.login / session.logout em audit_events para cada
- * organização da qual o usuário é membro. Um evento por org mantém a
- * trilha visível no canal de auditoria do próprio tenant.
+ * organização da qual o usuário é membro. Contas da equipe RSBUILD
+ * mantêm registros rotineiros de sessão isolados na organização `rsbuild`.
  */
 export async function recordSessionEvent(input: {
   userId: string;
@@ -62,10 +63,23 @@ export async function recordSessionEvent(input: {
 }): Promise<void> {
   try {
     const admin = createAdminClient();
-    const { data: memberships, error } = await admin
-      .from("organization_memberships")
-      .select("organization_id")
-      .eq("user_id", input.userId);
+    const [{ data: memberships, error }, { data: rsbuildOrg }, { data: platformAdminRow }] = await Promise.all([
+      admin
+        .from("organization_memberships")
+        .select("organization_id")
+        .eq("user_id", input.userId),
+      admin
+        .from("organizations")
+        .select("id, slug")
+        .eq("slug", "rsbuild")
+        .maybeSingle(),
+      admin
+        .from("platform_administrators")
+        .select("user_id")
+        .eq("user_id", input.userId)
+        .maybeSingle()
+    ]);
+
     if (error) {
       console.error(JSON.stringify({
         event: "session_audit_membership_failed",
@@ -74,7 +88,22 @@ export async function recordSessionEvent(input: {
       }));
       return;
     }
-    for (const membership of memberships ?? []) {
+
+    const rsbuildOrgId = rsbuildOrg?.id ?? null;
+    const isPlatformTeamMember = Boolean(
+      platformAdminRow ||
+      (rsbuildOrgId && (memberships ?? []).some((m) => m.organization_id === rsbuildOrgId))
+    );
+
+    const targetMemberships = (memberships ?? []).filter((membership) =>
+      shouldRecordSessionEventForOrganization({
+        organizationId: membership.organization_id,
+        isPlatformTeamMember,
+        rsbuildOrganizationId: rsbuildOrgId
+      })
+    );
+
+    for (const membership of targetMemberships) {
       await recordAuditEvent({
         organizationId: membership.organization_id,
         actorId: input.userId,
