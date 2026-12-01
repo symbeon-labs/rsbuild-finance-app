@@ -438,7 +438,8 @@ export default function ControlTowerWorkspace({
           activeModule,
           currentSection: section,
           enabledModules,
-          userRole: effectiveRole
+          userRole: effectiveRole,
+          userEmail: currentUserEmail
         }}
       />
 
