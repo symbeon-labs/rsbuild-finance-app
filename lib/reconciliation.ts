@@ -83,6 +83,27 @@ function isAggregateRowLabel(value: string): boolean {
 }
 
 /**
+ * Normaliza datas para o formato YYYY-MM-DD esperado pela API.
+ * Aceita YYYY-MM-DD, DD/MM/YYYY e DD-MM-YYYY.
+ */
+function normalizeDate(dateStr: string): string {
+  if (!dateStr) return "";
+  // Já está no formato correto
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  // DD/MM/YYYY ou DD-MM-YYYY
+  const match = /^(\d{2})[/-](\d{2})[/-](\d{4})$/.exec(dateStr);
+  if (match) {
+    return `${match[3]}-${match[2]}-${match[1]}`;
+  }
+  // Tenta parsear como Date e converter
+  const date = new Date(dateStr);
+  if (!isNaN(date.getTime())) {
+    return date.toISOString().slice(0, 10);
+  }
+  return dateStr; // Retorna como está se não conseguir normalizar
+}
+
+/**
  * Calcula a diferença em dias entre duas datas YYYY-MM-DD.
  */
 function daysDiff(d1: string, d2: string): number {
@@ -243,7 +264,7 @@ export function buildSettlementItems(matches: ReconciliationMatch[]): BatchSettl
       titleId: m.title.id,
       documentNumber: m.title.documentNumber,
       customerName: m.title.customerName,
-      settlementDate: m.statementRecord.date,
+      settlementDate: normalizeDate(m.statementRecord.date),
       amountOriginal: m.title.amount,
       amountPaid: m.statementRecord.amount,
       interest,
