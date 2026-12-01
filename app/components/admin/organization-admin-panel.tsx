@@ -119,7 +119,9 @@ export function OrganizationAdminPanel({
         throw new Error(errDetail ? `Erro (${response.status}): ${errDetail}` : `Erro HTTP ${response.status}: Falha ao enviar convite.`);
       }
       setMessage({
-        text: `Convite enviado com sucesso para ${email}. O acesso está vinculado exclusivamente a ${organizationName}.`,
+        text: data.delivery === "sign_in_required"
+          ? `Convite registrado para ${email}. Como essa conta já existe, o destinatário deverá entrar no RSBUILD OS com esse e-mail e aceitar o convite pendente para ativar o acesso a ${organizationName}.`
+          : `Convite enviado por e-mail para ${email}. O acesso só será ativado após o aceite autenticado e ficará restrito a ${organizationName}.`,
         type: "success"
       });
       setEmail("");
