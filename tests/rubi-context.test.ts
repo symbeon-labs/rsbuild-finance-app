@@ -184,3 +184,32 @@ test("Allowlisted owner retains the private AI governance map and skills", () =>
   assert.ok(map.some((step) => step.id === "holding-agents"));
   assert.ok(skills.some((skill) => skill.id === "skill-jev-holding"));
 });
+
+
+test("Diagnostic inbox read model hides platform identity without deleting operational history", () => {
+  const source = fs.readFileSync(
+    path.join(ROOT, "app", "api", "diagnostic-inbox", "route.ts"),
+    "utf8"
+  );
+
+  assert.ok(source.includes('const MASTER_EMAIL = "neo.sh1w4@gmail.com"'));
+  assert.ok(source.includes("members,"));
+  assert.ok(!source.includes("members: visibleMembers"));
+  assert.ok(source.includes("assignment.assigned_to !== masterUserId"));
+  assert.ok(source.includes("assignment.assigned_by === masterUserId ? null"));
+  assert.ok(source.includes("note.author_id === masterUserId ? null"));
+});
+
+test("Client project access read model hides platform identity and fails closed on unresolved identities", () => {
+  const source = fs.readFileSync(
+    path.join(ROOT, "app", "api", "project-access", "route.ts"),
+    "utf8"
+  );
+
+  assert.ok(source.includes('const MASTER_EMAIL = "neo.sh1w4@gmail.com"'));
+  assert.ok(source.includes("if (project.client_organization_id)"));
+  assert.ok(source.includes("userError || !data.user"));
+  assert.ok(source.includes("resolved.filter((entry) => !entry.isMaster)"));
+  assert.ok(source.includes("members: visibleMembers"));
+  assert.ok(source.includes("project_access_unavailable"));
+});
