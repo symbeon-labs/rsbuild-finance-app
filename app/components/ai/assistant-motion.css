@@ -172,6 +172,13 @@
   fill-opacity: 0.28;
 }
 
+.rs-rubi-face {
+  transform-box: view-box;
+  transform-origin: 48px 47px;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rs-rubi-eye-mood,
 .rs-rubi-eye-scale,
 .rs-rubi-eye-blink,
 .rs-rubi-eye-gaze,
@@ -194,9 +201,12 @@
   opacity: 0;
 }
 
-.rs-rubi-lid rect {
-  fill: #FFF8F4;
-  filter: drop-shadow(0 0 2px #F0C2A4);
+.rs-rubi-lid path {
+  fill: none;
+  stroke: #FFF8F4;
+  stroke-width: 2.7px;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px #F0C2A4) drop-shadow(0 0 4px rgba(220, 130, 95, 0.45));
 }
 
 @property --rubi-spin {
@@ -223,6 +233,12 @@
   initial-value: 0px;
 }
 
+@property --rubi-look-tilt {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
 .rs-rubi-pirouette {
   transform-box: view-box;
   transform-origin: 48px 48px;
@@ -230,7 +246,7 @@
 }
 
 .rs-rubi-eye-gaze {
-  animation: rs-rubi-glance 12s linear infinite;
+  animation: rs-rubi-glance 10s linear infinite;
 }
 
 .rs-rubi-eye-scale {
@@ -238,7 +254,11 @@
 }
 
 .rs-rubi-eye-gaze,
-.rs-rubi-eye-scale,
+.rs-rubi-eye-mood,
+.rs-rubi-eye-scale {
+  transition: transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 .rs-rubi-eyes-open,
 .rs-rubi-eyes-wide,
 .rs-rubi-eyes-joy,
@@ -248,7 +268,7 @@
 .rs-rubi-eyes-flat,
 .rs-rubi-eyes-x,
 .rs-rubi-glyph {
-  transition: opacity 260ms ease, transform 300ms cubic-bezier(0.22, 0.7, 0.24, 1);
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .rs-rubi-eyes-wide,
@@ -363,7 +383,12 @@
 }
 
 .rs-rubi[data-state="idle"] .rs-rubi-pirouette {
-  transform: translateY(var(--rubi-lift)) rotate(var(--rubi-spin));
+  transform: translateY(var(--rubi-lift)) rotate(calc(var(--rubi-spin) + var(--rubi-look-tilt)));
+}
+
+.rs-rubi[data-state="idle"] .rs-rubi-face {
+  transform: translate(calc(var(--rubi-gx) * 0.28), calc(var(--rubi-gy) * 0.22));
+  transition: none;
 }
 
 .rs-rubi[data-state="idle"] .rs-rubi-eye-gaze {
@@ -392,12 +417,40 @@
   animation: rs-rubi-blink-lid 3s linear infinite;
 }
 
+.rs-rubi[data-state="happy"] .rs-rubi-eye-mood {
+  animation: rs-rubi-happy-bounce 1.4s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+.rs-rubi[data-state="confident"] .rs-rubi-eye-mood {
+  animation: rs-rubi-confident-focus 460ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 .rs-rubi[data-state="thinking"] .rs-rubi-eye-gaze {
-  transform: translate(-1.8px, -2.2px);
+  animation: rs-rubi-think-scan 3.4s ease-in-out infinite;
+}
+
+.rs-rubi[data-state="surprised"] .rs-rubi-eye-mood {
+  animation: rs-rubi-surprised-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.rs-rubi[data-state="attention"] .rs-rubi-eye-gaze {
+  animation: rs-rubi-alert-glance 4.2s ease-in-out infinite;
+}
+
+.rs-rubi[data-state="speaking"] .rs-rubi-eye-mood {
+  animation: rs-rubi-speak-cadence 0.9s ease-in-out infinite;
 }
 
 .rs-rubi[data-state="uncertain"] .rs-rubi-eye-gaze {
-  transform: translate(-2px, -0.4px);
+  animation: rs-rubi-uncertain-gaze 3.2s ease-in-out infinite;
+}
+
+.rs-rubi[data-state="sleeping"] .rs-rubi-eye-mood {
+  animation: rs-rubi-sleep-float 4.6s ease-in-out infinite;
+}
+
+.rs-rubi[data-state="error"] .rs-rubi-face {
+  animation: rs-rubi-error-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
 .rs-rubi[data-state="listening"] .rs-rubi-tilt {
@@ -598,37 +651,59 @@
 }
 
 @keyframes rs-rubi-blink {
-  0%, 5%, 14.2%, 100% { transform: scaleY(1); }
-  6.7%, 12.5% { transform: scaleY(0.1); }
+  0%, 4% {
+    transform: scaleX(1) scaleY(1);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.7, 0.2);
+  }
+  5.2% {
+    transform: scaleX(1.04) scaleY(0.92);
+    animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  }
+  6.7%, 12.2% {
+    transform: scaleX(1.12) scaleY(0.1);
+    animation-timing-function: cubic-bezier(0.22, 1.35, 0.36, 1);
+  }
+  15.2% {
+    transform: scaleX(0.95) scaleY(1.09);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  18.5%, 100% {
+    transform: scaleX(1) scaleY(1);
+  }
 }
 
 @keyframes rs-rubi-blink-eyes {
-  0%, 5%, 14.2%, 100% { opacity: 1; }
-  6.7%, 12.5% { opacity: 0; }
+  0%, 5.2%, 13.6%, 100% { opacity: 1; }
+  6.7%, 12.2% { opacity: 0; }
 }
 
 @keyframes rs-rubi-blink-lid {
-  0%, 5%, 14.2%, 100% { opacity: 0; }
-  6.7%, 12.5% { opacity: 1; }
+  0%, 5.2%, 13.6%, 100% { opacity: 0; }
+  6.7%, 12.2% { opacity: 1; }
 }
 
 @keyframes rs-rubi-pirouette {
-  0%, 10% {
+  0%, 9% {
     --rubi-spin: 0deg;
     --rubi-lift: 0px;
-    animation-timing-function: ease-out;
-  }
-  12.5% {
-    --rubi-spin: -8deg;
-    --rubi-lift: -4px;
     animation-timing-function: ease-in-out;
   }
-  15% {
-    --rubi-spin: 8deg;
-    --rubi-lift: -2px;
-    animation-timing-function: ease-in;
+  10.8% {
+    --rubi-spin: 1deg;
+    --rubi-lift: 1.4px;
+    animation-timing-function: cubic-bezier(0.22, 1.28, 0.36, 1);
   }
-  17.5%, 100% {
+  13.2% {
+    --rubi-spin: -8deg;
+    --rubi-lift: -4.5px;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  15.8% {
+    --rubi-spin: 5.5deg;
+    --rubi-lift: -1.5px;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  18.5%, 100% {
     --rubi-spin: 0deg;
     --rubi-lift: 0px;
     animation-timing-function: linear;
@@ -636,26 +711,104 @@
 }
 
 @keyframes rs-rubi-glance {
-  0%, 59.5% {
+  0%, 44% {
     --rubi-gx: 0px;
     --rubi-gy: 0px;
+    --rubi-look-tilt: 0deg;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  47% {
+    --rubi-gx: -3.8px;
+    --rubi-gy: -1.6px;
+    --rubi-look-tilt: -2.4deg;
     animation-timing-function: ease-in-out;
   }
-  62% {
-    --rubi-gx: -4.2px;
-    --rubi-gy: 0.3px;
+  53% {
+    --rubi-gx: -3.5px;
+    --rubi-gy: -1.4px;
+    --rubi-look-tilt: -2.2deg;
+    animation-timing-function: cubic-bezier(0.22, 1.24, 0.36, 1);
+  }
+  56.5% {
+    --rubi-gx: 4.1px;
+    --rubi-gy: -0.3px;
+    --rubi-look-tilt: 2.6deg;
     animation-timing-function: ease-in-out;
   }
-  64.2% {
-    --rubi-gx: 4.2px;
-    --rubi-gy: -0.2px;
-    animation-timing-function: ease-in-out;
+  63% {
+    --rubi-gx: 3.8px;
+    --rubi-gy: 0.2px;
+    --rubi-look-tilt: 2.3deg;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
-  66.5%, 100% {
+  67% {
+    --rubi-gx: -0.4px;
+    --rubi-gy: 0.2px;
+    --rubi-look-tilt: -0.3deg;
+    animation-timing-function: ease-out;
+  }
+  70%, 100% {
     --rubi-gx: 0px;
     --rubi-gy: 0px;
+    --rubi-look-tilt: 0deg;
     animation-timing-function: linear;
   }
+}
+
+@keyframes rs-rubi-happy-bounce {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  35% { transform: translateY(-1.8px) scale(1.04, 0.96); }
+  65% { transform: translateY(0.4px) scale(0.98, 1.03); }
+}
+
+@keyframes rs-rubi-confident-focus {
+  0% { transform: scale(1.08, 0.82); }
+  55% { transform: scale(0.96, 1.06); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes rs-rubi-think-scan {
+  0%, 100% { transform: translate(-2.6px, -2.5px); }
+  45% { transform: translate(2.4px, -2.1px); }
+  75% { transform: translate(1.2px, -2.6px); }
+}
+
+@keyframes rs-rubi-surprised-pop {
+  0% { transform: scale(0.78, 0.78); }
+  52% { transform: scale(0.92, 1.18); }
+  78% { transform: scale(1.04, 0.96); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes rs-rubi-alert-glance {
+  0%, 58%, 100% { transform: translate(0, 0); }
+  64% { transform: translate(-2.2px, -0.8px); }
+  72% { transform: translate(2.2px, -0.8px); }
+  80% { transform: translate(0, 0); }
+}
+
+@keyframes rs-rubi-speak-cadence {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  30% { transform: translateY(-1.4px) scaleY(1.08); }
+  60% { transform: translateY(0.6px) scaleY(0.93); }
+}
+
+@keyframes rs-rubi-uncertain-gaze {
+  0%, 100% { transform: translate(-2.2px, -0.5px); }
+  50% { transform: translate(-1.2px, -1.5px); }
+}
+
+@keyframes rs-rubi-sleep-float {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(1.4px) scaleY(0.92); }
+}
+
+@keyframes rs-rubi-error-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3.2px) rotate(-2deg); }
+  45% { transform: translateX(3px) rotate(2deg); }
+  70% { transform: translateX(-1.8px) rotate(-1deg); }
+  88% { transform: translateX(1px); }
 }
 
 @keyframes rs-rubi-attention {
@@ -731,6 +884,8 @@
 @media (prefers-reduced-motion: reduce) {
   .rs-rubi-sway,
   .rs-rubi-breathe,
+  .rs-rubi-face,
+  .rs-rubi-eye-mood,
   .rs-rubi-eye-blink,
   .rs-rubi-eyes-joy,
   .rs-rubi-eyes-open,
@@ -762,8 +917,10 @@
   .rs-rubi-button,
   .rs-rubi-tilt,
   .rs-rubi-breathe,
+  .rs-rubi-face,
   .rs-rubi-halo-hot,
   .rs-rubi-eye-gaze,
+  .rs-rubi-eye-mood,
   .rs-rubi-eyes-open,
   .rs-rubi-eyes-wide,
   .rs-rubi-eyes-joy,
@@ -787,6 +944,8 @@
 
 .rs-rubi-force-reduce .rs-rubi-sway,
 .rs-rubi-force-reduce .rs-rubi-breathe,
+.rs-rubi-force-reduce .rs-rubi-face,
+.rs-rubi-force-reduce .rs-rubi-eye-mood,
 .rs-rubi-force-reduce .rs-rubi-eye-blink,
 .rs-rubi-force-reduce .rs-rubi-eyes-joy,
 .rs-rubi-force-reduce .rs-rubi-eyes-open,
@@ -818,8 +977,10 @@
 .rs-rubi-force-reduce .rs-rubi-button,
 .rs-rubi-force-reduce .rs-rubi-tilt,
 .rs-rubi-force-reduce .rs-rubi-breathe,
+.rs-rubi-force-reduce .rs-rubi-face,
 .rs-rubi-force-reduce .rs-rubi-halo-hot,
 .rs-rubi-force-reduce .rs-rubi-eye-gaze,
+.rs-rubi-force-reduce .rs-rubi-eye-mood,
 .rs-rubi-force-reduce .rs-rubi-eyes-open,
 .rs-rubi-force-reduce .rs-rubi-eyes-wide,
 .rs-rubi-force-reduce .rs-rubi-eyes-joy,
