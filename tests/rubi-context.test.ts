@@ -6,7 +6,7 @@ import {
   buildContextualWorkspaceMap,
   buildLocalRubiAssistReply,
   resolveContextualSkills
-} from "../lib/rubi-context.js";
+} from "../lib/rubi-context";
 
 const ROOT = process.cwd();
 

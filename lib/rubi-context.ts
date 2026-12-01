@@ -1,5 +1,5 @@
-import type { EnabledModulesConfig, ModuleType, NavSection } from "../app/types/workspace.js";
-import { canAccessWorkspaceSection } from "./workspace-module-access.js";
+import type { EnabledModulesConfig, ModuleType, NavSection } from "../app/types/workspace";
+import { canAccessWorkspaceSection } from "./workspace-module-access";
 
 export type RubiChannelEngine = "skill" | "llm" | "jev" | "workspace";
 
