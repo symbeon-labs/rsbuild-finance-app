@@ -50,7 +50,8 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     onExportBatchSettlement,
     onLoadOperationalData,
     onSyncOmieTitles,
-    isSyncingOmie = false
+    isSyncingOmie = false,
+    omieApiSyncAvailable = true
   } = props;
   const [selectedTab, setSelectedTab] = useState<"summary" | "matched" | "unmatched" | "transfers" | "titulos">("summary");
   const [blockingNotice, setBlockingNotice] = useState("");
@@ -477,7 +478,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     titles, matches, matchStats, proofs,
     titleMatchesByBankId, titleCandidatesByBankId,
     onConfirmSettlementInSession, onConfirmSingleTitleSettlement, onExportBatchSettlement,
-    onLoadOperationalData, onSyncOmieTitles, isSyncingOmie,
+    onLoadOperationalData, onSyncOmieTitles, isSyncingOmie, omieApiSyncAvailable,
     handleClearSelection, handleSelectAccountCard, handleManualMatch, handleUnmatch, handleOmieFile
   };
 }

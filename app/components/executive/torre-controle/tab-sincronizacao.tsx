@@ -8,6 +8,7 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
   const {
     omieStatus,
     setOmieStatus,
+    omieApiSyncAvailable,
     organizationId,
     companyName,
     currentUserEmail,
@@ -56,7 +57,9 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
               border: "1px solid var(--line)"
             }}
           >
-            {omieStatus?.status === "verified"
+            {!omieApiSyncAvailable
+              ? "🔒 Em desenvolvimento"
+              : omieStatus?.status === "verified"
               ? "● Omie Verificada"
               : omieStatus?.configured
               ? "● Omie Configurada"
@@ -70,6 +73,7 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
               organizationId={organizationId}
               organizationName={companyName}
               canAdmin={canAdminIntegration}
+              apiSyncAvailable={omieApiSyncAvailable}
               currentUserEmail={currentUserEmail}
               isPlatformAdministrator={isPlatformAdministrator}
               onStatusChange={setOmieStatus}

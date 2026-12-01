@@ -13,6 +13,7 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
     copiedMemo,
     handleCopyMemo,
     omieStatus,
+    omieApiSyncAvailable,
     activeSubTab,
     setActiveSubTab,
     controllershipSummary,
@@ -68,22 +69,35 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
           <button className="secondary-button" onClick={handleCopyMemo}>
             {copiedMemo ? "✓ Memorando Copiado!" : "📋 Copiar Síntese Operacional"}
           </button>
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={() => setActiveSubTab("sincronizacao")}
-            style={
-              omieStatus?.status === "verified"
-                ? { borderColor: "var(--green)", color: "var(--green)", background: "var(--green-soft)" }
-                : undefined
-            }
-          >
-            {omieStatus?.status === "verified"
-              ? "● Omie Conectada"
-              : omieStatus?.configured
-              ? "● Omie Configurada"
-              : "🔌 Configurar Omie ERP"}
-          </button>
+          {omieApiSyncAvailable ? (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => setActiveSubTab("sincronizacao")}
+              style={
+                omieStatus?.status === "verified"
+                  ? { borderColor: "var(--green)", color: "var(--green)", background: "var(--green-soft)" }
+                  : undefined
+              }
+            >
+              {omieStatus?.status === "verified"
+                ? "● Omie Conectada"
+                : omieStatus?.configured
+                ? "● Omie Configurada"
+                : "🔌 Configurar Omie ERP"}
+            </button>
+          ) : (
+            <button
+              className="secondary-button"
+              type="button"
+              disabled
+              aria-disabled="true"
+              title="Integração direta com a API do Omie em desenvolvimento — aguardando validação no ambiente QA."
+              style={{ opacity: 0.72, cursor: "not-allowed" }}
+            >
+              🔒 API Omie · Em desenvolvimento
+            </button>
+          )}
         </div>
       </div>
 

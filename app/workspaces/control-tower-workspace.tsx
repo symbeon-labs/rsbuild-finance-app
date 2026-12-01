@@ -340,6 +340,7 @@ export default function ControlTowerWorkspace({
           {!isProjectCollaborator && isAdminPanelOpen && (
             <OrganizationAdminPanel
               organizationId={organizationId}
+              organizationSlug={currentOrgId}
               organizationName={organizationName}
               role={effectiveRole}
               isPlatformAdministrator={isPlatformAdministrator}
