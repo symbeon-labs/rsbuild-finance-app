@@ -91,7 +91,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           if (mod === "finance") navigateTo("visao-geral");
           else if (mod === "reconciliation") navigateTo("baixas");
           else if (mod === "logistics") navigateTo("pedidos-ha");
-          else if (mod === "audit") navigateTo("torre-controle");
+          else if (mod === "audit") navigateTo("relatorios");
         }}
         onSelectSection={navigateTo}
         onOpenConfig={() => setIsConfigOpen(true)}

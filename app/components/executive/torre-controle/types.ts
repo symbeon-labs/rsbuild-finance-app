@@ -28,5 +28,5 @@ export interface TorreControleViewProps {
   onNavigateToTab: (tab: any) => void;
 }
 
-export type TorreSubTab = "estrategia" | "fluxo" | "controladoria" | "sincronizacao";
+export type TorreSubTab = "estrategia" | "fluxo" | "controladoria" | "sincronizacao" | "dre";
 export type SeverityFilter = "all" | "high" | "medium" | "info";

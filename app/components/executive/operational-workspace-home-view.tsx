@@ -496,7 +496,7 @@ export function OperationalWorkspaceHomeView({
             )}
             <button
               type="button"
-              onClick={() => onNavigateToSection("relatorios")}
+              onClick={() => onNavigateToSection("conciliacao")}
               className="card cockpit-card"
               style={{
                 display: "inline-flex",
@@ -509,8 +509,8 @@ export function OperationalWorkspaceHomeView({
                 cursor: "pointer"
               }}
             >
-              <RsbuildIcon name="analytics" size={16} tone="accent" />
-              Relatórios DRE
+              <RsbuildIcon name="reconciliation" size={16} tone="accent" />
+              Abrir Conciliação
             </button>
           </div>
         </section>

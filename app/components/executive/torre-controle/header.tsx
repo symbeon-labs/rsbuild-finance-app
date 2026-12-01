@@ -121,6 +121,17 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
           <span className="torre-command-badge">{documentaryReviewCount}</span>
         </button>
 
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === "dre"}
+          onClick={() => setActiveSubTab("dre")}
+          className={`torre-command-tab${activeSubTab === "dre" ? " torre-command-tab--active" : ""}`}
+        >
+          <span>📊</span>
+          <span>DRE Gerencial</span>
+        </button>
+
         {hasSprintZone && (
           <button
             type="button"

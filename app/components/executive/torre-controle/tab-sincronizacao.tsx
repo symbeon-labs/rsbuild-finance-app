@@ -103,6 +103,17 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
           )}
 
           <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
+            <div style={{ fontSize: "20px", marginBottom: "8px" }}>📊</div>
+            <strong style={{ fontSize: "13px", color: "var(--ink)" }}>DRE Gerencial</strong>
+            <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
+              Demonstrativo de resultado de caixa por competência e classificação financeira.
+            </p>
+            <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("relatorios")}>
+              Abrir DRE Gerencial
+            </button>
+          </div>
+
+          <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
             <div style={{ fontSize: "20px", marginBottom: "8px" }}>✓</div>
             <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Lote de Baixas Bancárias</strong>
             <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>

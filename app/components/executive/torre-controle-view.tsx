@@ -10,6 +10,7 @@ import { TorreEstrategiaTab } from "./torre-controle/tab-estrategia";
 import { TorreFluxoTab } from "./torre-controle/tab-fluxo";
 import { TorreControladoriaTab } from "./torre-controle/tab-controladoria";
 import { TorreSincronizacaoTab } from "./torre-controle/tab-sincronizacao";
+import { TorreDreTab } from "./torre-controle/tab-dre";
 
 export function TorreControleView(props: TorreControleViewProps) {
   const ctx = useTorreControle(props);
@@ -23,6 +24,7 @@ export function TorreControleView(props: TorreControleViewProps) {
       {ctx.activeSubTab === "fluxo" && <TorreFluxoTab ctx={ctx} />}
       {ctx.activeSubTab === "controladoria" && <TorreControladoriaTab ctx={ctx} />}
       {ctx.activeSubTab === "sincronizacao" && <TorreSincronizacaoTab ctx={ctx} />}
+      {ctx.activeSubTab === "dre" && <TorreDreTab ctx={ctx} />}
 
       <div className="inline-note torre-governance-footnote">
         <strong>Diretriz de governança:</strong> os resultados exibidos são cálculos auxiliares sobre os registros disponíveis nesta

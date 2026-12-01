@@ -226,7 +226,6 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { id: "movimentacoes", label: "Lançamentos", icon: "finance", module: "finance" },
   { id: "operacoes-lote", label: "Operações em lote", icon: "matching", module: "finance" },
   { id: "importacoes", label: "Importações", icon: "import", module: "finance" },
-  { id: "relatorios", label: "DRE gerencial", icon: "analytics", module: "finance" },
 
   // 2. Módulo Reconciliação ERP (Independente)
   { id: "conciliacao", label: "Conciliação bancária", icon: "reconciliation", module: "reconciliation" },
@@ -240,6 +239,7 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { id: "sandbox", label: "Ambiente de testes", icon: "approval", module: "all", group: "governanca" },
 
   // 5. Módulo de governança
+  { id: "relatorios", label: "DRE gerencial", icon: "analytics", module: "audit", group: "governanca" },
   { id: "auditoria", label: "Trilha de auditoria", icon: "audit", module: "audit", group: "governanca" },
   { id: "agentes", label: "Agentes & IA", icon: "integration", module: "audit", group: "governanca" },
   { id: "torre-controle", label: "Torre de controle", icon: "control-tower", module: "audit" },
