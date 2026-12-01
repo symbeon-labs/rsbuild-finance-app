@@ -14,6 +14,7 @@ type Props = {
 };
 
 type ActiveTab = "members" | "branding" | "integrations";
+type InvitationRow = { id: string; email: string; role: string; status: string; expires_at: string };
 
 const ROLE_DESCRIPTIONS: Record<string, { label: string; desc: string; badgeBg: string; badgeColor: string }> = {
   viewer: {
@@ -70,6 +71,7 @@ export function OrganizationAdminPanel({
   // Status & Feedback
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [invitations, setInvitations] = useState<InvitationRow[]>([]);
 
   // Live preview para arquivo selecionado localmente
   const previewUrl = useMemo(() => {
@@ -96,6 +98,36 @@ export function OrganizationAdminPanel({
       active = false;
     };
   }, [organizationId]);
+
+  async function refreshInvitations() {
+    const response = await fetch(`/api/organization-invitations?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
+    if (!response.ok) return;
+    const data = await response.json();
+    setInvitations(Array.isArray(data.invitations) ? data.invitations : []);
+  }
+
+  useEffect(() => {
+    void refreshInvitations();
+  }, [organizationId]);
+
+  async function revokeInvitation(invitationId: string) {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/organization-invitations", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invitationId })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível revogar o convite.");
+      setMessage({ text: "Convite revogado. O aceite posterior será recusado.", type: "success" });
+      await refreshInvitations();
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : "Falha ao revogar convite.", type: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function sendInvite(event: React.FormEvent) {
     event.preventDefault();
@@ -376,6 +408,24 @@ export function OrganizationAdminPanel({
             ) : (
               <div style={{ padding: "14px", borderRadius: "8px", background: "rgba(0,0,0,0.03)", fontSize: "12px", color: "var(--muted)" }}>
                 ⚠️ Apenas usuários com papel de <strong>Administrador</strong> ou <strong>Proprietário</strong> possuem autorização para convidar novos integrantes.
+              </div>
+            )}
+            {canAdmin && (
+              <div style={{ marginTop: 20, borderTop: "1px solid var(--line)", paddingTop: 14 }}>
+                <h4 style={{ margin: "0 0 10px", fontSize: 13 }}>Histórico de convites</h4>
+                {invitations.length === 0 ? (
+                  <p style={{ color: "var(--muted)", fontSize: 12 }}>Nenhum convite registrado para este workspace.</p>
+                ) : invitations.map((item) => (
+                  <div key={item.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "9px 0", borderTop: "1px solid var(--line)" }}>
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ fontSize: 12 }}>{item.email}</strong>
+                      <div style={{ color: "var(--muted)", fontSize: 11 }}>{item.role} · {item.status} · expira {new Date(item.expires_at).toLocaleDateString("pt-BR")}</div>
+                    </div>
+                    {["pending", "sent"].includes(item.status) && (
+                      <button type="button" className="secondary-button" disabled={busy} onClick={() => void revokeInvitation(item.id)}>Revogar</button>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
