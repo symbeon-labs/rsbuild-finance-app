@@ -480,9 +480,8 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                   <tbody>
                     {titles.filter(t => t.status !== "baixado").slice(0, 10).map((title) => {
                       const isPayable = title.category === "payable";
-                      const hasMatch = selectedBankRecord && titleCandidatesByBankId.get(selectedBankRecord.id)?.some(c => c.title.id === title.id);
                       return (
-                        <tr key={title.id} style={{ background: hasMatch ? "var(--accent-soft)" : undefined }}>
+                        <tr key={title.id}>
                           <td>
                             <span className={`badge ${isPayable ? "badge-red" : "badge-green"}`} style={{ fontSize: "12px" }}>
                               {isPayable ? "Pagar" : "Receber"}
@@ -497,16 +496,19 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                             </span>
                           </td>
                           <td>
-                            {onConfirmSingleTitleSettlement && selectedBankRecord && (
+                            {onConfirmSingleTitleSettlement && (
                               <button
                                 type="button"
                                 className="primary-button"
                                 style={{ fontSize: "12px", padding: "4px 8px" }}
                                 onClick={async () => {
-                                  await onConfirmSingleTitleSettlement(title.id, selectedBankRecord.id);
+                                  if (selectedBankRecord) {
+                                    await onConfirmSingleTitleSettlement(title.id, selectedBankRecord.id);
+                                  } else {
+                                    await onConfirmSingleTitleSettlement(title.id);
+                                  }
                                 }}
-                                disabled={!hasMatch}
-                                title={hasMatch ? "Conciliar com extrato selecionado" : "Selecione um extrato compatível primeiro"}
+                                title={selectedBankRecord ? "Conciliar com extrato selecionado" : "Baixar título manualmente"}
                               >
                                 ✓ Baixar
                               </button>
