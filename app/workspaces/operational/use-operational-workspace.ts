@@ -150,7 +150,6 @@ export function useOperationalWorkspace({
 
   const currentOrgId = organizationSlug;
   const [companyName, setCompanyName] = useState(organizationName);
-  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [companyLogoUrl, setCompanyLogoUrl] = useState<string>("");
   const [currentUserEmail] = useState<string>(userEmail);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
@@ -1046,7 +1045,7 @@ export function useOperationalWorkspace({
     period, setPeriod, customStartDate, setCustomStartDate, customEndDate, setCustomEndDate,
     isFeedbackOpen, setIsFeedbackOpen, handlePeriodChange,
     notice, setNotice, inputRef, pendingFileRef,
-    currentOrgId, companyName, setCompanyName, isAdminPanelOpen, setIsAdminPanelOpen,
+    currentOrgId, companyName, setCompanyName,
     companyLogoUrl, setCompanyLogoUrl, currentUserEmail,
     isConfigOpen, setIsConfigOpen, isTourOpen, setIsTourOpen,
     theme, setTheme, toggleTheme, brandColor, setBrandColor,

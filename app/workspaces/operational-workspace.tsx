@@ -56,7 +56,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
     period, setPeriod, customStartDate, setCustomStartDate, customEndDate, setCustomEndDate,
     isFeedbackOpen, setIsFeedbackOpen, handlePeriodChange,
     notice, setNotice, inputRef, pendingFileRef,
-    currentOrgId, companyName, setCompanyName, isAdminPanelOpen, setIsAdminPanelOpen,
+    currentOrgId, companyName, setCompanyName,
     companyLogoUrl, setCompanyLogoUrl, currentUserEmail,
     isConfigOpen, setIsConfigOpen, isTourOpen, setIsTourOpen,
     theme, setTheme, toggleTheme, brandColor, setBrandColor,
@@ -121,7 +121,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           userEmail={currentUserEmail}
           userFullName={userFullName}
           userRoleTitle={userRoleTitle}
-          showPeriodSelector={!["workspace", "torre-controle", "auditoria", "pedidos-ha", "canhotos"].includes(section)}
+          showPeriodSelector={!["workspace", "torre-controle", "auditoria", "acessos", "pedidos-ha", "canhotos"].includes(section)}
           onPeriodChange={handlePeriodChange}
           onToggleTheme={toggleTheme}
           onResetSession={resetSession}
@@ -160,18 +160,9 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           ) : (
           <>
           {isLoadingRecords && <div className="inline-note" role="status">Carregando movimentos financeiros da organização...</div>}
-          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={() => setIsAdminPanelOpen((open) => !open)}
-              style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
-            >
-              <span>{isAdminPanelOpen ? "✕" : "⚙️"}</span>
-              <span>{isAdminPanelOpen ? "Fechar Gestão da Empresa" : "Equipe & Identidade da Empresa"}</span>
-            </button>
-          </div>
-          {isAdminPanelOpen && <OrganizationAdminPanel organizationId={organizationId} organizationName={organizationName} role={effectiveRole} />}
+          {section === "acessos" && (
+            <OrganizationAdminPanel organizationId={organizationId} organizationName={organizationName} role={effectiveRole} />
+          )}
           {notice && (
             <div className="notice" role="status">
               {formatOperationalNotice(notice)}

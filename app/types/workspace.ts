@@ -239,11 +239,11 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { id: "sandbox", label: "Ambiente de testes", icon: "approval", module: "all", group: "governanca" },
 
   // 5. Módulo de governança
+  { id: "torre-controle", label: "Torre de controle", icon: "control-tower", module: "audit", group: "governanca" },
   { id: "relatorios", label: "DRE gerencial", icon: "analytics", module: "audit", group: "governanca" },
+  { id: "acessos", label: "Equipe & Identidades", icon: "users", module: "audit", group: "governanca" },
   { id: "auditoria", label: "Trilha de auditoria", icon: "audit", module: "audit", group: "governanca" },
   { id: "agentes", label: "Agentes & IA", icon: "integration", module: "audit", group: "governanca" },
-  { id: "torre-controle", label: "Torre de controle", icon: "control-tower", module: "audit" },
-  { id: "acessos", label: "Acessos & Identidades", icon: "users", module: "audit", group: "governanca" },
 
   // 6. Feedback & Sugestões (RSBUILD Team Only)
   { id: "feedback", label: "Feedback & Sugestões", icon: "document", module: "all", group: "comunicacao" },

@@ -174,33 +174,14 @@ export function OrganizationAdminPanel({ organizationId, organizationName, role 
       }}
     >
       {/* 1. CABEÇALHO EXECUTIVO */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", marginBottom: "20px" }}>
+      <div className="page-heading">
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-            <span
-              style={{
-                fontSize: "12px",
-                fontWeight: 800,
-                letterSpacing: "0.8px",
-                textTransform: "uppercase",
-                background: "var(--accent-action)",
-                color: "#FFFFFF",
-                padding: "2px 8px",
-                borderRadius: "4px"
-              }}
-            >
-              Governança &amp; Identidade
-            </span>
-            <span style={{ fontSize: "12px", color: "var(--muted)" }}>UUID Multi-Tenant Isolado</span>
-          </div>
-          <h2 style={{ fontSize: "22px", fontWeight: 700, margin: "2px 0 4px", color: "var(--ink)" }}>
-            {organizationName}
-          </h2>
-          <p style={{ color: "var(--muted)", fontSize: "13px", margin: 0 }}>
-            Administração de membros, alçadas de segurança e personalização de identidade visual corporativa.
+          <div className="eyebrow">GOVERNANÇA & IDENTIDADE</div>
+          <h1>Equipe & Identidades</h1>
+          <p>
+            Administração de membros, alçadas de segurança e personalização de identidade visual corporativa para <strong>{organizationName}</strong>.
           </p>
         </div>
-
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <span style={{ fontSize: "12px", color: "var(--muted)" }}>Sua alçada:</span>
           <span
