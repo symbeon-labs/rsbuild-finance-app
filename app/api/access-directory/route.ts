@@ -5,14 +5,11 @@ import { consumeRateLimit } from "@/lib/api/rate-limit";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Diretório central de acessos e identidades — somente equipe RSBUILD.
- *
- * Esta rota agrega dados cross-tenant. A sessão do usuário é usada apenas
- * para autenticação; toda leitura de organizações e permissões é feita pelo
- * cliente administrativo no servidor. Nunca fazer fallback para o cliente
- * autenticado, pois isso mistura escopos RLS e pode expor dados parcialmente.
- */
+// A Central de Acessos contém dados cross-tenant e é uma visão master.
+// Papéis operacionais, títulos personalizados e permissões de workspace
+// nunca substituem esta autorização de identidade.
+const MASTER_EMAIL = "neo.sh1w4@gmail.com";
+
 export async function GET(request: Request) {
   try {
     const origin = request.headers.get("origin");
@@ -29,7 +26,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
 
-    // Cross-tenant access is fail-closed: no authenticated-client fallback.
+    // Fail closed: only the explicitly designated master identity can read
+    // the cross-tenant directory. A workspace role (including owner/admin)
+    // or a custom institutional title is not sufficient.
+    if (user.email?.trim().toLowerCase() !== MASTER_EMAIL) {
+      return NextResponse.json({ error: "access_directory_forbidden" }, { status: 403 });
+    }
+
     const admin = getAdminClient();
     if (!admin) {
       console.error(JSON.stringify({
@@ -40,7 +43,6 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "access_directory_admin_unavailable" }, { status: 503 });
     }
 
-    // Resolve the trusted RSBUILD tenant and authorize the caller server-side.
     const { data: rsbuildOrg, error: orgLookupError } = await admin
       .from("organizations")
       .select("id")
@@ -71,7 +73,7 @@ export async function GET(request: Request) {
       }));
       return NextResponse.json({ error: "access_directory_unavailable" }, { status: 502 });
     }
-    if (!membership || !["owner", "admin", "operator"].includes(membership.role)) {
+    if (!membership || !["owner", "admin"].includes(membership.role)) {
       return NextResponse.json({ error: "access_directory_forbidden" }, { status: 403 });
     }
 
@@ -95,7 +97,6 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "access_directory_unavailable" }, { status: 502 });
     }
 
-    // Auth user metadata is retrieved only after RSBUILD membership is verified.
     const usersById = new Map<string, { email: string | null; lastSignInAt: string | null }>();
     try {
       for (let page = 1; page <= 10; page++) {
@@ -121,7 +122,6 @@ export async function GET(request: Request) {
     }
 
     const orgName = new Map((orgsRes.data ?? []).map((org: any) => [org.id, org.display_name]));
-
     const groupBy = <T extends Record<string, any>>(rows: T[] | null | undefined, key: string) => {
       const map = new Map<string, T[]>();
       for (const row of rows ?? []) {
