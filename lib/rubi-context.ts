@@ -311,7 +311,7 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
   const modules = resolveEnabledModules(ctx);
 
   if (isHolding) {
-    return [
+    const holdingSteps: RubiWorkspaceStep[] = [
       {
         id: "holding-home",
         title: `Central de Controle · ${company}`,
@@ -341,19 +341,6 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
         ctaLabel: "Abrir Projetos"
       },
       {
-        id: "holding-agents",
-        title: "Governança de IAs, Skills & JEV",
-        domain: "Automação & LLM",
-        badge: "Pronto para Integração",
-        summary: "Catálogo central (`intelligence_registry`) para registrar o motor JEV, skills operacionais e APIs LLM gratuitas com grants por empresa.",
-        highlights: [
-          "Separação explícita entre LLMs, Agentes e Motores de Decisão (JEV).",
-          "Credenciais cifradas no servidor — nenhum segredo exposto no cliente.",
-          "Autorização granular por organização e ambiente."
-        ],
-        targetSection: "agentes",
-        ctaLabel: "Abrir Governança de IAs"
-      },
       {
         id: "holding-security",
         title: "Equipe, Identidades & Auditoria",
@@ -369,6 +356,26 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
         ctaLabel: "Ver Identidades"
       }
     ];
+    return canAccessRubiAdvancedChannel(ctx?.userEmail)
+      ? [
+          ...holdingSteps.slice(0, 2),
+          {
+            id: "holding-agents",
+            title: "Governança de IAs, Skills & JEV",
+            domain: "Automação & LLM",
+            badge: "Pronto para Integração",
+            summary: "Catálogo central (`intelligence_registry`) para registrar o motor JEV, skills operacionais e APIs LLM gratuitas com grants por empresa.",
+            highlights: [
+              "Separação explícita entre LLMs, Agentes e Motores de Decisão (JEV).",
+              "Credenciais cifradas no servidor — nenhum segredo exposto no cliente.",
+              "Autorização granular por organização e ambiente."
+            ],
+            targetSection: "agentes",
+            ctaLabel: "Abrir Governança de IAs"
+          },
+          ...holdingSteps.slice(2)
+        ]
+      : holdingSteps;
   }
 
   const steps: RubiWorkspaceStep[] = [
@@ -485,6 +492,7 @@ export function buildLocalRubiAssistReply(
 ): LocalRubiBriefResult {
   const meta = getRubiSectionMeta(ctx?.currentSection);
   const skills = resolveContextualSkills(ctx);
+  const canSeeAdvancedDetails = canAccessRubiAdvancedChannel(ctx?.userEmail);
   const modules = resolveEnabledModules(ctx);
   const company = ctx?.companyName?.trim() || (isHoldingWorkspace(ctx) ? "RSBUILD Holding" : "este workspace");
   const normalized = prompt.trim().toLowerCase();
@@ -513,9 +521,11 @@ export function buildLocalRubiAssistReply(
     );
   }
 
-  lines.push(
-    "Canal pronto para conectar **API LLM gratuita** (Gemini / Groq / OpenRouter) e o motor **JEV** via servidor sem expor chaves no navegador."
-  );
+  if (canSeeAdvancedDetails) {
+    lines.push(
+      "Canal pronto para conectar **API LLM gratuita** (Gemini / Groq / OpenRouter) e o motor **JEV** via servidor sem expor chaves no navegador."
+    );
+  }
 
   return {
     reply: lines.join("\n\n"),
