@@ -53,6 +53,7 @@ import { MemberRole, canAccessSprintZone, canApproveBatchSettlement } from "@/li
 import { applyBrandColor, deriveBrandTokens } from "@/app/lib/brand-color";
 import { getWorkspaceCapabilityAvailability } from "@/app/actions/capability-licenses";
 import { canAccessWorkspaceSection } from "@/lib/workspace-module-access";
+import { withCriticalOperation } from "@/lib/pwa/critical-operation";
 import {
   OPERATIONAL_NAV_SECTIONS,
   getOperationalModuleForSection,
