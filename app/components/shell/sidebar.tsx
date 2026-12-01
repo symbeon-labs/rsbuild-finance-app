@@ -115,9 +115,11 @@ export function Sidebar({
     "visao-geral",
     "projetos",
     "sandbox",
+    "torre-controle",
+    "relatorios",
+    "acessos",
     "agentes",
     "auditoria",
-    "acessos",
     "mensagens"
   ];
 
@@ -126,13 +128,11 @@ export function Sidebar({
     if (item.id === "projetos" && !showProjectPortfolio) return false;
     // Caixa de entrada comercial: disponível somente no workspace institucional RSBUILD.
     if (item.id === "mensagens" && (currentOrgId !== "rsbuild" || !canAccessLeadInbox)) return false;
-    // Diretório central de acessos é exclusivo do workspace RSBUILD
-    if (item.id === "acessos" && currentOrgId !== "rsbuild") return false;
     // Governança de agentes de IA é exclusiva do plano de controle RSBUILD
     if (item.id === "agentes" && currentOrgId !== "rsbuild") return false;
-    // A Torre de Controle operacional é de tenants; na RSBUILD a
+    // A Torre de Controle operacional e o DRE gerencial são de tenants; na RSBUILD a
     // governança vive em Agentes & IA, Auditoria e Acessos
-    if (item.id === "torre-controle" && currentOrgId === "rsbuild") return false;
+    if ((item.id === "torre-controle" || item.id === "relatorios") && currentOrgId === "rsbuild") return false;
     // Ferramentas de comunicação interna (feedback e avisos da Rubi)
     // são exclusivas da equipe RSBUILD — organizações clientes usam a Rubi para enviar feedback
     if ((item.id === "feedback" || item.id === "notificacoes") && currentOrgId !== "rsbuild") return false;
