@@ -22,15 +22,29 @@ export async function GET(request: Request) {
   if (error || !user?.email) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 
   const admin = createAdminClient();
-  const { data, error: queryError } = await admin
-    .from("organization_invitations")
-    .select("id, organization_id, email, role, status, expires_at, organizations(display_name)")
-    .eq("email", user.email.trim().toLowerCase())
-    .in("status", [...ACTIVE])
-    .gt("expires_at", new Date().toISOString())
-    .or(`invited_user_id.is.null,invited_user_id.eq.${user.id}`)
+  const organizationId = new URL(request.url).searchParams.get("organizationId");
+  let query = admin.from("organization_invitations")
+    .select("id, organization_id, email, role, status, expires_at, created_at, organizations(display_name)")
     .order("created_at", { ascending: false });
 
+  if (organizationId) {
+    if (!UUID.test(organizationId)) return NextResponse.json({ error: "invalid_organization" }, { status: 400 });
+    const { data: membership, error: membershipError } = await session
+      .from("organization_memberships").select("role")
+      .eq("organization_id", organizationId).eq("user_id", user.id).maybeSingle();
+    const { data: platformAdminData } = await session.rpc("is_platform_administrator");
+    if (membershipError || (!["owner", "admin"].includes(membership?.role ?? "") && platformAdminData !== true)) {
+      return NextResponse.json({ error: "organization_admin_required" }, { status: 403 });
+    }
+    query = query.eq("organization_id", organizationId);
+  } else {
+    query = query.eq("email", user.email.trim().toLowerCase())
+      .in("status", [...ACTIVE])
+      .gt("expires_at", new Date().toISOString())
+      .or(`invited_user_id.is.null,invited_user_id.eq.${user.id}`);
+  }
+
+  const { data, error: queryError } = await query;
   if (queryError) return NextResponse.json({ error: "invitations_unavailable" }, { status: 502 });
   return NextResponse.json({ invitations: data ?? [] }, {
     headers: { "Cache-Control": "private, no-store" }
