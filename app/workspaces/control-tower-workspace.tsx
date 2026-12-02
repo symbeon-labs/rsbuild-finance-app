@@ -71,6 +71,7 @@ export default function ControlTowerWorkspace({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [, startSignOutTransition] = useTransition();
+  const isMasterIdentity = isPlatformAdministrator && userEmail.trim().toLowerCase() === "neo.sh1w4@gmail.com";
   const isProjectCollaborator = organizationSlug === "rsbuild" && membershipRole === "operator" && !isPlatformAdministrator;
 
   const canViewProjectPortfolio = isPlatformAdministrator || isProjectCollaborator;
@@ -80,7 +81,7 @@ export default function ControlTowerWorkspace({
   const initialSection: NavSection = isProjectCollaborator
     ? "projetos"
     : urlTab && ["workspace", "visao-geral", "projetos", "mensagens", "auditoria", "acessos", "agentes", "sandbox", "feedback", "notificacoes"].includes(urlTab)
-      ? urlTab
+      ? ((urlTab === "auditoria" || urlTab === "acessos") && !isMasterIdentity ? "workspace" : urlTab)
       : "workspace";
 
   function getModuleForSection(_s: NavSection): ModuleType {
@@ -93,7 +94,8 @@ export default function ControlTowerWorkspace({
   function navigateTo(nextSection: NavSection) {
     // Na RSBUILD a Torre de Controle operacional não existe — governança
     // de agentes e auditoria assumiram esse papel
-    const target = isProjectCollaborator ? "projetos" : nextSection === "torre-controle" ? "agentes" : nextSection;
+    const restrictedTarget = (nextSection === "auditoria" || nextSection === "acessos") && !isMasterIdentity;
+    const target = isProjectCollaborator ? "projetos" : restrictedTarget ? "workspace" : nextSection === "torre-controle" ? "agentes" : nextSection;
     setSection(target);
     if (target !== "visao-geral") {
       setActiveModule(getModuleForSection(target));
@@ -283,6 +285,7 @@ export default function ControlTowerWorkspace({
         projectCollaboratorOnly={isProjectCollaborator}
         canAccessSandbox={canAccessSandbox}
         canAccessLeadInbox={["owner", "admin", "operator"].includes(membershipRole)}
+        canAccessMasterControls={isMasterIdentity}
         onSelectModule={(mod) => {
           setActiveModule(mod);
           if (mod === "audit") navigateTo("auditoria");
@@ -371,10 +374,10 @@ export default function ControlTowerWorkspace({
               organizations={availableOrganizations}
             />
           )}
-          {!isProjectCollaborator && section === "auditoria" && (
+          {!isProjectCollaborator && isMasterIdentity && section === "auditoria" && (
             <AuditTrailView organizationId={organizationId} organizationName={organizationName} />
           )}
-          {!isProjectCollaborator && section === "acessos" && (
+          {!isProjectCollaborator && isMasterIdentity && section === "acessos" && (
             <AccessDirectoryView />
           )}
           {!isProjectCollaborator && section === "agentes" && (
@@ -438,7 +441,8 @@ export default function ControlTowerWorkspace({
           activeModule,
           currentSection: section,
           enabledModules,
-          userRole: effectiveRole
+          userRole: effectiveRole,
+          userEmail: currentUserEmail
         }}
       />
 

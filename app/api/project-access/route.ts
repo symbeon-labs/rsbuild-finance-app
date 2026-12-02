@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ACCESS_LEVELS = ["viewer", "contributor"];
+const MASTER_EMAIL = "neo.sh1w4@gmail.com";
 
 /**
  * Gestão de acesso por projeto (project_memberships e project_organization_access).
@@ -83,8 +85,30 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "project_access_unavailable" }, { status: 502 });
   }
 
+  // A platform identity must not appear in the access roster of a client
+  // project. Keep the underlying grant untouched; filter only this read model.
+  let visibleMembers = members.data ?? [];
+  if (project.client_organization_id) {
+    const admin = createAdminClient();
+    const resolved = await Promise.all(visibleMembers.map(async (member) => {
+      const { data, error: userError } = await admin.auth.admin.getUserById(member.user_id);
+      if (userError || !data.user) {
+        return { member, isMaster: false, lookupFailed: true };
+      }
+      return {
+        member,
+        isMaster: data.user?.email?.trim().toLowerCase() === MASTER_EMAIL,
+        lookupFailed: false
+      };
+    }));
+    if (resolved.some((entry) => entry.lookupFailed)) {
+      return NextResponse.json({ error: "project_access_unavailable" }, { status: 502 });
+    }
+    visibleMembers = resolved.filter((entry) => !entry.isMaster).map((entry) => entry.member);
+  }
+
   return NextResponse.json({
-    members: members.data ?? [],
+    members: visibleMembers,
     organizationGrants: orgGrants.data ?? []
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

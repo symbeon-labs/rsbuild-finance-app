@@ -263,7 +263,14 @@ export function resolveEnabledModules(ctx?: RubiWorkspaceContext): EnabledModule
   return ctx?.enabledModules ?? DEFAULT_ENABLED_MODULES;
 }
 
-export function getRubiSectionMeta(section?: string): RubiSectionMeta {
+export function getRubiSectionMeta(section?: string, userEmail?: string | null): RubiSectionMeta {
+  if (section === "agentes" && !canAccessRubiAdvancedChannel(userEmail)) {
+    return {
+      title: "Área restrita",
+      domain: "Workspace",
+      brief: "Esta área não está disponível para este perfil."
+    };
+  }
   if (section && SECTION_META[section]) {
     return SECTION_META[section];
   }
@@ -281,6 +288,9 @@ export function resolveContextualSkills(ctx?: RubiWorkspaceContext): RubiSkill[]
   const isHolding = isHoldingWorkspace(ctx);
   const modules = resolveEnabledModules(ctx);
   const section = ctx?.currentSection ?? "workspace";
+
+  // Holding-only skills and orchestration details are private to the designated owner.
+  if (isHolding && !canAccessRubiAdvancedChannel(ctx?.userEmail)) return [];
 
   const eligible = SKILL_CATALOG.filter((skill) => {
     if (skill.holdingOnly && !isHolding) return false;
@@ -311,7 +321,7 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
   const modules = resolveEnabledModules(ctx);
 
   if (isHolding) {
-    return [
+    const holdingSteps: RubiWorkspaceStep[] = [
       {
         id: "holding-home",
         title: `Central de Controle · ${company}`,
@@ -321,7 +331,7 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
         highlights: [
           "Visão consolidada dos workspaces operacionais conectados.",
           "Acesso direto às trilhas de projetos, leads e sandbox de QA.",
-          "Canal da Rubi pronto para integrar skills internas e motor JEV."
+          "Assistente contextual disponível para apoiar a rotina da organização."
         ],
         targetSection: "workspace",
         ctaLabel: "Ir para Início"
@@ -341,20 +351,6 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
         ctaLabel: "Abrir Projetos"
       },
       {
-        id: "holding-agents",
-        title: "Governança de IAs, Skills & JEV",
-        domain: "Automação & LLM",
-        badge: "Pronto para Integração",
-        summary: "Catálogo central (`intelligence_registry`) para registrar o motor JEV, skills operacionais e APIs LLM gratuitas com grants por empresa.",
-        highlights: [
-          "Separação explícita entre LLMs, Agentes e Motores de Decisão (JEV).",
-          "Credenciais cifradas no servidor — nenhum segredo exposto no cliente.",
-          "Autorização granular por organização e ambiente."
-        ],
-        targetSection: "agentes",
-        ctaLabel: "Abrir Governança de IAs"
-      },
-      {
         id: "holding-security",
         title: "Equipe, Identidades & Auditoria",
         domain: "Governança & Risco",
@@ -369,6 +365,26 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
         ctaLabel: "Ver Identidades"
       }
     ];
+    return canAccessRubiAdvancedChannel(ctx?.userEmail)
+      ? [
+          ...holdingSteps.slice(0, 2),
+          {
+            id: "holding-agents",
+            title: "Governança de IAs, Skills & JEV",
+            domain: "Automação & LLM",
+            badge: "Pronto para Integração",
+            summary: "Catálogo central (`intelligence_registry`) para registrar o motor JEV, skills operacionais e APIs LLM gratuitas com grants por empresa.",
+            highlights: [
+              "Separação explícita entre LLMs, Agentes e Motores de Decisão (JEV).",
+              "Credenciais cifradas no servidor — nenhum segredo exposto no cliente.",
+              "Autorização granular por organização e ambiente."
+            ],
+            targetSection: "agentes",
+            ctaLabel: "Abrir Governança de IAs"
+          },
+          ...holdingSteps.slice(2)
+        ]
+      : holdingSteps;
   }
 
   const steps: RubiWorkspaceStep[] = [
@@ -483,8 +499,9 @@ export function buildLocalRubiAssistReply(
   prompt: string,
   ctx?: RubiWorkspaceContext
 ): LocalRubiBriefResult {
-  const meta = getRubiSectionMeta(ctx?.currentSection);
+  const meta = getRubiSectionMeta(ctx?.currentSection, ctx?.userEmail);
   const skills = resolveContextualSkills(ctx);
+  const canSeeAdvancedDetails = canAccessRubiAdvancedChannel(ctx?.userEmail);
   const modules = resolveEnabledModules(ctx);
   const company = ctx?.companyName?.trim() || (isHoldingWorkspace(ctx) ? "RSBUILD Holding" : "este workspace");
   const normalized = prompt.trim().toLowerCase();
@@ -513,9 +530,11 @@ export function buildLocalRubiAssistReply(
     );
   }
 
-  lines.push(
-    "Canal pronto para conectar **API LLM gratuita** (Gemini / Groq / OpenRouter) e o motor **JEV** via servidor sem expor chaves no navegador."
-  );
+  if (canSeeAdvancedDetails) {
+    lines.push(
+      "Canal pronto para conectar **API LLM gratuita** (Gemini / Groq / OpenRouter) e o motor **JEV** via servidor sem expor chaves no navegador."
+    );
+  }
 
   return {
     reply: lines.join("\n\n"),

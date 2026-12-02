@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { NavSection } from "@/app/types/workspace";
 import {
   buildLocalRubiAssistReply,
+  canAccessRubiAdvancedChannel,
   getRubiSectionMeta,
   isHoldingWorkspace,
   resolveContextualSkills,
@@ -38,12 +39,13 @@ export function RubiChannelDrawer({
 }: RubiChannelDrawerProps) {
   const skills = useMemo(() => resolveContextualSkills(workspaceContext), [workspaceContext]);
   const sectionMeta = useMemo(
-    () => getRubiSectionMeta(workspaceContext?.currentSection),
-    [workspaceContext?.currentSection]
+    () => getRubiSectionMeta(workspaceContext?.currentSection, workspaceContext?.userEmail),
+    [workspaceContext?.currentSection, workspaceContext?.userEmail]
   );
   const companyLabel =
     workspaceContext?.companyName?.trim() ||
     (isHoldingWorkspace(workspaceContext) ? "RSBUILD Holding" : "Workspace Operacional");
+  const canSeeAdvancedDetails = canAccessRubiAdvancedChannel(workspaceContext?.userEmail);
 
   const [messages, setMessages] = useState<ChannelMessage[]>([]);
   const [prompt, setPrompt] = useState("");
@@ -243,7 +245,7 @@ export function RubiChannelDrawer({
               >
                 {llmStatus.connected && llmStatus.provider
                   ? `LLM Ativo (${llmStatus.provider.toUpperCase()})`
-                  : "Skills & JEV · Pronto para API LLM"}
+                  : canSeeAdvancedDetails ? "Skills & JEV · Pronto para API LLM" : "Assistente contextual"}
               </span>
             </div>
             <h2 id="rubi-channel-title" style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>
@@ -284,8 +286,8 @@ export function RubiChannelDrawer({
             alignContent: "start"
           }}
         >
-          {/* Skills contextuais */}
-          <div>
+          {/* Skills contextuais: catálogo privado não é renderizado para perfis comuns */}
+          {skills.length > 0 && <div>
             <div
               style={{
                 fontSize: "11px",
@@ -342,7 +344,7 @@ export function RubiChannelDrawer({
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
 
           {/* Trilha de conversa */}
           <div style={{ display: "grid", gap: "10px" }}>
@@ -465,7 +467,7 @@ export function RubiChannelDrawer({
                   Guias de Ajuda
                 </button>
               )}
-              {isHoldingWorkspace(workspaceContext) && onNavigateToSection && (
+              {isHoldingWorkspace(workspaceContext) && canSeeAdvancedDetails && onNavigateToSection && (
                 <button
                   type="button"
                   className="secondary-button"
@@ -480,7 +482,7 @@ export function RubiChannelDrawer({
               )}
             </div>
             <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-              Conectores preparados: Skill · JEV · LLM gratuito
+              {canSeeAdvancedDetails ? "Conectores preparados: Skill · JEV · LLM gratuito" : "Ajuda contextual do workspace"}
             </span>
           </div>
         </div>

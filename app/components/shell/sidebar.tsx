@@ -27,6 +27,8 @@ interface SidebarProps {
   canAccessSandbox?: boolean;
   /** Caixa de mensagens restrita a owner/admin/operator da RSBUILD. */
   canAccessLeadInbox?: boolean;
+  /** Trilha de auditoria e diretório master são exclusivos da identidade da plataforma. */
+  canAccessMasterControls?: boolean;
   /** Restricts project collaborators to explicitly granted project work. */
   projectCollaboratorOnly?: boolean;
   onSelectModule: (module: ModuleType) => void;
@@ -98,6 +100,7 @@ export function Sidebar({
   showProjectPortfolio = false,
   canAccessSandbox = false,
   canAccessLeadInbox = false,
+  canAccessMasterControls = false,
   projectCollaboratorOnly = false,
   onSelectModule,
   onSelectSection,
@@ -126,6 +129,8 @@ export function Sidebar({
   const navItems = ALL_NAV_ITEMS.filter((item) => {
     if (projectCollaboratorOnly) return item.id === "projetos";
     if (item.id === "projetos" && !showProjectPortfolio) return false;
+    // Auditoria e diretório cross-tenant são controles master, não privilégios de workspace.
+    if ((item.id === "auditoria" || item.id === "acessos") && !canAccessMasterControls) return false;
     // Caixa de entrada comercial: disponível somente no workspace institucional RSBUILD.
     if (item.id === "mensagens" && (currentOrgId !== "rsbuild" || !canAccessLeadInbox)) return false;
     // Governança de agentes de IA é exclusiva do plano de controle RSBUILD

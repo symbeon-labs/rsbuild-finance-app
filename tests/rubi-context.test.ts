@@ -15,7 +15,8 @@ test("Holding RSBUILD receives JEV orchestration and holding skills only", () =>
   const skills = resolveContextualSkills({
     organizationSlug: "rsbuild",
     companyName: "RSBUILD Inovação",
-    currentSection: "agentes"
+    currentSection: "agentes",
+    userEmail: "neo.sh1w4@gmail.com"
   });
 
   const ids = skills.map((s) => s.id);
@@ -149,4 +150,68 @@ test("Rubi Skills & JEV channel is strictly gated to neo.sh1w4@gmail.com in help
   );
   assert.ok(assistRoute.includes("canAccessRubiAdvancedChannel(user.email)"));
   assert.ok(assistRoute.includes("rubi_channel_restricted"));
+});
+
+test("Holding AI governance map and skills are hidden from non-allowlisted users", () => {
+  const context = {
+    organizationSlug: "rsbuild",
+    companyName: "RSBUILD Inovação",
+    currentSection: "workspace",
+    userEmail: "flavio@example.com"
+  };
+  const map = buildContextualWorkspaceMap(context);
+  const skills = resolveContextualSkills(context);
+  const localReply = buildLocalRubiAssistReply("Quais skills e APIs estão conectadas?", context);
+
+  const serialized = JSON.stringify({ map, skills, reply: localReply.reply });
+  assert.ok(!map.some((step) => step.id === "holding-agents"));
+  assert.deepEqual(skills, []);
+  assert.ok(!serialized.includes("intelligence_registry"));
+  assert.ok(!serialized.includes("JEV"));
+  assert.ok(!serialized.includes("LLM"));
+});
+
+test("Allowlisted owner retains the private AI governance map and skills", () => {
+  const context = {
+    organizationSlug: "rsbuild",
+    companyName: "RSBUILD Inovação",
+    currentSection: "agentes",
+    userEmail: " NEO.SH1W4@GMAIL.COM "
+  };
+  const map = buildContextualWorkspaceMap(context);
+  const skills = resolveContextualSkills(context);
+
+  assert.ok(map.some((step) => step.id === "holding-agents"));
+  assert.ok(skills.some((skill) => skill.id === "skill-jev-holding"));
+});
+
+
+test("Diagnostic inbox read model hides platform identity without deleting operational history", () => {
+  const source = fs.readFileSync(
+    path.join(ROOT, "app", "api", "diagnostic-inbox", "route.ts"),
+    "utf8"
+  );
+
+  assert.ok(source.includes('const MASTER_EMAIL = "neo.sh1w4@gmail.com"'));
+  assert.ok(source.includes("members,"));
+  assert.ok(source.includes("resolvedMembers.some((member) => member.lookupFailed)"));
+  assert.ok(source.includes("Do not fall back to raw user IDs"));
+  assert.ok(!source.includes("members: visibleMembers"));
+  assert.ok(source.includes("assignment.assigned_to !== masterUserId"));
+  assert.ok(source.includes("assignment.assigned_by === masterUserId ? null"));
+  assert.ok(source.includes("note.author_id === masterUserId ? null"));
+});
+
+test("Client project access read model hides platform identity and fails closed on unresolved identities", () => {
+  const source = fs.readFileSync(
+    path.join(ROOT, "app", "api", "project-access", "route.ts"),
+    "utf8"
+  );
+
+  assert.ok(source.includes('const MASTER_EMAIL = "neo.sh1w4@gmail.com"'));
+  assert.ok(source.includes("if (project.client_organization_id)"));
+  assert.ok(source.includes("userError || !data.user"));
+  assert.ok(source.includes("resolved.filter((entry) => !entry.isMaster)"));
+  assert.ok(source.includes("members: visibleMembers"));
+  assert.ok(source.includes("project_access_unavailable"));
 });
