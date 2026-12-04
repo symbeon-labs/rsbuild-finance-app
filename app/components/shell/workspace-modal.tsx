@@ -6,6 +6,8 @@ import { EnabledModulesConfig, OrganizationPreset, ORGANIZATION_PRESETS, Organiz
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 import { getWorkspaceCapabilityAvailability, getCapabilityLicensingData, setCapabilityLicense } from "@/app/actions/capability-licenses";
 import { RelationshipsRegistry } from "@/app/components/relationships/relationships-registry";
+import { BankAccountsPanel } from "@/app/components/relationships/bank-accounts-panel";
+import { PendingCounterpartiesPanel } from "@/app/components/relationships/pending-counterparties";
 
 function getPresetIdentity(preset: OrganizationPreset) {
   if (preset.id.endsWith("_qa")) return { label: "AMBIENTE QA", icon: "approval" as RsbuildIconName };
@@ -671,10 +673,18 @@ export function WorkspaceModal({
             )}
 
             {activeTab === "dados" && selectedOrg !== "rsbuild" && (
-              <RelationshipsRegistry
-                organizationId={organizationIdFor(selectedOrg) ?? currentOrgRealId ?? ""}
-                environment={selectedEnvironment}
-              />
+              <div style={{ display: "grid", gap: 18 }}>
+                <PendingCounterpartiesPanel
+                  organizationId={organizationIdFor(selectedOrg) ?? currentOrgRealId ?? ""}
+                />
+                <BankAccountsPanel
+                  organizationId={organizationIdFor(selectedOrg) ?? currentOrgRealId ?? ""}
+                />
+                <RelationshipsRegistry
+                  organizationId={organizationIdFor(selectedOrg) ?? currentOrgRealId ?? ""}
+                  environment={selectedEnvironment}
+                />
+              </div>
             )}
           </div>
 
