@@ -181,7 +181,13 @@ export async function POST(request: Request) {
     organization_id: organizationId,
     actor_id: guard.ctx.userId,
     event_type: "uploaded",
-    metadata: { document_type: documentType, media_type: mediaType, file_size_bytes: storedFile.size }
+    metadata: {
+      document_type: documentType,
+      media_type: mediaType,
+      file_size_bytes: storedFile.size,
+      financial_competence: financialCompetence,
+      financial_document_role: financialDocumentRole
+    }
   });
   if (eventError) {
     await admin.from("organization_documents").delete().eq("id", document.id).eq("organization_id", organizationId);
