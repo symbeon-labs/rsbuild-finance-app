@@ -7,11 +7,22 @@ export const DATA_INTAKE_TYPES = [
 ] as const;
 export type DataIntakeDocumentType = typeof DATA_INTAKE_TYPES[number];
 
+export const FINANCIAL_DOCUMENT_ROLES = [
+  "bank_statement", "receivable_titles", "payable_titles", "supporting_document"
+] as const;
+export type FinancialDocumentRole = typeof FINANCIAL_DOCUMENT_ROLES[number];
+
+export function parseFinancialCompetence(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(value)) return null;
+  return `${value}-01`;
+}
+
 const MIME_BY_EXTENSION: Record<string, string> = {
   pdf: "application/pdf",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xls: "application/vnd.ms-excel",
+  ofx: "application/x-ofx",
   csv: "text/csv",
   json: "application/json",
   xml: "application/xml",
@@ -149,6 +160,11 @@ export function validateDataIntakeFile(file: IntakeFile, bytes: Uint8Array): str
   if (ext === "xlsx" && !isValidOfficeOpenXml(bytes, "xlsx")) return "O conteúdo não corresponde a uma planilha XLSX válida.";
   if (ext === "docx" && !isValidOfficeOpenXml(bytes, "docx")) return "O conteúdo não corresponde a um documento DOCX válido.";
   if (ext === "xls" && !startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return "O conteúdo não corresponde a uma planilha XLS.";
+  if (ext === "ofx") {
+    if (bytes.includes(0)) return "O arquivo OFX contém bytes inválidos.";
+    const preview = new TextDecoder("windows-1252").decode(bytes.slice(0, Math.min(bytes.length, 8192)));
+    if (!/<OFX\\s*>|OFXHEADER:/i.test(preview)) return "O conteúdo não corresponde a um extrato OFX válido.";
+  }
   if (["csv", "json", "xml", "txt"].includes(ext) && !isUtf8Text(bytes)) return "O arquivo de texto não possui codificação UTF-8 válida ou contém dados binários.";
   return null;
 }
