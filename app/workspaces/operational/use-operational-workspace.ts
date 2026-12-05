@@ -681,7 +681,11 @@ export function useOperationalWorkspace({
     }
   }
 
-  const [pendingMapperFile, setPendingMapperFile] = useState<{ fileName: string; sheets: SpreadsheetSheetPreview[] } | null>(null);
+  const [pendingMapperFile, setPendingMapperFile] = useState<{
+    fileName: string;
+    sheets: SpreadsheetSheetPreview[];
+    directionMode?: "auto" | "receivable" | "payable";
+  } | null>(null);
   const [reverseImportResult, setReverseImportResult] = useState<ReverseImportResult | null>(null);
 
   async function persistImportedTitles(importedTitles: ReceivableTitle[]) {
@@ -712,7 +716,7 @@ export function useOperationalWorkspace({
     });
   }
 
-  async function handleImportTitlesFileData(file: File) {
+  async function handleImportTitlesFileData(file: File, directionMode: "auto" | "receivable" | "payable" = "auto") {
     return withCriticalOperation("Leitura de planilha de títulos", async () => {
     try {
       const sheets = await extractSpreadsheetPreview(file);
@@ -721,7 +725,7 @@ export function useOperationalWorkspace({
         return;
       }
       // Todo arquivo passa pelo mesmo fluxo: mapeamento, reconciliação e aprovação humana.
-      setPendingMapperFile({ fileName: file.name, sheets });
+      setPendingMapperFile({ fileName: file.name, sheets, directionMode });
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao preparar a planilha de títulos.");
     }
