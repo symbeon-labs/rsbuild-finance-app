@@ -34,7 +34,7 @@ test("normalizePartyName strips accents, punctuation and corporate suffixes", ()
 });
 
 test("extractDocumentCandidate finds documents embedded in a name", () => {
-  assert.equal(extractDocumentCandidate(null, "12.345.678/0001-90 SANDRO APARECIDO"), "12345678000190");
+  assert.equal(extractDocumentCandidate(null, "04.252.011/0001-10 SANDRO APARECIDO"), "04252011000110");
   assert.equal(extractDocumentCandidate("04.252.011/0001-10", null), "04252011000110");
   assert.equal(extractDocumentCandidate(null, "SORVETERIA SABOR"), null);
   assert.equal(extractDocumentCandidate(null, "49.367.152 SANDRO APARECIDO"), null);
