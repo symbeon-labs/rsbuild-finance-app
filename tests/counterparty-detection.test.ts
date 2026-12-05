@@ -76,3 +76,8 @@ test("same document with different names collapses into one pending entry", () =
   assert.equal(pending.length, 1);
   assert.equal(pending[0].document, "11222333000181");
 });
+
+test("does not treat invalid CPF or CNPJ check digits as identity", () => {
+  assert.equal(extractDocumentCandidate(null, "11.111.111/1111-11 EMPRESA TESTE"), null);
+  assert.equal(extractDocumentCandidate("111.111.111-11", null), null);
+});
