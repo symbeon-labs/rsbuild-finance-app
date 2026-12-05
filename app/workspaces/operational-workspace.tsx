@@ -254,7 +254,16 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
             </>
           )}
           {section === "ciclo-mensal" && (
-            <CicloMensalView organizationId={organizationId} />
+            <CicloMensalView
+              organizationId={organizationId}
+              onProcessFile={async (file, role) => {
+                if (role === "bank_statement") {
+                  await handleFile(file);
+                } else if (role === "receivable_titles" || role === "payable_titles") {
+                  await handleImportTitlesFileData(file);
+                }
+              }}
+            />
           )}
           {section === "conciliacao" && (
             <ConciliacaoView
