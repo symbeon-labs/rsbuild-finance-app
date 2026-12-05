@@ -14,6 +14,8 @@ type DocumentItem = {
   file_size_bytes: number;
   file_sha256: string;
   description: string | null;
+  financial_competence: string | null;
+  financial_document_role: string | null;
   uploaded_at: string;
 };
 
