@@ -163,7 +163,7 @@ export function validateDataIntakeFile(file: IntakeFile, bytes: Uint8Array): str
   if (ext === "ofx") {
     if (bytes.includes(0)) return "O arquivo OFX contém bytes inválidos.";
     const preview = new TextDecoder("windows-1252").decode(bytes.slice(0, Math.min(bytes.length, 8192)));
-    if (!/<OFX\\s*>|OFXHEADER:/i.test(preview)) return "O conteúdo não corresponde a um extrato OFX válido.";
+    if (!/<OFX\s*>|OFXHEADER:/i.test(preview)) return "O conteúdo não corresponde a um extrato OFX válido.";
   }
   if (["csv", "json", "xml", "txt"].includes(ext) && !isUtf8Text(bytes)) return "O arquivo de texto não possui codificação UTF-8 válida ou contém dados binários.";
   return null;
