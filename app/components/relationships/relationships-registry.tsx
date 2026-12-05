@@ -41,6 +41,12 @@ export function RelationshipsRegistry({ organizationId, environment }: { organiz
     setLoading(false);
   },[organizationId,search,status]);
   useEffect(() => { void refresh(); },[refresh]);
+  // Cadastro rápido de contrapartes (aba dados) dispara este evento para reidratar a lista.
+  useEffect(() => {
+    const handler = () => { void refresh(); };
+    window.addEventListener("rsbuild:relationships-changed", handler);
+    return () => window.removeEventListener("rsbuild:relationships-changed", handler);
+  }, [refresh]);
 
   const countLabel = useMemo(() => `${records.length} registro${records.length === 1 ? "" : "s"}`,[records.length]);
 
