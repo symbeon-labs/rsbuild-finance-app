@@ -1,4 +1,4 @@
-import { normalizeDocument } from "./brazilian-documents";
+import { isValidBrazilianDocument, normalizeDocument } from "./brazilian-documents";
 
 /**
  * Detecção de contrapartes financeiras ainda não registradas em
@@ -64,10 +64,9 @@ export function extractDocumentCandidate(...candidates: Array<string | null | un
     const raw = embedded ? embedded[1] : candidate;
     const normalized = normalizeDocument(raw);
     if (normalized.length !== 11 && normalized.length !== 14) continue;
-    // Evita falso positivo: nomes viram "documento" quando têm 11/14 caracteres
-    // alfanuméricos após normalização — exige quantidade mínima de dígitos.
-    const digitCount = (raw.match(/\d/g) ?? []).length;
-    if (digitCount >= 8) return normalized;
+    // Exige dígitos verificadores válidos para não transformar sequências numéricas
+    // incidentais de nomes/documentos malformados em identificadores de contraparte.
+    if (isValidBrazilianDocument(normalized)) return normalized;
   }
   return null;
 }
