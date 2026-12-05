@@ -49,8 +49,8 @@ create index if not exists organization_documents_org_financial_cycle_idx
 
 update storage.buckets
 set allowed_mime_types = (
-  select array_agg(distinct mime_type)
-  from unnest(coalesce(allowed_mime_types, '{}'::text[]) || array['application/x-ofx']::text[]) as mime_type
+  select array_agg(distinct allowed.mime_type)
+  from unnest(coalesce(allowed_mime_types, '{}'::text[]) || array['application/x-ofx']::text[]) as allowed(mime_type)
 )
 where id = 'rsbuild-data-intake';
 
