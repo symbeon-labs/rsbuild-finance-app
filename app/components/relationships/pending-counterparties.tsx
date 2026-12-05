@@ -39,7 +39,9 @@ export function PendingCounterpartiesPanel({ organizationId }: { organizationId:
     setRegistering(null);
     if (!result.ok) { setError(result.error ?? "Não foi possível concluir o cadastro."); return; }
     setNotice(`"${item.name}" cadastrado como ${TYPE_LABELS[item.suggestedType] ?? "relacionamento"}.`);
-    setItems((current) => current.filter((entry) => entry.name !== item.name && entry.document !== item.document));
+    setItems((current) => current.filter((entry) =>
+      item.document ? entry.document !== item.document : entry.name !== item.name
+    ));
     window.dispatchEvent(new Event("rsbuild:relationships-changed"));
   }
 
