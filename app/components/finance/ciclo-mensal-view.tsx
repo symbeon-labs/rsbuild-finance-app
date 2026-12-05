@@ -33,7 +33,7 @@ const ROLE_LABELS: Record<FinancialDocumentRole, string> = {
 
 function detectCompetence(fileName: string): string {
   const name = fileName.toLowerCase();
-  const numeric = name.match(/(20\\d{2})[-_ ]?(0[1-9]|1[0-2])/);
+  const numeric = name.match(/(20\d{2})[-_ ]?(0[1-9]|1[0-2])/);
   if (numeric) return `${numeric[1]}-${numeric[2]}`;
 
   const months: Record<string, string> = {
@@ -44,7 +44,7 @@ function detectCompetence(fileName: string): string {
     sep: "09", set: "09", setembro: "09", oct: "10", out: "10", outubro: "10",
     nov: "11", novembro: "11", dec: "12", dez: "12", dezembro: "12"
   };
-  const named = name.match(/(jan(?:eiro)?|feb(?:ruary)?|fev(?:ereiro)?|mar(?:ço|co)?|apr(?:il)?|abr(?:il)?|may|mai(?:o)?|jun(?:e|ho)?|jul(?:y|ho)?|aug(?:ust)?|ago(?:sto)?|sep(?:tember)?|set(?:embro)?|oct(?:ober)?|out(?:ubro)?|nov(?:ember|embro)?|dec(?:ember)?|dez(?:embro)?)[_- ]?(20\\d{2})/i);
+  const named = name.match(/(jan(?:eiro)?|feb(?:ruary)?|fev(?:ereiro)?|mar(?:ço|co)?|apr(?:il)?|abr(?:il)?|may|mai(?:o)?|jun(?:e|ho)?|jul(?:y|ho)?|aug(?:ust)?|ago(?:sto)?|sep(?:tember)?|set(?:embro)?|oct(?:ober)?|out(?:ubro)?|nov(?:ember|embro)?|dec(?:ember)?|dez(?:embro)?)[_- ]?(20\d{2})/i);
   if (named) {
     const key = named[1].toLowerCase();
     const month = months[key] ?? months[key.slice(0, 3)];
@@ -132,7 +132,7 @@ export function CicloMensalView({
   async function uploadFiles() {
     if (uploading || !selectedFiles.length) return;
     const invalid = selectedFiles.find(item =>
-      !item.role || !/^20\\d{2}-(0[1-9]|1[0-2])$/.test(item.competence) ||
+      !item.role || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(item.competence) ||
       !item.file.size || item.file.size > 10 * 1024 * 1024
     );
     if (invalid) {
