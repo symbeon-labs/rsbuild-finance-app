@@ -44,7 +44,7 @@ function detectCompetence(fileName: string): string {
     sep: "09", set: "09", setembro: "09", oct: "10", out: "10", outubro: "10",
     nov: "11", novembro: "11", dec: "12", dez: "12", dezembro: "12"
   };
-  const named = name.match(/(jan(?:eiro)?|feb(?:ruary)?|fev(?:ereiro)?|mar(?:ço|co)?|apr(?:il)?|abr(?:il)?|may|mai(?:o)?|jun(?:e|ho)?|jul(?:y|ho)?|aug(?:ust)?|ago(?:sto)?|sep(?:tember)?|set(?:embro)?|oct(?:ober)?|out(?:ubro)?|nov(?:ember|embro)?|dec(?:ember)?|dez(?:embro)?)[_- ]?(20\d{2})/i);
+  const named = name.match(/(jan(?:eiro)?|feb(?:ruary)?|fev(?:ereiro)?|mar(?:ço|co)?|apr(?:il)?|abr(?:il)?|may|mai(?:o)?|jun(?:e|ho)?|jul(?:y|ho)?|aug(?:ust)?|ago(?:sto)?|sep(?:tember)?|set(?:embro)?|oct(?:ober)?|out(?:ubro)?|nov(?:ember|embro)?|dec(?:ember)?|dez(?:embro)?)[-_ ]?(20\d{2})/i);
   if (named) {
     const key = named[1].toLowerCase();
     const month = months[key] ?? months[key.slice(0, 3)];
