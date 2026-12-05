@@ -260,7 +260,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
                 if (role === "bank_statement") {
                   await handleFile(file);
                 } else if (role === "receivable_titles" || role === "payable_titles") {
-                  await handleImportTitlesFileData(file);
+                  await handleImportTitlesFileData(file, role === "receivable_titles" ? "receivable" : "payable");
                 }
               }}
             />
@@ -395,6 +395,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           organizationId={organizationId}
           fileName={pendingMapperFile.fileName}
           sheets={pendingMapperFile.sheets}
+          initialDirectionMode={pendingMapperFile.directionMode}
           onClose={() => setPendingMapperFile(null)}
           onConfirm={async (mappedTitles) => {
             try {
