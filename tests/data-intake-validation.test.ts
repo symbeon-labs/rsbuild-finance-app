@@ -4,6 +4,8 @@ import {
   DATA_INTAKE_TYPES,
   MAX_DATA_INTAKE_FILE_BYTES,
   getDataIntakeMediaType,
+  parseFinancialCompetence,
+  FINANCIAL_DOCUMENT_ROLES,
   validateDataIntakeFile
 } from "../lib/data-intake-validation";
 
@@ -137,4 +139,21 @@ test("rejects invalid and oversized files", () => {
 test("rejects binary payloads disguised as UTF-8 text", () => {
   const bytes = new Uint8Array([0x7b, 0x00, 0x7d]);
   assert.match(validateDataIntakeFile({ name: "data.json", size: bytes.length }, bytes) ?? "", /codificação UTF-8 válida/);
+});
+
+test("validates monthly competence and closing document roles", () => {
+  assert.equal(parseFinancialCompetence("2026-11"), "2026-11-01");
+  assert.equal(parseFinancialCompetence("2026-13"), null);
+  assert.equal(parseFinancialCompetence("2026_11"), null);
+  assert.deepEqual(FINANCIAL_DOCUMENT_ROLES, [
+    "bank_statement", "receivable_titles", "payable_titles", "supporting_document"
+  ]);
+});
+
+test("accepts OFX documents in Data Intake and rejects unrelated text", () => {
+  const valid = new TextEncoder().encode("OFXHEADER:100\nDATA:OFXSGML\n<OFX><BANKMSGSRSV1></BANKMSGSRSV1></OFX>");
+  const invalid = new TextEncoder().encode("just a random text file");
+  assert.equal(getDataIntakeMediaType("extrato.ofx"), "application/x-ofx");
+  assert.equal(validateDataIntakeFile({ name: "extrato.ofx", size: valid.length }, valid), null);
+  assert.match(validateDataIntakeFile({ name: "extrato.ofx", size: invalid.length }, invalid) ?? "", /extrato OFX válido/);
 });
