@@ -13,7 +13,7 @@ export const FINANCIAL_DOCUMENT_ROLES = [
 export type FinancialDocumentRole = typeof FINANCIAL_DOCUMENT_ROLES[number];
 
 export function parseFinancialCompetence(value: unknown): string | null {
-  if (typeof value !== "string" || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(value)) return null;
+  if (typeof value !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return null;
   return `${value}-01`;
 }
 
