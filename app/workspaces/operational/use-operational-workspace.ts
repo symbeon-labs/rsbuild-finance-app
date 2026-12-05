@@ -502,9 +502,10 @@ export function useOperationalWorkspace({
     totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0)
   }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders]);
 
-  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFile(input: ChangeEvent<HTMLInputElement> | File) {
     return withCriticalOperation("Leitura de arquivo bancário", async () => {
-    const file = event.target.files?.[0];
+    const inputElement = input instanceof File ? null : input.target;
+    const file = input instanceof File ? input : inputElement?.files?.[0];
     if (!file) return;
     setNotice("");
     setPendingImport([]);
@@ -516,14 +517,14 @@ export function useOperationalWorkspace({
       setFileName(file.name);
       setImportErrors(["Formato não suportado. Selecione um arquivo CSV ou OFX."]);
       navigateTo("importacoes");
-      event.target.value = "";
+      if (inputElement) inputElement.value = "";
       return;
     }
     if (!file.size || file.size > 10 * 1024 * 1024) {
       setFileName(file.name);
       setImportErrors([!file.size ? "O arquivo está vazio." : "O arquivo excede o limite de 10 MiB."]);
       navigateTo("importacoes");
-      event.target.value = "";
+      if (inputElement) inputElement.value = "";
       return;
     }
     try {
@@ -550,7 +551,7 @@ export function useOperationalWorkspace({
       setReverseImportResult(null);
     }
     navigateTo("importacoes");
-    event.target.value = "";
+    if (inputElement) inputElement.value = "";
   
     });
   }
