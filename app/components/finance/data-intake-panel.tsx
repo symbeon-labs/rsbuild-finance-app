@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DataIntakeDocumentType } from "@/lib/data-intake-validation";
+import type { DataIntakeDocumentType, FinancialDocumentRole } from "@/lib/data-intake-validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 type DocumentItem = {
@@ -14,6 +14,8 @@ type DocumentItem = {
   file_size_bytes: number;
   file_sha256: string;
   description: string | null;
+  financial_competence: string | null;
+  financial_document_role: FinancialDocumentRole | null;
   uploaded_at: string;
 };
 
@@ -32,6 +34,13 @@ const STATUS: Record<DocumentItem["status"], string> = {
   under_review: "EM ANÁLISE",
   accepted: "ACEITO",
   rejected: "REJEITADO"
+};
+
+const FINANCIAL_ROLE_LABELS: Record<string, string> = {
+  bank_statement: "Extrato bancário",
+  receivable_titles: "Títulos a receber",
+  payable_titles: "Títulos a pagar",
+  supporting_document: "Documento de apoio"
 };
 
 function formatBytes(bytes: number): string {
@@ -233,6 +242,11 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
                 <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10 }}>
                   {TYPES.find(([value]) => value === document.document_type)?.[1] ?? "Documento"} · {document.origin_module.toUpperCase()} · {formatBytes(Number(document.file_size_bytes))} · {new Date(document.uploaded_at).toLocaleString("pt-BR")}
                 </span>
+                {document.financial_competence && (
+                  <span style={{ display: "block", marginTop: 3, color: "var(--rsbuild-terracotta)", fontSize: 10, fontWeight: 600 }}>
+                    Fechamento {new Date(`${document.financial_competence}T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })} · {FINANCIAL_ROLE_LABELS[document.financial_document_role ?? ""] ?? "Documento financeiro"}
+                  </span>
+                )}
                 {document.description && <span style={{ display: "block", marginTop: 3, color: "var(--muted)", fontSize: 10 }}>{document.description}</span>}
                 <span style={{ display: "block", marginTop: 3, color: "var(--muted)", fontSize: 9 }}>SHA-256: {document.file_sha256.slice(0, 16)}… · {STATUS[document.status]}</span>
                 {canWrite && document.status !== "accepted" && document.status !== "rejected" && (
