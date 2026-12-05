@@ -13,6 +13,12 @@ alter table public.organization_documents
   );
 
 alter table public.organization_documents
+  drop constraint if exists organization_documents_financial_metadata_pair_check;
+alter table public.organization_documents
+  add constraint organization_documents_financial_metadata_pair_check
+  check ((financial_competence is null) = (financial_document_role is null));
+
+alter table public.organization_documents
   drop constraint if exists organization_documents_financial_competence_check;
 alter table public.organization_documents
   add constraint organization_documents_financial_competence_check
@@ -33,6 +39,12 @@ alter table public.organization_document_upload_intents
     expected_financial_document_role is null
     or expected_financial_document_role in ('bank_statement','receivable_titles','payable_titles','supporting_document')
   );
+
+alter table public.organization_document_upload_intents
+  drop constraint if exists organization_document_upload_intents_financial_metadata_pair_check;
+alter table public.organization_document_upload_intents
+  add constraint organization_document_upload_intents_financial_metadata_pair_check
+  check ((expected_financial_competence is null) = (expected_financial_document_role is null));
 
 alter table public.organization_document_upload_intents
   drop constraint if exists organization_document_upload_intents_financial_competence_check;
