@@ -74,9 +74,11 @@ function formatCompetence(value: string): string {
 
 export function CicloMensalView({
   organizationId,
+  canWrite,
   onProcessFile
 }: {
   organizationId: string;
+  canWrite: boolean;
   onProcessFile: ProcessHandler;
 }) {
   const [selectedFiles, setSelectedFiles] = useState<CycleFile[]>([]);
@@ -256,7 +258,7 @@ export function CicloMensalView({
       />
 
       <section className="panel" style={{ display: "grid", gap: 16 }}>
-        <div
+        {canWrite && <div
           onDrop={event => { event.preventDefault(); setDragOver(false); if (event.dataTransfer.files.length) addFiles(event.dataTransfer.files); }}
           onDragOver={event => { event.preventDefault(); setDragOver(true); }}
           onDragLeave={event => { event.preventDefault(); setDragOver(false); }}
@@ -276,9 +278,9 @@ export function CicloMensalView({
           <button type="button" className="secondary-button" onClick={() => fileInputRef.current?.click()}>
             Selecionar documentos
           </button>
-        </div>
+        </div>}
 
-        {selectedFiles.length > 0 && (
+        {canWrite && selectedFiles.length > 0 && (
           <div style={{ display: "grid", gap: 10 }}>
             <strong>Revisar antes do envio ({selectedFiles.length})</strong>
             {selectedFiles.map((item, index) => (
@@ -343,10 +345,10 @@ export function CicloMensalView({
                     {document.financial_document_role ? ROLE_LABELS[document.financial_document_role] : "Documento"} · {formatCompetence(document.financial_competence?.slice(0, 7) ?? "")} · {document.status.toUpperCase()}
                   </span>
                 </div>
-                <button type="button" className="primary-button" disabled={processingId === document.id || document.financial_document_role === "supporting_document"}
+                {canWrite && <button type="button" className="primary-button" disabled={processingId === document.id || document.financial_document_role === "supporting_document"}
                   onClick={() => void processDocument(document)}>
                   {processingId === document.id ? "Abrindo..." : "Processar"}
-                </button>
+                </button>}
               </article>
             ))}
           </div>
