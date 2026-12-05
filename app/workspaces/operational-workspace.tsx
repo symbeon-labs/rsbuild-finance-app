@@ -256,6 +256,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {section === "ciclo-mensal" && (
             <CicloMensalView
               organizationId={organizationId}
+              canWrite={["owner", "admin", "operator"].includes(membershipRole)}
               onProcessFile={async (file, role) => {
                 if (role === "bank_statement") {
                   await handleFile(file);
