@@ -238,3 +238,25 @@ Revisar 77 FKs sem índice, dois pares de índices duplicados, 15 índices não 
 
 A consulta de privilégios efetivos confirmou que as seis tabelas backend-only não concedem operações de leitura/escrita a `anon` ou `authenticated`, enquanto `service_role` possui os privilégios necessários. O gate de catálogo está **PASS parcial**. Continua pendente revisar os consumidores server-side, verificar que nenhuma chave service_role é exposta no bundle/browser e executar testes negativos autenticados nas rotas que acessam essas tabelas.
 
+
+## 8. Gate crítico adicional — autorização de conciliação no servidor
+
+### SEC-17 — Bloqueio de bypass da alçada de divergência
+1. Como `operator`, chamar diretamente `POST /api/reconciliation-decisions` com `decisionType=manual_match`, um financialRecordId válido, counterpartLabel arbitrário e justificativa.
+2. Repetir com movimento ERP de valor diferente, mas sem enviar um ERP movement ID.
+3. Repetir enviando ERP movement ID de outra organização.
+4. Repetir como `owner/admin` com match divergente e justificativa válida.
+5. Repetir o mesmo movimento ERP em duas decisões concorrentes.
+
+**PASS exige:**
+- chamadas de operator sem ERP movement ID são rejeitadas;
+- servidor busca banco e ERP por ID e organization_id;
+- direção incompatível é rejeitada para todos;
+- operador não aprova divergência;
+- owner/admin pode aprovar divergência somente com justificativa obrigatória;
+- vínculo ERP é persistido por FK tenant-scoped;
+- decisão, status, vínculo e auditoria são atômicos;
+- repetição/concorrência não duplica vínculo;
+- nenhuma falha parcial retorna sucesso.
+
+**Estado observado:** NOT RUN — o endpoint atual não recebe ERP movement ID nem valida divergência no servidor. Este gate bloqueia o aceite da conciliação manual e da alçada RBAC até a correção.

@@ -227,3 +227,27 @@ Há tenants ativos `mundo_sabor_qa` e `hub_acai_qa`, com membros de perfis admin
 
 Consulta de privilégios efetivos confirmou que as seis tabelas não concedem SELECT/INSERT/UPDATE/DELETE a `anon` nem a `authenticated`; `service_role` possui os privilégios necessários. A ausência de policies, portanto, parece intencional e resulta em negação para clientes. Classificar A-11 como **Informativo / backend-only confirmado no catálogo**, mantendo a revisão de rotas server-side e da não exposição de service_role como validação residual. Não criar policies adicionais apenas para remover o aviso do Advisor.
 
+
+## 9. Achado adicional — bypass server-side da alçada de conciliação divergente
+
+### A-16 — A restrição de divergência existe apenas na interface
+**Severidade: Crítica | Estado: Confirmado por cruzamento UI + API + schema remoto**
+
+A interface `app/components/finance/conciliacao-view.tsx` verifica `canApproveDiscrepantMatch(role)` antes de efetuar um match manual. Entretanto, o cliente chama `onReconciliationDecision(recordId, "manual_match", omieRecord.description, justification)`, enviando somente o ID da movimentação bancária, um rótulo textual e a justificativa.
+
+A rota `app/api/reconciliation-decisions/route.ts` autoriza `owner/admin/operator`, aceita `manual_match`, não recebe um identificador de `erp_movements`, não consulta o valor/direção do lançamento ERP e não recalcula divergência no servidor. Em seguida, registra a decisão e atualiza o status da movimentação financeira para `conciliado`.
+
+O schema remoto confirma que `reconciliation_decisions` possui FK tenant-scoped para `financial_records`, mas não armazena um vínculo tipado com `erp_movements`. A tabela `erp_movements` possui identificador, organização, valor em centavos e direção, além de policy de leitura para membros da organização.
+
+**Impacto:** um operador pode contornar a trava visual e chamar a API diretamente para registrar `manual_match` com qualquer `counterpartLabel`, inclusive em cenário divergente ou sem correspondência ERP validada. O servidor não tem dados suficientes para distinguir match exato de divergente. A regra de alçada não está efetivamente garantida no backend.
+
+**Correção necessária:**
+1. A UI deve enviar o ID do movimento ERP, nunca apenas sua descrição.
+2. O backend deve buscar ambos os registros por `id + organization_id` e recalcular direção e diferença em centavos.
+3. Operador só pode confirmar correspondência dentro da tolerância formal; divergência exige owner/admin e justificativa.
+4. Persistir FK tenant-scoped para o movimento ERP e decisão auditável.
+5. Fazer a gravação da decisão, vínculo, atualização de status e evento de auditoria em uma única transação/RPC.
+6. Rejeitar enum desconhecido, UUID inválido, movimento de outro tenant, vínculo duplicado e reprocessamento não idempotente.
+7. Testar chamada direta de API como operator com valor divergente e sem ERP ID; ambas devem falhar sem efeitos colaterais.
+
+**Bloqueio:** até a correção, a aprovação de divergências não deve ser considerada protegida por RBAC server-side. Não liberar a capacidade de conciliação manual em produção com base apenas na trava da UI.
