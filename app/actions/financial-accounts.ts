@@ -118,7 +118,7 @@ export async function saveFinancialAccount(organizationId: string, input: Financ
       .select("id")
       .maybeSingle();
     if (error) {
-      return { ok: false as const, error: error.code === "23505" ? "Já existe uma conta com esta instituição, agência e número nesta organização." : "Não foi possível atualizar a conta." };
+      return { ok: false as const, error: error.code === "23505" ? "Já existe uma conta com este código de banco e número de conta nesta organização." : "Não foi possível atualizar a conta." };
     }
     if (!data) return { ok: false as const, error: "Conta não encontrada ou sem permissão para alteração." };
     await recordAuditEvent({
@@ -133,7 +133,7 @@ export async function saveFinancialAccount(organizationId: string, input: Financ
       .select("id")
       .single();
     if (error) {
-      return { ok: false as const, error: error.code === "23505" ? "Já existe uma conta com esta instituição, agência e número nesta organização." : "Não foi possível criar a conta." };
+      return { ok: false as const, error: error.code === "23505" ? "Já existe uma conta com este código de banco e número de conta nesta organização." : "Não foi possível criar a conta." };
     }
     await recordAuditEvent({
       organizationId, actorId: auth.user.id, actorEmail: auth.user.email ?? null,
