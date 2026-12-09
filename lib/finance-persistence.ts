@@ -42,8 +42,8 @@ export function buildOfxDeduplicationIdentity(params: {
   direction: string;
 }): string {
   const rawInstitutionCode = params.institutionCode?.trim() || "";
-  const canonicalInstitutionCode = /^\\d+$/.test(rawInstitutionCode)
-    ? rawInstitutionCode.replace(/^0+(?=\\d)/, "")
+  const canonicalInstitutionCode = /^\d+$/.test(rawInstitutionCode)
+    ? rawInstitutionCode.replace(/^0+(?=\d)/, "")
     : rawInstitutionCode.toUpperCase();
   const institution = canonicalInstitutionCode
     || params.institutionName?.trim().toLocaleLowerCase("pt-BR")
