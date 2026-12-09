@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decodeImportText, identifyBank, parseCsv, parseOfx } from "@/lib/finance";
 import { resolveImportSourceIdentity } from "@/lib/bank-identification";
-import { majorToMinor, normalizeImportCounts } from "@/lib/finance-persistence";
+import { buildOfxDeduplicationIdentity, majorToMinor, normalizeImportCounts } from "@/lib/finance-persistence";
 import { MAX_IMPORT_FILE_BYTES, validateImportFile } from "@/lib/import-validation";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { requireOrgContext } from "@/lib/api/org-guard";
@@ -135,6 +135,11 @@ export async function POST(request: Request) {
     }, { status: 422 });
   }
 
+  const requestedAccountId = String(form.get("accountId") ?? "").trim() || null;
+  if (requestedAccountId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedAccountId)) {
+    return NextResponse.json({ error: "invalid_account_id" }, { status: 400 });
+  }
+
   const sourceIdentity = resolveImportSourceIdentity(parsed.metadata, file.name);
   const bankIdentity = parsed.metadata ? sourceIdentity : null;
   const normalized = [];
@@ -146,7 +151,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "server_parser_invalid_record" }, { status: 422 });
     }
     const identity = row.sourceRecordId
-      ? `ofx:${row.sourceRecordId}`
+      ? buildOfxDeduplicationIdentity({
+          institutionCode: sourceIdentity.institutionCode,
+          institutionName: sourceIdentity.institutionName,
+          branchId: sourceIdentity.branchId,
+          accountNumber: sourceIdentity.accountNumber || requestedAccountId,
+          sourceRecordId: row.sourceRecordId,
+          date: row.date,
+          amountMinor,
+          direction: row.direction
+        })
       : `csv:${fileHash}:${index}:${row.date}|${row.description.trim().toLocaleLowerCase("pt-BR")}|${amountMinor}|${row.direction}`;
     const deduplicationKey = createHash("sha256").update(identity).digest("hex");
     normalized.push({
@@ -169,12 +183,6 @@ export async function POST(request: Request) {
     upsert: false
   });
   if (uploadError) return NextResponse.json({ error: "artifact_upload_failed" }, { status: 502 });
-
-  const requestedAccountId = String(form.get("accountId") ?? "").trim() || null;
-  if (requestedAccountId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedAccountId)) {
-    await admin.storage.from(BUCKET).remove([storagePath]);
-    return NextResponse.json({ error: "invalid_account_id" }, { status: 400 });
-  }
 
   const { data, error } = await admin.rpc("commit_financial_import_trusted", {
     p_actor_id: user.id,

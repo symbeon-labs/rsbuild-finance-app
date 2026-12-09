@@ -24,3 +24,25 @@ export function normalizeImportCounts(result: unknown): { insertedCount: number;
     duplicateCount: Number.isSafeInteger(duplicate) && duplicate >= 0 ? duplicate : 0
   };
 }
+
+/**
+ * Builds an account-scoped OFX transaction identity so sequential FITIDs
+ * (e.g. Itaú daily 20261103001 or Safra 11031) do not collide across distinct accounts or CNPJs.
+ */
+export function buildOfxDeduplicationIdentity(params: {
+  institutionCode?: string | null;
+  institutionName?: string | null;
+  branchId?: string | null;
+  accountNumber?: string | null;
+  sourceRecordId: string;
+  date: string;
+  amountMinor: number;
+  direction: string;
+}): string {
+  const scope = [
+    params.institutionCode?.trim() || params.institutionName?.trim().toLowerCase() || "unknown",
+    params.branchId?.trim() || "",
+    params.accountNumber?.trim() || ""
+  ].join("|");
+  return `ofx:${scope}:${params.sourceRecordId.trim()}:${params.date}:${params.amountMinor}:${params.direction}`;
+}
