@@ -186,6 +186,8 @@ test("GOV-08: Mundo do Sabor QA com somente Finance ativo não acessa outros mó
   assert.equal(canAccessWorkspaceSection("visao-geral", financeOnly), true);
   assert.equal(canAccessWorkspaceSection("movimentacoes", financeOnly), true);
   assert.equal(canAccessWorkspaceSection("importacoes", financeOnly), true);
+  assert.equal(canAccessWorkspaceSection("integracao-omie", financeOnly), true);
+  assert.equal(getRequiredModuleForSection("integracao-omie"), "finance");
   assert.equal(canAccessWorkspaceSection("relatorios", financeOnly), false, "DRE exige módulo de auditoria");
   assert.equal(canAccessWorkspaceSection("baixas", financeOnly), false);
   assert.equal(canAccessWorkspaceSection("conciliacao", financeOnly), false);

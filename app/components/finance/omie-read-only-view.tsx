@@ -1,0 +1,366 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { DataTable } from "@/app/components/ui/data-table";
+import { formatCurrency } from "@/lib/finance";
+import type { ConnectionView, TitleReport, TitlesView } from "@/lib/omie/read-only-report";
+import { DEFAULT_OMIE_READ_MONTH, OMIE_PERIOD_FILTER_NOTE } from "@/lib/omie/read-only-policy";
+import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
+
+type LoadError = { detail: string; code: string };
+
+const DEFAULT_MONTH = `${DEFAULT_OMIE_READ_MONTH.year}-${String(DEFAULT_OMIE_READ_MONTH.month).padStart(2, "0")}`;
+
+async function readError(response: Response): Promise<LoadError> {
+  const body = await response.json().catch(() => null) as { error?: string; detail?: string } | null;
+  return {
+    code: body?.error ?? `HTTP_${response.status}`,
+    detail: body?.detail ?? "Não foi possível consultar o Omie.",
+  };
+}
+
+function isLoadError(error: unknown): error is LoadError {
+  return Boolean(error && typeof error === "object" && "detail" in error && "code" in error);
+}
+
+function formatCheckedAt(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+}
+
+function statusClass(status: string): string {
+  const normalized = status.toLowerCase();
+  if (normalized.includes("pago") || normalized.includes("recebido") || normalized.includes("liquidado")) return "fin-status-badge fin-status-badge--conciliado";
+  if (normalized.includes("atras") || normalized.includes("cancel")) return "fin-status-badge fin-status-badge--erro";
+  return "fin-status-badge fin-status-badge--pendente";
+}
+
+export function OmieReadOnlyView({
+  organizationId,
+  organizationSlug,
+}: {
+  organizationId: string;
+  organizationSlug: string;
+}) {
+  const enabled = isOmieProductionReadOnlySlug(organizationSlug);
+  const [connection, setConnection] = useState<ConnectionView | null>(null);
+  const [connectionError, setConnectionError] = useState<LoadError | null>(null);
+  const [connectionLoading, setConnectionLoading] = useState(enabled);
+  const [monthValue, setMonthValue] = useState(DEFAULT_MONTH);
+  const [titles, setTitles] = useState<TitlesView | null>(null);
+  const [titlesError, setTitlesError] = useState<LoadError | null>(null);
+  const [titlesLoading, setTitlesLoading] = useState(false);
+  const [direction, setDirection] = useState<"pagar" | "receber">("pagar");
+
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    setConnectionLoading(true);
+    setConnectionError(null);
+    fetch(`/api/omie/read-only?organizationId=${encodeURIComponent(organizationId)}&resource=status`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw await readError(response);
+        return response.json() as Promise<ConnectionView>;
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) setConnection(data);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setConnection(null);
+        setConnectionError(isLoadError(error)
+          ? error
+          : { code: "omie_read_only_failed", detail: "Não foi possível verificar a conexão com o Omie." });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setConnectionLoading(false);
+      });
+    return () => controller.abort();
+  }, [enabled, organizationId]);
+
+  useEffect(() => {
+    if (!enabled || !connection) return;
+    const parsed = /^(\d{4})-(\d{2})$/.exec(monthValue);
+    if (!parsed) return;
+    const controller = new AbortController();
+    setTitlesLoading(true);
+    setTitlesError(null);
+    const year = parsed[1];
+    const month = String(Number(parsed[2]));
+    fetch(`/api/omie/read-only?organizationId=${encodeURIComponent(organizationId)}&resource=titles&year=${year}&month=${month}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw await readError(response);
+        return response.json() as Promise<TitlesView>;
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) setTitles(data);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setTitles(null);
+        setTitlesError(isLoadError(error)
+          ? error
+          : { code: "omie_read_only_failed", detail: "Não foi possível carregar os títulos do mês." });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTitlesLoading(false);
+      });
+    return () => controller.abort();
+  }, [enabled, connection, organizationId, monthValue]);
+
+  if (!enabled) {
+    return (
+      <section className="panel">
+        <div className="page-heading">
+          <div>
+            <div className="eyebrow">FINANÇAS · SOMENTE LEITURA</div>
+            <h1>Integração Omie</h1>
+          </div>
+        </div>
+        <p role="status">
+          A consulta ao Omie de produção está disponível apenas no workspace operacional do Mundo do Sabor.
+          Nenhum outro tenant recebe essas credenciais.
+        </p>
+      </section>
+    );
+  }
+
+  const missingEnv = connectionError?.code === "omie_env_not_configured";
+
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">FINANÇAS · SOMENTE LEITURA</div>
+          <h1>Integração Omie</h1>
+          <p>Consulta de demonstração ao Omie do Mundo do Sabor. Nada é gravado no Omie nem no RSBUILD.</p>
+        </div>
+      </div>
+
+      <section
+        className="panel"
+        aria-live="polite"
+        style={{
+          borderColor: missingEnv ? "#b45309" : connectionError ? "#b91c1c" : connection ? "#047857" : "var(--line)",
+          borderWidth: 1,
+          borderStyle: "solid",
+        }}
+      >
+        <div className="panel-heading">
+          <div>
+            <h2>{connection ? "Conectado" : connectionError ? "Sem conexão" : "Verificando conexão"}</h2>
+            <p>{connection ? "A API respondeu à consulta de empresas." : "Status da última checagem no servidor."}</p>
+          </div>
+        </div>
+        {connectionLoading && <p role="status">Consultando ListarEmpresas e as contas correntes...</p>}
+        {connectionError && (
+          <p role="alert" style={{ margin: 0, color: missingEnv ? "#9a3412" : "#991b1b" }}>
+            {connectionError.detail}
+          </p>
+        )}
+        {connection && (
+          <div className="metric-grid">
+            <article className="metric-card">
+              <span>Empresa</span>
+              <strong className="metric-value" style={{ fontSize: 18 }}>{connection.company?.tradeName || connection.company?.legalName || "Não informada"}</strong>
+              <span className="metric-detail">{connection.company?.legalName || "Sem razão social"} · CNPJ {connection.company?.cnpjFormatted || "não informado"}</span>
+            </article>
+            <article className="metric-card">
+              <span>Latência</span>
+              <strong className="metric-value">{connection.latencyMs} ms</strong>
+              <span className="metric-detail">Checagem em {formatCheckedAt(connection.checkedAt)}</span>
+            </article>
+            <article className="metric-card">
+              <span>Contas correntes</span>
+              <strong className="metric-value">{connection.activeCount} ativas</strong>
+              <span className="metric-detail">{connection.inactiveCount} inativas · {connection.accounts.length} no total</span>
+            </article>
+            <article className="metric-card">
+              <span>Cruzamento</span>
+              <strong className="metric-value">{connection.crosswalk.matched.length} casadas</strong>
+              <span className="metric-detail">{connection.crosswalk.onlyOmie.length} só no Omie · {connection.crosswalk.onlyRsbuild.length} só no RSBUILD</span>
+            </article>
+          </div>
+        )}
+      </section>
+
+      {connection && (
+        <>
+          <section className="panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Contas correntes</h2>
+                <p>Ativas e inativas, com banco e código interno do Omie. Somente exibição.</p>
+              </div>
+            </div>
+            <DataTable
+              caption="Contas correntes do Omie"
+              rows={connection.accounts}
+              rowKey={(row) => String(row.code)}
+              emptyLabel="O Omie não devolveu contas correntes."
+              columns={[
+                { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
+                { id: "bank", header: "Banco", sortValue: (row) => row.bankName, cell: (row) => `${row.bankName} (${row.bankCode || "—"})` },
+                { id: "branch", header: "Agência", sortValue: (row) => row.branch, cell: (row) => row.branch || "—" },
+                { id: "account", header: "Conta", sortValue: (row) => row.accountNumber, cell: (row) => row.accountNumber || "—" },
+                { id: "type", header: "Tipo", sortValue: (row) => row.typeLabel, cell: (row) => row.typeLabel },
+                { id: "code", header: "Código", sortValue: (row) => row.code, numeric: true, align: "end", cell: (row) => row.code },
+                { id: "status", header: "Situação", sortValue: (row) => (row.inactive ? 1 : 0), cell: (row) => row.inactive ? "Inativa" : "Ativa" },
+              ]}
+            />
+          </section>
+
+          <section className="panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Cruzamento com as contas do RSBUILD</h2>
+                <p>Contas ativas do Omie comparadas às contas já cadastradas, por código do banco e número da conta. Nenhuma conta é criada ou alterada.</p>
+              </div>
+            </div>
+            <div style={{ display: "grid", gap: 18 }}>
+              <div>
+                <h3 style={{ fontSize: 14 }}>Casadas</h3>
+                <DataTable
+                  caption="Contas presentes no Omie e no RSBUILD"
+                  rows={connection.crosswalk.matched}
+                  rowKey={(row) => `${row.omie.code}-${row.rsbuild.id}`}
+                  emptyLabel="Nenhuma conta ativa do Omie coincidiu com o cadastro do RSBUILD."
+                  columns={[
+                    { id: "omie", header: "Omie", sortValue: (row) => row.omie.description, cell: (row) => row.omie.description },
+                    { id: "rsbuild", header: "RSBUILD", sortValue: (row) => row.rsbuild.name, cell: (row) => row.rsbuild.name },
+                    { id: "bank", header: "Banco", sortValue: (row) => row.omie.bankCode, cell: (row) => row.omie.bankCode || "—" },
+                    { id: "account", header: "Conta", sortValue: (row) => row.omie.accountNumber, cell: (row) => row.omie.accountNumber || "—" },
+                    { id: "note", header: "Observação", cell: (row) => row.branchMismatch ? "Agências diferentes" : row.rsbuild.isActive ? "Ativa no RSBUILD" : "Inativa no RSBUILD" },
+                  ]}
+                />
+              </div>
+              <div>
+                <h3 style={{ fontSize: 14 }}>Só no Omie</h3>
+                <DataTable
+                  caption="Contas ativas que existem apenas no Omie"
+                  rows={connection.crosswalk.onlyOmie}
+                  rowKey={(row) => `omie-${row.code}`}
+                  emptyLabel="Toda conta ativa do Omie tem correspondente no RSBUILD."
+                  columns={[
+                    { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
+                    { id: "bank", header: "Banco", sortValue: (row) => row.bankName, cell: (row) => `${row.bankName} (${row.bankCode || "—"})` },
+                    { id: "branch", header: "Agência", cell: (row) => row.branch || "—" },
+                    { id: "account", header: "Conta", sortValue: (row) => row.accountNumber, cell: (row) => row.accountNumber || "—" },
+                  ]}
+                />
+              </div>
+              <div>
+                <h3 style={{ fontSize: 14 }}>Só no RSBUILD</h3>
+                <DataTable
+                  caption="Contas cadastradas que não casaram com uma conta ativa do Omie"
+                  rows={connection.crosswalk.onlyRsbuild}
+                  rowKey={(row) => row.id}
+                  emptyLabel="Todas as contas do RSBUILD casaram com uma conta ativa do Omie."
+                  columns={[
+                    { id: "name", header: "Conta", sortValue: (row) => row.name, cell: (row) => row.name },
+                    { id: "institution", header: "Instituição", sortValue: (row) => row.institution ?? "", cell: (row) => row.institution || "—" },
+                    { id: "bank", header: "Banco", sortValue: (row) => row.bankCode ?? "", cell: (row) => row.bankCode || "—" },
+                    { id: "branch", header: "Agência", cell: (row) => row.branchId || "—" },
+                    { id: "account", header: "Conta", sortValue: (row) => row.accountNumber ?? "", cell: (row) => row.accountNumber || "—" },
+                    { id: "active", header: "Situação", cell: (row) => row.isActive ? "Ativa" : "Inativa" },
+                  ]}
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Títulos do mês</h2>
+                <p>Contas a pagar e a receber. O padrão da demonstração é novembro de 2026.</p>
+              </div>
+              <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                Mês
+                <input
+                  type="month"
+                  value={monthValue}
+                  min="2000-01"
+                  max="2100-12"
+                  onChange={(event) => setMonthValue(event.target.value)}
+                  aria-label="Mês dos títulos"
+                  style={{ height: 36, border: "1px solid var(--line)", borderRadius: 6, padding: "0 10px", background: "var(--bg)", color: "var(--ink)" }}
+                />
+              </label>
+            </div>
+            <p style={{ color: "var(--muted)", fontSize: 13 }}>{OMIE_PERIOD_FILTER_NOTE}</p>
+            {titlesLoading && <p role="status">Carregando os títulos do mês. A paginação é sequencial para respeitar o limite do Omie.</p>}
+            {titlesError && <p role="alert">{titlesError.detail}</p>}
+            {titles && (
+              <>
+                <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                  <button type="button" className={direction === "pagar" ? "primary-button" : "secondary-button"} aria-pressed={direction === "pagar"} onClick={() => setDirection("pagar")}>A pagar</button>
+                  <button type="button" className={direction === "receber" ? "primary-button" : "secondary-button"} aria-pressed={direction === "receber"} onClick={() => setDirection("receber")}>A receber</button>
+                </div>
+                <TitleSide report={direction === "pagar" ? titles.payables : titles.receivables} />
+              </>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function TitleSide({ report }: { report: TitleReport }) {
+  const label = report.direction === "pagar" ? "a pagar" : "a receber";
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      <div className="metric-grid">
+        <article className="metric-card">
+          <span>Quantidade carregada</span>
+          <strong className="metric-value">{report.count}</strong>
+          <span className="metric-detail">O Omie informa {report.reportedTotal} títulos no período</span>
+        </article>
+        <article className="metric-card">
+          <span>Total carregado</span>
+          <strong className="metric-value">{formatCurrency(report.total)}</strong>
+          <span className="metric-detail">{report.pagesFetched} de {report.pagesReported || report.pagesFetched} páginas</span>
+        </article>
+      </div>
+      {(report.truncated || report.listLimited) && (
+        <p role="status">
+          {report.truncated
+            ? `A listagem parou no teto de segurança (${report.pagesFetched} páginas). O resumo cobre os títulos carregados, não o cadastro inteiro.`
+            : `A tabela mostra os primeiros ${report.titles.length} títulos. O resumo usa os ${report.count} carregados.`}
+        </p>
+      )}
+      <DataTable
+        caption={`Totais por status dos títulos ${label}`}
+        rows={report.byStatus}
+        rowKey={(row) => row.status}
+        emptyLabel="Nenhum título neste mês."
+        columns={[
+          { id: "status", header: "Status", sortValue: (row) => row.status, cell: (row) => <span className={statusClass(row.status)}>{row.status}</span> },
+          { id: "count", header: "Quantidade", sortValue: (row) => row.count, numeric: true, align: "end", cell: (row) => row.count },
+          { id: "total", header: "Total", sortValue: (row) => row.total, numeric: true, align: "end", cell: (row) => formatCurrency(row.total) },
+        ]}
+      />
+      <DataTable
+        caption={`Títulos ${label} do mês`}
+        rows={report.titles}
+        rowKey={(row) => `${row.id}-${row.documentNumber}-${row.dueDate}`}
+        emptyLabel="Nenhum título carregado neste mês."
+        columns={[
+          { id: "document", header: "Documento", sortValue: (row) => row.documentNumber, cell: (row) => row.documentNumber },
+          { id: "due", header: "Vencimento", sortValue: (row) => row.dueDate, cell: (row) => row.dueDate || "—" },
+          { id: "status", header: "Status", sortValue: (row) => row.status, cell: (row) => <span className={statusClass(row.status)}>{row.status}</span> },
+          { id: "amount", header: "Valor", sortValue: (row) => row.amount, numeric: true, align: "end", cell: (row) => formatCurrency(row.amount) },
+          { id: "account", header: "Conta corrente", sortValue: (row) => row.accountId ?? 0, cell: (row) => row.accountId ?? "—" },
+        ]}
+      />
+    </div>
+  );
+}

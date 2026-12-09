@@ -13,6 +13,7 @@ import { MovimentacoesView } from "@/app/components/finance/movimentacoes-view";
 import { OperacoesLoteView } from "@/app/components/finance/operacoes-lote-view";
 import { ImportacoesView } from "@/app/components/finance/importacoes-view";
 import { CicloMensalView } from "@/app/components/finance/ciclo-mensal-view";
+import { OmieReadOnlyView } from "@/app/components/finance/omie-read-only-view";
 import { ConciliacaoView } from "@/app/components/finance/conciliacao-view";
 import { BaixasView } from "@/app/components/finance/baixas-view";
 import { TitlesColumnMapperModal } from "@/app/components/finance/titles-column-mapper-modal";
@@ -123,7 +124,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           userEmail={currentUserEmail}
           userFullName={userFullName}
           userRoleTitle={userRoleTitle}
-          showPeriodSelector={!["workspace", "torre-controle", "auditoria", "acessos", "pedidos-ha", "canhotos"].includes(section)}
+          showPeriodSelector={!["workspace", "torre-controle", "auditoria", "acessos", "pedidos-ha", "canhotos", "integracao-omie"].includes(section)}
           onPeriodChange={handlePeriodChange}
           onToggleTheme={toggleTheme}
           onResetSession={resetSession}
@@ -252,6 +253,9 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
                 onConfirmImport={confirmImport}
               />
             </>
+          )}
+          {section === "integracao-omie" && (
+            <OmieReadOnlyView organizationId={organizationId} organizationSlug={organizationSlug} />
           )}
           {section === "ciclo-mensal" && (
             <CicloMensalView
