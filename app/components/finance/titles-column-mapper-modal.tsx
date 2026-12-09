@@ -17,6 +17,7 @@ interface TitlesColumnMapperModalProps {
   organizationId: string;
   fileName: string;
   sheets: SpreadsheetSheetPreview[];
+  initialDirectionMode?: "auto" | "receivable" | "payable";
   onConfirm: (titles: ReceivableTitle[]) => Promise<void> | void;
   onClose: () => void;
 }
@@ -25,6 +26,7 @@ export function TitlesColumnMapperModal({
   organizationId,
   fileName,
   sheets,
+  initialDirectionMode,
   onConfirm,
   onClose
 }: TitlesColumnMapperModalProps) {
@@ -45,7 +47,7 @@ export function TitlesColumnMapperModal({
   const [bankAccountCol, setBankAccountCol] = useState<number>(initialSuggestion.bankAccountCol ?? -1);
   const [typeCol, setTypeCol] = useState<number>(initialSuggestion.typeCol ?? -1);
   const [directionMode, setDirectionMode] = useState<"auto" | "receivable" | "payable">(
-    initialSuggestion.directionMode
+    initialDirectionMode ?? initialSuggestion.directionMode
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [reconciliation, setReconciliation] = useState<ReconciliationPayload | null>(null);
@@ -64,7 +66,7 @@ export function TitlesColumnMapperModal({
       setDocumentCol(sug.documentCol ?? -1);
       setBankAccountCol(sug.bankAccountCol ?? -1);
       setTypeCol(sug.typeCol ?? -1);
-      setDirectionMode(sug.directionMode);
+      setDirectionMode(initialDirectionMode ?? sug.directionMode);
     }
   };
 

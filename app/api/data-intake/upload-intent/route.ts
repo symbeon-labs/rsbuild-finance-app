@@ -6,7 +6,10 @@ import {
   DATA_INTAKE_TYPES,
   MAX_DATA_INTAKE_FILE_BYTES,
   getDataIntakeMediaType,
-  type DataIntakeDocumentType
+  type DataIntakeDocumentType,
+  FINANCIAL_DOCUMENT_ROLES,
+  parseFinancialCompetence,
+  type FinancialDocumentRole
 } from "@/lib/data-intake-validation";
 
 export const runtime = "nodejs";
@@ -24,6 +27,21 @@ export async function POST(request: Request) {
   const fileSize = Number(body.fileSize);
   const documentType = String(body.documentType ?? "other");
   const description = typeof body.description === "string" ? body.description.trim().slice(0, 1000) : "";
+  const financialCompetenceInput = body.financialCompetence;
+  const financialCompetence = financialCompetenceInput == null || financialCompetenceInput === ""
+    ? null
+    : parseFinancialCompetence(financialCompetenceInput);
+  const financialDocumentRoleInput = body.financialDocumentRole;
+  const financialDocumentRole = financialDocumentRoleInput == null || financialDocumentRoleInput === ""
+    ? null
+    : String(financialDocumentRoleInput) as FinancialDocumentRole;
+  if (
+    (financialCompetenceInput != null && financialCompetenceInput !== "" && !financialCompetence) ||
+    (financialDocumentRoleInput != null && financialDocumentRoleInput !== "" && !FINANCIAL_DOCUMENT_ROLES.includes(financialDocumentRole as FinancialDocumentRole)) ||
+    Boolean(financialCompetence) !== Boolean(financialDocumentRole)
+  ) {
+    return NextResponse.json({ error: "invalid_financial_cycle_metadata" }, { status: 400 });
+  }
 
   if (!UUID.test(organizationId) || !fileName || fileName.length > 255 || !Number.isSafeInteger(fileSize) || fileSize < 1) {
     return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
@@ -53,6 +71,8 @@ export async function POST(request: Request) {
     expected_filename: fileName,
     expected_document_type: documentType,
     expected_description: description || null,
+    expected_financial_competence: financialCompetence,
+    expected_financial_document_role: financialDocumentRole,
     expires_at: expiresAt
   });
   if (intentError) {
@@ -73,6 +93,8 @@ export async function POST(request: Request) {
     mediaType,
     documentType,
     description,
+    financialCompetence,
+    financialDocumentRole,
     expiresAt
   }, {
     status: 201,

@@ -12,6 +12,7 @@ import { VisaoGeralView } from "@/app/components/finance/visao-geral-view";
 import { MovimentacoesView } from "@/app/components/finance/movimentacoes-view";
 import { OperacoesLoteView } from "@/app/components/finance/operacoes-lote-view";
 import { ImportacoesView } from "@/app/components/finance/importacoes-view";
+import { CicloMensalView } from "@/app/components/finance/ciclo-mensal-view";
 import { ConciliacaoView } from "@/app/components/finance/conciliacao-view";
 import { BaixasView } from "@/app/components/finance/baixas-view";
 import { TitlesColumnMapperModal } from "@/app/components/finance/titles-column-mapper-modal";
@@ -252,6 +253,19 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               />
             </>
           )}
+          {section === "ciclo-mensal" && (
+            <CicloMensalView
+              organizationId={organizationId}
+              canWrite={["owner", "admin", "operator"].includes(membershipRole)}
+              onProcessFile={async (file, role) => {
+                if (role === "bank_statement") {
+                  await handleFile(file);
+                } else if (role === "receivable_titles" || role === "payable_titles") {
+                  await handleImportTitlesFileData(file, role === "receivable_titles" ? "receivable" : "payable");
+                }
+              }}
+            />
+          )}
           {section === "conciliacao" && (
             <ConciliacaoView
               bankRecords={records}
@@ -382,6 +396,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           organizationId={organizationId}
           fileName={pendingMapperFile.fileName}
           sheets={pendingMapperFile.sheets}
+          initialDirectionMode={pendingMapperFile.directionMode}
           onClose={() => setPendingMapperFile(null)}
           onConfirm={async (mappedTitles) => {
             try {
