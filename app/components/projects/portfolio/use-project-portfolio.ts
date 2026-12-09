@@ -26,6 +26,10 @@ export function useProjectPortfolio() {
   const [taskAcceptanceCriteria, setTaskAcceptanceCriteria] = useState("");
   const [taskResponsibleLabel, setTaskResponsibleLabel] = useState("");
   const [taskPriority, setTaskPriority] = useState("normal");
+  const [taskDemandSource, setTaskDemandSource] = useState("internal");
+  const [taskEstimatedHours, setTaskEstimatedHours] = useState("");
+  const [taskBillingRate, setTaskBillingRate] = useState("");
+  const [taskSlaDeadline, setTaskSlaDeadline] = useState("");
   const [savingTask, setSavingTask] = useState(false);
 
   const [showDependencyForm, setShowDependencyForm] = useState(false);
@@ -146,7 +150,11 @@ export function useProjectPortfolio() {
             description: taskDescription,
             acceptanceCriteria: taskAcceptanceCriteria,
             responsibleLabel: taskResponsibleLabel,
-            priority: taskPriority
+            priority: taskPriority,
+            demandSource: taskDemandSource,
+            estimatedHours: taskEstimatedHours ? parseFloat(taskEstimatedHours) : null,
+            billingRateMinor: taskBillingRate ? Math.round(parseFloat(taskBillingRate) * 100) : null,
+            slaDeadline: taskSlaDeadline || null
           })
         }
       );
@@ -157,6 +165,10 @@ export function useProjectPortfolio() {
       setTaskAcceptanceCriteria("");
       setTaskResponsibleLabel("");
       setTaskPriority("normal");
+      setTaskDemandSource("internal");
+      setTaskEstimatedHours("");
+      setTaskBillingRate("");
+      setTaskSlaDeadline("");
       setCreatingTaskFor(null);
       await loadProjects();
     } catch (cause) {
@@ -218,6 +230,25 @@ export function useProjectPortfolio() {
       await loadProjects();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Falha ao atualizar atividade.");
+    } finally {
+      setStatusUpdatingFor(null);
+    }
+  }
+
+  async function logTaskHours(projectId: string, sprintId: string, taskId: string, hours: number, billedAmountMinor?: number) {
+    setStatusUpdatingFor(taskId);
+    setError("");
+    try {
+      const response = await fetch(`/api/projects/${projectId}/sprints/${sprintId}/tasks`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId, actualHours: hours, ...(billedAmountMinor != null ? { billedAmountMinor } : {}) })
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Não foi possível registrar as horas.");
+      await loadProjects();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Falha ao registrar horas.");
     } finally {
       setStatusUpdatingFor(null);
     }
@@ -316,7 +347,12 @@ export function useProjectPortfolio() {
     taskTitle, setTaskTitle, taskDescription, setTaskDescription,
     taskAcceptanceCriteria, setTaskAcceptanceCriteria,
     taskResponsibleLabel, setTaskResponsibleLabel,
-    taskPriority, setTaskPriority, savingTask,
+    taskPriority, setTaskPriority,
+    taskDemandSource, setTaskDemandSource,
+    taskEstimatedHours, setTaskEstimatedHours,
+    taskBillingRate, setTaskBillingRate,
+    taskSlaDeadline, setTaskSlaDeadline,
+    savingTask,
     showDependencyForm, setShowDependencyForm,
     dependencyTitle, setDependencyTitle, dependencyDescription, setDependencyDescription,
     dependencyType, setDependencyType, dependencyResponsible, setDependencyResponsible,
@@ -328,7 +364,7 @@ export function useProjectPortfolio() {
     statusUpdatingFor, setStatusUpdatingFor,
     loadProjects, selectedProject, selectedSprint,
     handleCreateSprint, handleCreateTask, updateSprintStatus, updateDependencyStatus,
-    updateTaskStatus, handleCreateDeliverable, handleCreateDependency,
+    updateTaskStatus, logTaskHours, handleCreateDeliverable, handleCreateDependency,
     totalSprints, totalTasks, completedTasks, completionRate
   };
 }

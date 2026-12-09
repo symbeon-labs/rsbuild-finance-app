@@ -33,6 +33,10 @@ export async function POST(request: Request, context: RouteContext) {
   const acceptanceCriteria = typeof body.acceptanceCriteria === "string" ? body.acceptanceCriteria.trim() : "";
   const responsibleLabel = typeof body.responsibleLabel === "string" ? body.responsibleLabel.trim() : "";
   const priority = ["low", "normal", "high", "critical"].includes(String(body.priority)) ? String(body.priority) : "normal";
+  const demandSource = ["client", "internal", "dev"].includes(String(body.demandSource)) ? String(body.demandSource) : "internal";
+  const estimatedHours = typeof body.estimatedHours === "number" ? body.estimatedHours : null;
+  const billingRateMinor = typeof body.billingRateMinor === "number" ? body.billingRateMinor : null;
+  const slaDeadline = typeof body.slaDeadline === "string" ? body.slaDeadline : null;
 
   if (!title || title.length > 180 || description.length > 3000 || acceptanceCriteria.length > 3000 || responsibleLabel.length > 160) {
     return NextResponse.json({ error: "invalid_task_payload" }, { status: 400 });
@@ -46,8 +50,12 @@ export async function POST(request: Request, context: RouteContext) {
     acceptance_criteria: acceptanceCriteria,
     responsible_label: responsibleLabel,
     priority,
+    demand_source: demandSource,
+    estimated_hours: estimatedHours,
+    billing_rate_minor: billingRateMinor,
+    sla_deadline: slaDeadline,
     created_by: user.id
-  }).select("id, title, description, acceptance_criteria, status, priority, due_date, responsible_label").single();
+  }).select("id, title, description, acceptance_criteria, status, priority, due_date, responsible_label, demand_source, estimated_hours, billing_rate_minor, sla_deadline").single();
 
   if (error) {
     const status = error.code === "42501" ? 403 : 422;
@@ -81,11 +89,15 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   const { data, error } = await supabase.from("project_tasks")
-    .update({ status })
+    .update({ 
+      status,
+      ...(typeof body.actualHours === "number" && { actual_hours: body.actualHours }),
+      ...(typeof body.billedAmountMinor === "number" && { billed_amount_minor: body.billedAmountMinor })
+    })
     .eq("id", taskId)
     .eq("project_id", projectId)
     .eq("sprint_id", sprintId)
-    .select("id, status")
+    .select("id, status, actual_hours, billed_amount_minor")
     .single();
   if (error) return NextResponse.json({ error: error.code === "42501" ? "project_access_denied" : "task_update_failed" }, { status: error.code === "42501" ? 403 : 404 });
   return NextResponse.json({ task: data }, { status: 200, headers: { "Cache-Control": "private, no-store" } });
