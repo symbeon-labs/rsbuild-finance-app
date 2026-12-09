@@ -91,7 +91,7 @@ test("GOV-04: Filtragem de menu respeita estritamente o módulo ativo e os produ
   assert.ok(finItems.some((i) => i.id === "visao-geral" && i.label === "Visão financeira"));
   assert.ok(finItems.some((i) => i.id === "movimentacoes"));
   assert.ok(finItems.some((i) => i.id === "importacoes"));
-  assert.ok(!finItems.some((i) => i.id === "relatorios"));
+  assert.ok(!finItems.some((i) => i.id === "relatorios"), "DRE pertence à governança, não a finanças");
 
   const recItems = getItems("reconciliation", allActive);
   assert.ok(recItems.some((i) => i.id === "baixas"));
@@ -186,7 +186,7 @@ test("GOV-08: Mundo do Sabor QA com somente Finance ativo não acessa outros mó
   assert.equal(canAccessWorkspaceSection("visao-geral", financeOnly), true);
   assert.equal(canAccessWorkspaceSection("movimentacoes", financeOnly), true);
   assert.equal(canAccessWorkspaceSection("importacoes", financeOnly), true);
-  assert.equal(canAccessWorkspaceSection("relatorios", financeOnly), false);
+  assert.equal(canAccessWorkspaceSection("relatorios", financeOnly), false, "DRE exige módulo de auditoria");
   assert.equal(canAccessWorkspaceSection("baixas", financeOnly), false);
   assert.equal(canAccessWorkspaceSection("conciliacao", financeOnly), false);
   assert.equal(canAccessWorkspaceSection("pedidos-ha", financeOnly), false);
