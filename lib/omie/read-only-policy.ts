@@ -30,6 +30,13 @@ export const OMIE_MAX_ACCOUNT_PAGES = 5;
 export const OMIE_MAX_COMPANY_PAGES = 5;
 export const OMIE_TITLE_LIST_LIMIT = 200;
 export const OMIE_PAGE_PAUSE_MS = 300;
+export const OMIE_REQUEST_TIMEOUT_MS = 20_000;
+/** Folga abaixo do maxDuration de 60s da rota, para devolver o que já foi lido. */
+export const OMIE_ROUTE_BUDGET_MS = 45_000;
+/** Espera de limite aceita dentro da rota. Acima disso a chamada responde 429. */
+export const OMIE_ROUTE_MAX_RATE_LIMIT_DELAY_MS = 4_000;
+/** Não abre outra página se sobrar menos que isto até o prazo da rota. */
+export const OMIE_ROUTE_PAGE_RESERVE_MS = 8_000;
 export const DEFAULT_OMIE_READ_MONTH = { year: 2026, month: 11 } as const;
 
 export const OMIE_PERIOD_FILTER_NOTE =

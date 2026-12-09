@@ -12,6 +12,10 @@ import {
   OMIE_MAX_TITLE_PAGES,
   OMIE_PAGE_PAUSE_MS,
   OMIE_READ_ENDPOINTS,
+  OMIE_ROUTE_BUDGET_MS,
+  OMIE_ROUTE_MAX_RATE_LIMIT_DELAY_MS,
+  OMIE_ROUTE_PAGE_RESERVE_MS,
+  OmieClientError,
   buildOmieMonthPeriod,
   buildTitleListParam,
   type OmieEnvCredentials,
@@ -41,7 +45,16 @@ export type OmieCallDeps = {
   clock?: { now(): number };
   pauseMs?: number;
   maxTitlePages?: number;
+  deadlineAt?: number;
+  maxRateLimitDelayMs?: number;
 };
+
+export function omieRouteBudget(now = Date.now()): Pick<OmieCallDeps, "deadlineAt" | "maxRateLimitDelayMs"> {
+  return {
+    deadlineAt: now + OMIE_ROUTE_BUDGET_MS,
+    maxRateLimitDelayMs: OMIE_ROUTE_MAX_RATE_LIMIT_DELAY_MS,
+  };
+}
 
 const realSleep = (ms: number) => new Promise<void>((resolve) => {
   setTimeout(resolve, ms);
@@ -67,21 +80,47 @@ async function collect<T>(options: {
 }): Promise<CollectedPages<T>> {
   const pauseMs = options.deps.pauseMs ?? OMIE_PAGE_PAUSE_MS;
   const sleep = sleepOf(options.deps);
+  const now = () => options.deps.clock?.now() ?? Date.now();
   const records: T[] = [];
   let reportedTotal = 0;
   let reportedPages = 0;
   let pagesFetched = 0;
+  let stoppedEarly = false;
+
+  const pageFitsBudget = () => {
+    if (options.deps.deadlineAt === undefined) return true;
+    return options.deps.deadlineAt - now() >= OMIE_ROUTE_PAGE_RESERVE_MS;
+  };
 
   for (let page = 1; page <= options.maxPages; page += 1) {
+    if (!pageFitsBudget()) {
+      if (pagesFetched === 0) {
+        throw new OmieClientError("A consulta não coube no tempo da rota.", "TIMEOUT");
+      }
+      stoppedEarly = true;
+      break;
+    }
     if (page > 1 && pauseMs > 0) await sleep(pauseMs);
-    const payload = await executeOmieCall<unknown>({
-      credentials: options.credentials,
-      path: options.path,
-      call: options.call,
-      param: [options.paramForPage(page)],
-      fetchImpl: options.deps.fetchImpl,
-      sleep: sleepOf(options.deps),
-    });
+    let payload: unknown;
+    try {
+      payload = await executeOmieCall<unknown>({
+        credentials: options.credentials,
+        path: options.path,
+        call: options.call,
+        param: [options.paramForPage(page)],
+        fetchImpl: options.deps.fetchImpl,
+        sleep,
+        deadlineAt: options.deps.deadlineAt,
+        maxRateLimitDelayMs: options.deps.maxRateLimitDelayMs,
+        now,
+      });
+    } catch (error) {
+      if (pagesFetched > 0 && error instanceof OmieClientError && (error.code === "TIMEOUT" || error.code === "omie_rate_limited")) {
+        stoppedEarly = true;
+        break;
+      }
+      throw error;
+    }
     const pageRecords = options.readPage(payload);
     const paging = pagingOf(payload, pageRecords.length);
     if (page === 1) {
@@ -99,7 +138,7 @@ async function collect<T>(options: {
     reportedTotal,
     reportedPages,
     pagesFetched,
-    truncated: reportedPages > pagesFetched,
+    truncated: reportedPages > pagesFetched || stoppedEarly,
   };
 }
 
@@ -179,6 +218,22 @@ async function fetchTitleSide(
   return buildTitleReport(direction, collected);
 }
 
+function emptyTruncatedReport(direction: "pagar" | "receber"): TitleReport {
+  return buildTitleReport(direction, {
+    records: [],
+    reportedTotal: 0,
+    reportedPages: 0,
+    pagesFetched: 0,
+    truncated: true,
+  });
+}
+
+function sideFitsBudget(deps: OmieCallDeps): boolean {
+  if (deps.deadlineAt === undefined) return true;
+  const now = deps.clock?.now() ?? Date.now();
+  return deps.deadlineAt - now >= OMIE_ROUTE_PAGE_RESERVE_MS;
+}
+
 export async function fetchOmieMonthTitles(
   credentials: OmieEnvCredentials,
   year: number,
@@ -187,9 +242,19 @@ export async function fetchOmieMonthTitles(
 ): Promise<TitlesView> {
   const period = buildOmieMonthPeriod(year, month);
   const payables = await fetchTitleSide(credentials, "pagar", period, deps);
+  if (!sideFitsBudget(deps)) {
+    return titlesView(period, payables, emptyTruncatedReport("receber"));
+  }
   await pause(deps);
-  const receivables = await fetchTitleSide(credentials, "receber", period, deps);
-  return titlesView(period, payables, receivables);
+  try {
+    const receivables = await fetchTitleSide(credentials, "receber", period, deps);
+    return titlesView(period, payables, receivables);
+  } catch (error) {
+    if (error instanceof OmieClientError && (error.code === "TIMEOUT" || error.code === "omie_rate_limited")) {
+      return titlesView(period, payables, emptyTruncatedReport("receber"));
+    }
+    throw error;
+  }
 }
 
 export type OmieSmokeReport = {

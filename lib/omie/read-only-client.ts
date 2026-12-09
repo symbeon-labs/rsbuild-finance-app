@@ -10,6 +10,7 @@ import {
   isOmieRateLimit,
   normalizeOmiePath,
   rateLimitDelayMs,
+  OMIE_REQUEST_TIMEOUT_MS,
   redactSecrets,
   type OmieEnvCredentials,
 } from "./read-only-policy";
@@ -29,6 +30,11 @@ export type ExecuteOmieCallOptions = {
   sleep?: (ms: number) => Promise<void>;
   timeoutMs?: number;
   maxRetries?: number;
+  /** Epoch ms. A chamada encerra antes desse instante. */
+  deadlineAt?: number;
+  /** Se o Omie pedir uma espera maior, responde limite em vez de dormir. */
+  maxRateLimitDelayMs?: number;
+  now?: () => number;
 };
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => {
@@ -59,7 +65,7 @@ export async function executeOmieCall<T>(options: ExecuteOmieCallOptions): Promi
   const fetchImpl = options.fetchImpl ?? fetch;
   const sleep = options.sleep ?? defaultSleep;
   const maxRetries = options.maxRetries ?? 3;
-  const timeoutMs = options.timeoutMs ?? 20_000;
+  const now = options.now ?? Date.now;
   const url = `${OMIE_API_ORIGIN}${normalizeOmiePath(options.path)}/`;
   const body = JSON.stringify({
     call: options.call.trim(),
@@ -68,8 +74,28 @@ export async function executeOmieCall<T>(options: ExecuteOmieCallOptions): Promi
     param: options.param,
   });
 
+  const waitForRateLimit = async (attempt: number, faultstring: string) => {
+    const wanted = rateLimitDelayMs(attempt, faultstring);
+    const cap = options.maxRateLimitDelayMs;
+    const exceedsCap = cap !== undefined && wanted > cap;
+    const exceedsDeadline = options.deadlineAt !== undefined && now() + wanted > options.deadlineAt;
+    if (exceedsCap || exceedsDeadline) {
+      throw new OmieClientError("A API Omie limitou o consumo. Tente de novo em instantes.", "omie_rate_limited");
+    }
+    await sleep(wanted);
+  };
+
   let lastFault = "";
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    const requestedTimeout = options.timeoutMs ?? OMIE_REQUEST_TIMEOUT_MS;
+    let timeoutMs = requestedTimeout;
+    if (options.deadlineAt !== undefined) {
+      const remaining = options.deadlineAt - now() - 1_000;
+      if (remaining < 1_000) {
+        throw new OmieClientError("A API Omie não respondeu dentro do tempo limite.", "TIMEOUT");
+      }
+      timeoutMs = Math.min(requestedTimeout, remaining);
+    }
     let response: Response;
     try {
       response = await fetchImpl(url, {
@@ -97,7 +123,7 @@ export async function executeOmieCall<T>(options: ExecuteOmieCallOptions): Promi
       if (isOmieRateLimit(response.status, "", "")) {
         lastFault = "";
         if (attempt < maxRetries) {
-          await sleep(rateLimitDelayMs(attempt, ""));
+          await waitForRateLimit(attempt, "");
           continue;
         }
         throw new OmieClientError("A API Omie limitou o consumo. Tente de novo em instantes.", "omie_rate_limited");
@@ -113,7 +139,7 @@ export async function executeOmieCall<T>(options: ExecuteOmieCallOptions): Promi
       const safeMessage = redactSecrets(fault.message, secrets);
       if (isOmieRateLimit(response.status, fault.message, fault.code) && attempt < maxRetries) {
         lastFault = fault.message;
-        await sleep(rateLimitDelayMs(attempt, fault.message));
+        await waitForRateLimit(attempt, fault.message);
         continue;
       }
       if (isOmieRateLimit(response.status, fault.message, fault.code)) {
@@ -124,7 +150,7 @@ export async function executeOmieCall<T>(options: ExecuteOmieCallOptions): Promi
 
     if (!response.ok) {
       if (isOmieRateLimit(response.status, "", "") && attempt < maxRetries) {
-        await sleep(rateLimitDelayMs(attempt, lastFault));
+        await waitForRateLimit(attempt, lastFault);
         continue;
       }
       throw new OmieClientError(`A API Omie respondeu HTTP ${response.status}.`, `HTTP_${response.status}`);

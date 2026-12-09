@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { requireOrgContext, type OrgContext } from "@/lib/api/org-guard";
 import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 import { OmieClientError, readOmieEnvCredentials } from "@/lib/omie/read-only-policy";
-import { fetchOmieConnection, fetchOmieMonthTitles } from "@/lib/omie/read-only-service";
+import { fetchOmieConnection, fetchOmieMonthTitles, omieRouteBudget } from "@/lib/omie/read-only-service";
 import type { RsbuildBankAccountView } from "@/lib/omie/read-only-report";
 
 export const dynamic = "force-dynamic";
@@ -77,15 +77,16 @@ export async function GET(request: Request) {
   }
 
   try {
+    const budget = omieRouteBudget();
     if (resource === "status") {
       const accounts = await loadRsbuildAccounts(guard.ctx.supabase, organizationId);
-      const connection = await fetchOmieConnection(credentials, accounts);
+      const connection = await fetchOmieConnection(credentials, accounts, budget);
       return NextResponse.json(connection, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
 
     const year = Number(url.searchParams.get("year") ?? "2026");
     const month = Number(url.searchParams.get("month") ?? "11");
-    const titles = await fetchOmieMonthTitles(credentials, year, month);
+    const titles = await fetchOmieMonthTitles(credentials, year, month, budget);
     return NextResponse.json(titles, { status: 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const code = error instanceof OmieClientError ? error.code : "unknown";

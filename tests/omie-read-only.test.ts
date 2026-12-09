@@ -9,6 +9,7 @@ import {
   OMIE_READ_ENDPOINTS,
   OMIE_READ_ONLY_ALLOWLIST,
   OMIE_TITLE_PAGE_SIZE,
+  OmieClientError,
   assertAllowlistIsStrictlyReadOnly,
   assertOmieReadOnlyCall,
   buildOmieMonthPeriod,
@@ -268,6 +269,78 @@ test("erro de limite do Omie espera e não repete falha comum; a mensagem não v
   assert.equal(fatalAttempts, 1);
 });
 
+test("espera de limite maior que a rota cabe vira erro imediato, sem dormir 30 segundos", async () => {
+  const sleeps: number[] = [];
+  let attempts = 0;
+  await assert.rejects(
+    () => executeOmieCall({
+      credentials: CREDENTIALS,
+      path: "financas/contapagar",
+      call: "ListarContasPagar",
+      param: [{ pagina: 1 }],
+      maxRateLimitDelayMs: 4_000,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+      fetchImpl: async () => {
+        attempts += 1;
+        return jsonResponse({
+          faultstring: "Aguarde 30 segundos para tentar novamente.",
+          faultcode: "SOAP-ENV:Client-6",
+        }, 429);
+      },
+    }),
+    (error: unknown) => error instanceof OmieClientError && error.code === "omie_rate_limited"
+  );
+  assert.equal(attempts, 1);
+  assert.deepEqual(sleeps, []);
+});
+
+test("a leitura do mês para no prazo da rota e devolve o que já carregou", async () => {
+  let now = 1_000_000;
+  const calls: string[] = [];
+  const fetchImpl = async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { call: string; param: { pagina: number }[] };
+    calls.push(`${body.call}:${body.param[0]?.pagina}`);
+    now += 20_000;
+    return jsonResponse({
+      pagina: body.param[0]?.pagina,
+      total_de_paginas: 10,
+      total_de_registros: 1000,
+      conta_pagar_cadastro: [{
+        codigo_lancamento_omie: now,
+        numero_documento: "PG",
+        data_vencimento: "10/11/2026",
+        valor_documento: 10,
+        status_titulo: "A VENCER",
+      }],
+      conta_receber_cadastro: [{
+        codigo_lancamento_omie: now,
+        numero_documento: "RC",
+        data_vencimento: "10/11/2026",
+        valor_documento: 5,
+        status_titulo: "A VENCER",
+      }],
+    });
+  };
+
+  const report = await fetchOmieMonthTitles(CREDENTIALS, 2026, 11, {
+    fetchImpl,
+    pauseMs: 0,
+    sleep: async () => {},
+    clock: { now: () => now },
+    deadlineAt: 1_000_000 + 45_000,
+    maxTitlePages: 25,
+  });
+
+  assert.deepEqual(calls, ["ListarContasPagar:1", "ListarContasPagar:2"]);
+  assert.equal(report.payables.pagesFetched, 2);
+  assert.equal(report.payables.truncated, true);
+  assert.equal(report.payables.reportedTotal, 1000);
+  assert.equal(report.receivables.pagesFetched, 0);
+  assert.equal(report.receivables.truncated, true);
+});
+
 test("cruzamento casa banco e conta, e separa o que existe só de um lado", () => {
   const omie = [
     account({ code: 1, description: "Itaú fictício", bankCode: "341", branch: "0001", accountNumber: "99991-0" }),
@@ -425,6 +498,10 @@ test("a rota exige finanças, não grava e o cliente não loga credencial", () =
   assert.match(route, /requireOrgContext\(/);
   assert.match(route, /"finance"/);
   assert.match(route, /readOmieEnvCredentials/);
+  assert.match(route, /omieRouteBudget/);
+  const view = fs.readFileSync(path.join(ROOT, "app/components/finance/omie-read-only-view.tsx"), "utf8");
+  assert.match(view, /setTitles\(null\)/);
+  assert.match(view, /titles && !titlesLoading/);
   assert.doesNotMatch(route, /\.(insert|update|delete|upsert)\(/);
   assert.doesNotMatch(client, /console\.(log|info|debug|error|warn)/);
   assert.match(client, /assertOmieReadOnlyCall/);
