@@ -339,6 +339,89 @@ test("a leitura do mês para no prazo da rota e devolve o que já carregou", asy
   assert.equal(report.payables.reportedTotal, 1000);
   assert.equal(report.receivables.pagesFetched, 0);
   assert.equal(report.receivables.truncated, true);
+  assert.equal(report.receivables.unavailable, "timeout");
+  assert.equal(report.payables.unavailable, null);
+});
+
+test("lado não lido por limite do Omie não vira total zero", async () => {
+  let payablePages = 0;
+  const report = await fetchOmieMonthTitles(CREDENTIALS, 2026, 11, {
+    pauseMs: 0,
+    sleep: async () => {},
+    maxRateLimitDelayMs: 4_000,
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { call: string };
+      if (body.call === "ListarContasPagar") {
+        payablePages += 1;
+        return jsonResponse({
+          pagina: 1,
+          total_de_paginas: 1,
+          total_de_registros: 1,
+          conta_pagar_cadastro: [{
+            codigo_lancamento_omie: 1,
+            numero_documento: "PG-1",
+            data_vencimento: "10/11/2026",
+            valor_documento: 10,
+            status_titulo: "A VENCER",
+          }],
+        });
+      }
+      return jsonResponse({
+        faultstring: "Aguarde 30 segundos para tentar novamente.",
+        faultcode: "SOAP-ENV:Client-6",
+      }, 429);
+    },
+  });
+  assert.equal(payablePages, 1);
+  assert.equal(report.payables.count, 1);
+  assert.equal(report.payables.unavailable, null);
+  assert.equal(report.receivables.unavailable, "rate_limited");
+  assert.equal(report.receivables.pagesFetched, 0);
+});
+
+test("lista parcial de contas correntes fica marcada como incompleta", async () => {
+  let accountCalls = 0;
+  const view = await fetchOmieConnection(CREDENTIALS, [], {
+    pauseMs: 0,
+    sleep: async () => {},
+    maxRateLimitDelayMs: 4_000,
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { call: string; param: { pagina?: number }[] };
+      if (body.call === "ListarEmpresas") {
+        return jsonResponse({
+          pagina: 1,
+          total_de_paginas: 1,
+          total_de_registros: 1,
+          empresas_cadastro: [{ codigo_empresa: 1, razao_social: "Empresa Ficticia", cnpj: "11222333000181", inativa: "N" }],
+        });
+      }
+      accountCalls += 1;
+      if (body.param[0]?.pagina === 1) {
+        return jsonResponse({
+          pagina: 1,
+          total_de_paginas: 2,
+          total_de_registros: 2,
+          ListarContasCorrentes: [{
+            nCodCC: 7,
+            descricao: "Conta lida",
+            codigo_banco: "341",
+            numero_conta_corrente: "12345-6",
+            inativo: "N",
+            tipo_conta_corrente: "CC",
+          }],
+        });
+      }
+      return jsonResponse({
+        faultstring: "Aguarde 30 segundos para tentar novamente.",
+        faultcode: "SOAP-ENV:Client-6",
+      }, 429);
+    },
+  });
+  assert.equal(accountCalls, 2);
+  assert.equal(view.accounts.length, 1);
+  assert.equal(view.accountsStop, "rate_limited");
+  assert.equal(view.companiesStop, null);
+  assert.equal(view.crosswalk.onlyOmie.length, 1);
 });
 
 test("cruzamento casa banco e conta, e separa o que existe só de um lado", () => {

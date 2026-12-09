@@ -71,6 +71,8 @@ export type TitleSummary = {
   byStatus: StatusTotal[];
 };
 
+export type OmieReadStop = "timeout" | "rate_limited" | "page_cap";
+
 export type TitleReport = TitleSummary & {
   direction: "pagar" | "receber";
   reportedTotal: number;
@@ -79,6 +81,8 @@ export type TitleReport = TitleSummary & {
   truncated: boolean;
   titles: TitleView[];
   listLimited: boolean;
+  /** Preenchido quando nenhuma página deste lado voltou. O total 0 não é um número do Omie. */
+  unavailable: "timeout" | "rate_limited" | null;
 };
 
 export type PageAggregate = {
@@ -304,6 +308,7 @@ export type CollectedPages<T> = {
   reportedPages: number;
   pagesFetched: number;
   truncated: boolean;
+  stop: OmieReadStop | null;
 };
 
 export function buildTitleReport(direction: "pagar" | "receber", collected: CollectedPages<TitleView>): TitleReport {
@@ -318,6 +323,7 @@ export function buildTitleReport(direction: "pagar" | "receber", collected: Coll
     truncated: collected.truncated,
     titles: limited.titles,
     listLimited: limited.listLimited,
+    unavailable: null,
   };
 }
 
@@ -342,6 +348,8 @@ export type ConnectionView = {
   activeCount: number;
   inactiveCount: number;
   crosswalk: AccountCrosswalk;
+  companiesStop: OmieReadStop | null;
+  accountsStop: OmieReadStop | null;
   readOnly: true;
 };
 
@@ -359,6 +367,8 @@ export function connectionView(input: {
   companies: OmieCompanyView[];
   accounts: OmieAccountView[];
   rsbuildAccounts: RsbuildBankAccountView[];
+  companiesStop?: OmieReadStop | null;
+  accountsStop?: OmieReadStop | null;
 }): ConnectionView {
   const accounts = [...input.accounts].sort((left, right) => Number(left.inactive) - Number(right.inactive) || left.description.localeCompare(right.description, "pt-BR"));
   return {
@@ -371,6 +381,8 @@ export function connectionView(input: {
     activeCount: accounts.filter((account) => !account.inactive).length,
     inactiveCount: accounts.filter((account) => account.inactive).length,
     crosswalk: crosswalkBankAccounts(accounts, input.rsbuildAccounts),
+    companiesStop: input.companiesStop ?? null,
+    accountsStop: input.accountsStop ?? null,
     readOnly: true,
   };
 }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { DataTable } from "@/app/components/ui/data-table";
 import { formatCurrency } from "@/lib/finance";
-import type { ConnectionView, TitleReport, TitlesView } from "@/lib/omie/read-only-report";
+import type { ConnectionView, OmieReadStop, TitleReport, TitlesView } from "@/lib/omie/read-only-report";
 import { DEFAULT_OMIE_READ_MONTH, OMIE_PERIOD_FILTER_NOTE } from "@/lib/omie/read-only-policy";
 import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 
@@ -27,6 +27,16 @@ function formatCheckedAt(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+}
+
+function incompleteListNote(subject: string, stop: OmieReadStop): string {
+  if (stop === "rate_limited") {
+    return `A lista de ${subject} parou porque o Omie limitou o consumo. O que aparece abaixo não é o cadastro inteiro.`;
+  }
+  if (stop === "timeout") {
+    return `A lista de ${subject} parou porque o tempo da rota acabou. O que aparece abaixo não é o cadastro inteiro.`;
+  }
+  return `A lista de ${subject} parou no teto de páginas. O que aparece abaixo não é o cadastro inteiro.`;
 }
 
 function statusClass(status: string): string {
@@ -190,6 +200,12 @@ export function OmieReadOnlyView({
             </article>
           </div>
         )}
+        {connection?.companiesStop && <p role="alert">{incompleteListNote("empresas", connection.companiesStop)}</p>}
+        {connection?.accountsStop && (
+          <p role="alert">
+            {incompleteListNote("contas correntes", connection.accountsStop)} O cruzamento usa só as contas já lidas.
+          </p>
+        )}
       </section>
 
       {connection && (
@@ -323,6 +339,16 @@ export function OmieReadOnlyView({
 
 function TitleSide({ report }: { report: TitleReport }) {
   const label = report.direction === "pagar" ? "a pagar" : "a receber";
+  if (report.unavailable) {
+    const reason = report.unavailable === "rate_limited"
+      ? "o Omie limitou o consumo nesta consulta"
+      : "o tempo da rota acabou antes desta consulta";
+    return (
+      <p role="alert">
+        Os títulos {label} não foram lidos porque {reason}. Não há total deste lado para mostrar.
+      </p>
+    );
+  }
   return (
     <div style={{ display: "grid", gap: 12 }}>
       <div className="metric-grid">
@@ -339,11 +365,9 @@ function TitleSide({ report }: { report: TitleReport }) {
       </div>
       {(report.truncated || report.listLimited) && (
         <p role="status">
-          {report.truncated && report.pagesFetched === 0
-            ? "Este lado não foi consultado: o tempo da rota acabou na consulta anterior."
-            : report.truncated
-              ? `A leitura parou em ${report.pagesFetched} páginas para respeitar o tempo e o teto de segurança. O resumo cobre os títulos carregados. O Omie informa ${report.reportedTotal} no período.`
-              : `A tabela mostra os primeiros ${report.titles.length} títulos. O resumo usa os ${report.count} carregados.`}
+          {report.truncated
+            ? `A leitura parou em ${report.pagesFetched} páginas. O resumo cobre os títulos carregados. O Omie informa ${report.reportedTotal} no período.`
+            : `A tabela mostra os primeiros ${report.titles.length} títulos. O resumo usa os ${report.count} carregados.`}
         </p>
       )}
       <DataTable

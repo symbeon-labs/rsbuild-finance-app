@@ -24,6 +24,7 @@ import {
 import {
   buildTitleReport,
   connectionView,
+  type OmieReadStop,
   mapCheckingAccounts,
   mapCompanies,
   pageAggregate,
@@ -86,6 +87,7 @@ async function collect<T>(options: {
   let reportedPages = 0;
   let pagesFetched = 0;
   let stoppedEarly = false;
+  let stop: OmieReadStop | null = null;
 
   const pageFitsBudget = () => {
     if (options.deps.deadlineAt === undefined) return true;
@@ -98,6 +100,7 @@ async function collect<T>(options: {
         throw new OmieClientError("A consulta não coube no tempo da rota.", "TIMEOUT");
       }
       stoppedEarly = true;
+      stop = "timeout";
       break;
     }
     if (page > 1 && pauseMs > 0) await sleep(pauseMs);
@@ -117,6 +120,7 @@ async function collect<T>(options: {
     } catch (error) {
       if (pagesFetched > 0 && error instanceof OmieClientError && (error.code === "TIMEOUT" || error.code === "omie_rate_limited")) {
         stoppedEarly = true;
+        stop = error.code === "omie_rate_limited" ? "rate_limited" : "timeout";
         break;
       }
       throw error;
@@ -139,6 +143,7 @@ async function collect<T>(options: {
     reportedPages,
     pagesFetched,
     truncated: reportedPages > pagesFetched || stoppedEarly,
+    stop: stop ?? (reportedPages > pagesFetched ? "page_cap" : null),
   };
 }
 
@@ -160,6 +165,7 @@ export async function fetchOmieCompanies(credentials: OmieEnvCredentials, deps: 
   });
   return {
     companies: collected.records,
+    companiesStop: collected.stop,
     latencyMs: clock.now() - started,
     checkedAt: new Date(started).toISOString(),
   };
@@ -179,7 +185,7 @@ export async function fetchOmieCheckingAccounts(credentials: OmieEnvCredentials,
     maxPages: OMIE_MAX_ACCOUNT_PAGES,
     deps,
   });
-  return collected.records;
+  return { records: collected.records, stop: collected.stop };
 }
 
 export async function fetchOmieConnection(
@@ -194,7 +200,9 @@ export async function fetchOmieConnection(
     checkedAt: companies.checkedAt,
     latencyMs: companies.latencyMs,
     companies: companies.companies,
-    accounts,
+    companiesStop: companies.companiesStop,
+    accounts: accounts.records,
+    accountsStop: accounts.stop,
     rsbuildAccounts,
   });
 }
@@ -218,14 +226,20 @@ async function fetchTitleSide(
   return buildTitleReport(direction, collected);
 }
 
-function emptyTruncatedReport(direction: "pagar" | "receber"): TitleReport {
-  return buildTitleReport(direction, {
-    records: [],
+function unavailableReport(direction: "pagar" | "receber", unavailable: "timeout" | "rate_limited"): TitleReport {
+  return {
+    direction,
+    count: 0,
+    total: 0,
+    byStatus: [],
     reportedTotal: 0,
-    reportedPages: 0,
     pagesFetched: 0,
+    pagesReported: 0,
     truncated: true,
-  });
+    titles: [],
+    listLimited: false,
+    unavailable,
+  };
 }
 
 function sideFitsBudget(deps: OmieCallDeps): boolean {
@@ -243,15 +257,18 @@ export async function fetchOmieMonthTitles(
   const period = buildOmieMonthPeriod(year, month);
   const payables = await fetchTitleSide(credentials, "pagar", period, deps);
   if (!sideFitsBudget(deps)) {
-    return titlesView(period, payables, emptyTruncatedReport("receber"));
+    return titlesView(period, payables, unavailableReport("receber", "timeout"));
   }
   await pause(deps);
   try {
     const receivables = await fetchTitleSide(credentials, "receber", period, deps);
     return titlesView(period, payables, receivables);
   } catch (error) {
-    if (error instanceof OmieClientError && (error.code === "TIMEOUT" || error.code === "omie_rate_limited")) {
-      return titlesView(period, payables, emptyTruncatedReport("receber"));
+    if (error instanceof OmieClientError && error.code === "omie_rate_limited") {
+      return titlesView(period, payables, unavailableReport("receber", "rate_limited"));
+    }
+    if (error instanceof OmieClientError && error.code === "TIMEOUT") {
+      return titlesView(period, payables, unavailableReport("receber", "timeout"));
     }
     throw error;
   }
@@ -308,9 +325,9 @@ export async function runOmieSmoke(
     latencyMs: Math.max(0, Math.round(companies.latencyMs)),
     companies: companies.companies.length,
     checkingAccounts: {
-      total: accounts.length,
-      active: accounts.filter((account) => !account.inactive).length,
-      inactive: accounts.filter((account) => account.inactive).length,
+      total: accounts.records.length,
+      active: accounts.records.filter((account) => !account.inactive).length,
+      inactive: accounts.records.filter((account) => account.inactive).length,
     },
     payables,
     receivables,

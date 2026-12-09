@@ -26,7 +26,7 @@ As duas precisam existir juntas. A tela mostra um estado explícito quando falta
 
 A documentação oficial de `ListarContasPagar` e `ListarContasReceber` define `filtrar_por_data_de` / `filtrar_por_data_ate` como datas de inclusão ou alteração (`dd/mm/aaaa`), não como vencimento. Com `filtrar_apenas_inclusao` e `filtrar_apenas_alteracao` em `N`, entram lançamentos incluídos ou alterados no mês.
 
-`ListarContasPagar` e `ListarContasReceber` aplicam no máximo 100 registros por página. O cliente pede 100 e para em 25 páginas (2.500 títulos por lado). A rota também encerra a paginação aos 45 segundos, abaixo do `maxDuration` de 60, e devolve o resumo do que já leu. Se o Omie pedir uma espera de limite maior que 4 segundos, a rota responde o limite em vez de dormir até ser cortada pela plataforma. O total informado pelo Omie continua visível quando a leitura é interrompida. Ao trocar o mês, os números anteriores saem da tela até a nova consulta terminar.
+`ListarContasPagar` e `ListarContasReceber` aplicam no máximo 100 registros por página. O cliente pede 100 e para em 25 páginas (2.500 títulos por lado). A rota também encerra a paginação aos 45 segundos, abaixo do `maxDuration` de 60, e devolve o resumo do que já leu. Se o Omie pedir uma espera de limite maior que 4 segundos, a rota responde o limite em vez de dormir até ser cortada pela plataforma. O total informado pelo Omie continua visível quando a leitura é interrompida. Ao trocar o mês, os números anteriores saem da tela até a nova consulta terminar. Um lado que não chegou a ser lido aparece como não consultado, sem total zero. Se a lista de contas correntes parar no meio, o cruzamento avisa que usa só as contas já lidas.
 
 ## Allowlist
 
