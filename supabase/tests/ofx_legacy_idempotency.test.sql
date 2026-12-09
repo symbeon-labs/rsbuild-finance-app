@@ -40,7 +40,7 @@ values
  ('a0f00000-0000-4000-8000-000000000001','a0f00000-0000-4000-8000-000000000011',
   'FITID-LEGACY-A','2026-11-03','Replay A',1000,'entrada','Teste',repeat('a',64),
   '{"selected_account_id":"a0f00000-0000-4000-8000-000000000011","import_origin":{"source_type":"ofx"}}')
-on conflict (organization_id,deduplication_key) do nothing;
+on conflict (organization_id,deduplication_key) where deduplication_key is not null do nothing;
 
 select is(
  (select count(*)::int from public.financial_records where organization_id='a0f00000-0000-4000-8000-000000000001' and source_record_id='FITID-LEGACY-A'),
@@ -75,7 +75,7 @@ insert into public.financial_records
 values
  ('a0f00000-0000-4000-8000-000000000001','FITID-LEGACY-B','2026-11-03','Replay B',2000,'entrada','Teste',repeat('c',64),
   '{"bank_identity":{"institutionCode":"341","branchId":"0001","accountNumber":"33333"},"import_origin":{"source_type":"ofx"}}')
-on conflict (organization_id,deduplication_key) do nothing;
+on conflict (organization_id,deduplication_key) where deduplication_key is not null do nothing;
 
 select is(
  (select count(*)::int from public.financial_records where organization_id='a0f00000-0000-4000-8000-000000000001' and source_record_id='FITID-LEGACY-B'),
