@@ -14,17 +14,25 @@ async function recordProjectAccessEvent(
   action: "view" | "edit",
   metadata: Record<string, unknown>
 ) {
-  const admin = createAdminClient();
-  const { error } = await admin.from("collaboration_access_logs").insert({
-    project_id: projectId,
-    user_id: userId,
-    resource_type: "project",
-    resource_id: projectId,
-    action,
-    metadata
-  });
-  if (error) {
-    console.error(JSON.stringify({ event: "collaboration_access_log_write_failed", projectId, code: error.code }));
+  try {
+    const admin = createAdminClient();
+    const { error } = await admin.from("collaboration_access_logs").insert({
+      project_id: projectId,
+      user_id: userId,
+      resource_type: "project",
+      resource_id: projectId,
+      action,
+      metadata
+    });
+    if (error) {
+      console.error(JSON.stringify({ event: "collaboration_access_log_write_failed", projectId, code: error.code }));
+    }
+  } catch (cause) {
+    console.error(JSON.stringify({
+      event: "collaboration_access_log_write_failed",
+      projectId,
+      reason: cause instanceof Error ? cause.message : "unknown"
+    }));
   }
 }
 
