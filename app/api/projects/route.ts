@@ -123,13 +123,18 @@ export async function POST(request: Request) {
   const description = typeof body.description === "string" ? body.description.trim() : "";
   const clientDisplayName = typeof body.clientDisplayName === "string" ? body.clientDisplayName.trim() : "";
   
+  const isMinorAmount = (value: unknown): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  const isCurrency = (value: unknown): value is string =>
+    typeof value === "string" && /^[A-Za-z]{3}$/.test(value);
+
   const engagementType = ["internal", "client", "collaboration"].includes(String(body.engagementType)) ? String(body.engagementType) : "internal";
-  const budgetMinor = typeof body.budgetMinor === "number" ? body.budgetMinor : null;
-  const currency = typeof body.currency === "string" ? body.currency.toUpperCase() : "BRL";
+  const budgetMinor = isMinorAmount(body.budgetMinor) ? body.budgetMinor : null;
+  const currency = isCurrency(body.currency) ? body.currency.toUpperCase() : "BRL";
   const contractStartDate = typeof body.contractStartDate === "string" ? body.contractStartDate : null;
   const contractEndDate = typeof body.contractEndDate === "string" ? body.contractEndDate : null;
   const billingModel = ["fixed", "hourly", "milestone"].includes(String(body.billingModel)) ? String(body.billingModel) : null;
-  const hourlyRateMinor = typeof body.hourlyRateMinor === "number" ? body.hourlyRateMinor : null;
+  const hourlyRateMinor = isMinorAmount(body.hourlyRateMinor) ? body.hourlyRateMinor : null;
 
   if (!UUID.test(clientOrganizationId) || !PROJECT_KEY.test(projectKey) || !name || name.length > 200 || description.length > 5000) {
     return NextResponse.json({ error: "invalid_project_payload" }, { status: 400 });
@@ -240,6 +245,21 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "project_update_forbidden" }, { status: 403 });
   }
 
+  const isMinorAmount = (value: unknown): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  const isCurrency = (value: unknown): value is string =>
+    typeof value === "string" && /^[A-Za-z]{3}$/.test(value);
+
+  if (typeof body.budgetMinor !== "undefined" && !isMinorAmount(body.budgetMinor)) {
+    return NextResponse.json({ error: "invalid_budget" }, { status: 400 });
+  }
+  if (typeof body.hourlyRateMinor !== "undefined" && !isMinorAmount(body.hourlyRateMinor)) {
+    return NextResponse.json({ error: "invalid_hourly_rate" }, { status: 400 });
+  }
+  if (typeof body.currency !== "undefined" && !isCurrency(body.currency)) {
+    return NextResponse.json({ error: "invalid_currency" }, { status: 400 });
+  }
+
   const updates: Record<string, unknown> = {};
   if (typeof body.name === "string") updates.name = body.name.trim();
   if (typeof body.description === "string") updates.description = body.description.trim();
@@ -249,14 +269,14 @@ export async function PATCH(request: Request) {
   if (typeof body.engagementType === "string" && ["internal", "client", "collaboration"].includes(body.engagementType)) {
     updates.engagement_type = body.engagementType;
   }
-  if (typeof body.budgetMinor === "number") updates.budget_minor = body.budgetMinor;
-  if (typeof body.currency === "string") updates.currency = body.currency.toUpperCase();
+  if (isMinorAmount(body.budgetMinor)) updates.budget_minor = body.budgetMinor;
+  if (isCurrency(body.currency)) updates.currency = body.currency.toUpperCase();
   if (typeof body.contractStartDate === "string") updates.contract_start_date = body.contractStartDate;
   if (typeof body.contractEndDate === "string") updates.contract_end_date = body.contractEndDate;
   if (typeof body.billingModel === "string" && ["fixed", "hourly", "milestone"].includes(body.billingModel)) {
     updates.billing_model = body.billingModel;
   }
-  if (typeof body.hourlyRateMinor === "number") updates.hourly_rate_minor = body.hourlyRateMinor;
+  if (isMinorAmount(body.hourlyRateMinor)) updates.hourly_rate_minor = body.hourlyRateMinor;
 
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "no_updates_provided" }, { status: 400 });
@@ -273,8 +293,14 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "project_update_failed" }, { status: 422 });
   }
 
+  const { data: rsbuildOrg } = await admin
+    .from("organizations")
+    .select("id")
+    .eq("slug", "rsbuild")
+    .single();
+
   await recordAuditEvent({
-    organizationId: "", // será preenchido pelo trigger se necessário
+    organizationId: rsbuildOrg?.id ?? "",
     actorId: user.id,
     actorEmail: user.email ?? null,
     eventType: "project.updated",

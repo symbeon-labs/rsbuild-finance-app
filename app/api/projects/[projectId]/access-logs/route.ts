@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -22,13 +23,20 @@ export async function GET(request: Request, context: RouteContext) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 
+  // Logs de acesso são informação interna da gestão RSBUILD.
+  const { data: rsbuildMembership, error: membershipError } = await supabase
+    .from("organization_memberships")
+    .select("role, organizations!inner(slug)")
+    .eq("user_id", user.id)
+    .eq("organizations.slug", "rsbuild")
+    .maybeSingle();
+  if (membershipError || !rsbuildMembership) {
+    return NextResponse.json({ error: "access_logs_forbidden" }, { status: 403 });
+  }
+
   const { data, error } = await supabase
     .from("collaboration_access_logs")
-    .select(`
-      id, resource_type, resource_id, action, metadata, created_at,
-      user_id,
-      auth.users(email)
-    `)
+    .select("id, user_id, resource_type, resource_id, action, metadata, created_at")
     .eq("project_id", projectId)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -38,10 +46,21 @@ export async function GET(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "access_logs_unavailable" }, { status: 502 });
   }
 
+  // Enriquece com e-mail via Admin API (auth.users não é exposto via PostgREST).
+  const userIds = [...new Set((data ?? []).map((log: any) => log.user_id).filter(Boolean))] as string[];
+  const emailByUserId = new Map<string, string | null>();
+  if (userIds.length) {
+    const admin = createAdminClient();
+    await Promise.all(userIds.map(async (id) => {
+      const { data: userData } = await admin.auth.admin.getUserById(id);
+      emailByUserId.set(id, userData?.user?.email ?? null);
+    }));
+  }
+
   const logs = (data ?? []).map((log: any) => ({
     id: log.id,
     userId: log.user_id,
-    userEmail: log.auth?.users?.email ?? null,
+    userEmail: log.user_id ? (emailByUserId.get(log.user_id) ?? null) : null,
     resourceType: log.resource_type,
     resourceId: log.resource_id,
     action: log.action,

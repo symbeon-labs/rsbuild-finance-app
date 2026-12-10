@@ -84,16 +84,21 @@ export async function PATCH(request: Request, context: RouteContext) {
   catch { return NextResponse.json({ error: "invalid_json" }, { status: 400 }); }
   const taskId = typeof body.taskId === "string" ? body.taskId : "";
   const status = typeof body.status === "string" ? body.status : "";
-  if (!uuid.test(taskId) || !["todo","in_progress","blocked","review","done","cancelled"].includes(status)) {
-    return NextResponse.json({ error: "invalid_task_status" }, { status: 400 });
+  const actualHours = typeof body.actualHours === "number" && Number.isFinite(body.actualHours) && body.actualHours >= 0 ? body.actualHours : null;
+  const billedAmountMinor = typeof body.billedAmountMinor === "number" && Number.isSafeInteger(body.billedAmountMinor) && body.billedAmountMinor >= 0 ? body.billedAmountMinor : null;
+  const hasStatus = status !== "";
+  const validStatus = !hasStatus || ["todo","in_progress","blocked","review","done","cancelled"].includes(status);
+  if (!uuid.test(taskId) || !validStatus || (hasStatus === false && actualHours === null && billedAmountMinor === null)) {
+    return NextResponse.json({ error: "invalid_task_update" }, { status: 400 });
   }
 
+  const updates: Record<string, unknown> = {};
+  if (hasStatus) updates.status = status;
+  if (actualHours !== null) updates.actual_hours = actualHours;
+  if (billedAmountMinor !== null) updates.billed_amount_minor = billedAmountMinor;
+
   const { data, error } = await supabase.from("project_tasks")
-    .update({ 
-      status,
-      ...(typeof body.actualHours === "number" && { actual_hours: body.actualHours }),
-      ...(typeof body.billedAmountMinor === "number" && { billed_amount_minor: body.billedAmountMinor })
-    })
+    .update(updates)
     .eq("id", taskId)
     .eq("project_id", projectId)
     .eq("sprint_id", sprintId)
