@@ -4,6 +4,16 @@ import { formatDatePtBr } from "@/lib/date-format";
 import { priorityBadges, statusLabels, type Project } from "./shared";
 import type { ProjectPortfolioCtx } from "./use-project-portfolio";
 
+function formatProjectCurrency(amountMinor: number, currency?: string | null) {
+  const candidate = typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  const code = /^[A-Z]{3}$/.test(candidate) ? candidate : "BRL";
+  try {
+    return (amountMinor / 100).toLocaleString("pt-BR", { style: "currency", currency: code });
+  } catch {
+    return (amountMinor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+}
+
 export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPortfolioCtx; canManage: boolean; project: Project }) {
   const selectedProject = project;
   const {
@@ -156,7 +166,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                   <option value="dev">Proposta do dev</option>
                                 </select>
                                 <input type="number" min="0" step="0.5" value={taskEstimatedHours} onChange={(event) => setTaskEstimatedHours(event.target.value)} placeholder="Horas estimadas" title="Horas estimadas" />
-                                <input type="number" min="0" step="0.01" value={taskBillingRate} onChange={(event) => setTaskBillingRate(event.target.value)} placeholder="Taxa R$/h" title="Taxa de cobrança por hora (R$)" />
+                                <input type="number" min="0" step="0.01" value={taskBillingRate} onChange={(event) => setTaskBillingRate(event.target.value)} placeholder={`Taxa/${selectedProject.currency || "BRL"}/h`} title="Taxa de cobrança por hora" />
                               </div>
                               <input type="date" value={taskSlaDeadline} onChange={(event) => setTaskSlaDeadline(event.target.value)} title="Prazo SLA" style={{ maxWidth: 200 }} />
                               <div style={{ display: "flex", gap: 8 }}>
@@ -236,7 +246,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                             {task.actual_hours != null && <span>Real: {task.actual_hours}h</span>}
                                             {task.sla_deadline && <span>SLA: {formatDatePtBr(task.sla_deadline)}</span>}
                                             {task.billed_amount_minor != null && task.billed_amount_minor > 0 && (
-                                              <span>Faturado: R$ {(task.billed_amount_minor / 100).toFixed(2)}</span>
+                                              <span>Faturado: {formatProjectCurrency(task.billed_amount_minor, selectedProject.currency)}</span>
                                             )}
                                           </div>
                                         )}
