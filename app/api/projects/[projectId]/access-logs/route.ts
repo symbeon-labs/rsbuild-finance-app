@@ -26,12 +26,22 @@ export async function GET(request: Request, context: RouteContext) {
   // Logs de acesso são informação interna da gestão RSBUILD.
   const { data: rsbuildMembership, error: membershipError } = await supabase
     .from("organization_memberships")
-    .select("role, organizations!inner(slug)")
+    .select("organization_id, role, organizations!inner(slug)")
     .eq("user_id", user.id)
     .eq("organizations.slug", "rsbuild")
     .maybeSingle();
-  if (membershipError || !rsbuildMembership) {
+  if (membershipError || !rsbuildMembership || !["owner", "admin"].includes(rsbuildMembership.role)) {
     return NextResponse.json({ error: "access_logs_forbidden" }, { status: 403 });
+  }
+
+  const { data: managedProject, error: projectError } = await supabase
+    .from("projects")
+    .select("id")
+    .eq("id", projectId)
+    .eq("managing_organization_id", rsbuildMembership.organization_id)
+    .maybeSingle();
+  if (projectError || !managedProject) {
+    return NextResponse.json({ error: "project_not_found" }, { status: 404 });
   }
 
   const { data, error } = await supabase
