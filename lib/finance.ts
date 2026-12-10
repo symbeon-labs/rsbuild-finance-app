@@ -323,6 +323,20 @@ export function parseOmieMovementsCsv(text: string): { records: OmieRecord[]; er
   return { records, errors: parsed.errors };
 }
 
+function parseOfxDecimal(raw: string): number | null {
+  const cleaned = raw.trim().replace(/\s+/g, "");
+  if (!cleaned) return null;
+  const normalized =
+    cleaned.includes(",") && !cleaned.includes(".")
+      ? cleaned.replace(",", ".")
+      : cleaned.includes(",") && cleaned.includes(".")
+        ? cleaned.replace(/\./g, "").replace(",", ".")
+        : cleaned;
+  if (!/^[-+]?\d+(?:\.\d{1,4})?$/.test(normalized)) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function parseOfx(text: string, filenameHint?: string): ImportResult {
   if (!/<OFX[>\s]/i.test(text)) return { records: [], errors: ["O arquivo não possui uma estrutura OFX reconhecida."] };
 
@@ -339,7 +353,8 @@ export function parseOfx(text: string, filenameHint?: string): ImportResult {
   const accountType = get(fixedText, "ACCTTYPE") || undefined;
   const org = get(fixedText, "ORG") || get(fixedText, "FID") || undefined;
   const rawBalance = get(fixedText, "BALAMT");
-  const balanceNum = rawBalance ? Number(rawBalance) : undefined;
+  const parsedBalance = rawBalance ? parseOfxDecimal(rawBalance) : null;
+  const balanceNum = parsedBalance !== null ? parsedBalance : undefined;
   const dtStart = get(fixedText, "DTSTART") || undefined;
   const dtEnd = get(fixedText, "DTEND") || undefined;
 
@@ -384,8 +399,9 @@ export function parseOfx(text: string, filenameHint?: string): ImportResult {
       ? parseDate(posted.slice(0, 4) + "-" + posted.slice(4, 6) + "-" + posted.slice(6, 8))
       : null;
     const rawAmount = get(block, "TRNAMT");
-    const amountIsValid = /^[-+]?\d+(?:\.\d{1,2})?$/.test(rawAmount);
-    const signedAmount = amountIsValid ? Number(rawAmount) : NaN;
+    const parsedSignedAmount = parseOfxDecimal(rawAmount);
+    const amountIsValid = parsedSignedAmount !== null;
+    const signedAmount = amountIsValid ? parsedSignedAmount : NaN;
     const trnType = get(block, "TRNTYPE").toUpperCase();
     if (!date || !amountIsValid || !Number.isSafeInteger(Math.round(Math.abs(signedAmount) * 100))) {
       errors.push("Movimento OFX " + (index + 1) + " (FITID: " + (fitid || "sem ID") + "): data ou valor inválido.");
