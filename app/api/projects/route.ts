@@ -8,6 +8,26 @@ export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROJECT_KEY = /^[a-z][a-z0-9-]{1,62}$/;
 
+async function recordProjectAccessEvent(
+  projectId: string,
+  userId: string,
+  action: "view" | "edit",
+  metadata: Record<string, unknown>
+) {
+  const admin = createAdminClient();
+  const { error } = await admin.from("collaboration_access_logs").insert({
+    project_id: projectId,
+    user_id: userId,
+    resource_type: "project",
+    resource_id: projectId,
+    action,
+    metadata
+  });
+  if (error) {
+    console.error(JSON.stringify({ event: "collaboration_access_log_write_failed", projectId, code: error.code }));
+  }
+}
+
 export async function GET(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) {
@@ -96,6 +116,12 @@ export async function GET(request: Request) {
         project_deliverables: sprint.project_deliverables ?? []
       }))
   }));
+
+  if (projects.length) {
+    await Promise.all(projects.map((project: any) =>
+      recordProjectAccessEvent(project.id, user.id, "view", { source: "project_portfolio" })
+    ));
+  }
 
   return NextResponse.json({ projects }, {
     status: 200,
@@ -204,6 +230,7 @@ export async function POST(request: Request) {
     entityId: data.id,
     metadata: { projectKey, name, clientOrganizationId, engagementType }
   });
+  await recordProjectAccessEvent(data.id, user.id, "edit", { operation: "create" });
 
   return NextResponse.json({ project: data }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
 }
@@ -311,6 +338,7 @@ export async function PATCH(request: Request) {
     entityId: projectId,
     metadata: { updates: Object.keys(updates) }
   });
+  await recordProjectAccessEvent(projectId, user.id, "edit", { operation: "update", fields: Object.keys(updates) });
 
   return NextResponse.json({ project: data }, { status: 200, headers: { "Cache-Control": "private, no-store" } });
 }
