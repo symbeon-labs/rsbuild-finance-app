@@ -1,9 +1,30 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ projectId: string; sprintId: string }> };
+
+async function recordTaskAccessEvent(
+  projectId: string,
+  taskId: string,
+  userId: string,
+  metadata: Record<string, unknown>
+) {
+  const admin = createAdminClient();
+  const { error } = await admin.from("collaboration_access_logs").insert({
+    project_id: projectId,
+    user_id: userId,
+    resource_type: "task",
+    resource_id: taskId,
+    action: "edit",
+    metadata
+  });
+  if (error) {
+    console.error(JSON.stringify({ event: "collaboration_access_log_write_failed", projectId, taskId, code: error.code }));
+  }
+}
 
 export async function POST(request: Request, context: RouteContext) {
   const origin = request.headers.get("origin");
@@ -70,6 +91,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "task_create_failed" }, { status });
   }
 
+  await recordTaskAccessEvent(projectId, data.id, user.id, { operation: "create" });
   return NextResponse.json({ task: data }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -124,5 +146,6 @@ export async function PATCH(request: Request, context: RouteContext) {
     .select("id, status, actual_hours, billed_amount_minor")
     .single();
   if (error) return NextResponse.json({ error: error.code === "42501" ? "project_access_denied" : "task_update_failed" }, { status: error.code === "42501" ? 403 : 404 });
+  await recordTaskAccessEvent(projectId, taskId, user.id, { operation: "update", fields: Object.keys(updates) });
   return NextResponse.json({ task: data }, { status: 200, headers: { "Cache-Control": "private, no-store" } });
 }
