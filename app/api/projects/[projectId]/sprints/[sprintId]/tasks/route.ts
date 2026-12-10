@@ -34,11 +34,19 @@ export async function POST(request: Request, context: RouteContext) {
   const responsibleLabel = typeof body.responsibleLabel === "string" ? body.responsibleLabel.trim() : "";
   const priority = ["low", "normal", "high", "critical"].includes(String(body.priority)) ? String(body.priority) : "normal";
   const demandSource = ["client", "internal", "dev"].includes(String(body.demandSource)) ? String(body.demandSource) : "internal";
-  const estimatedHours = typeof body.estimatedHours === "number" ? body.estimatedHours : null;
-  const billingRateMinor = typeof body.billingRateMinor === "number" ? body.billingRateMinor : null;
+  const hasEstimatedHours = body.estimatedHours !== undefined && body.estimatedHours !== null;
+  const hasBillingRate = body.billingRateMinor !== undefined && body.billingRateMinor !== null;
+  const isValidHours = (value: unknown): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 999.99 &&
+    Math.abs(value * 100 - Math.round(value * 100)) < 1e-8;
+  const isValidMinorAmount = (value: unknown): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  const estimatedHours = hasEstimatedHours && isValidHours(body.estimatedHours) ? body.estimatedHours : null;
+  const billingRateMinor = hasBillingRate && isValidMinorAmount(body.billingRateMinor) ? body.billingRateMinor : null;
   const slaDeadline = typeof body.slaDeadline === "string" ? body.slaDeadline : null;
 
-  if (!title || title.length > 180 || description.length > 3000 || acceptanceCriteria.length > 3000 || responsibleLabel.length > 160) {
+  if (!title || title.length > 180 || description.length > 3000 || acceptanceCriteria.length > 3000 || responsibleLabel.length > 160 ||
+      (hasEstimatedHours && estimatedHours === null) || (hasBillingRate && billingRateMinor === null)) {
     return NextResponse.json({ error: "invalid_task_payload" }, { status: 400 });
   }
 
@@ -82,20 +90,31 @@ export async function PATCH(request: Request, context: RouteContext) {
   let body: Record<string, unknown>;
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "invalid_json" }, { status: 400 }); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
   const taskId = typeof body.taskId === "string" ? body.taskId : "";
   const status = typeof body.status === "string" ? body.status : "";
-  const actualHours = typeof body.actualHours === "number" && Number.isFinite(body.actualHours) && body.actualHours >= 0 ? body.actualHours : null;
-  const billedAmountMinor = typeof body.billedAmountMinor === "number" && Number.isSafeInteger(body.billedAmountMinor) && body.billedAmountMinor >= 0 ? body.billedAmountMinor : null;
-  const hasStatus = status !== "";
+  const hasStatus = Object.prototype.hasOwnProperty.call(body, "status");
+  const hasActualHours = Object.prototype.hasOwnProperty.call(body, "actualHours");
+  const hasBilledAmount = Object.prototype.hasOwnProperty.call(body, "billedAmountMinor");
+  const isValidHours = (value: unknown): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 999.99 &&
+    Math.abs(value * 100 - Math.round(value * 100)) < 1e-8;
+  const isValidMinorAmount = (value: unknown): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
   const validStatus = !hasStatus || ["todo","in_progress","blocked","review","done","cancelled"].includes(status);
-  if (!uuid.test(taskId) || !validStatus || (hasStatus === false && actualHours === null && billedAmountMinor === null)) {
+  const validActualHours = !hasActualHours || body.actualHours === null || isValidHours(body.actualHours);
+  const validBilledAmount = !hasBilledAmount || body.billedAmountMinor === null || isValidMinorAmount(body.billedAmountMinor);
+  if (!uuid.test(taskId) || !validStatus || !validActualHours || !validBilledAmount ||
+      (!hasStatus && !hasActualHours && !hasBilledAmount)) {
     return NextResponse.json({ error: "invalid_task_update" }, { status: 400 });
   }
 
   const updates: Record<string, unknown> = {};
   if (hasStatus) updates.status = status;
-  if (actualHours !== null) updates.actual_hours = actualHours;
-  if (billedAmountMinor !== null) updates.billed_amount_minor = billedAmountMinor;
+  if (hasActualHours) updates.actual_hours = body.actualHours;
+  if (hasBilledAmount) updates.billed_amount_minor = body.billedAmountMinor;
 
   const { data, error } = await supabase.from("project_tasks")
     .update(updates)
