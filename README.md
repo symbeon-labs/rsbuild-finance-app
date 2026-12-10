@@ -307,6 +307,7 @@ A aplicação de desenvolvimento estará disponível em <http://localhost:3000>.
 | <code>npm run start</code> | Execução do build |
 | <code>npm run typecheck</code> | Verificação estática TypeScript |
 | <code>npm test</code> | Testes Node.js |
+| <code>npm run omie:smoke</code> | Smoke test somente leitura do Omie. Exige <code>OMIE_APP_KEY</code> e <code>OMIE_APP_SECRET</code> no ambiente e imprime só contagens. Ver <code>docs/finance/OMIE_READ_ONLY.md</code>. |
 
 ### Validação local
 

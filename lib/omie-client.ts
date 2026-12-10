@@ -1,19 +1,16 @@
 /**
  * RSBUILD OS · Omie API Client (server-only)
  *
- * Cliente minimalista e seguro para a API REST Omie.
- * As credenciais (app_key / app_secret) NUNCA chegam ao browser:
- *   - Variáveis de ambiente são resolvidas por org no servidor.
- *   - Nenhuma rota client-side chama este módulo diretamente.
+ * Credenciais resolvidas no servidor. Toda chamada passa pela allowlist
+ * de somente leitura em lib/omie/read-only-policy.ts antes do fetch.
  *
- * Endpoints suportados:
- *   - Financas.ContaReceber.ListarResumo  — lista títulos a receber em aberto
- *   - Financas.ContaReceber.ConsultarTitulo — detalhe de um título
- *
- * Referência: https://developer.omie.com.br/service-list/
+ * Leitura já usada pelo fluxo de QA:
+ *   - Financas.ContaReceber.ListarResumo
  */
 
-const OMIE_API_URL = "https://app.omie.com.br/api/v1/";
+import { executeOmieCall } from "./omie/read-only-client";
+
+export { OmieClientError } from "./omie/read-only-policy";
 
 export interface OmieCredentials {
   appKey: string;
@@ -64,88 +61,13 @@ export interface OmieListTitlesResponse {
   currentPage: number;
 }
 
-/** Resultado tipado de chamada à API Omie */
-export interface OmieApiError {
-  faultstring: string;
-  faultcode: string;
-}
-
-function isOmieError(payload: unknown): payload is OmieApiError {
-  return (
-    typeof payload === "object" &&
-    payload !== null &&
-    "faultstring" in payload
-  );
-}
-
-/**
- * Faz POST para a API Omie com autenticação server-side.
- * Lança OmieClientError em caso de falha HTTP ou erro da API.
- */
 async function callOmie<T>(
   credentials: OmieCredentials,
   service: string,
   call: string,
   params: Record<string, unknown>[]
 ): Promise<T> {
-  const url = `${OMIE_API_URL}${service}/`;
-  const body = JSON.stringify({
-    app_key: credentials.appKey,
-    app_secret: credentials.appSecret,
-    call,
-    param: params,
-  });
-
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      // next.js: não cacheia chamadas de API Omie
-      cache: "no-store",
-    });
-  } catch (err) {
-    throw new OmieClientError(
-      `Falha de rede ao conectar com a API Omie (${call}): ${err instanceof Error ? err.message : String(err)}`,
-      "NETWORK_ERROR"
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await res.json();
-  } catch {
-    throw new OmieClientError(
-      `Resposta inválida da API Omie (${call}): JSON malformado (HTTP ${res.status})`,
-      "INVALID_RESPONSE"
-    );
-  }
-
-  if (isOmieError(payload)) {
-    throw new OmieClientError(
-      `Omie API erro: ${payload.faultstring} (${payload.faultcode})`,
-      payload.faultcode
-    );
-  }
-
-  if (!res.ok) {
-    throw new OmieClientError(
-      `Omie API retornou HTTP ${res.status} em ${call}`,
-      `HTTP_${res.status}`
-    );
-  }
-
-  return payload as T;
-}
-
-export class OmieClientError extends Error {
-  readonly code: string;
-  constructor(message: string, code: string) {
-    super(message);
-    this.name = "OmieClientError";
-    this.code = code;
-  }
+  return executeOmieCall<T>({ credentials, path: service, call, param: params });
 }
 
 /**

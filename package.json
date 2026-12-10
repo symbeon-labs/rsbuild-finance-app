@@ -9,6 +9,7 @@
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/*.test.js",
+    "omie:smoke": "tsx scripts/omie-smoke.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "lint:styles": "stylelint \"app/components/ui/**/*.css\""
@@ -22,11 +23,12 @@
     "xlsx": "npm:@e965/xlsx@0.20.3"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@types/node": "^22.15.30",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.7",
-    "@playwright/test": "1.65.1",
     "stylelint": "^16.26.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.3"
   },
   "overrides": {

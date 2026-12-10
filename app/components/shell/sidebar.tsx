@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { Fragment, useTransition } from "react";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
+import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 import {
   ALL_NAV_ITEMS,
   EnabledModulesConfig,
@@ -143,6 +144,7 @@ export function Sidebar({
     if ((item.id === "feedback" || item.id === "notificacoes") && currentOrgId !== "rsbuild") return false;
     // Sandbox só aparece para usuários com acesso confirmado pelo servidor
     if (item.id === "sandbox" && !canAccessSandbox) return false;
+    if (item.id === "integracao-omie" && !isOmieProductionReadOnlySlug(currentOrgId)) return false;
     if (item.module === "all") return true;
     if (!modulesReady) return false;
     // Verifica se o módulo do item está contratado
