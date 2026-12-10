@@ -14,6 +14,16 @@ import {
   type Project
 } from "./portfolio/shared";
 
+function formatProjectCurrency(amountMinor: number, currency?: string | null) {
+  const candidate = typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  const code = /^[A-Z]{3}$/.test(candidate) ? candidate : "BRL";
+  try {
+    return (amountMinor / 100).toLocaleString("pt-BR", { style: "currency", currency: code });
+  } catch {
+    return (amountMinor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+}
+
 export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
   const ctx = useProjectPortfolio();
   const {
@@ -252,7 +262,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                           <div>
                             <span style={{ color: "var(--muted)" }}>Orçamento:</span>
                             <strong style={{ marginLeft: "8px" }}>
-                              {(selectedProject.budget_minor / 100).toLocaleString("pt-BR", { style: "currency", currency: selectedProject.currency || "BRL" })}
+                              {formatProjectCurrency(selectedProject.budget_minor, selectedProject.currency)}
                             </strong>
                           </div>
                         )}
@@ -268,7 +278,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                           <div>
                             <span style={{ color: "var(--muted)" }}>Taxa/hora:</span>
                             <strong style={{ marginLeft: "8px" }}>
-                              {(selectedProject.hourly_rate_minor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                              {formatProjectCurrency(selectedProject.hourly_rate_minor, selectedProject.currency)}
                             </strong>
                           </div>
                         )}
