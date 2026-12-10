@@ -192,15 +192,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "project_create_failed" }, { status });
   }
 
-  // Criar acesso para organização cliente
-  await admin.from("project_organization_access").insert({
-    project_id: data.id,
-    managing_organization_id: rsbuildOrg.id,
-    client_organization_id: clientOrg.id,
-    access_level: "viewer",
-    created_by: user.id
-  });
-
+  // O grant da organização cliente permanece desativado até existir um portal
+  // com projeção segura de dados. A RLS atual permite leitura direta via PostgREST,
+  // inclusive dos campos comerciais deste projeto.
   await recordAuditEvent({
     organizationId: rsbuildOrg.id,
     actorId: user.id,
@@ -250,6 +244,12 @@ export async function PATCH(request: Request) {
   const isCurrency = (value: unknown): value is string =>
     typeof value === "string" && /^[A-Za-z]{3}$/.test(value);
 
+  if (typeof body.name === "string" && (!body.name.trim() || body.name.trim().length > 200)) {
+    return NextResponse.json({ error: "invalid_project_name" }, { status: 400 });
+  }
+  if (typeof body.description === "string" && body.description.trim().length > 5000) {
+    return NextResponse.json({ error: "invalid_project_description" }, { status: 400 });
+  }
   if (typeof body.budgetMinor !== "undefined" && !isMinorAmount(body.budgetMinor)) {
     return NextResponse.json({ error: "invalid_budget" }, { status: 400 });
   }
@@ -283,6 +283,15 @@ export async function PATCH(request: Request) {
   }
 
   const admin = createAdminClient();
+  const { data: rsbuildOrg, error: rsbuildOrgError } = await admin
+    .from("organizations")
+    .select("id")
+    .eq("slug", "rsbuild")
+    .single();
+  if (rsbuildOrgError || !rsbuildOrg?.id) {
+    return NextResponse.json({ error: "managing_organization_unavailable" }, { status: 500 });
+  }
+
   const { data, error } = await admin.from("projects")
     .update(updates)
     .eq("id", projectId)
@@ -293,14 +302,8 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "project_update_failed" }, { status: 422 });
   }
 
-  const { data: rsbuildOrg } = await admin
-    .from("organizations")
-    .select("id")
-    .eq("slug", "rsbuild")
-    .single();
-
   await recordAuditEvent({
-    organizationId: rsbuildOrg?.id ?? "",
+    organizationId: rsbuildOrg.id,
     actorId: user.id,
     actorEmail: user.email ?? null,
     eventType: "project.updated",
