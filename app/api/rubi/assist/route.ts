@@ -215,6 +215,23 @@ export async function POST(request: Request) {
     body.context && typeof body.context === "object" ? body.context : {};
   const skills = resolveContextualSkills(context);
   const localFallback = buildLocalRubiAssistReply(prompt, context);
+
+  // Match data can include bank descriptions and document identifiers. Keep this
+  // response grounded locally instead of forwarding selected financial data to an LLM provider.
+  if (context.selectedReconciliation) {
+    return NextResponse.json({
+      ok: true,
+      mode: "local_context",
+      provider: "rubi-local",
+      model: null,
+      reply: localFallback.reply,
+      suggestedSection: localFallback.suggestedSection,
+      matchedSkill: localFallback.matchedSkill ?? null,
+      activeSkills: skills.slice(0, 6),
+      jevReady: true
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
   const providerSpec = resolveFreeLlmProvider();
 
   if (providerSpec) {

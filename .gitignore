@@ -54,3 +54,5 @@ supabase/.temp/
 /test-results/
 /playwright-report/
 /playwright/.cache/
+/.playwright-browsers/
+!.env.e2e.example

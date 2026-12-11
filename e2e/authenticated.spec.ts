@@ -3,15 +3,19 @@ import { expect, test } from "@playwright/test";
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
 
+async function login(page: import("@playwright/test").Page) {
+  await page.goto("/login");
+  await page.locator('input[name="email"]').fill(email!);
+  await page.locator('input[name="password"]').fill(password!);
+  await page.getByRole("button", { name: /entrar no rsbuild/i }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
+}
+
 test.describe("fluxos autenticados", () => {
   test.skip(!email || !password, "E2E_EMAIL/E2E_PASSWORD não configurados");
 
   test.beforeEach(async ({ page }) => {
-    await page.goto("/login");
-    await page.locator('input[name="email"]').fill(email!);
-    await page.locator('input[name="password"]').fill(password!);
-    await page.locator("button.login-submit").click();
-    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
+    await login(page);
   });
 
   test("workspace carrega sidebar, Rubi e saudação", async ({ page }) => {

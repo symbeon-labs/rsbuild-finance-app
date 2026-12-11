@@ -9,6 +9,7 @@ export interface TitleCandidateMatch {
   confidence: MatchConfidence;
   amountDifference: number;
   notes?: string[];
+  evidence?: string[];
 }
 
 export interface ConciliacaoViewProps {
@@ -40,6 +41,7 @@ export interface ConciliacaoViewProps {
   onSyncOmieTitles?: () => Promise<void> | void;
   isSyncingOmie?: boolean;
   omieApiSyncAvailable?: boolean;
+  onAssistantMatchContextChange?: (context: import("@/lib/rubi-context").RubiWorkspaceContext["selectedReconciliation"]) => void;
 }
 
 export type BankAccountFilter = {

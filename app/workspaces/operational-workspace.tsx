@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { signOut } from "@/app/auth/actions";
 import { canAccessSprintZone } from "@/lib/permissions";
 import { ReverseImportAlert } from "@/app/components/finance/provenance-badge";
@@ -33,8 +35,10 @@ import { FinanceEvaluationGuide } from "@/app/components/finance/finance-evaluat
 import { useOperationalWorkspace } from "./operational/use-operational-workspace";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { formatOperationalNotice, type OperationalWorkspaceProps } from "./operational/shared";
+import type { RubiWorkspaceContext } from "@/lib/rubi-context";
 
 export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
+  const [rubiSelectedReconciliation, setRubiSelectedReconciliation] = useState<RubiWorkspaceContext["selectedReconciliation"]>();
   const {
     organizationId,
     organizationSlug,
@@ -288,6 +292,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onImportTitlesFile={handleImportTitlesFileData}
               onConfirmSettlementInSession={handleConfirmSettlementInSession}
               onConfirmSingleTitleSettlement={handleConfirmSingleTitleSettlement}
+              onAssistantMatchContextChange={setRubiSelectedReconciliation}
               onExportBatchSettlement={handleExportBatchSettlement}
               onLoadOperationalData={organizationSlug.endsWith("_qa") ? handleLoadOperationalMdsData : undefined}
               onSyncOmieTitles={handleSyncOmieTitles}
@@ -442,6 +447,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
         enabledModules={enabledModules}
         userRole={effectiveRole}
         userEmail={currentUserEmail}
+        selectedReconciliation={rubiSelectedReconciliation}
         onNavigateToSection={(targetSection) => navigateTo(targetSection)}
         onOpenFeedback={() => setIsFeedbackOpen(true)}
         onOpenGuides={() => {

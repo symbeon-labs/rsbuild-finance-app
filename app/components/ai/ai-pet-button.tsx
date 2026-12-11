@@ -25,6 +25,7 @@ interface AIPetButtonProps {
   enabledModules?: EnabledModulesConfig;
   userRole?: string;
   userEmail?: string;
+  selectedReconciliation?: RubiWorkspaceContext["selectedReconciliation"];
   onNavigateToSection?: (section: NavSection) => void;
   onOpenFeedback?: () => void;
   onOpenGuides?: () => void;
@@ -54,6 +55,7 @@ export function AIPetButton({
   enabledModules,
   userRole,
   userEmail,
+  selectedReconciliation,
   onNavigateToSection,
   onOpenFeedback,
   onOpenGuides,
@@ -82,9 +84,10 @@ export function AIPetButton({
       currentSection,
       enabledModules,
       userRole,
-      userEmail
+      userEmail,
+      selectedReconciliation
     }),
-    [organizationId, organizationSlug, companyName, activeModule, currentSection, enabledModules, userRole, userEmail]
+    [organizationId, organizationSlug, companyName, activeModule, currentSection, enabledModules, userRole, userEmail, selectedReconciliation]
   );
 
   const sectionMeta = useMemo(() => getRubiSectionMeta(currentSection), [currentSection]);

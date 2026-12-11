@@ -85,10 +85,12 @@ export function RubiChannelDrawer({
         id: "welcome",
         role: "rubi",
         badge: `${sectionMeta.domain} · ${sectionMeta.title}`,
-        text: `Estou alinhada ao contexto de ${companyLabel} na tela "${sectionMeta.title}". Escolha uma skill operacional abaixo ou envie uma pergunta para o canal.`
+        text: workspaceContext?.selectedReconciliation
+          ? `Estou alinhada ao contexto de ${companyLabel} na tela "${sectionMeta.title}" e tenho o movimento selecionado. Posso explicar os dados e as evidências do título sugerido; a confirmação da baixa continua sendo sua.`
+          : `Estou alinhada ao contexto de ${companyLabel} na tela "${sectionMeta.title}". Escolha uma skill operacional abaixo ou envie uma pergunta para o canal.`
       }
     ]);
-  }, [isOpen, companyLabel, sectionMeta.domain, sectionMeta.title]);
+  }, [isOpen, companyLabel, sectionMeta.domain, sectionMeta.title, workspaceContext?.selectedReconciliation]);
 
   useEffect(() => {
     if (!isOpen) return;
