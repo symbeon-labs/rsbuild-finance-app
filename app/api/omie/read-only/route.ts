@@ -67,7 +67,7 @@ export async function GET(request: Request) {
     return jsonError(400, "omie_resource_invalid", "Recurso inválido. Use status ou titles.");
   }
 
-  let credentials;
+  let credentials: Awaited<ReturnType<typeof resolveStoredOrgOmieCredentials>>;
   try {
     credentials = await resolveStoredOrgOmieCredentials(organizationId);
   } catch {
