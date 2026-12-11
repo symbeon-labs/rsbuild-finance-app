@@ -49,26 +49,3 @@ export function buildBankAllocationRequest(title: ReceivableTitle, record: Finan
     observation: `Baixa conciliada via Mesa de Conciliação · ${title.documentNumber || "S/N"}`
   };
 }
-
-export function buildFallbackSettlementRequest(
-  title: ReceivableTitle,
-  record?: FinancialRecord | null,
-  fallbackDate?: string
-) {
-  const direction = title.category === "payable" ? ("payable" as const) : ("receivable" as const);
-  const amount = record ? Math.abs(record.amount) : (title.balance ?? title.amount);
-  const settlementDate = record?.date || fallbackDate || new Date().toISOString().slice(0, 10);
-  return {
-    titleId: isUuid(title.id) ? title.id : undefined,
-    direction,
-    receivableTitleId: direction === "receivable" && isUuid(title.id) ? title.id : undefined,
-    documentNumber: title.documentNumber?.trim() || "S/N",
-    customerName: title.customerName?.trim() || "Contraparte",
-    amount,
-    settlementDate,
-    sourceRecordId: record?.sourceRecordId || record?.id,
-    observation: record
-      ? `Baixa conciliada via RSBUILD Finance · Movimento ${record.sourceRecordId || record.id}`
-      : "Baixa manual registrada no RSBUILD Finance"
-  };
-}
