@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import { formatCurrency } from "@/lib/finance";
 import { formatDatePtBr } from "@/lib/date-format";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
@@ -21,9 +21,31 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
   const {
     bankRecords, omieRecords, author, role,
     onRecordsUpdated, onImportOmieRecords, onImportOmieRecordsPersist,
-    onImportTitlesFile, onReconciliationDecision, initialSelectedBankIds = []
+    onImportTitlesFile, onReconciliationDecision, initialSelectedBankIds = [],
+    onAssistantMatchContextChange
   } = props;
   const ctx = useConciliacao(props);
+  useEffect(() => {
+    const movement = ctx.selectedBankRecord;
+    const candidate = movement ? ctx.titleCandidatesByBankId.get(movement.id)?.[0] : undefined;
+    onAssistantMatchContextChange?.(movement ? {
+      date: movement.date,
+      description: movement.description.slice(0, 240),
+      amount: Math.abs(movement.amount),
+      direction: movement.direction,
+      bankName: (movement.bankName || movement.source || "Banco não identificado").slice(0, 80),
+      title: candidate ? {
+        documentNumber: candidate.title.documentNumber || "sem documento",
+        counterparty: candidate.title.customerName.slice(0, 120),
+        amount: candidate.title.balance ?? candidate.title.amount,
+        dueDate: candidate.title.dueDate,
+        confidence: candidate.confidence,
+        amountDifference: candidate.amountDifference,
+        evidence: (candidate.evidence ?? candidate.notes ?? []).slice(0, 5)
+      } : undefined
+    } : undefined);
+    return () => onAssistantMatchContextChange?.(undefined);
+  }, [ctx.selectedBankRecord, ctx.titleCandidatesByBankId, onAssistantMatchContextChange]);
   const {
     selectedTab, setSelectedTab, blockingNotice, setBlockingNotice,
     selectedBankId, setSelectedBankId,

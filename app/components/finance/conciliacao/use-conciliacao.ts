@@ -140,7 +140,8 @@ export function useConciliacao(props: ConciliacaoViewProps) {
             title: m.title,
             confidence: m.confidence,
             amountDifference: m.amountDifference,
-            notes: m.notes
+            notes: m.notes,
+            evidence: m.notes
           }))
         );
         continue;
@@ -190,14 +191,16 @@ export function useConciliacao(props: ConciliacaoViewProps) {
             title,
             confidence: "exato",
             amountDifference: 0,
-            notes: ["Valor idêntico ao saldo do título"]
+            notes: ["Valor idêntico ao saldo do título"],
+            evidence: [documentMatch ? "Documento" : ourNumberMatch ? "Nosso número" : "Contraparte", "Direção compatível", "Vencimento até 14 dias", "Valor exato"]
           });
         } else if ((documentMatch || ourNumberMatch || counterpartyMatch) && diff <= Math.max(5.0, titleAmount * 0.05)) {
           candidates.push({
             title,
             confidence: "aproximado",
             amountDifference: bankAbs - titleAmount,
-            notes: [`Diferença de valor: ${formatCurrency(bankAbs - titleAmount)}`]
+            notes: [`Diferença de valor: ${formatCurrency(bankAbs - titleAmount)}`],
+            evidence: [documentMatch ? "Documento" : ourNumberMatch ? "Nosso número" : "Contraparte", "Direção compatível", "Vencimento até 14 dias", "Valor aproximado"]
           });
         }
       }

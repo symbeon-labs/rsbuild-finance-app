@@ -22,6 +22,14 @@ export interface RubiWorkspaceContext {
   enabledModules?: EnabledModulesConfig;
   userRole?: string;
   userEmail?: string;
+  selectedReconciliation?: {
+    date: string;
+    description: string;
+    amount: number;
+    direction: "entrada" | "saída";
+    bankName: string;
+    title?: { documentNumber: string; counterparty: string; amount: number; dueDate: string; confidence: string; amountDifference: number; evidence: string[] };
+  };
 }
 
 export interface RubiSkill {
@@ -519,6 +527,18 @@ export function buildLocalRubiAssistReply(
     `Contexto ativo: **${company}** · **${meta.title}** (${meta.domain}).`,
     meta.brief
   ];
+
+  if (ctx?.selectedReconciliation) {
+    const movement = ctx.selectedReconciliation;
+    const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
+    lines.push(`Movimento selecionado: ${movement.date} · ${movement.direction} de ${money(movement.amount)} · ${movement.bankName}.`);
+    if (movement.title) {
+      lines.push(`Título relacionado: ${movement.title.counterparty} · documento ${movement.title.documentNumber} · vencimento ${movement.title.dueDate} · valor ${money(movement.title.amount)}.`);
+      lines.push(`Correspondência ${movement.title.confidence}; diferença ${money(movement.title.amountDifference)}. Evidências: ${movement.title.evidence.join(", ") || "sem evidências detalhadas"}. A sugestão exige conferência humana antes da baixa.`);
+    } else {
+      lines.push("Nenhum título relacionado está aberto para o movimento selecionado. Não recomende uma baixa sem título correspondente.");
+    }
+  }
 
   if (!isHoldingWorkspace(ctx)) {
     lines.push(`Módulos habilitados aqui: ${formatEnabledModulesList(modules)}.`);

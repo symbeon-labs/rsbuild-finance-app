@@ -205,6 +205,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                 <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: 2 }}>
                                   {cand.title.customerName} · {cand.title.documentNumber || "S/N"}
                                 </div>
+                                <div style={{ fontSize: "10px", color: "var(--muted)", marginTop: 4 }} aria-label="Evidências do match">
+                                  Evidências: {(cand.evidence ?? cand.notes ?? [cand.confidence === "exato" ? "Correspondência exata" : "Correspondência aproximada"]).join(" · ")}
+                                </div>
                               </div>
                               {onConfirmSingleTitleSettlement && (
                                 <button
