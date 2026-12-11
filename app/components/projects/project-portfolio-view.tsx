@@ -14,6 +14,16 @@ import {
   type Project
 } from "./portfolio/shared";
 
+function formatProjectCurrency(amountMinor: number, currency?: string | null) {
+  const candidate = typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  const code = /^[A-Z]{3}$/.test(candidate) ? candidate : "BRL";
+  try {
+    return (amountMinor / 100).toLocaleString("pt-BR", { style: "currency", currency: code });
+  } catch {
+    return (amountMinor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+}
+
 export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
   const ctx = useProjectPortfolio();
   const {
@@ -236,6 +246,57 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
                       </button>
                     )}
                   </div>
+
+                  {/* Informações de Colaboração B2B */}
+                  {(selectedProject.engagement_type === "client" || selectedProject.engagement_type === "collaboration") && (
+                    <div className="panel" style={{ marginBottom: "16px", padding: "16px", background: "var(--surface-raised, rgba(0,0,0,0.02))" }}>
+                      <h3 style={{ margin: "0 0 12px", fontSize: "14px", fontWeight: 700 }}>📋 Informações do Contrato</h3>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px", fontSize: "13px" }}>
+                        <div>
+                          <span style={{ color: "var(--muted)" }}>Tipo:</span>
+                          <strong style={{ marginLeft: "8px" }}>
+                            {selectedProject.engagement_type === "collaboration" ? "🤝 Colaboração B2B" : "👥 Cliente"}
+                          </strong>
+                        </div>
+                        {selectedProject.budget_minor && (
+                          <div>
+                            <span style={{ color: "var(--muted)" }}>Orçamento:</span>
+                            <strong style={{ marginLeft: "8px" }}>
+                              {formatProjectCurrency(selectedProject.budget_minor, selectedProject.currency)}
+                            </strong>
+                          </div>
+                        )}
+                        {selectedProject.billing_model && (
+                          <div>
+                            <span style={{ color: "var(--muted)" }}>Modelo:</span>
+                            <strong style={{ marginLeft: "8px" }}>
+                              {selectedProject.billing_model === "fixed" ? "Valor Fixo" : selectedProject.billing_model === "hourly" ? "Por Hora" : "Por Entrega"}
+                            </strong>
+                          </div>
+                        )}
+                        {selectedProject.hourly_rate_minor && (
+                          <div>
+                            <span style={{ color: "var(--muted)" }}>Taxa/hora:</span>
+                            <strong style={{ marginLeft: "8px" }}>
+                              {formatProjectCurrency(selectedProject.hourly_rate_minor, selectedProject.currency)}
+                            </strong>
+                          </div>
+                        )}
+                        {selectedProject.contract_start_date && (
+                          <div>
+                            <span style={{ color: "var(--muted)" }}>Início:</span>
+                            <strong style={{ marginLeft: "8px" }}>{formatDatePtBr(selectedProject.contract_start_date)}</strong>
+                          </div>
+                        )}
+                        {selectedProject.contract_end_date && (
+                          <div>
+                            <span style={{ color: "var(--muted)" }}>Fim:</span>
+                            <strong style={{ marginLeft: "8px" }}>{formatDatePtBr(selectedProject.contract_end_date)}</strong>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {canManage && creatingSprintFor === selectedProject.id && (
                     <form className="panel" onSubmit={handleCreateSprint} style={{ display: "grid", gap: 10, margin: "16px 0" }}>

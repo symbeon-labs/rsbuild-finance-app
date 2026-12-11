@@ -9,6 +9,12 @@ export type ProjectTask = {
   status: string;
   priority: string;
   due_date: string | null;
+  demand_source?: string;
+  estimated_hours?: number | null;
+  actual_hours?: number | null;
+  billing_rate_minor?: number | null;
+  sla_deadline?: string | null;
+  billed_amount_minor?: number | null;
 };
 
 export type ProjectSprint = {
@@ -52,6 +58,13 @@ export type Project = {
   status: string;
   start_date: string | null;
   target_date: string | null;
+  engagement_type?: string;
+  budget_minor?: number | null;
+  currency?: string;
+  contract_start_date?: string | null;
+  contract_end_date?: string | null;
+  billing_model?: string | null;
+  hourly_rate_minor?: number | null;
   project_sprints: ProjectSprint[];
   project_dependencies: ProjectDependency[];
 };

@@ -4,6 +4,16 @@ import { formatDatePtBr } from "@/lib/date-format";
 import { priorityBadges, statusLabels, type Project } from "./shared";
 import type { ProjectPortfolioCtx } from "./use-project-portfolio";
 
+function formatProjectCurrency(amountMinor: number, currency?: string | null) {
+  const candidate = typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  const code = /^[A-Z]{3}$/.test(candidate) ? candidate : "BRL";
+  try {
+    return (amountMinor / 100).toLocaleString("pt-BR", { style: "currency", currency: code });
+  } catch {
+    return (amountMinor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+}
+
 export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPortfolioCtx; canManage: boolean; project: Project }) {
   const selectedProject = project;
   const {
@@ -19,7 +29,12 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
     taskTitle, setTaskTitle, taskDescription, setTaskDescription,
     taskAcceptanceCriteria, setTaskAcceptanceCriteria,
     taskResponsibleLabel, setTaskResponsibleLabel,
-    taskPriority, setTaskPriority, savingTask,
+    taskPriority, setTaskPriority,
+    taskDemandSource, setTaskDemandSource,
+    taskEstimatedHours, setTaskEstimatedHours,
+    taskBillingRate, setTaskBillingRate,
+    taskSlaDeadline, setTaskSlaDeadline,
+    savingTask,
     showDependencyForm, setShowDependencyForm,
     dependencyTitle, setDependencyTitle, dependencyDescription, setDependencyDescription,
     dependencyType, setDependencyType, dependencyResponsible, setDependencyResponsible,
@@ -31,7 +46,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
     statusUpdatingFor, setStatusUpdatingFor,
     loadProjects, selectedSprint,
     handleCreateSprint, handleCreateTask, updateSprintStatus, updateDependencyStatus,
-    updateTaskStatus, handleCreateDeliverable, handleCreateDependency,
+    updateTaskStatus, logTaskHours, handleCreateDeliverable, handleCreateDependency,
     totalSprints, totalTasks, completedTasks, completionRate
   } = ctx;
   if (!selectedSprint) return null;
@@ -144,6 +159,16 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                   <option value="critical">Crítica</option>
                                 </select>
                               </div>
+                              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                                <select value={taskDemandSource} onChange={(event) => setTaskDemandSource(event.target.value)} title="Origem da demanda">
+                                  <option value="internal">Demanda interna</option>
+                                  <option value="client">Demanda do cliente</option>
+                                  <option value="dev">Proposta do dev</option>
+                                </select>
+                                <input type="number" min="0" step="0.5" value={taskEstimatedHours} onChange={(event) => setTaskEstimatedHours(event.target.value)} placeholder="Horas estimadas" title="Horas estimadas" />
+                                <input type="number" min="0" step="0.01" value={taskBillingRate} onChange={(event) => setTaskBillingRate(event.target.value)} placeholder={`Taxa/${selectedProject.currency || "BRL"}/h`} title="Taxa de cobrança por hora" />
+                              </div>
+                              <input type="date" value={taskSlaDeadline} onChange={(event) => setTaskSlaDeadline(event.target.value)} title="Prazo SLA" style={{ maxWidth: 200 }} />
                               <div style={{ display: "flex", gap: 8 }}>
                                 <button className="primary-button" type="submit" disabled={savingTask}>{savingTask ? "Salvando..." : "Salvar atividade"}</button>
                                 <button className="secondary-button" type="button" onClick={() => setCreatingTaskFor(null)}>Cancelar</button>
@@ -213,6 +238,18 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                             Responsável: <strong>{task.responsible_label}</strong>
                                           </div>
                                         )}
+                                        {(task.demand_source || task.estimated_hours || task.actual_hours || task.sla_deadline) && (
+                                          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", fontSize: "11px", color: "var(--muted)", marginTop: "4px" }}>
+                                            {task.demand_source === "client" && <span style={{ fontWeight: 700, color: "#B5583C" }}>👥 Cliente</span>}
+                                            {task.demand_source === "dev" && <span style={{ fontWeight: 700, color: "#2563EB" }}>👨‍💻 Dev</span>}
+                                            {task.estimated_hours != null && <span>Estimado: {task.estimated_hours}h</span>}
+                                            {task.actual_hours != null && <span>Real: {task.actual_hours}h</span>}
+                                            {task.sla_deadline && <span>SLA: {formatDatePtBr(task.sla_deadline)}</span>}
+                                            {task.billed_amount_minor != null && task.billed_amount_minor > 0 && (
+                                              <span>Faturado: {formatProjectCurrency(task.billed_amount_minor, selectedProject.currency)}</span>
+                                            )}
+                                          </div>
+                                        )}
                                       </div>
 
                                       <div>
@@ -243,6 +280,33 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                           <span className="subtle-tag">{statusLabels[task.status] || task.status}</span>
                                         )}
                                       </div>
+
+                                      {canManage && (
+                                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }} title="Registrar horas reais trabalhadas">
+                                          <input
+                                            key={`${task.id}-${task.actual_hours ?? ""}`}
+                                            type="number"
+                                            min="0"
+                                            step="0.5"
+                                            defaultValue={task.actual_hours ?? ""}
+                                            placeholder="h"
+                                            disabled={statusUpdatingFor === task.id}
+                                            onBlur={(event) => {
+                                              const raw = event.target.value.trim();
+                                              if (raw === "") return;
+                                              const hours = Number(raw);
+                                              if (!Number.isFinite(hours) || hours < 0) return;
+                                              if (hours === (task.actual_hours ?? null)) return;
+                                              void logTaskHours(selectedProject.id, selectedSprint.id, task.id, hours);
+                                            }}
+                                            onKeyDown={(event) => {
+                                              if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                                            }}
+                                            style={{ width: "64px", fontSize: "12px", padding: "4px 6px", textAlign: "right" }}
+                                          />
+                                          <span style={{ fontSize: "11px", color: "var(--muted)" }}>h</span>
+                                        </div>
+                                      )}
                                     </div>
                                   );
                                 })}
