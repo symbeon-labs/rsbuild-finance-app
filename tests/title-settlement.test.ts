@@ -6,7 +6,6 @@ import type { FinancialRecord } from "../lib/finance.js";
 import type { ReceivableTitle, ReconciliationMatch } from "../lib/reconciliation.js";
 import {
   buildBankAllocationRequest,
-  buildFallbackSettlementRequest,
   canUseTransactionalBankAllocation,
   getReadyToSettleMatches
 } from "../lib/title-settlement.js";
@@ -82,24 +81,11 @@ test("canUseTransactionalBankAllocation supports receivable and payable UUID pai
   assert.equal(req.status, "exact");
   assert.deepEqual(req.movementIds, [MOVE_UUID]);
 
-  // Juros acima do saldo cai para o fallback de baixa confirmada em /api/settlements
+  // Divergência exige revisão/baixa manual explícita; não pode cair em fallback.
   assert.equal(canUseTransactionalBankAllocation(payable, makeRecord({ amount: 510 })), false);
-  // Movimento já conciliado ou ID sintético não-UUID também usa fallback seguro
+  // Movimento já conciliado ou ID sintético não-UUID não pode ser baixado por alocação bancária
   assert.equal(canUseTransactionalBankAllocation(payable, makeRecord({ status: "conciliado" })), false);
   assert.equal(canUseTransactionalBankAllocation(makeTitle({ id: "tit-101" }), debit), false);
-});
-
-test("buildFallbackSettlementRequest omits non-UUID receivableTitleId and supports manual payable settlement", () => {
-  const synthetic = buildFallbackSettlementRequest(makeTitle({ id: "tit-101" }), null, "2026-11-25");
-  assert.equal(synthetic.receivableTitleId, undefined);
-  assert.equal(synthetic.titleId, undefined);
-  assert.equal(synthetic.settlementDate, "2026-11-25");
-
-  const manualPayable = buildFallbackSettlementRequest(makeTitle({ category: "payable", amount: 250, balance: 250 }), null, "2026-11-25");
-  assert.equal(manualPayable.direction, "payable");
-  assert.equal(manualPayable.titleId, TITLE_UUID);
-  assert.equal(manualPayable.receivableTitleId, undefined);
-  assert.equal(manualPayable.amount, 250);
 });
 
 test("BaixasView wires single title settlement without alert placeholder", () => {
@@ -112,4 +98,7 @@ test("BaixasView wires single title settlement without alert placeholder", () =>
   assert.match(baixas, /onConfirmSingleTitleSettlement/);
   assert.match(conciliacao, /onConfirmSingleTitleSettlement=\{ctx\.onConfirmSingleTitleSettlement\}/);
   assert.match(workspace, /onConfirmSingleTitleSettlement=\{handleConfirmSingleTitleSettlement\}/);
+  assert.doesNotMatch(workspace, /\/api\/settlements\?/);
+  const legacyRoute = fs.readFileSync(path.join(root, "app/api/settlements/route.ts"), "utf8");
+  assert.match(legacyRoute, /status: 410/);
 });
