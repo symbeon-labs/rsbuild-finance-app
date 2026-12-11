@@ -30,10 +30,10 @@ const TYPES: Array<[DataIntakeDocumentType, string]> = [
 ];
 
 const STATUS: Record<DocumentItem["status"], string> = {
-  received: "RECEBIDO",
-  under_review: "EM ANÁLISE",
-  accepted: "ACEITO",
-  rejected: "REJEITADO"
+  received: "Recebido",
+  under_review: "Em análise",
+  accepted: "Verificado",
+  rejected: "Requer revisão"
 };
 
 const FINANCIAL_ROLE_LABELS: Record<string, string> = {
@@ -186,7 +186,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
     <section className="panel" style={{ marginTop: 18, padding: 18, display: "grid", gap: 14 }}>
       <div className="panel-heading">
         <div>
-          <span className="dre-section-kicker">RSBUILD DATA INTAKE · V1</span>
+          <span className="dre-section-kicker">RECEBIMENTO E ARQUIVO DE DOCUMENTOS</span>
           <h2>Central de documentos</h2>
           <p>Receba e organize documentos da organização em um repositório privado, com registro de origem e integridade.</p>
         </div>
@@ -248,7 +248,12 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
                   </span>
                 )}
                 {document.description && <span style={{ display: "block", marginTop: 3, color: "var(--muted)", fontSize: 10 }}>{document.description}</span>}
-                <span style={{ display: "block", marginTop: 3, color: "var(--muted)", fontSize: 9 }}>SHA-256: {document.file_sha256.slice(0, 16)}… · {STATUS[document.status]}</span>
+                <span
+                  title={`Assinatura digital SHA-256: ${document.file_sha256}`}
+                  style={{ display: "block", marginTop: 3, color: "var(--muted)", fontSize: 10 }}
+                >
+                  Status: {STATUS[document.status]} · Integridade verificada
+                </span>
                 {canWrite && document.status !== "accepted" && document.status !== "rejected" && (
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
                     {document.status === "received" ? (

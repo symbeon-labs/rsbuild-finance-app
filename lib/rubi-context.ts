@@ -117,7 +117,7 @@ const SECTION_META: Record<string, RubiSectionMeta> = {
   relatorios: {
     title: "DRE Gerencial",
     domain: "Governança",
-    brief: "Demonstrativo em base de caixa, critérios de apuração e Data Intake."
+    brief: "Demonstrativo em base de caixa, critérios de apuração e importação de dados."
   },
   acessos: {
     title: "Equipe & Identidades",
@@ -464,7 +464,7 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
       summary: "A Governança abre pela Torre de Controle para priorizar alertas, seguindo para DRE Gerencial, Identidades e Trilha de Auditoria.",
       highlights: [
         "Torre de Controle como primeiro ponto tático após o Início.",
-        "DRE gerencial em base de caixa com Data Intake integrado.",
+        "DRE gerencial em base de caixa com recebimento de dados integrado.",
         "Equipe & Identidades acessível no menu e no cabeçalho da Torre."
       ],
       targetSection: "torre-controle",

@@ -49,7 +49,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
     <div className="reconciliation-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">RECONCILIAÇÃO ERP & EXTRATOS</div>
+          <div className="eyebrow">CONCILIAÇÃO ERP & EXTRATOS</div>
           <h1>Conciliação bancária</h1>
           <p>Motor autônomo de conferência de extratos bancários contra lançamentos e títulos do Omie ERP com trilha de auditoria imutável.</p>
         </div>
@@ -111,7 +111,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         title="Guia Operacional: Mesa de Conciliação Bancária Multicontas"
         tips={[
           "Selecione um banco nos cards de contas bancárias para isolar e focar na conta em conferência.",
-          "O motor calcula o índice de compatibilidade automática por valor, data e documento (FITID).",
+          "O sistema calcula a compatibilidade automática por valor, data e documento bancário.",
           "Selecione uma movimentação bancária à esquerda e o lançamento correspondente à direita para ativar o dock de conciliação.",
           "Utilize os chips de justificativa rápida para registrar a decisão com trilha de auditoria pericial imutável."
         ]}
@@ -511,6 +511,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
             role={role}
             onImportTitlesFile={onImportTitlesFile || (() => {})}
             onConfirmSettlementInSession={ctx.onConfirmSettlementInSession || (() => {})}
+            onConfirmSingleTitleSettlement={ctx.onConfirmSingleTitleSettlement}
             onExportBatchSettlement={ctx.onExportBatchSettlement || (() => {})}
             onLoadOperationalData={ctx.onLoadOperationalData}
             onSyncOmieTitles={ctx.onSyncOmieTitles}

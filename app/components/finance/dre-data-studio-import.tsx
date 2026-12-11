@@ -112,7 +112,7 @@ export function DreDataStudioImport() {
   }
 
   return <section className="panel dre-import-panel" style={{ marginTop: 18 }}>
-    <div className="panel-heading"><div><span className="dre-section-kicker">DRE STUDIO · DATA INTAKE</span><h2>Importar dados estruturados</h2><p>Traga conjuntos CSV ou JSON, mapeie os campos e valide a qualidade antes de compor relatórios.</p></div><span className="subtle-tag">Processamento local</span></div>
+    <div className="panel-heading"><div><span className="dre-section-kicker">DRE GERENCIAL · IMPORTAÇÃO DE DADOS</span><h2>Importar dados estruturados</h2><p>Traga conjuntos CSV ou JSON, mapeie os campos e valide a qualidade antes de compor relatórios.</p></div><span className="subtle-tag">Processamento local</span></div>
     <label className="dre-upload-zone">
       <input type="file" accept=".csv,.json,text/csv,application/json" onChange={event => loadFile(event.target.files?.[0])} />
       <span className="dre-upload-symbol">↥</span><strong>{fileName || "Selecionar arquivo CSV ou JSON"}</strong>

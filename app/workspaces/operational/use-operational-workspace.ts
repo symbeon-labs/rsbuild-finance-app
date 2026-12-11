@@ -55,6 +55,11 @@ import { getWorkspaceCapabilityAvailability } from "@/app/actions/capability-lic
 import { canAccessWorkspaceSection, isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
 import { withCriticalOperation } from "@/lib/pwa/critical-operation";
 import {
+  buildBankAllocationRequest,
+  canUseTransactionalBankAllocation,
+  getReadyToSettleMatches
+} from "@/lib/title-settlement";
+import {
   OPERATIONAL_NAV_SECTIONS,
   getOperationalModuleForSection,
   type OperationalWorkspaceProps
@@ -482,10 +487,10 @@ export function useOperationalWorkspace({
   }, [titles, records]);
 
   const matchStats = useMemo(() => {
-    const ready = matches.filter((m) => m.suggestedStatus === "pronto_para_baixa");
-    const divergent = matches.filter((m) => m.suggestedStatus === "divergente");
-    const pending = matches.filter((m) => m.suggestedStatus === "nao_identificado");
-    const totalReadyAmount = ready.reduce((sum, m) => sum + (m.statementRecord?.amount || 0), 0);
+    const ready = getReadyToSettleMatches(matches);
+    const divergent = matches.filter((m) => m.title.status !== "baixado" && m.suggestedStatus === "divergente");
+    const pending = matches.filter((m) => m.title.status !== "baixado" && m.suggestedStatus === "nao_identificado");
+    const totalReadyAmount = ready.reduce((sum, m) => sum + (m.statementRecord?.amount || m.title.balance || m.title.amount || 0), 0);
     return { ready, divergent, pending, totalReadyAmount };
   }, [matches]);
 
@@ -817,6 +822,21 @@ export function useOperationalWorkspace({
     }
   }
 
+  async function refreshTitlesAndRecordsFromServer() {
+    const [titlesRes, importsRes] = await Promise.all([
+      fetch(`/api/titles?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" }),
+      fetch(`/api/imports?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
+    ]);
+    if (titlesRes.ok) {
+      const titlesPayload = await titlesRes.json().catch(() => ({}));
+      if (Array.isArray(titlesPayload.titles)) setTitles(titlesPayload.titles);
+    }
+    if (importsRes.ok) {
+      const importsPayload = await importsRes.json().catch(() => ({}));
+      if (Array.isArray(importsPayload.records)) setRecords(importsPayload.records);
+    }
+  }
+
   async function handleConfirmSettlementInSession() {
     return withCriticalOperation("Baixa em lote de títulos", async () => {
     if (!canApproveBatchSettlement(membershipRole)) {
@@ -825,33 +845,36 @@ export function useOperationalWorkspace({
     }
     const target = matchStats.ready;
     if (!target.length) {
-      setNotice("Não há títulos com correspondência bancária pronta para baixa.");
+      setNotice("Não há títulos em aberto com correspondência bancária pronta para baixa.");
       return;
     }
-    const settlements = buildSettlementItems(target).map((item) => ({
-      receivableTitleId: item.titleId,
-      documentNumber: item.documentNumber,
-      customerName: item.customerName,
-      amount: item.amountPaid,
-      settlementDate: item.settlementDate,
-      sourceRecordId: item.sourceRecordId,
-      observation: item.observation
-    }));
+
+    const settledIds = new Set<string>();
+    let transactionalCount = 0;
+
     try {
-      const response = await fetch(`/api/settlements?organizationId=${encodeURIComponent(organizationId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settlements })
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Falha ao persistir baixas.");
-      setNotice(`${payload.insertedCount ?? 0} baixa(s) persistida(s) com sucesso.`);
-      const matchedTitleIds = new Set(target.map((m) => m.title.id));
-      setTitles((curr) =>
-        curr.map((t) => (matchedTitleIds.has(t.id) ? { ...t, status: "baixado" as const } : t))
-      );
+      for (const m of target) {
+        if (!canUseTransactionalBankAllocation(m.title, m.statementRecord)) {
+          throw new Error(`O título ${m.title.documentNumber} não possui movimento bancário elegível. Baixas manuais ou divergentes exigem justificativa e fluxo próprio.`);
+        }
+        const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildBankAllocationRequest(m.title, m.statementRecord))
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(payload.error || "Falha ao confirmar alocação bancária. Nenhum fallback não transacional foi executado.");
+        }
+        transactionalCount += 1;
+        settledIds.add(m.title.id);
+      }
+
+      setNotice(`${transactionalCount} baixa(s) conciliada(s) persistida(s) transacionalmente.`);
+      await refreshTitlesAndRecordsFromServer();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao persistir baixas.");
+      if (settledIds.size > 0) await refreshTitlesAndRecordsFromServer();
     }
   
     });
@@ -867,32 +890,25 @@ export function useOperationalWorkspace({
     if (!targetTitle) return;
 
     const match = matches.find((m) => m.title.id === titleId);
-    const stRecord = match?.statementRecord || filteredRecords.find((r) => r.id === statementRecordId);
-    const paidAmount = stRecord ? Math.abs(stRecord.amount) : (targetTitle.balance ?? targetTitle.amount);
-    const settlementDate = stRecord?.date || new Date().toISOString().slice(0, 10);
-
-    const settlement = {
-      receivableTitleId: targetTitle.id,
-      documentNumber: targetTitle.documentNumber,
-      customerName: targetTitle.customerName,
-      amount: paidAmount,
-      settlementDate,
-      sourceRecordId: stRecord?.id,
-      observation: "Baixa conciliada via Mesa Integrada de Conciliação Bancária"
-    };
+    const stRecord = (statementRecordId ? records.find((r) => r.id === statementRecordId) : undefined) || match?.statementRecord;
+    if (!canUseTransactionalBankAllocation(targetTitle, stRecord)) {
+      setNotice("Este título não possui movimento bancário elegível. A baixa manual ou divergente exige justificativa e deve usar o fluxo próprio de baixa manual.");
+      return;
+    }
 
     try {
-      const response = await fetch(`/api/settlements?organizationId=${encodeURIComponent(organizationId)}`, {
+      const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settlements: [settlement] })
+        body: JSON.stringify(buildBankAllocationRequest(targetTitle, stRecord))
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Falha ao persistir baixa.");
-      setNotice(`Título ${targetTitle.documentNumber} (${targetTitle.customerName}) baixado e conciliado com sucesso.`);
-      setTitles((curr) =>
-        curr.map((t) => (t.id === titleId ? { ...t, status: "baixado" as const, paidAmount, settlementDate } : t))
-      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || "Falha ao persistir baixa conciliada. Nenhum fallback não transacional foi executado.");
+      }
+
+      setNotice(`Baixa conciliada do título ${targetTitle.documentNumber} persistida transacionalmente.`);
+      await refreshTitlesAndRecordsFromServer();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao persistir baixa.");
     }
