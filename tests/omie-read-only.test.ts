@@ -580,7 +580,8 @@ test("a rota exige finanças, não grava e o cliente não loga credencial", () =
   const client = fs.readFileSync(path.join(ROOT, "lib/omie/read-only-client.ts"), "utf8");
   assert.match(route, /requireOrgContext\(/);
   assert.match(route, /"finance"/);
-  assert.match(route, /readOmieEnvCredentials/);
+  assert.match(route, /resolveStoredOrgOmieCredentials/);
+  assert.doesNotMatch(route, /readOmieEnvCredentials|process\\.env\\.OMIE_APP_(KEY|SECRET)/);
   assert.match(route, /omieRouteBudget/);
   const view = fs.readFileSync(path.join(ROOT, "app/components/finance/omie-read-only-view.tsx"), "utf8");
   assert.match(view, /setTitles\(null\)/);
