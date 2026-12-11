@@ -104,26 +104,14 @@ function normalizeDate(dateStr: string): string {
 }
 
 /**
- * Calcula a diferença em dias entre duas datas YYYY-MM-DD.
- */
-function daysDiff(d1: string, d2: string): number {
-  const t1 = new Date(d1).getTime();
-  const t2 = new Date(d2).getTime();
-  return Math.abs(Math.round((t1 - t2) / (1000 * 60 * 60 * 24)));
-}
-
-/**
  * Algoritmo de Conciliação e Casamento Inteligente de Títulos a Receber com Extrato Bancário.
  * Separação estrita entre sugestão algorítmica e aprovação humana (Diretriz Omie Blueprint).
  */
 export function matchTitlesWithRecords(
   titles: ReceivableTitle[],
   statementRecords: FinancialRecord[],
-  options: { maxDaysTolerance?: number; interestDiscountTolerance?: number } = {}
+  _options: { maxDaysTolerance?: number; interestDiscountTolerance?: number } = {}
 ): ReconciliationMatch[] {
-  const maxDays = options.maxDaysTolerance ?? 5; // Janela bancária de compensação
-  const tolerance = options.interestDiscountTolerance ?? 0.05; // 5% de tolerância para juros/desconto automático
-
   // Entradas para contas a receber; saídas para contas a pagar
   const incomingRecords = statementRecords.filter((r) => r.direction === "entrada");
   const outgoingRecords = statementRecords.filter((r) => r.direction === "saída");
@@ -159,9 +147,11 @@ export function matchTitlesWithRecords(
       if (matchedRecordIds.has(record.id)) continue;
 
       const descClean = cleanString(record.description);
+      const descriptionTokens = new Set(descClean.split(/[^a-z0-9]+/).filter(Boolean));
       const isDocMatch = cleanDoc.length >= 3 && descClean.includes(cleanDoc);
       const isOurNumberMatch = cleanOurNumber && cleanOurNumber.length >= 4 && descClean.includes(cleanOurNumber);
-      const isCustomerMatch = customerTokens.length > 0 && customerTokens.some((t) => descClean.includes(t));
+      const matchedCustomerTokens = customerTokens.filter((token) => descriptionTokens.has(token));
+      const isCustomerMatch = matchedCustomerTokens.length >= 2 || matchedCustomerTokens.some((token) => token.length >= 8);
 
       if (isOurNumberMatch || isDocMatch) {
         bestMatch = record;
@@ -170,7 +160,8 @@ export function matchTitlesWithRecords(
         break;
       }
 
-      if (isCustomerMatch && Math.abs(record.amount - title.amount) < 0.01) {
+      const daysFromDue = Math.abs(Date.parse(`${record.date}T00:00:00Z`) - Date.parse(`${title.dueDate}T00:00:00Z`)) / 86_400_000;
+      if (isCustomerMatch && Math.abs(record.amount - title.amount) < 0.01 && daysFromDue <= 14) {
         bestMatch = record;
         bestConfidence = "exato";
         notes.push("Correspondência exata de valor e nome/razão social");
@@ -178,46 +169,8 @@ export function matchTitlesWithRecords(
       }
     }
 
-    // 2. Prioridade 2: Match por Valor Exato + Proximidade de Data
-    if (!bestMatch) {
-      for (const record of candidatePool) {
-        if (matchedRecordIds.has(record.id)) continue;
-
-        const valDiff = Math.abs(record.amount - title.amount);
-        const dDiff = daysDiff(record.date, title.dueDate);
-
-        if (valDiff < 0.01 && dDiff <= maxDays) {
-          bestMatch = record;
-          bestConfidence = "exato";
-          notes.push(`Valor exato na janela de compensação (${dDiff} dia(s) do vencimento)`);
-          break;
-        }
-      }
-    }
-
-    // 3. Prioridade 3: Match Aproximado com Juros de Mora ou Desconto Comercial
-    if (!bestMatch) {
-      for (const record of candidatePool) {
-        if (matchedRecordIds.has(record.id)) continue;
-
-        const dDiff = daysDiff(record.date, title.dueDate);
-        if (dDiff > maxDays) continue;
-
-        const ratio = record.amount / title.amount;
-        // Pagamento com até 5% de acréscimo (juros) ou até 10% de desconto comercial
-        if (ratio >= (1 - tolerance * 2) && ratio <= (1 + tolerance)) {
-          const diff = record.amount - title.amount;
-          bestMatch = record;
-          bestConfidence = "aproximado";
-          if (diff > 0) {
-            notes.push(`Possível acréscimo de juros/multa de ${formatCurrency(diff)}`);
-          } else {
-            notes.push(`Possível desconto concedido de ${formatCurrency(Math.abs(diff))}`);
-          }
-          break;
-        }
-      }
-    }
+    // Valor e data sozinhos não identificam o título: não atribuímos um
+    // movimento a outro cliente/fornecedor só porque os números coincidem.
 
     if (bestMatch) {
       matchedRecordIds.add(bestMatch.id);

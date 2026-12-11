@@ -7,6 +7,11 @@ export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_REGEX.test(value.trim());
 }
 
+/** Bank-linked allocations are permitted for the operational role as well as executives. */
+export function canConfirmBankLinkedSettlement(role?: string | null): boolean {
+  return role === "owner" || role === "admin" || role === "operator";
+}
+
 /**
  * Filtra apenas títulos em aberto/parciais com correspondência bancária pronta
  * para baixa, excluindo títulos já liquidados no ERP.

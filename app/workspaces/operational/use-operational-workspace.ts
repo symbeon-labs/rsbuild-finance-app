@@ -56,6 +56,7 @@ import { canAccessWorkspaceSection, isOmieApiSyncEnabledForSlug } from "@/lib/wo
 import { withCriticalOperation } from "@/lib/pwa/critical-operation";
 import {
   buildBankAllocationRequest,
+  canConfirmBankLinkedSettlement,
   canUseTransactionalBankAllocation,
   getReadyToSettleMatches
 } from "@/lib/title-settlement";
@@ -882,8 +883,8 @@ export function useOperationalWorkspace({
 
   async function handleConfirmSingleTitleSettlement(titleId: string, statementRecordId?: string) {
     return withCriticalOperation("Baixa individual de título", async () => {
-    if (!canApproveBatchSettlement(membershipRole)) {
-      setNotice("Ação bloqueada: somente Owner ou Admin pode confirmar baixas.");
+    if (!canConfirmBankLinkedSettlement(membershipRole)) {
+      setNotice("Ação bloqueada: apenas Owner, Admin ou Operador pode confirmar baixas vinculadas ao extrato.");
       return;
     }
     const targetTitle = titles.find((t) => t.id === titleId);
