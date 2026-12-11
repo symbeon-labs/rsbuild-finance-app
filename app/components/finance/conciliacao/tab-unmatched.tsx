@@ -1,14 +1,15 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
 import { formatDatePtBr } from "@/lib/date-format";
+import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { QUICK_JUSTIFICATIONS } from "./shared";
 import type { ConciliacaoCtx } from "./use-conciliacao";
 
 export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const {
-    author, bankRecords, omieRecords, batchQueue, searchQuery, setSearchQuery,
+    author, role, bankRecords, omieRecords, batchQueue, searchQuery, setSearchQuery,
     directionFilter, setDirectionFilter, sortBy, setSortBy,
     selectedBankAccountFilter, setSelectedBankAccountFilter,
     filteredUnmatchedBank, unmatchedBank, suggestionsByBankId,
@@ -21,9 +22,12 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     handleClearSelection, handleManualMatch, canMatch,
     titles = [], onConfirmSettlementInSession
   } = ctx;
+  const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
 
-  const totalItems = unmatchedBank.length;
-  const withSuggestions = suggestionsByBankId.size;
+  const totalItems = batchQueue.length > 0 ? filteredUnmatchedBank.length : unmatchedBank.length;
+  const withSuggestions = batchQueue.length > 0
+    ? filteredUnmatchedBank.filter((record) => suggestionsByBankId.has(record.id)).length
+    : suggestionsByBankId.size;
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
 
   return (
@@ -32,7 +36,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, padding: "12px", background: "var(--surface-muted, rgba(0,0,0,.04))", borderRadius: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-            <strong>{unmatchedBank.length}</strong> pendentes · <strong>{withSuggestions}</strong> com sugestão ({progress}%)
+            <strong>{totalItems}</strong> pendentes · <strong>{withSuggestions}</strong> com sugestão ({progress}%)
           </div>
           <div style={{ width: 120, height: 6, background: "var(--border)", borderRadius: 3, overflow: "hidden" }}>
             <div style={{ width: `${progress}%`, height: "100%", background: "var(--success)", borderRadius: 3 }} />
@@ -176,6 +180,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         </div>
                         {titleCandidates.map((cand) => {
                           const isPayable = cand.title.category === "payable";
+                          const canSettle = canConfirmBankLinkedSettlement(role) && canUseTransactionalBankAllocation(cand.title, record);
                           return (
                             <div
                               key={cand.title.id}
@@ -205,13 +210,24 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                 <button
                                   type="button"
                                   className="primary-button"
-                                  style={{ fontSize: "11px", padding: "4px 8px" }}
+                                  style={{ fontSize: "11px", padding: "4px 8px", opacity: canSettle ? 1 : 0.55 }}
+                                  disabled={!canSettle || settlingTitleId === cand.title.id}
+                                  title={!canConfirmBankLinkedSettlement(role)
+                                    ? "Ação permitida para Owner, Admin ou Operador."
+                                    : !canUseTransactionalBankAllocation(cand.title, record)
+                                      ? "O movimento não pode ser alocado ao saldo atual deste título."
+                                      : "Confirmar a baixa vinculada a este movimento bancário."}
                                   onClick={async (e) => {
                                     e.stopPropagation();
-                                    await onConfirmSingleTitleSettlement(cand.title.id, record.id);
+                                    setSettlingTitleId(cand.title.id);
+                                    try {
+                                      await onConfirmSingleTitleSettlement(cand.title.id, record.id);
+                                    } finally {
+                                      setSettlingTitleId(null);
+                                    }
                                   }}
                                 >
-                                  ✓ Baixar
+                                  {settlingTitleId === cand.title.id ? "Baixando..." : "✓ Baixar"}
                                 </button>
                               )}
                             </div>

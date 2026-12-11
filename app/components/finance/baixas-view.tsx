@@ -5,6 +5,7 @@ import { formatCurrency, formatDate } from "@/lib/finance";
 import { ReceivableTitle, ReconciliationMatch } from "@/lib/reconciliation";
 import { DeliveryProof } from "@/lib/delivery";
 import { canApproveBatchSettlement, getRoleMetadata } from "@/lib/permissions";
+import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { Metric, EmptyState } from "./common";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
@@ -55,6 +56,7 @@ export function BaixasView({
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const [settlingBatch, setSettlingBatch] = useState(false);
   const hasSettlementAuth = canApproveBatchSettlement(role);
+  const hasBankSettlementAuth = canConfirmBankLinkedSettlement(role);
   const roleMeta = getRoleMetadata(role);
 
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -372,6 +374,7 @@ export function BaixasView({
                   const isReady = m.suggestedStatus === "pronto_para_baixa";
                   const isDivergent = m.suggestedStatus === "divergente";
                   const isSettled = t.status === "baixado";
+                  const canSettleFromBank = canUseTransactionalBankAllocation(t, m.statementRecord);
                   const isOverdue = !isSettled && t.dueDate < todayStr;
 
                   // Busca comprovante de canhoto correspondente
@@ -538,13 +541,15 @@ export function BaixasView({
                         )}
                       </td>
                       <td>
-                        {!isSettled && m.title.status !== "cancelado" && hasSettlementAuth && onConfirmSingleTitleSettlement && (
+                        {!isSettled && m.title.status !== "cancelado" && hasBankSettlementAuth && onConfirmSingleTitleSettlement && (
                           <button
                             type="button"
                             className={isReady ? "primary-button" : "secondary-button"}
-                            disabled={settlingId === m.title.id}
+                            disabled={settlingId === m.title.id || !canSettleFromBank}
                             style={{ fontSize: "11px", padding: "4px 8px" }}
-                            title={m.statementRecord ? "Confirmar baixa conciliada com o movimento bancário" : "Registrar baixa manual deste título"}
+                            title={canSettleFromBank
+                              ? "Confirmar baixa vinculada ao movimento bancário"
+                              : "Vincule um movimento pendente cujo valor caiba no saldo do título para confirmar a baixa."}
                             onClick={async () => {
                               if (settlingId) return;
                               setSettlingId(m.title.id);

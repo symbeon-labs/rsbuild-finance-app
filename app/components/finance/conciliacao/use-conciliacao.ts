@@ -89,9 +89,14 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     setBatchSelectionFeedback(resolution.feedback);
     if (resolution.status !== "ready") return;
     setSelectedBankId(resolution.pendingIds[0] ?? null);
+    setExpandedBankId(resolution.pendingIds[0] ?? null);
     setSelectedOmieId(null);
+    setSelectedBankAccountFilter(null);
+    setSearchQuery("");
+    setDirectionFilter("all");
     setManualJustification("");
     setSelectedTab("unmatched");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, [initialSelectedBankIds, unmatchedBank, isLoadingBankRecords]);
 
   const suggestionsByBankId = useMemo(() => {
@@ -121,11 +126,13 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     const map = new Map<string, TitleCandidateMatch[]>();
     if (!titles.length) return map;
 
-    const openTitles = titles.filter((t) => t.status !== "baixado");
+    const openTitles = titles.filter((t) => t.status !== "baixado" && t.status !== "cancelado");
 
     for (const bankRecord of unmatchedBank) {
       // 1. Matches formais do motor de títulos
-      const exacts = titleMatchesByBankId.get(bankRecord.id);
+      const exacts = titleMatchesByBankId.get(bankRecord.id)?.filter(
+        (match) => match.title.status !== "baixado" && match.title.status !== "cancelado"
+      );
       if (exacts && exacts.length > 0) {
         map.set(
           bankRecord.id,
@@ -139,13 +146,40 @@ export function useConciliacao(props: ConciliacaoViewProps) {
         continue;
       }
 
-      // 2. Heurística direta por valor e direção para extratos pendentes
+      // 2. Sugestão por direção, contraparte/documento e data.
       const isBankCredit = bankRecord.amount > 0 || bankRecord.direction === "entrada";
       const candidates: TitleCandidateMatch[] = [];
+
+      const normalizeIdentity = (value: string) => value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase("pt-BR")
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+      const description = normalizeIdentity(bankRecord.description);
+      const movementDate = Date.parse(`${bankRecord.date}T00:00:00Z`);
 
       for (const title of openTitles) {
         const isPayable = title.category === "payable";
         if (isBankCredit === isPayable) continue;
+
+        const document = normalizeIdentity(title.documentNumber).replace(/\s+/g, "");
+        const ourNumber = normalizeIdentity(title.ourNumber ?? "").replace(/\s+/g, "");
+        const descriptionCompact = description.replace(/\s+/g, "");
+        const documentMatch = document.length >= 4 && descriptionCompact.includes(document);
+        const ourNumberMatch = ourNumber.length >= 4 && descriptionCompact.includes(ourNumber);
+        const ignored = new Set(["ltda", "eireli", "alimentos", "comercio", "atacado", "varejo", "distribuidora"]);
+        const identityTokens = normalizeIdentity(title.customerName)
+          .split(/\s+/)
+          .filter((token) => token.length >= 4 && !ignored.has(token));
+        const descriptionTokens = new Set(description.split(/\s+/));
+        const matchedIdentityTokens = identityTokens.filter((token) => descriptionTokens.has(token));
+        const counterpartyMatch = matchedIdentityTokens.length >= 2 || matchedIdentityTokens.some((token) => token.length >= 8);
+        if (!documentMatch && !ourNumberMatch && !counterpartyMatch) continue;
+
+        const dueDate = Date.parse(`${title.dueDate}T00:00:00Z`);
+        const daysFromDue = Math.abs(movementDate - dueDate) / 86_400_000;
+        if (!Number.isFinite(daysFromDue) || daysFromDue > 14) continue;
 
         const bankAbs = Math.abs(bankRecord.amount);
         const titleAmount = title.balance ?? title.amount;
@@ -158,7 +192,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
             amountDifference: 0,
             notes: ["Valor idêntico ao saldo do título"]
           });
-        } else if (diff <= Math.max(5.0, titleAmount * 0.05)) {
+        } else if ((documentMatch || ourNumberMatch || counterpartyMatch) && diff <= Math.max(5.0, titleAmount * 0.05)) {
           candidates.push({
             title,
             confidence: "aproximado",
@@ -174,7 +208,14 @@ export function useConciliacao(props: ConciliacaoViewProps) {
           if (b.confidence === "exato" && a.confidence !== "exato") return 1;
           return Math.abs(a.amountDifference) - Math.abs(b.amountDifference);
         });
-        map.set(bankRecord.id, candidates.slice(0, 3));
+        // Mostrar apenas o melhor título relacionado a este movimento.
+        // Se houver empate na evidência financeira, exigir revisão manual.
+        const best = candidates[0];
+        const tied = candidates.filter((candidate) =>
+          candidate.confidence === best.confidence &&
+          Math.abs(candidate.amountDifference) === Math.abs(best.amountDifference)
+        );
+        if (tied.length === 1) map.set(bankRecord.id, [best]);
       }
     }
 
@@ -262,7 +303,9 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   }, [selectedBankId, suggestionsByBankId]);
 
   const filteredUnmatchedBank = useMemo(() => {
+    const activeBatchIds = new Set(batchQueue);
     const filtered = unmatchedBank.filter((record) => {
+      if (activeBatchIds.size > 0 && record.id !== selectedBankId) return false;
       if (selectedBankAccountFilter) {
         const identity = getBankAccountIdentity(record);
         if (identity.key !== selectedBankAccountFilter.key) return false;
@@ -302,7 +345,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (bTopScore !== aTopScore) return bTopScore - aTopScore;
       return b.amount - a.amount;
     });
-  }, [unmatchedBank, selectedBankAccountFilter, directionFilter, searchQuery, sortBy, suggestionsByBankId]);
+  }, [unmatchedBank, selectedBankAccountFilter, directionFilter, searchQuery, sortBy, suggestionsByBankId, batchQueue, selectedBankId]);
 
   const filteredUnmatchedOmie = useMemo(() => {
     const filtered = unmatchedOmie.filter((record) => {
@@ -414,6 +457,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       const remainingBatch = batchQueue.filter((id) => id !== bankRecord.id);
       setBatchQueue(remainingBatch);
       setSelectedBankId(remainingBatch[0] ?? null);
+      setExpandedBankId(remainingBatch[0] ?? null);
     } catch (error) {
       onRecordsUpdated(bankRecords);
       setBatchSelectionFeedback(error instanceof Error ? error.message : "Não foi possível confirmar a persistência. A movimentação foi restaurada na tela.");
@@ -455,6 +499,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
 
   return {
     author,
+    role,
     bankRecords,
     omieRecords,
     selectedTab, setSelectedTab, blockingNotice, setBlockingNotice,
