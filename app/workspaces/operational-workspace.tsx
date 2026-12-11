@@ -254,9 +254,6 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               />
             </>
           )}
-          {section === "integracao-omie" && (
-            <OmieReadOnlyView organizationId={organizationId} organizationSlug={organizationSlug} />
-          )}
           {section === "ciclo-mensal" && (
             <CicloMensalView
               organizationId={organizationId}
@@ -269,6 +266,9 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
                 }
               }}
             />
+          )}
+          {section === "integracao-omie" && (
+            <OmieReadOnlyView organizationId={organizationId} organizationSlug={organizationSlug} />
           )}
           {section === "conciliacao" && (
             <ConciliacaoView
@@ -304,6 +304,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               role={effectiveRole}
               onImportTitlesFile={handleImportTitlesFileData}
               onConfirmSettlementInSession={handleConfirmSettlementInSession}
+              onConfirmSingleTitleSettlement={handleConfirmSingleTitleSettlement}
               onExportBatchSettlement={handleExportBatchSettlement}
               onLoadOperationalData={organizationSlug.endsWith("_qa") ? handleLoadOperationalMdsData : undefined}
               onSyncOmieTitles={handleSyncOmieTitles}

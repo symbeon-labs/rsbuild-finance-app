@@ -128,7 +128,7 @@ export function RecordTable({ records }: { records: FinancialRecord[] }) {
         <summary><span aria-hidden="true">ⓘ</span> Entenda os códigos de rastreabilidade</summary>
         <div className="traceability-legend-grid">
           <p><b>ID RSBUILD</b><span>Identificador único interno do registro financeiro na plataforma.</span></p>
-          <p><b>ID de origem (FITID)</b><span>Referência recebida da instituição financeira no OFX, quando fornecida. Em outros formatos, pode ser uma referência de origem disponível.</span></p>
+          <p><b>Código de origem</b><span>Código da transação recebido da instituição financeira no extrato, quando fornecido.</span></p>
           <p><b>ID do lote</b><span>Identifica a importação que originou o registro e permite agrupar itens do mesmo arquivo.</span></p>
         </div>
       </details>

@@ -31,6 +31,13 @@ const ROLE_LABELS: Record<FinancialDocumentRole, string> = {
   supporting_document: "Documento de apoio"
 };
 
+const CYCLE_STATUS_LABELS: Record<CycleDocument["status"], string> = {
+  received: "Recebido",
+  under_review: "Em análise",
+  accepted: "Verificado",
+  rejected: "Requer revisão"
+};
+
 function detectCompetence(fileName: string): string {
   const name = fileName.toLowerCase();
   const numeric = name.match(/(20\d{2})[-_ ]?(0[1-9]|1[0-2])/);
@@ -206,7 +213,7 @@ export function CicloMensalView({
     if (uploaded.length) {
       setDocuments(current => [...uploaded, ...current.filter(doc => !uploaded.some(item => item.id === doc.id))]);
       setLocalFiles(current => ({ ...current, ...fileMap }));
-      setNotice(`${uploaded.length} documento(s) registrado(s) no Data Intake e vinculados à competência. O processamento financeiro continua separado e exige confirmação.`);
+      setNotice(`${uploaded.length} documento(s) registrado(s) na Central de Documentos e vinculados à competência. O processamento financeiro continua separado e exige confirmação.`);
     }
     setSelectedFiles(failed);
     setUploading(false);
@@ -226,7 +233,7 @@ export function CicloMensalView({
         file = new File([blob], document.original_filename, { type: document.media_type });
       }
       if (document.financial_document_role === "supporting_document") {
-        throw new Error("Documento de apoio permanece no Data Intake e não gera lançamentos financeiros.");
+        throw new Error("Documento de apoio permanece na Central de Documentos e não gera lançamentos financeiros.");
       }
       await onProcessFile(file, document.financial_document_role);
     } catch (cause) {
@@ -252,8 +259,8 @@ export function CicloMensalView({
         tips={[
           "Cada arquivo recebe sua própria competência e classificação; a detecção pelo nome é apenas uma sugestão editável.",
           "Extratos seguem para Importações, com prévia e confirmação antes da persistência.",
-          "Planilhas de títulos seguem para mapeamento, reconciliação e aprovação humana.",
-          "O arquivo original permanece no Data Intake privado, com hash, autoria e histórico."
+          "Planilhas de títulos seguem para mapeamento, conciliação e aprovação humana.",
+          "O arquivo original permanece na Central de Documentos privada, com verificação de integridade, autoria e histórico."
         ]}
       />
 
@@ -342,7 +349,7 @@ export function CicloMensalView({
                 <div style={{ minWidth: 0 }}>
                   <strong style={{ display: "block", fontSize: 12, overflowWrap: "anywhere" }}>{document.original_filename}</strong>
                   <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10 }}>
-                    {document.financial_document_role ? ROLE_LABELS[document.financial_document_role] : "Documento"} · {formatCompetence(document.financial_competence?.slice(0, 7) ?? "")} · {document.status.toUpperCase()}
+                    {document.financial_document_role ? ROLE_LABELS[document.financial_document_role] : "Documento"} · {formatCompetence(document.financial_competence?.slice(0, 7) ?? "")} · {CYCLE_STATUS_LABELS[document.status] ?? document.status}
                   </span>
                 </div>
                 {canWrite && <button type="button" className="primary-button" disabled={processingId === document.id || document.financial_document_role === "supporting_document"}

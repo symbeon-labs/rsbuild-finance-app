@@ -21,7 +21,8 @@ interface BaixasViewProps {
   proofs?: DeliveryProof[];
   role?: string;
   onImportTitlesFile: (file: File) => void;
-  onConfirmSettlementInSession: () => void;
+  onConfirmSettlementInSession: () => Promise<void> | void;
+  onConfirmSingleTitleSettlement?: (titleId: string, statementRecordId?: string) => Promise<void> | void;
   onExportBatchSettlement: () => void;
   onLoadOperationalData?: () => void;
   onSyncOmieTitles?: () => Promise<void> | void;
@@ -40,6 +41,7 @@ export function BaixasView({
   role,
   onImportTitlesFile,
   onConfirmSettlementInSession,
+  onConfirmSingleTitleSettlement,
   onExportBatchSettlement,
   onLoadOperationalData,
   onSyncOmieTitles,
@@ -50,6 +52,8 @@ export function BaixasView({
   const [natureFilter, setNatureFilter] = useState<NatureFilter>("todos");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("todos");
   const [searchQuery, setSearchQuery] = useState("");
+  const [settlingId, setSettlingId] = useState<string | null>(null);
+  const [settlingBatch, setSettlingBatch] = useState(false);
   const hasSettlementAuth = canApproveBatchSettlement(role);
   const roleMeta = getRoleMetadata(role);
 
@@ -131,8 +135,8 @@ export function BaixasView({
       const isFuture = !isSettled && t.dueDate >= todayStr;
 
       // Filtro da aba
-      if (statusFilter === "prontos" && m.suggestedStatus !== "pronto_para_baixa") return false;
-      if (statusFilter === "divergentes" && m.suggestedStatus !== "divergente") return false;
+      if (statusFilter === "prontos" && (isSettled || m.suggestedStatus !== "pronto_para_baixa")) return false;
+      if (statusFilter === "divergentes" && (isSettled || m.suggestedStatus !== "divergente")) return false;
       if (statusFilter === "atraso" && !isOverdue) return false;
       if (statusFilter === "a_vencer" && !isFuture) return false;
       if (statusFilter === "baixados" && !isSettled) return false;
@@ -285,11 +289,16 @@ export function BaixasView({
             <div style={{ display: "flex", gap: "8px" }}>
               <button
                 className="primary-button"
-                onClick={onConfirmSettlementInSession}
-                disabled={!hasSettlementAuth}
-                title={!hasSettlementAuth ? "Ação restrita à Diretoria (Owner ou Admin)." : "Marcar títulos como baixados nesta sessão."}
+                onClick={async () => {
+                  if (settlingBatch) return;
+                  setSettlingBatch(true);
+                  try { await onConfirmSettlementInSession(); }
+                  finally { setSettlingBatch(false); }
+                }}
+                disabled={!hasSettlementAuth || settlingBatch}
+                title={!hasSettlementAuth ? "Ação restrita à Diretoria (Owner ou Admin)." : "Marcar títulos conciliados em aberto como baixados."}
               >
-                ✓ Marcar {matchStats.ready.length} como Baixados
+                {settlingBatch ? "Baixando lote..." : `✓ Marcar ${matchStats.ready.length} como Baixados`}
               </button>
               <button
                 className="secondary-button"
@@ -529,17 +538,24 @@ export function BaixasView({
                         )}
                       </td>
                       <td>
-                        {!isSettled && isReady && hasSettlementAuth && (
+                        {!isSettled && m.title.status !== "cancelado" && hasSettlementAuth && onConfirmSingleTitleSettlement && (
                           <button
                             type="button"
-                            className="primary-button"
+                            className={isReady ? "primary-button" : "secondary-button"}
+                            disabled={settlingId === m.title.id}
                             style={{ fontSize: "11px", padding: "4px 8px" }}
-                            onClick={() => {
-                              // TODO: implementar baixa individual
-                              alert("Baixa individual - implementar");
+                            title={m.statementRecord ? "Confirmar baixa conciliada com o movimento bancário" : "Registrar baixa manual deste título"}
+                            onClick={async () => {
+                              if (settlingId) return;
+                              setSettlingId(m.title.id);
+                              try {
+                                await onConfirmSingleTitleSettlement(m.title.id, m.statementRecord?.id);
+                              } finally {
+                                setSettlingId(null);
+                              }
                             }}
                           >
-                            Baixar
+                            {settlingId === m.title.id ? "Baixando..." : "Baixar"}
                           </button>
                         )}
                       </td>
