@@ -284,3 +284,12 @@ A relação é de composição, não de substituição:
 - A governança de IA (#236) determina como inteligências podem ser registradas, atribuídas e autorizadas a executar capacidades sob supervisão.
 
 Quando uma funcionalidade atravessar os três domínios, a implementação deve respeitar os três Handoffs e apontar explicitamente qual regra governa cada decisão. Nenhum dos documentos, isoladamente, concede autorização ou comprova que uma funcionalidade está ativa em produção.
+
+### Complemento de linhagem — navegação de governança e trilha de auditoria
+
+| Referência | Estado observado | Contribuição | Limite |
+|---|---|---|---|
+| PR #214 | merged | Reorganiza a entrada em Governança/Torre de Controle, a ordem dos itens da trilha e restaura a superfície Equipe & Identidades. | Ajuste de navegação/UX; não comprova enforcement nem substitui RLS. |
+| PR #219 | merged | Separa eventos rotineiros de sessão da equipe RSBUILD da trilha dos workspaces clientes. | Delimita escopo de auditoria; não concede acesso nem substitui a auditoria de ações de negócio. |
+
+Essas referências complementam as PRs #174 e #220: navegação institucional, separação de eventos de sessão e proteção de superfícies de governança são controles distintos. Não devem ser apresentados como uma única implementação de autorização.
