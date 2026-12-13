@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordAuditEvent } from "@/lib/api/audit";
+import { canContributeToProject } from "@/lib/project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -115,12 +116,14 @@ export async function GET(request: Request) {
   const visibleRows = visibleProjectIds === null
     ? (data ?? [])
     : (data ?? []).filter((project: any) => visibleProjectIds?.has(project.id));
-  const canManageAllVisibleProjects = platformAdministrator === true || ["owner", "admin"].includes(rsbuildMembership.role);
   const projects = visibleRows.map((project: any) => ({
     ...project,
-    can_contribute: canManageAllVisibleProjects
-      || directProjectAccess.get(project.id) === "contributor"
-      || organizationProjectAccess.get(project.id) === "contributor",
+    can_contribute: canContributeToProject({
+      organizationRole: rsbuildMembership.role,
+      platformAdministrator: platformAdministrator === true,
+      directAccessLevel: directProjectAccess.get(project.id),
+      organizationAccessLevel: organizationProjectAccess.get(project.id)
+    }),
     project_sprints: [...(project.project_sprints ?? [])]
       .sort((a: any, b: any) => a.sort_order - b.sort_order || a.sprint_number - b.sprint_number)
       .map((sprint: any) => ({
