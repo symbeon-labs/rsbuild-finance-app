@@ -120,7 +120,6 @@ export async function GET(request: Request) {
     ...project,
     can_contribute: canContributeToProject({
       organizationRole: rsbuildMembership.role,
-      platformAdministrator: platformAdministrator === true,
       directAccessLevel: directProjectAccess.get(project.id),
       organizationAccessLevel: organizationProjectAccess.get(project.id)
     }),
