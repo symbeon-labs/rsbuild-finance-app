@@ -9143,3 +9143,58 @@ html:has(.inst-page) {
   }
 }
 
+
+/* Onboarding: tipo de perfil (dev vs operacional) */
+.onboarding-profile-type-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.onboarding-profile-type-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: left;
+}
+
+.onboarding-profile-type-card:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.onboarding-profile-type-card.active {
+  background: rgba(181, 88, 60, 0.12);
+  border-color: var(--rsbuild-terracotta, #B5583C);
+}
+
+.onboarding-profile-icon {
+  font-size: 26px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.onboarding-profile-type-card strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: #F4F0E9;
+  margin-bottom: 4px;
+}
+
+.onboarding-profile-type-card p {
+  font-size: 13px;
+  color: rgba(244, 240, 233, 0.65);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.onboarding-step-num.offset {
+  margin-left: 16px;
+}

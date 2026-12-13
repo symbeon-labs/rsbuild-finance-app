@@ -19,6 +19,7 @@ interface OnboardingExperienceProps {
 }
 
 const PRESET_ROLES = [
+  { label: "Desenvolvimento & Engenharia", icon: "⚙️" },
   { label: "Diretoria & Sócios", icon: "🏛️" },
   { label: "Controladoria & Finanças", icon: "📊" },
   { label: "Operação & Faturamento", icon: "⚡" },
@@ -27,6 +28,12 @@ const PRESET_ROLES = [
 ];
 
 const MODULE_OPTIONS = [
+  {
+    id: "engineering",
+    title: "Engenharia & Plataforma",
+    subtitle: "Projetos, sprints e configuração técnica",
+    icon: "⚙️"
+  },
   {
     id: "finance",
     title: "Finanças & Caixa",
@@ -64,13 +71,15 @@ export function OnboardingExperience({
   const inferredName = defaultFullName || userEmail.split("@")[0].replace(/[._-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   const [fullName, setFullName] = useState(inferredName);
-  const [roleTitle, setRoleTitle] = useState(defaultRoleTitle || "Diretoria & Sócios");
+  const [roleTitle, setRoleTitle] = useState(defaultRoleTitle || "Desenvolvimento & Engenharia");
   const [selectedOrgId, setSelectedOrgId] = useState(organizations[0]?.id || "");
-  const [preferredModule, setPreferredModule] = useState("finance");
+  const [preferredModule, setPreferredModule] = useState("engineering");
   const [preferredTheme, setPreferredTheme] = useState<"sand" | "dark">(defaultTheme);
+  const [isDeveloperFlow, setIsDeveloperFlow] = useState(true);
 
   const isSingleOrg = organizations.length === 1;
   const currentOrg = organizations.find((org) => org.id === selectedOrgId) || organizations[0];
+  const isRsbuildOrg = currentOrg?.slug === "rsbuild";
 
   return (
     <main className="onboarding-page">
@@ -164,10 +173,49 @@ export function OnboardingExperience({
             </div>
           </section>
 
-          {/* SEÇÃO 2: Espaço de Trabalho (Isolamento Multi-Tenant) */}
+          {/* SEÇÃO 2: Tipo de Perfil (apenas para org RSBUILD) */}
+          {isRsbuildOrg && (
+            <section className="onboarding-section">
+              <div className="onboarding-section-title">
+                <span className="onboarding-step-num">2</span>
+                <div>
+                  <h2>Tipo de Perfil</h2>
+                  <p>Selecione o fluxo que melhor descreve sua atividade na plataforma</p>
+                </div>
+              </div>
+
+              <div className="onboarding-profile-type-picker">
+                <button
+                  type="button"
+                  className={`onboarding-profile-type-card ${isDeveloperFlow ? "active" : ""}`}
+                  onClick={() => setIsDeveloperFlow(true)}
+                >
+                  <div className="onboarding-profile-icon">⚙️</div>
+                  <div>
+                    <strong>Desenvolvimento & Engenharia</strong>
+                    <p>Projetos, sprints e configuração técnica. Sem módulos operacionais.</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className={`onboarding-profile-type-card ${!isDeveloperFlow ? "active" : ""}`}
+                  onClick={() => setIsDeveloperFlow(false)}
+                >
+                  <div className="onboarding-profile-icon">🏢</div>
+                  <div>
+                    <strong>Operacional & Negócios</strong>
+                    <p>Finanças, logística, reconciliação e governança.</p>
+                  </div>
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* SEÇÃO 3: Espaço de Trabalho (Isolamento Multi-Tenant) */}
           <section className="onboarding-section">
             <div className="onboarding-section-title">
-              <span className="onboarding-step-num">2</span>
+              <span className={`onboarding-step-num ${isRsbuildOrg ? "offset" : ""}`}>3</span>
               <div>
                 <h2>Espaço de Trabalho Corporativo</h2>
                 <p>Organização vinculada à sua conta de acesso seguro</p>
@@ -214,38 +262,40 @@ export function OnboardingExperience({
             )}
           </section>
 
-          {/* SEÇÃO 3: Foco Operacional (Módulo Inicial) */}
-          <section className="onboarding-section">
-            <div className="onboarding-section-title">
-              <span className="onboarding-step-num">3</span>
-              <div>
-                <h2>Foco Operacional</h2>
-                <p>Escolha a área em que você mais trabalha para definir sua visão inicial</p>
+          {/* SEÇÃO 4: Foco Operacional (Módulo Inicial) — apenas se não for dev */}
+          {!isDeveloperFlow && (
+            <section className="onboarding-section">
+              <div className="onboarding-section-title">
+                <span className={`onboarding-step-num ${isRsbuildOrg ? "offset" : ""}`}>4</span>
+                <div>
+                  <h2>Foco Operacional</h2>
+                  <p>Escolha a área em que você mais trabalha para definir sua visão inicial</p>
+                </div>
               </div>
-            </div>
 
-            <div className="onboarding-modules-grid">
-              {MODULE_OPTIONS.map((mod) => (
-                <button
-                  key={mod.id}
-                  type="button"
-                  className={`onboarding-module-card ${preferredModule === mod.id ? "active" : ""}`}
-                  onClick={() => setPreferredModule(mod.id)}
-                >
-                  <div className="onboarding-mod-icon">{mod.icon}</div>
-                  <div className="onboarding-mod-text">
-                    <strong>{mod.title}</strong>
-                    <p>{mod.subtitle}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
+              <div className="onboarding-modules-grid">
+                {MODULE_OPTIONS.map((mod) => (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    className={`onboarding-module-card ${preferredModule === mod.id ? "active" : ""}`}
+                    onClick={() => setPreferredModule(mod.id)}
+                  >
+                    <div className="onboarding-mod-icon">{mod.icon}</div>
+                    <div className="onboarding-mod-text">
+                      <strong>{mod.title}</strong>
+                      <p>{mod.subtitle}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
-          {/* SEÇÃO 4: Aparência e Tema Visual */}
+          {/* SEÇÃO 5: Aparência e Tema Visual */}
           <section className="onboarding-section">
             <div className="onboarding-section-title">
-              <span className="onboarding-step-num">4</span>
+              <span className={`onboarding-step-num ${isRsbuildOrg ? "offset" : ""}`}>5</span>
               <div>
                 <h2>Aparência Visual</h2>
                 <p>Selecione a paleta visual que melhor se adapta à sua iluminação e rotina</p>
