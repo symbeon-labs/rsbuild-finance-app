@@ -265,3 +265,22 @@ O inventário consultado retorna PRs fechadas sem merge e PRs abertas como estad
 4. A PR #205 registrou achados e pendências de auditoria; não representa aprovação irrestrita do sistema.
 5. As PRs #235–#238 permanecem em revisão no corte desta auditoria; não descrever suas alterações como comportamento já disponível em main.
 6. A PR #238 é documental e não deve ser usada como prova de que permissões, fluxos, dados ou infraestrutura foram implementados.
+
+
+## 16. Relação entre os três Handoffs complementares
+
+As PRs #236, #237 e #238 formam três documentos de continuidade distintos e complementares. Cada uma deve manter seu próprio domínio de responsabilidade:
+
+| PR | Handoff | Domínio de responsabilidade | Limite |
+|---|---|---|---|
+| #236 | Handoff de IA | Governança e execução de inteligências/agentes, capacidades, ferramentas permitidas, propostas, confirmação humana, auditoria e condições de ativação. | Não define o RBAC geral de usuários nem a arquitetura do portfólio de projetos. |
+| #237 | Handoff de níveis de acesso | Identidade, autoridade de plataforma, papéis organizacionais, memberships, grants por projeto, níveis viewer/contributor, enforcement, isolamento e revogação. | Não define o ciclo de gestão do portfólio nem a governança funcional de agentes. |
+| #238 | Handoff do ambiente de gestão de projetos e governança | Camada institucional RSBUILD, workspace de gestão, portfólio, projetos, sprints, tarefas, dependências, entregáveis, evidências, QA e governança do desenvolvimento acima dos workspaces operacionais. | Não substitui o contrato de execução de IA nem o Handoff específico de autorização. |
+
+A relação é de composição, não de substituição:
+
+- O ambiente de gestão de projetos (#238) organiza o trabalho, os projetos e a governança institucional.
+- Os níveis de acesso (#237) determinam quem pode consultar, contribuir, administrar ou revogar acesso a cada escopo.
+- A governança de IA (#236) determina como inteligências podem ser registradas, atribuídas e autorizadas a executar capacidades sob supervisão.
+
+Quando uma funcionalidade atravessar os três domínios, a implementação deve respeitar os três Handoffs e apontar explicitamente qual regra governa cada decisão. Nenhum dos documentos, isoladamente, concede autorização ou comprova que uma funcionalidade está ativa em produção.
