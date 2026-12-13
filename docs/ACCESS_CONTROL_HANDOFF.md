@@ -63,7 +63,7 @@ Project collaboration is scoped through:
 
 The grant is restricted to the project. It does not create an organization membership, elevate the user's tenant role, grant access to another project, or grant client production access.
 
-RSBUILD `owner`/`admin` and a verified platform administrator retain the applicable management authority. An RSBUILD `operator` must have an explicit project contributor grant to receive contribution controls for that project.
+RSBUILD `owner`/`admin` retain project-management authority within the existing RLS boundary. A verified platform administrator does not automatically inherit a project grant merely by holding platform authority. An RSBUILD `operator` must have an explicit direct or organization-level project contributor grant to receive contribution controls for that project.
 
 ## 6. Enforcement contract
 
@@ -76,7 +76,7 @@ RSBUILD `owner`/`admin` and a verified platform administrator retain the applica
 7. Record access changes and relevant collaboration actions in the audit trail.
 8. Revocation must take effect on the next authorization check; cached UI state is not authority.
 
-The sprint/task/deliverable/dependency routes use the authenticated Supabase client and rely on RLS. The project portfolio endpoint also filters visible projects to the platform administrator or explicit project grants.
+The sprint/task/deliverable/dependency routes use the authenticated Supabase client and rely on RLS. The project portfolio endpoint requires RSBUILD membership; RLS remains the project-row filter. Non-platform users are additionally narrowed to explicit project grants by the endpoint.
 
 ## 7. Historical decisions and implementation lineage
 
@@ -107,7 +107,7 @@ The sprint/task/deliverable/dependency routes use the authenticated Supabase cli
 - Project `viewer` is read-only even if the user is an organization `operator`.
 - Project `contributor` is write-enabled only inside the granted project.
 - Client organizations remain isolated; project grants do not imply access to client operational data.
-- Platform administration is a distinct server-verified authority.
+- Platform administration is a distinct server-verified authority and does not, by itself, imply project-level contribution.
 - Service-role writes must perform an equivalent server-side authorization check before mutation.
 
 ## 9. Open validation items / non-goals
