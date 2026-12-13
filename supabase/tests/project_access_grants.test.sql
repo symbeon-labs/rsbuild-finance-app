@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(19);
+select plan(20);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -53,7 +53,7 @@ select lives_ok($sql$insert into public.project_memberships (project_id,managing
   select id,managing_organization_id,'a3333333-3333-4333-8333-333333333333','viewer'
   from public.projects where project_key='grant-user-test'$sql$,'RSBUILD owner grants individual project access');
 select lives_ok($sql$insert into public.project_organization_access (project_id,managing_organization_id,client_organization_id,access_level)
-  select id,managing_organization_id,'c5356414-adce-4fdc-941b-15cfe26b991e','viewer'
+  select id,managing_organization_id,'c5356414-adce-4fdc-941b-15cfe26b991e','contributor'
   from public.projects where project_key='grant-org-test'$sql$,'RSBUILD owner grants client organization access');
 select throws_ok($sql$insert into public.project_memberships (project_id,managing_organization_id,user_id,access_level)
   select id,managing_organization_id,'a2222222-2222-4222-8222-222222222222','admin'
@@ -83,6 +83,7 @@ select throws_ok($sql$insert into public.project_organization_access (project_id
   select id,managing_organization_id,'c5356414-adce-4fdc-941b-15cfe26b991e','viewer'
   from public.projects where project_key='grant-org-test'$sql$,'42501',null,'client member cannot grant organization access');
 select is((select count(*)::int from public.project_organization_access),1,'client member reads own org grant');
+select ok(public.can_operate_rsbuild_project((select id from public.projects where project_key='grant-org-test')),'organization contributor can operate its explicitly granted project');
 reset role;
 
 -- Owner revoga ambos os grants.
