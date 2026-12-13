@@ -89,7 +89,7 @@ The sprint/task/deliverable/dependency routes use the authenticated Supabase cli
 | 2026-12-02 | [PR #220](https://github.com/symbeon-labs/rsbuild-finance-app/pull/220) | Protected governance, audit and multi-tenant invitations | Preserve separation of tenant administration and platform authority |
 | 2026-12-11 | [PR #224](https://github.com/symbeon-labs/rsbuild-finance-app/pull/224) | Extended B2B collaboration, engagement, demands and hours | Project work includes commercial metadata; review data minimization for project viewers separately |
 | 2026-12-13 | commit `268ff7da` | Decoupled engineering onboarding flow from operational module selection | Onboarding preference is UX only; it does not grant permissions |
-| 2026-12-13 | This change — `lib/project-access.ts`, project portfolio API/UI and `20261213000100_project_organization_contributor_access.sql` | Aligns project contribution controls with direct and organization-level per-project grants; UI and RLS now share the contributor rule | Must be verified through CI and database homologation before production claim |
+| 2026-12-13 | This change — `lib/project-access.ts`, project portfolio API/UI and `20261213000001_project_organization_contributor_rls.sql` | Aligns project contribution controls with direct and organization-level per-project grants; UI and RLS now share the contributor rule | Must be verified through CI and database homologation before production claim |
 
 ### Related work that remains separate
 
