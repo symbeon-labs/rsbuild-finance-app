@@ -24,7 +24,7 @@ function formatProjectCurrency(amountMinor: number, currency?: string | null) {
   }
 }
 
-export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
+export function ProjectPortfolioView() {
   const ctx = useProjectPortfolio();
   const {
     projects, loading, error,
@@ -54,6 +54,7 @@ export function ProjectPortfolioView({ canManage }: { canManage: boolean }) {
     updateTaskStatus, handleCreateDeliverable, handleCreateDependency,
     totalSprints, totalTasks, completedTasks, completionRate
   } = ctx;
+  const canManage = selectedProject?.can_contribute === true;
   return (
     <>
       {/* 1. CABEÇALHO DO PORTFÓLIO */}
