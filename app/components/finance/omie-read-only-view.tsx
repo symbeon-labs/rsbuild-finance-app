@@ -49,11 +49,13 @@ function statusClass(status: string): string {
 export function OmieReadOnlyView({
   organizationId,
   organizationSlug,
+  omieReadOnlyEnabled,
 }: {
   organizationId: string;
   organizationSlug: string;
+  omieReadOnlyEnabled?: boolean;
 }) {
-  const enabled = isOmieProductionReadOnlySlug(organizationSlug);
+  const enabled = omieReadOnlyEnabled ?? isOmieProductionReadOnlySlug(organizationSlug);
   const [connection, setConnection] = useState<ConnectionView | null>(null);
   const [connectionError, setConnectionError] = useState<LoadError | null>(null);
   const [connectionLoading, setConnectionLoading] = useState(enabled);

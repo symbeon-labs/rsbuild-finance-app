@@ -58,6 +58,19 @@ export async function resolveStoredOrgOmieCredentials(organizationId: string): P
   }
 }
 
+/** Só o status, sem descriptografar. Lança se a leitura falhar. */
+export async function hasActiveStoredOmieCredentials(organizationId: string): Promise<boolean> {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("organization_erp_credentials")
+    .select("status")
+    .eq("organization_id", organizationId)
+    .eq("provider", "omie")
+    .maybeSingle();
+  if (error) throw new Error("omie_credentials_status_lookup_failed");
+  return data?.status === "configured" || data?.status === "verified";
+}
+
 /**
  * Compatibilidade legada para conectores que ainda usam configuração por env.
  * Não usar em rotas multi-tenant novas; prefira resolveStoredOrgOmieCredentials.

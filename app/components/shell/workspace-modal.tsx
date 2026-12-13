@@ -8,13 +8,15 @@ import { getWorkspaceCapabilityAvailability, getCapabilityLicensingData, setCapa
 import { RelationshipsRegistry } from "@/app/components/relationships/relationships-registry";
 import { BankAccountsPanel } from "@/app/components/relationships/bank-accounts-panel";
 import { PendingCounterpartiesPanel } from "@/app/components/relationships/pending-counterparties";
+import { organizationWorkspaceKind, type OrganizationWorkspaceKind } from "@/lib/organization-slug";
 
-function getPresetIdentity(preset: OrganizationPreset) {
-  if (preset.id.endsWith("_qa")) return { label: "AMBIENTE QA", icon: "approval" as RsbuildIconName };
-  if (preset.id === "rsbuild") return { label: "HOLDING", icon: "control-tower" as RsbuildIconName };
-  if (preset.id === "hub_acai") return { label: "DISTRIBUIÇÃO", icon: "logistics" as RsbuildIconName };
-  return { label: "INDÚSTRIA", icon: "finance" as RsbuildIconName };
-}
+const WORKSPACE_KIND_PRESENTATION: Record<OrganizationWorkspaceKind, { label: string; icon: RsbuildIconName }> = {
+  qa: { label: "AMBIENTE QA", icon: "approval" },
+  holding: { label: "HOLDING", icon: "control-tower" },
+  distribution: { label: "DISTRIBUIÇÃO", icon: "logistics" },
+  industry: { label: "INDÚSTRIA", icon: "finance" },
+  company: { label: "EMPRESA", icon: "finance" }
+};
 
 interface WorkspaceModalProps {
   isOpen: boolean;
@@ -146,6 +148,9 @@ export function WorkspaceModal({
   }
 
   const currentPreset = ORGANIZATION_PRESETS.find((p) => p.id === selectedOrg);
+  const selectedOrganizationName = currentPreset?.name
+    ?? organizations.find((organization) => organization.slug === selectedOrg)?.name
+    ?? selectedOrg;
   const selectedEnvironment = selectedOrg.endsWith("_qa") ? "qa" : currentEnvironment;
 
   async function handleCapabilityAccessChange(capabilityKey: string, shouldGrant: boolean) {
@@ -480,7 +485,7 @@ export function WorkspaceModal({
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--green-text, #10B981)" }} />
                         <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--ink)", fontFamily: "var(--font-brand)", letterSpacing: "0.5px" }}>
-                          NÚCLEO: {currentPreset?.name ?? selectedOrg}
+                          NÚCLEO: {selectedOrganizationName}
                         </span>
                         <span style={{ fontSize: "12px", background: "rgba(16, 185, 129, 0.12)", color: "var(--green-text, #10B981)", padding: "2px 6px", borderRadius: "4px", fontWeight: 700 }}>
                           <RsbuildIcon name="guardian" size={11} tone="secondary" /> Acesso restrito
@@ -507,13 +512,23 @@ export function WorkspaceModal({
                     {showTenantSelector && (
                       <div style={{ marginTop: "10px", paddingTop: "10px", borderTop: "1px dashed var(--line)" }}>
                         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "8px" }}>
-                          {ORGANIZATION_PRESETS.filter((preset) => availableOrganizationSlugs.includes(preset.id)).map((preset) => {
-                            const isCurrent = selectedOrg === preset.id;
+                          {availableOrganizationSlugs.map((slug) => {
+                            const preset = ORGANIZATION_PRESETS.find((item) => item.id === slug);
+                            const organization = organizations.find((item) => item.slug === slug);
+                            const identity = WORKSPACE_KIND_PRESENTATION[organizationWorkspaceKind(slug)];
+                            const isCurrent = selectedOrg === slug;
                             return (
                               <button
-                                key={preset.id}
+                                key={slug}
                                 type="button"
-                                onClick={() => handleSelectPreset(preset)}
+                                onClick={() => {
+                                  if (preset) {
+                                    handleSelectPreset(preset);
+                                    return;
+                                  }
+                                  setSelectedOrg(slug as OrganizationId);
+                                  setTypedName(organization?.name ?? slug);
+                                }}
                                 style={{
                                   border: isCurrent ? "2px solid var(--rsbuild-terracotta)" : "1px solid var(--line)",
                                   background: isCurrent ? "var(--surface-raised, rgba(255,255,255,0.06))" : "transparent",
@@ -524,14 +539,14 @@ export function WorkspaceModal({
                                 }}
                               >
                                 <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta)", display: "block" }}>
-                                  <RsbuildIcon name={getPresetIdentity(preset).icon} size={15} tone="accent" />
-                                  {getPresetIdentity(preset).label}
+                                  <RsbuildIcon name={identity.icon} size={15} tone="accent" />
+                                  {identity.label}
                                 </span>
                                 <strong style={{ fontSize: "12px", color: "var(--ink)", display: "block", marginTop: "5px" }}>
-                                  {preset.name}
+                                  {preset?.name ?? organization?.name ?? slug}
                                 </strong>
                                 <span style={{ display: "block", fontSize: "12px", color: "var(--muted)", marginTop: "3px", lineHeight: 1.35 }}>
-                                  {preset.tagline}
+                                  {preset?.tagline ?? "Empresa vinculada à sua conta"}
                                 </span>
                               </button>
                             );

@@ -91,6 +91,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
         section={section}
         enabledModules={enabledModules}
         currentOrgId={currentOrgId}
+        omieReadOnlyEnabled={props.omieReadOnlyEnabled}
         showProjectPortfolio={canViewProjectPortfolio}
         onSelectModule={(mod) => {
           if (!modulesResolved || !enabledModules[mod]) return;
@@ -272,7 +273,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
             />
           )}
           {section === "integracao-omie" && (
-            <OmieReadOnlyView organizationId={organizationId} organizationSlug={organizationSlug} />
+            <OmieReadOnlyView organizationId={organizationId} organizationSlug={organizationSlug} omieReadOnlyEnabled={props.omieReadOnlyEnabled} />
           )}
           {section === "conciliacao" && (
             <ConciliacaoView

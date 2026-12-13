@@ -20,6 +20,8 @@ export type OperationalWorkspaceProps = {
   preferredTheme?: "sand" | "dark";
   holdingOrganizationId?: string | null;
   availableOrganizations?: { id: string; slug: string; name: string }[];
+  /** Quando omitido, a tela Omie segue o slug legado do Mundo do Sabor. */
+  omieReadOnlyEnabled?: boolean;
 };
 
 export const OPERATIONAL_NAV_SECTIONS: NavSection[] = [

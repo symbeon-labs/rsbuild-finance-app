@@ -1,6 +1,6 @@
 # Integração Omie — somente leitura
 
-Consulta de demonstração da conta Omie vinculada ao workspace operacional do Mundo do Sabor. A tela fica em Finanças → Integração Omie, apenas no workspace `mundo_sabor` (e no alias `mundo-do-sabor`). Outros tenants não disparam esta consulta de produção.
+Consulta somente leitura do Omie. A rota resolve a credencial só no cofre `organization_erp_credentials` da organização, inclusive no Mundo do Sabor. Não usa `OMIE_APP_KEY` nem `OMIE_APP_SECRET`. A tela fica em Finanças → Integração Omie no workspace `mundo_sabor` e em qualquer organização com credencial `configured` ou `verified`.
 
 A rota exige sessão, membership e capability `finance`. As credenciais são resolvidas exclusivamente pelo `organization_id` no cofre interno `organization_erp_credentials`; a rota não usa `OMIE_APP_KEY` ou `OMIE_APP_SECRET` globais. Se o registro não existir, estiver desabilitado ou não puder ser descriptografado, a consulta falha fechada e não chama o Omie.
 
@@ -14,7 +14,7 @@ O RSBUILD já possui armazenamento de credenciais por organização:
 - `status`, `last_verified_at`, `last_error` e `updated_by`: estado operacional e trilha de gestão.
 - RLS habilitado e acesso direto de `anon` e `authenticated` revogado; leitura e escrita passam pelas rotas server-side com validação de organização e papel.
 
-A chave de criptografia recomendada é `ERP_CREDENTIALS_ENCRYPTION_KEY`, configurada como segredo server-side na Vercel. O código legado aceita `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY` como fallback; para produção, manter uma chave dedicada e estável evita acoplar a criptografia à rotação das chaves do Supabase. Nunca expor essa chave em variáveis `NEXT_PUBLIC_*`.
+A chave de criptografia é `ERP_CREDENTIALS_ENCRYPTION_KEY`, segredo server-side na Vercel. Trocar essa chave invalida as credenciais já cifradas; elas precisam ser recadastradas. O código legado aceita `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY` como fallback; para produção, manter uma chave dedicada e estável evita acoplar a criptografia à rotação das chaves do Supabase. Nunca expor essa chave em variáveis `NEXT_PUBLIC_*`.
 
 As credenciais são configuradas em Governança & Identidade → Integrações ERP, por Owner/Admin da organização. A aplicação não precisa cadastrar uma variável Vercel para cada cliente. Cada workspace mantém seu vínculo e suas credenciais cifradas, quando o modelo de autorização do provedor exigir credenciais próprias. Se a Omie operar com uma aplicação central do integrador, a mesma app key/secret pode ser autorizada pela Omie para mais de uma conta; nesse cenário, o vínculo/consentimento e o identificador da conta continuam sendo específicos do workspace. Não presumir que cada cliente necessariamente recebe um par de chaves diferente.
 
