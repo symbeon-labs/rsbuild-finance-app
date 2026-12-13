@@ -15,7 +15,7 @@ import {
 import { modulesFromLicenses, toolsVisibleForContext, workspaceForTools, type LicenseRow } from "@/lib/rubi-execution/access";
 import { RUBI_TOOLS } from "@/lib/rubi-execution/catalog";
 import { runRubiTurn, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
-import { evaluateOrgExecution, resolveExecutionEnv } from "@/lib/rubi-execution/policy";
+import { evaluateOrgExecution, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
 import { JEV_DECISOR, resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
 import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
 
@@ -115,6 +115,7 @@ function executionStatus(grant: Awaited<ReturnType<typeof readRubiGrant>>, provi
 }
 
 async function auditWithSession(supabase: RubiUserDb, event: RubiAuditRecord) {
+  if (!RUBI_CLIENT_AUDIT_EVENTS.includes(event.eventType as typeof RUBI_CLIENT_AUDIT_EVENTS[number])) return;
   try {
     await supabase.rpc("record_rubi_tool_audit", {
       p_organization_id: event.organizationId,

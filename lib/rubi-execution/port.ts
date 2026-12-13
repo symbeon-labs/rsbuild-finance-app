@@ -29,6 +29,7 @@ export interface StoredProposal {
   args: Record<string, unknown>;
   payload: unknown;
   inputFingerprint: string;
+  payloadHash: string;
   approvalRoles: string[];
   expiresAt: string | null;
   requestedBy: string;
@@ -53,7 +54,7 @@ export interface RubiExecutionPort {
   applyClassification(payload: unknown): Promise<{ summary: string }>;
   applyDocuments(payload: unknown): Promise<{ summary: string }>;
   applySettlement(payload: unknown): Promise<{ summary: string; erpWrite: false }>;
-  currentFingerprint(toolName: string, args: Record<string, unknown>): Promise<string>;
+  currentPreview(toolName: string, args: Record<string, unknown>): Promise<WritePreview>;
   createProposal(input: {
     toolName: string;
     capability: string;
@@ -63,6 +64,7 @@ export interface RubiExecutionPort {
     payload: unknown;
     preview: Record<string, unknown>;
     fingerprint: string;
+    payloadHash: string;
     idempotencyKey: string;
     approvalRoles: string[];
     requestedBy: string;
@@ -73,6 +75,7 @@ export interface RubiExecutionPort {
     id: string;
     decision: "confirm" | "decline";
     fingerprint: string;
+    payloadHash: string;
     result: unknown;
     actorId: string;
   }): Promise<{ status: string; idempotent: boolean }>;

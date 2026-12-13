@@ -111,6 +111,7 @@ declare
   v_access_mode text;
   v_environments text[];
   v_roles text[];
+  v_existing public.agent_action_proposals%rowtype;
   v_id uuid;
 begin
   if v_actor is null then
@@ -169,12 +170,21 @@ begin
     raise exception 'insufficient_role' using errcode = '42501';
   end if;
 
-  select p.id into v_id
+  if p_payload_hash !~ '^[a-f0-9]{64}$' then
+    raise exception 'payload_hash_invalido' using errcode = '22023';
+  end if;
+
+  select * into v_existing
   from public.agent_action_proposals p
   where p.organization_id = p_organization_id
     and p.idempotency_key = p_idempotency_key;
-  if v_id is not null then
-    return v_id;
+  if found then
+    if v_existing.payload_hash is distinct from p_payload_hash
+       or v_existing.input_fingerprint is distinct from p_input_fingerprint
+       or v_existing.tool_name is distinct from p_tool_name then
+      raise exception 'proposta_divergente' using errcode = '22023';
+    end if;
+    return v_existing.id;
   end if;
 
   begin
@@ -190,11 +200,16 @@ begin
     returning id into v_id;
   exception
     when unique_violation then
-      select p.id into v_id
+      select * into v_existing
       from public.agent_action_proposals p
       where p.organization_id = p_organization_id
         and p.idempotency_key = p_idempotency_key;
-      return v_id;
+      if v_existing.payload_hash is distinct from p_payload_hash
+         or v_existing.input_fingerprint is distinct from p_input_fingerprint
+         or v_existing.tool_name is distinct from p_tool_name then
+        raise exception 'proposta_divergente' using errcode = '22023';
+      end if;
+      return v_existing.id;
   end;
 
   insert into public.audit_events (
@@ -213,6 +228,7 @@ create or replace function public.complete_rubi_action_proposal(
   p_proposal_id uuid,
   p_decision text,
   p_expected_fingerprint text,
+  p_expected_payload_hash text,
   p_result jsonb
 ) returns jsonb
 language plpgsql
@@ -276,7 +292,8 @@ begin
     return jsonb_build_object('status', 'rejected', 'idempotent', false);
   end if;
 
-  if p_expected_fingerprint is distinct from v_row.input_fingerprint then
+  if p_expected_fingerprint is distinct from v_row.input_fingerprint
+     or p_expected_payload_hash is distinct from v_row.payload_hash then
     raise exception 'fingerprint_mismatch' using errcode = '22023';
   end if;
 
@@ -321,11 +338,7 @@ begin
   if p_event_type not in (
     'rubi.tool.requested',
     'rubi.tool.rejected',
-    'rubi.tool.proposed',
-    'rubi.tool.confirmed',
-    'rubi.tool.executed',
-    'rubi.tool.failed',
-    'rubi.llm.usage'
+    'rubi.tool.failed'
   ) then
     raise exception 'evento_invalido' using errcode = '22023';
   end if;
@@ -357,14 +370,73 @@ begin
 end;
 $$;
 
+create or replace function public.record_rubi_llm_usage(
+  p_organization_id uuid,
+  p_tokens integer
+) returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_role text;
+  v_agent uuid;
+  v_status text;
+  v_expires timestamptz;
+begin
+  if v_actor is null then
+    raise exception 'unauthenticated' using errcode = '42501';
+  end if;
+  if p_tokens is null or p_tokens < 1 or p_tokens > 8192 then
+    raise exception 'tokens_invalidos' using errcode = '22023';
+  end if;
+
+  select m.role::text into v_role
+  from public.organization_memberships m
+  where m.organization_id = p_organization_id
+    and m.user_id = v_actor;
+  if v_role is null or v_role not in ('owner', 'admin', 'operator') then
+    raise exception 'insufficient_role' using errcode = '42501';
+  end if;
+
+  select g.status, g.expires_at into v_status, v_expires
+  from public.agent_organization_grants g
+  join public.agents a on a.id = g.agent_id
+  where g.organization_id = p_organization_id
+    and a.slug = 'rubi';
+  if v_status is distinct from 'active' or (v_expires is not null and v_expires <= now()) then
+    raise exception 'sem_grant' using errcode = '42501';
+  end if;
+
+  select id into v_agent from public.agents where slug = 'rubi';
+  insert into public.audit_events (
+    organization_id, actor_id, event_type, entity_type, entity_id, metadata, actor_kind, agent_id
+  ) values (
+    p_organization_id,
+    v_actor,
+    'rubi.llm.usage',
+    'rubi_tool',
+    'llm',
+    jsonb_build_object('tokens', p_tokens),
+    'user',
+    v_agent
+  );
+end;
+$$;
+
 revoke all on function public.create_rubi_action_proposal(uuid, text, text, text, text, jsonb, jsonb, text, text, text, text[], timestamptz) from public, anon;
-revoke all on function public.complete_rubi_action_proposal(uuid, text, text, jsonb) from public, anon;
+revoke all on function public.complete_rubi_action_proposal(uuid, text, text, text, jsonb) from public, anon;
 revoke all on function public.record_rubi_tool_audit(uuid, text, text, jsonb) from public, anon;
+revoke all on function public.record_rubi_llm_usage(uuid, integer) from public, anon;
 grant execute on function public.create_rubi_action_proposal(uuid, text, text, text, text, jsonb, jsonb, text, text, text, text[], timestamptz) to authenticated;
-grant execute on function public.complete_rubi_action_proposal(uuid, text, text, jsonb) to authenticated;
+grant execute on function public.complete_rubi_action_proposal(uuid, text, text, text, jsonb) to authenticated;
 grant execute on function public.record_rubi_tool_audit(uuid, text, text, jsonb) to authenticated;
+grant execute on function public.record_rubi_llm_usage(uuid, integer) to authenticated;
 
 comment on function public.create_rubi_action_proposal(uuid, text, text, text, text, jsonb, jsonb, text, text, text, text[], timestamptz) is
-  'Cria proposta HITL da Rubi com a sessão do usuário. Não grava o efeito de negócio.';
-comment on function public.complete_rubi_action_proposal(uuid, text, text, jsonb) is
-  'Confirma ou recusa uma proposta da Rubi. Operador não confirma lote de baixa.';
+  'Cria proposta HITL da Rubi. Reutiliza a chave só quando o hash do payload e a impressão coincidem.';
+comment on function public.complete_rubi_action_proposal(uuid, text, text, text, jsonb) is
+  'Confirma ou recusa uma proposta da Rubi. A confirmação exige a impressão e o hash gravados.';
+comment on function public.record_rubi_llm_usage(uuid, integer) is
+  'Registra o uso de tokens da Rubi. O valor fica entre 1 e 8192 e o metadado não vem do cliente.';

@@ -3,6 +3,7 @@ import type { FinancialRecord } from "../finance";
 import { matchFinancialTitlesWithRecords, type FinancialTitle } from "../reconciliation-engine";
 import { isValidNfeKey } from "../delivery";
 import { monthBounds } from "./fingerprint";
+import { acceptedUsageTokens } from "./policy";
 import {
   countDuplicateKeys,
   explainRecordMatch,
@@ -64,7 +65,7 @@ export function createRubiPort(db: RubiUserDb, organizationId: string): RubiExec
     applyClassification: (payload) => applyClassification(db, organizationId, payload),
     applyDocuments: async () => ({ summary: "Lista de cobrança registrada na proposta. Nenhum título foi alterado e nenhuma mensagem foi enviada." }),
     applySettlement: async () => ({ summary: "Lote preparado e registrado na proposta. Nenhuma escrita no ERP e nenhuma baixa foram feitas.", erpWrite: false as const }),
-    currentFingerprint: (toolName, args) => currentFingerprint(db, organizationId, toolName, args),
+    currentPreview: (toolName, args) => currentPreview(db, organizationId, toolName, args),
     createProposal: (input) => createProposal(db, organizationId, input),
     loadProposal: (id) => loadProposal(db, organizationId, id),
     completeProposal: (input) => completeProposal(db, input),
@@ -287,15 +288,15 @@ async function applyClassification(db: RubiUserDb, organizationId: string, paylo
   return { summary: `${applied} classificação(ões) gravada(s) na organização da sessão.` };
 }
 
-async function currentFingerprint(db: RubiUserDb, organizationId: string, toolName: string, args: Record<string, unknown>): Promise<string> {
+async function currentPreview(db: RubiUserDb, organizationId: string, toolName: string, args: Record<string, unknown>): Promise<WritePreview> {
   if (toolName === "sugerir_classificacao_lancamentos") {
-    return (await previewClassification(db, organizationId, String(args.month), numberArg(args.limit, 20))).fingerprint;
+    return previewClassification(db, organizationId, String(args.month), numberArg(args.limit, 20));
   }
   if (toolName === "gerar_lista_cobranca_documentos") {
-    return (await previewDocuments(db, organizationId, numberArg(args.limit, 20))).fingerprint;
+    return previewDocuments(db, organizationId, numberArg(args.limit, 20));
   }
   if (toolName === "preparar_lote_baixa") {
-    return (await previewSettlement(db, organizationId, String(args.month))).fingerprint;
+    return previewSettlement(db, organizationId, String(args.month));
   }
   throw new Error("ferramenta_sem_impressao");
 }
@@ -310,7 +311,7 @@ async function createProposal(db: RubiUserDb, organizationId: string, input: Par
     p_payload: { args: input.args, payload: input.payload },
     p_preview: input.preview,
     p_idempotency_key: input.idempotencyKey,
-    p_payload_hash: input.fingerprint,
+    p_payload_hash: input.payloadHash,
     p_input_fingerprint: input.fingerprint,
     p_approval_roles: input.approvalRoles,
     p_expires_at: input.expiresAt
@@ -322,7 +323,7 @@ async function createProposal(db: RubiUserDb, organizationId: string, input: Par
 async function loadProposal(db: RubiUserDb, organizationId: string, id: string): Promise<StoredProposal | null> {
   const result = await db
     .from("agent_action_proposals")
-    .select("id, organization_id, tool_name, capability, status, payload, input_fingerprint, approval_roles, expires_at, requested_by, execution_result")
+    .select("id, organization_id, tool_name, capability, status, payload, input_fingerprint, payload_hash, approval_roles, expires_at, requested_by, execution_result")
     .eq("organization_id", organizationId)
     .eq("id", id)
     .limit(1);
@@ -339,6 +340,7 @@ async function loadProposal(db: RubiUserDb, organizationId: string, id: string):
     args: isRecord(stored.args) ? stored.args : {},
     payload: stored.payload ?? {},
     inputFingerprint: String(row.input_fingerprint ?? ""),
+    payloadHash: String(row.payload_hash ?? ""),
     approvalRoles: Array.isArray(row.approval_roles) ? row.approval_roles.map(String) : [],
     expiresAt: row.expires_at ? String(row.expires_at) : null,
     requestedBy: String(row.requested_by ?? ""),
@@ -351,6 +353,7 @@ async function completeProposal(db: RubiUserDb, input: Parameters<RubiExecutionP
     p_proposal_id: input.id,
     p_decision: input.decision,
     p_expected_fingerprint: input.fingerprint,
+    p_expected_payload_hash: input.payloadHash,
     p_result: input.result ?? {}
   });
   if (result.error || !isRecord(result.data)) throw new Error(result.error?.message || "proposta_nao_concluida");
@@ -370,17 +373,17 @@ async function tokensUsedToday(db: RubiUserDb, organizationId: string): Promise<
     .eq("event_type", "rubi.llm.usage")
     .gte("occurred_at", start.toISOString())
     .limit(500);
-  if (result.error) return 0;
-  return ((result.data ?? []) as Array<{ metadata?: { tokens?: number } }>)
-    .reduce((sum, row) => sum + (typeof row.metadata?.tokens === "number" ? row.metadata.tokens : 0), 0);
+  if (result.error) throw new Error("leitura_limite");
+  return ((result.data ?? []) as Array<{ metadata?: { tokens?: unknown } }>)
+    .reduce((sum, row) => sum + acceptedUsageTokens(row.metadata?.tokens), 0);
 }
 
 async function recordTokens(db: RubiUserDb, organizationId: string, tokens: number): Promise<void> {
-  await db.rpc("record_rubi_tool_audit", {
+  const accepted = acceptedUsageTokens(tokens);
+  if (!accepted) return;
+  await db.rpc("record_rubi_llm_usage", {
     p_organization_id: organizationId,
-    p_event_type: "rubi.llm.usage",
-    p_tool_name: "llm",
-    p_metadata: { tokens }
+    p_tokens: accepted
   });
 }
 

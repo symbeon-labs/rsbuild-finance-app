@@ -5,7 +5,8 @@ import test from "node:test";
 import type { RubiWorkspaceContext } from "../lib/rubi-context";
 import { RUBI_CAPABILITIES } from "../lib/rubi-execution/catalog";
 import { confirmRubiProposal, runRubiTurn, type RubiAuditRecord } from "../lib/rubi-execution/engine";
-import type { RubiExecutionEnv, RubiOrgGrant } from "../lib/rubi-execution/policy";
+import { hashPayload } from "../lib/rubi-execution/fingerprint";
+import { acceptedUsageTokens, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
 import type { RubiExecutionPort, StoredProposal, WritePreview } from "../lib/rubi-execution/port";
 import { consultJevDecisor, type ProviderSpec } from "../lib/rubi-execution/providers";
 
@@ -52,6 +53,7 @@ function preview(fingerprint = "fp-1"): WritePreview {
 
 function fakePort(overrides: Partial<RubiExecutionPort> = {}) {
   const calls: string[] = [];
+  let stored: import("../lib/rubi-execution/port").StoredProposal | null = null;
   const mark = (name: string) => {
     calls.push(name);
   };
@@ -73,9 +75,27 @@ function fakePort(overrides: Partial<RubiExecutionPort> = {}) {
     applyClassification: async () => { mark("applyClassification"); return { summary: "classificado" }; },
     applyDocuments: async () => { mark("applyDocuments"); return { summary: "lista registrada" }; },
     applySettlement: async () => { mark("applySettlement"); return { summary: "lote registrado", erpWrite: false }; },
-    currentFingerprint: async () => { mark("currentFingerprint"); return "fp-lote"; },
-    createProposal: async () => { mark("createProposal"); return { id: "44444444-4444-4444-8444-444444444444", reused: false }; },
-    loadProposal: async () => { mark("loadProposal"); return null; },
+    currentPreview: async () => { mark("currentPreview"); return preview("fp-lote"); },
+    createProposal: async (input) => {
+      mark("createProposal");
+      stored = {
+        id: "44444444-4444-4444-8444-444444444444",
+        organizationId: ORG,
+        toolName: input.toolName,
+        capability: input.capability,
+        status: "pending",
+        args: input.args,
+        payload: input.payload,
+        inputFingerprint: input.fingerprint,
+        payloadHash: input.payloadHash,
+        approvalRoles: input.approvalRoles,
+        expiresAt: input.expiresAt,
+        requestedBy: input.requestedBy,
+        executionResult: null
+      };
+      return { id: stored.id, reused: false };
+    },
+    loadProposal: async () => { mark("loadProposal"); return stored; },
     completeProposal: async () => { mark("completeProposal"); return { status: "executed", idempotent: false }; },
     tokensUsedToday: async () => { mark("tokensUsedToday"); return 0; },
     recordTokens: async () => { mark("recordTokens"); },
@@ -104,7 +124,7 @@ async function turn(input: {
   env?: RubiExecutionEnv;
   provider?: ProviderSpec | null;
   port?: RubiExecutionPort;
-  tokens?: number;
+  tokens?: number | "erro";
   fetchImpl?: typeof fetch;
 }) {
   const audits: RubiAuditRecord[] = [];
@@ -123,7 +143,13 @@ async function turn(input: {
     grant: input.grant === undefined ? grant() : input.grant,
     env: input.env ?? env(),
     provider: input.provider === undefined ? gemini() : input.provider,
-    port: { ...fake.port, tokensUsedToday: async () => input.tokens ?? 0 },
+    port: {
+      ...fake.port,
+      tokensUsedToday: async () => {
+        if (input.tokens === "erro") throw new Error("leitura_limite");
+        return input.tokens ?? 0;
+      }
+    },
     audit: (event) => { audits.push(event); },
     fetchImpl,
     system: "teste"
@@ -179,6 +205,7 @@ test("operador não confirma lote de baixa", async () => {
     args: { month: "2026-06" },
     payload: {},
     inputFingerprint: "fp-lote",
+    payloadHash: hashPayload({}),
     approvalRoles: ["owner", "admin", "operator"],
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
     requestedBy: "55555555-5555-4555-8555-555555555555",
@@ -197,7 +224,9 @@ test("operador não confirma lote de baixa", async () => {
 });
 
 test("confirmação recusa quando a impressão dos dados mudou", async () => {
-  const { port, calls } = fakePort({ currentFingerprint: async () => "fp-nova" });
+  const { port, calls } = fakePort({
+    currentPreview: async () => ({ fingerprint: "fp-nova", summary: "mudou", preview: {}, payload: {} })
+  });
   const result = await confirmRubiProposal({
     proposal: {
       id: "44444444-4444-4444-8444-444444444444",
@@ -208,6 +237,7 @@ test("confirmação recusa quando a impressão dos dados mudou", async () => {
       args: { month: "2026-06" },
       payload: {},
       inputFingerprint: "fp-lote",
+      payloadHash: hashPayload({}),
       approvalRoles: ["owner", "admin"],
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
       requestedBy: ORG,
@@ -235,6 +265,7 @@ test("segunda confirmação de proposta já executada não aplica de novo", asyn
       args: { month: "2026-06" },
       payload: {},
       inputFingerprint: "fp-lote",
+      payloadHash: hashPayload({}),
       approvalRoles: ["owner", "admin"],
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
       requestedBy: ORG,
@@ -356,6 +387,86 @@ test("JEV não chama rede", () => {
   });
 });
 
+test("confirmação não aplica payload diferente do que a impressão revisou", async () => {
+  const reviewed = { pairs: [{ titleId: "a", recordId: "b" }] };
+  const { port, calls } = fakePort({
+    currentPreview: async () => ({ fingerprint: "fp-lote", summary: "outra prévia", preview: {}, payload: { pairs: [] } })
+  });
+  const result = await confirmRubiProposal({
+    proposal: {
+      id: "44444444-4444-4444-8444-444444444444",
+      organizationId: ORG,
+      toolName: "preparar_lote_baixa",
+      capability: "build_batch_settlement",
+      status: "pending",
+      args: { month: "2026-06" },
+      payload: reviewed,
+      inputFingerprint: "fp-lote",
+      payloadHash: hashPayload(reviewed),
+      approvalRoles: ["owner", "admin"],
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      requestedBy: ORG,
+      executionResult: null
+    },
+    decision: "confirm",
+    session: { organizationId: ORG, userId: ORG, role: "owner" },
+    port,
+    audit: () => undefined
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.error, "dados_alterados");
+  assert.equal(calls.includes("applySettlement"), false);
+});
+
+test("confirmação aplica a prévia recalculada quando o hash coincide", async () => {
+  const reviewed = { pairs: [{ titleId: "a", recordId: "b" }] };
+  let applied: unknown;
+  const { port } = fakePort({
+    currentPreview: async () => ({ fingerprint: "fp-lote", summary: "igual", preview: {}, payload: reviewed }),
+    applySettlement: async (payload) => {
+      applied = payload;
+      return { summary: "lote registrado", erpWrite: false };
+    }
+  });
+  const result = await confirmRubiProposal({
+    proposal: {
+      id: "44444444-4444-4444-8444-444444444444",
+      organizationId: ORG,
+      toolName: "preparar_lote_baixa",
+      capability: "build_batch_settlement",
+      status: "pending",
+      args: { month: "2026-06" },
+      payload: reviewed,
+      inputFingerprint: "fp-lote",
+      payloadHash: hashPayload(reviewed),
+      approvalRoles: ["owner", "admin"],
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      requestedBy: ORG,
+      executionResult: null
+    },
+    decision: "confirm",
+    session: { organizationId: ORG, userId: ORG, role: "owner" },
+    port,
+    audit: () => undefined
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(applied, reviewed);
+});
+
+test("o medidor ignora tokens negativos ou fora da faixa e falha fechado se a leitura cai", async () => {
+  assert.equal(acceptedUsageTokens(-100), 0);
+  assert.equal(acceptedUsageTokens(8193), 0);
+  assert.equal(acceptedUsageTokens(12), 12);
+  let fetches = 0;
+  const fetchImpl: typeof fetch = async () => {
+    fetches += 1;
+    return new Response("{}", { status: 200 });
+  };
+  const { result } = await turn({ tokens: "erro", fetchImpl });
+  assert.equal(fetches, 0);
+  assert.equal(result.executionReason, "limite_indisponivel");
+});
+
 test("port e rotas não usam service role, Omie nem a rota de decisão de conciliação", () => {
   const files = [
     "lib/rubi-execution/supabase-port.ts",
@@ -367,4 +478,10 @@ test("port e rotas não usam service role, Omie nem a rota de decisão de concil
     const source = fs.readFileSync(path.join(ROOT, file), "utf8");
     assert.equal(forbidden.test(source), false, file);
   }
+  const migration = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261215000000_rubi_task_execution.sql"), "utf8");
+  const auditFunction = migration.split("create or replace function public.record_rubi_tool_audit")[1]?.split("create or replace function public.record_rubi_llm_usage")[0] ?? "";
+  assert.equal(auditFunction.includes("rubi.llm.usage"), false);
+  assert.equal(auditFunction.includes("rubi.tool.executed"), false);
+  assert.equal(migration.includes("proposta_divergente"), true);
+  assert.equal(migration.includes("tokens_invalidos"), true);
 });

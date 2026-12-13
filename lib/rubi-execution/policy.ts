@@ -23,6 +23,13 @@ export type ExecutionGate =
   | { enabled: false; capabilities: string[]; dailyTokenBudget: number; reason: string };
 
 const TRUE_VALUES = new Set(["1", "true", "on", "yes"]);
+export const RUBI_USAGE_TOKEN_MAX = 8192;
+export const RUBI_CLIENT_AUDIT_EVENTS = ["rubi.tool.requested", "rubi.tool.rejected", "rubi.tool.failed"] as const;
+
+export function acceptedUsageTokens(value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > RUBI_USAGE_TOKEN_MAX) return 0;
+  return value;
+}
 
 export function resolveExecutionEnv(env: Record<string, string | undefined>): RubiExecutionEnv {
   return {

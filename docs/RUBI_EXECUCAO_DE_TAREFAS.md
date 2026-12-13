@@ -13,8 +13,8 @@ O canal continua em `POST /api/rubi/assist`. A allowlist de e-mail de `canAccess
 3. Com provedor, a Rubi só oferece ferramentas quando o kill switch global está desligado, existe grant ativo e não expirado do agente `rubi` para a organização da sessão, o ambiente do slug está em `entitled_environments`, produção está em modo `contractual`, a skill do catálogo está visível para os módulos licenciados e a capacidade está no grant.
 4. Gemini é o único provedor com function calling (`generateContent` + `functionDeclarations`). Groq e OpenRouter seguem só texto.
 5. Leitura executa na hora, com o cliente Supabase da sessão e `organization_id` da membership. Não há service role.
-6. Escrita cria uma linha em `agent_action_proposals`. A confirmação em `POST /api/rubi/proposals/:id` revalida papel, organização, expiração e a impressão dos dados. Se os dados mudaram, nada é aplicado.
-7. Cada chamada pedida, recusada, proposta, confirmada, executada ou falha vai para `audit_events` pela função `record_rubi_tool_audit`, com parâmetros redigidos. O uso de tokens do dia entra como `rubi.llm.usage`.
+6. Escrita cria uma linha em `agent_action_proposals`. A chave de idempotência só reaproveita a linha quando a ferramenta, a impressão e o hash do payload são os mesmos. A confirmação em `POST /api/rubi/proposals/:id` recalcula a prévia e só aplica esse resultado se o hash e a impressão coincidirem com o que foi guardado. Se os dados mudaram, nada é aplicado.
+7. Chamadas pedidas, recusadas ou falhas vão para `audit_events` por `record_rubi_tool_audit`, com parâmetros redigidos. Proposta, confirmação e execução são gravadas pelas funções da proposta, não por essa RPC. O uso de tokens entra só por `record_rubi_llm_usage`: papel owner, admin ou operator, grant ativo, inteiro de 1 a 8192, e o metadado é montado no banco. Leitura do medidor que falha pausa as ferramentas em vez de seguir sem teto.
 
 O motor JEV (`TypeSafe`, modelo `jev-1.14.0`, contrato `state+questions`) é um ponto de extensão. `consultJevDecisor` devolve `jev_not_configured` e não faz chamada de rede.
 

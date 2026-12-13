@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import { canAccessRubiAdvancedChannel } from "@/lib/rubi-context";
 import { confirmRubiProposal, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
+import { RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
 import { createRubiPort, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +74,7 @@ export async function POST(
 }
 
 async function audit(db: RubiUserDb, event: RubiAuditRecord) {
+  if (!RUBI_CLIENT_AUDIT_EVENTS.includes(event.eventType as typeof RUBI_CLIENT_AUDIT_EVENTS[number])) return;
   try {
     await db.rpc("record_rubi_tool_audit", {
       p_organization_id: event.organizationId,

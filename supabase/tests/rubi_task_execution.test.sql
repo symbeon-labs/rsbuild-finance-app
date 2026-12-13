@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(30);
+select plan(41);
 
 select ok(
   exists (select 1 from public.agents where slug = 'rubi'),
@@ -55,7 +55,7 @@ select ok(
   'authenticated can create a rubi proposal through the function'
 );
 select ok(
-  has_function_privilege('authenticated', 'public.complete_rubi_action_proposal(uuid,text,text,jsonb)', 'EXECUTE'),
+  has_function_privilege('authenticated', 'public.complete_rubi_action_proposal(uuid,text,text,text,jsonb)', 'EXECUTE'),
   'authenticated can complete a rubi proposal through the function'
 );
 select ok(
@@ -67,18 +67,47 @@ select ok(
   'anon cannot create a rubi proposal'
 );
 select ok(
-  not has_function_privilege('anon', 'public.complete_rubi_action_proposal(uuid,text,text,jsonb)', 'EXECUTE'),
+  not has_function_privilege('anon', 'public.complete_rubi_action_proposal(uuid,text,text,text,jsonb)', 'EXECUTE'),
   'anon cannot complete a rubi proposal'
 );
 select ok(
   not has_function_privilege('anon', 'public.record_rubi_tool_audit(uuid,text,text,jsonb)', 'EXECUTE'),
   'anon cannot record rubi audit'
 );
+select ok(
+  (select prosecdef from pg_proc where proname = 'record_rubi_llm_usage'),
+  'record_rubi_llm_usage is security definer'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.record_rubi_llm_usage(uuid,integer)', 'EXECUTE'),
+  'authenticated can record rubi token usage through the function'
+);
+select ok(
+  not has_function_privilege('anon', 'public.record_rubi_llm_usage(uuid,integer)', 'EXECUTE'),
+  'anon cannot record rubi token usage'
+);
+select ok(
+  (select pg_get_functiondef(oid) not like '%rubi.llm.usage%'
+     and pg_get_functiondef(oid) not like '%rubi.tool.executed%'
+   from pg_proc where proname = 'record_rubi_tool_audit'),
+  'generic audit cannot write the token meter or execution events'
+);
+select ok(
+  (select pg_get_functiondef(oid) like '%proposta_divergente%'
+   from pg_proc where proname = 'create_rubi_action_proposal'),
+  'proposal reuse rejects a different payload hash'
+);
+select ok(
+  (select pg_get_functiondef(oid) like '%tokens_invalidos%'
+   from pg_proc where proname = 'record_rubi_llm_usage'),
+  'token usage rejects values outside 1..8192'
+);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
   ('f1111111-1111-4111-8111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rubi-owner@test.invalid', '', now(), now(), now()),
-  ('f1212121-1212-4212-8212-121212121212', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rubi-operator@test.invalid', '', now(), now(), now())
+  ('f1212121-1212-4212-8212-121212121212', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rubi-operator@test.invalid', '', now(), now(), now()),
+  ('f1313131-1313-4313-8313-131313131313', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rubi-viewer@test.invalid', '', now(), now(), now())
 on conflict (id) do nothing;
 
 insert into public.organizations (id, legal_name, display_name, slug)
@@ -91,6 +120,7 @@ insert into public.organization_memberships (organization_id, user_id, role)
 values
   ('f3333333-3333-4333-8333-333333333333', 'f1111111-1111-4111-8111-111111111111', 'owner'::public.rsbuild_member_role),
   ('f3333333-3333-4333-8333-333333333333', 'f1212121-1212-4212-8212-121212121212', 'operator'::public.rsbuild_member_role),
+  ('f3333333-3333-4333-8333-333333333333', 'f1313131-1313-4313-8313-131313131313', 'viewer'::public.rsbuild_member_role),
   ('f3434343-3434-4343-8343-343434343434', 'f1111111-1111-4111-8111-111111111111', 'owner'::public.rsbuild_member_role)
 on conflict do nothing;
 
@@ -104,7 +134,7 @@ on conflict (agent_id, organization_id) do nothing;
 
 insert into public.agent_action_proposals (
   id, agent_id, organization_id, action_type, title, summary, payload, status,
-  tool_name, capability, approval_roles, input_fingerprint, expires_at, requested_by
+  tool_name, capability, approval_roles, input_fingerprint, payload_hash, expires_at, requested_by
 )
 select
   'f5555555-5555-4555-8555-555555555555',
@@ -119,6 +149,7 @@ select
   'build_batch_settlement',
   array['owner', 'admin']::text[],
   'fp-lote',
+  repeat('ab', 32),
   now() + interval '1 day',
   'f1111111-1111-4111-8111-111111111111'
 from public.agents a
@@ -132,6 +163,7 @@ select throws_ok(
       'f5555555-5555-4555-8555-555555555555',
       'confirm',
       'fp-lote',
+      repeat('ab', 32),
       '{}'::jsonb
     )$$,
   '42501',
@@ -146,6 +178,7 @@ select is(
     'f5555555-5555-4555-8555-555555555555',
     'confirm',
     'fp-lote',
+    repeat('ab', 32),
     '{"erpWrite":false}'::jsonb
   ))->>'status',
   'executed',
@@ -157,6 +190,7 @@ select is(
     'f5555555-5555-4555-8555-555555555555',
     'confirm',
     'fp-lote',
+    repeat('ab', 32),
     '{"erpWrite":false}'::jsonb
   ))->>'idempotent',
   'true',
@@ -194,6 +228,69 @@ select throws_ok(
   '42501',
   null,
   'create fails without an active rubi grant'
+);
+
+select set_config('request.jwt.claim.sub', 'f1313131-1313-4313-8313-131313131313', true);
+select throws_ok(
+  $$select public.record_rubi_llm_usage('f3333333-3333-4333-8333-333333333333', 10)$$,
+  '42501',
+  null,
+  'viewer cannot write the token meter'
+);
+
+select set_config('request.jwt.claim.sub', 'f1111111-1111-4111-8111-111111111111', true);
+select throws_ok(
+  $$select public.record_rubi_llm_usage('f3333333-3333-4333-8333-333333333333', -1)$$,
+  '22023',
+  null,
+  'negative token counts are rejected'
+);
+select throws_ok(
+  $$select public.record_rubi_tool_audit(
+      'f3333333-3333-4333-8333-333333333333',
+      'rubi.llm.usage',
+      'llm',
+      '{"tokens":-1}'::jsonb
+    )$$,
+  '22023',
+  null,
+  'generic audit rejects token meter events'
+);
+select ok(
+  public.create_rubi_action_proposal(
+    'f3333333-3333-4333-8333-333333333333',
+    'preparar_lote_baixa',
+    'build_batch_settlement',
+    'Lote',
+    'Resumo',
+    '{"pairs":[]}'::jsonb,
+    '{}'::jsonb,
+    'chave-idem-rubi',
+    repeat('ab', 32),
+    'fp-1',
+    array['owner', 'admin']::text[],
+    now() + interval '1 day'
+  ) is not null,
+  'owner creates a rubi proposal'
+);
+select throws_ok(
+  $$select public.create_rubi_action_proposal(
+      'f3333333-3333-4333-8333-333333333333',
+      'preparar_lote_baixa',
+      'build_batch_settlement',
+      'Lote',
+      'Resumo',
+      '{"pairs":[{"titleId":"atacante"}]}'::jsonb,
+      '{}'::jsonb,
+      'chave-idem-rubi',
+      repeat('cd', 32),
+      'fp-1',
+      array['owner', 'admin']::text[],
+      now() + interval '1 day'
+    )$$,
+  '22023',
+  null,
+  'the same idempotency key does not reuse a different payload'
 );
 
 select finish();

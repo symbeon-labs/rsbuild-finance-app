@@ -1,6 +1,6 @@
 import { buildLocalRubiAssistReply, type RubiWorkspaceContext } from "../rubi-context";
 import { findRubiTool, type RubiToolDefinition } from "./catalog";
-import { fingerprintParts, sha256 } from "./fingerprint";
+import { fingerprintParts, hashPayload, sha256 } from "./fingerprint";
 import { canConfirmRubiWrite, canProposeRubiWrite, evaluateOrgExecution, type RubiExecutionEnv, type RubiOrgGrant } from "./policy";
 import type { RubiExecutionPort, StoredProposal } from "./port";
 import { generateProviderTurn, resolveFreeLlmProvider, type ConversationTurn, type ProviderSpec, type ToolCall } from "./providers";
@@ -106,7 +106,23 @@ export async function runRubiTurn(input: {
   });
   const tools = gate.enabled ? toolsVisibleForContext(input.context, gate.capabilities) : [];
   const offerTools = gate.enabled && input.provider.supportsTools && tools.length > 0;
-  const spent = offerTools ? await input.port.tokensUsedToday() : 0;
+  let spent = 0;
+  if (offerTools) {
+    try {
+      spent = await input.port.tokensUsedToday();
+    } catch {
+      return {
+        ...base,
+        mode: "local_context",
+        provider: input.provider.provider,
+        model: input.provider.model,
+        reply: "Não foi possível verificar o limite diário da Rubi. A execução de ferramentas fica pausada até a leitura da auditoria voltar.",
+        executionEnabled: true,
+        executionReason: "limite_indisponivel",
+        aiConfigured: true
+      };
+    }
+  }
   if (offerTools && spent >= gate.dailyTokenBudget) {
     return {
       ...base,
@@ -236,7 +252,8 @@ async function handleCall(input: {
       return { summary: "Proposta recusada.", trace: { name: tool.name, status: "rejeitada", summary: "Este papel não pode propor essa escrita." } };
     }
     const preview = result.preview;
-    const idempotencyKey = sha256([input.session.organizationId, tool.name, preview.fingerprint, JSON.stringify(parsed.data)].join("|"));
+    const payloadHash = hashPayload(preview.payload);
+    const idempotencyKey = sha256([input.session.organizationId, tool.name, preview.fingerprint, payloadHash, JSON.stringify(parsed.data)].join("|"));
     const created = await input.port.createProposal({
       toolName: tool.name,
       capability: tool.capability,
@@ -246,13 +263,23 @@ async function handleCall(input: {
       payload: preview.payload,
       preview: preview.preview,
       fingerprint: preview.fingerprint,
+      payloadHash,
       idempotencyKey,
       approvalRoles: tool.approvalRoles,
       requestedBy: input.session.userId,
       expiresAt: new Date(input.now.getTime() + PROPOSAL_TTL_MS).toISOString()
     });
+    const stored = await input.port.loadProposal(created.id);
+    if (!stored
+      || stored.toolName !== tool.name
+      || stored.status !== "pending"
+      || stored.inputFingerprint !== preview.fingerprint
+      || stored.payloadHash !== payloadHash
+      || hashPayload(stored.payload) !== payloadHash) {
+      throw new Error("proposta_divergente");
+    }
     input.proposals.push({
-      id: created.id,
+      id: stored.id,
       toolName: tool.name,
       title: proposalTitle(tool.name),
       summary: preview.summary,
@@ -305,24 +332,27 @@ export async function confirmRubiProposal(input: {
       id: input.proposal.id,
       decision: "decline",
       fingerprint: input.proposal.inputFingerprint,
+      payloadHash: input.proposal.payloadHash,
       result: { declined: true },
       actorId: input.session.userId
     });
     await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "recusada"));
     return { ok: true, status: "rejected", summary: "Proposta recusada. Nada foi gravado.", idempotent: false };
   }
-  const current = await input.port.currentFingerprint(tool.name, input.proposal.args);
-  if (current !== input.proposal.inputFingerprint) {
+  const fresh = await input.port.currentPreview(tool.name, input.proposal.args);
+  const freshHash = hashPayload(fresh.payload);
+  if (fresh.fingerprint !== input.proposal.inputFingerprint || freshHash !== input.proposal.payloadHash || freshHash !== hashPayload(input.proposal.payload)) {
     await input.audit(eventOf(input.session, "rubi.tool.failed", tool.name, {}, "dados_alterados"));
     return { ok: false, error: "dados_alterados" };
   }
   await input.audit(eventOf(input.session, "rubi.tool.confirmed", tool.name, {}, input.proposal.id));
   try {
-    const applied = await applyConfirmed(tool.name, input.proposal.payload, input.port);
+    const applied = await applyConfirmed(tool.name, fresh.payload, input.port);
     const completed = await input.port.completeProposal({
       id: input.proposal.id,
       decision: "confirm",
-      fingerprint: current,
+      fingerprint: fresh.fingerprint,
+      payloadHash: freshHash,
       result: { summary: applied.summary, erpWrite: false },
       actorId: input.session.userId
     });
