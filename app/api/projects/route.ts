@@ -120,8 +120,7 @@ export async function GET(request: Request) {
     ...project,
     can_contribute: canContributeToProject({
       organizationRole: rsbuildMembership.role,
-      directAccessLevel: directProjectAccess.get(project.id),
-      organizationAccessLevel: organizationProjectAccess.get(project.id)
+      directAccessLevel: directProjectAccess.get(project.id)
     }),
     project_sprints: [...(project.project_sprints ?? [])]
       .sort((a: any, b: any) => a.sort_order - b.sort_order || a.sprint_number - b.sprint_number)
