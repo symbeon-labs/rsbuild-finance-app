@@ -54,7 +54,7 @@ export function ProjectPortfolioView() {
     updateTaskStatus, handleCreateDeliverable, handleCreateDependency,
     totalSprints, totalTasks, completedTasks, completionRate
   } = ctx;
-  const canManage = selectedProject?.can_contribute === true;
+  const canContribute = selectedProject?.can_contribute === true;
   return (
     <>
       {/* 1. CABEÇALHO DO PORTFÓLIO */}
@@ -237,7 +237,7 @@ export function ProjectPortfolioView() {
                       </p>
                     </div>
 
-                    {canManage && (
+                    {canContribute && (
                       <button
                         className="primary-button"
                         type="button"
@@ -299,7 +299,7 @@ export function ProjectPortfolioView() {
                     </div>
                   )}
 
-                  {canManage && creatingSprintFor === selectedProject.id && (
+                  {canContribute && creatingSprintFor === selectedProject.id && (
                     <form className="panel" onSubmit={handleCreateSprint} style={{ display: "grid", gap: 10, margin: "16px 0" }}>
                       <h3>Nova sprint</h3>
                       <input required maxLength={140} value={sprintTitle} onChange={(event) => setSprintTitle(event.target.value)} placeholder="Nome da sprint" />
@@ -529,7 +529,7 @@ export function ProjectPortfolioView() {
                       </div>
 
                       {/* 5. PAINEL DE INSPEÇÃO DA SPRINT SELECIONADA */}
-                      <SprintDetailPanel ctx={ctx} canManage={canManage} project={selectedProject} />
+                      <SprintDetailPanel ctx={ctx} canContribute={canContribute} project={selectedProject} />
                     </>
                   )}
                 </section>
@@ -565,14 +565,14 @@ export function ProjectPortfolioView() {
                     <h3>Insumos Críticos & Dependências ({selectedProject.project_dependencies.length})</h3>
                     <p>Entradas externas, arquivos bancários e acessos que condicionam a evolução do projeto.</p>
                   </div>
-                  {canManage && (
+                  {canContribute && (
                     <button className="text-button" type="button" onClick={() => setShowDependencyForm((v) => !v)}>
                       ＋ Registrar Insumo
                     </button>
                   )}
                 </div>
 
-                {canManage && showDependencyForm && (
+                {canContribute && showDependencyForm && (
                   <form onSubmit={handleCreateDependency} style={{ display: "grid", gap: 8, margin: "12px 0", padding: 14, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 8 }}>
                     <input required maxLength={180} value={dependencyTitle} onChange={(event) => setDependencyTitle(event.target.value)} placeholder="Insumo, acesso ou decisão necessária" />
                     <textarea maxLength={3000} value={dependencyDescription} onChange={(event) => setDependencyDescription(event.target.value)} placeholder="Descrição e impacto no cronograma" rows={2} />
@@ -613,7 +613,7 @@ export function ProjectPortfolioView() {
                           <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta)", background: "var(--rsbuild-terracotta-soft)", padding: "1px 6px", borderRadius: "4px" }}>
                             {dependencyTypeLabels[dependency.dependency_type] || dependency.dependency_type}
                           </span>
-                          {canManage ? (
+                          {canContribute ? (
                             <select
                               aria-label={`Status do insumo ${dependency.title}`}
                               value={dependency.status}
