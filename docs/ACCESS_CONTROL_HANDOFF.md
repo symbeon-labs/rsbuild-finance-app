@@ -61,7 +61,7 @@ Project collaboration is scoped through:
 | `viewer` | Yes | No |
 | `contributor` | Yes | Yes |
 
-A direct user grant is restricted to the project. It does not create an organization membership, elevate the user's tenant role, grant access to another project, or grant client production access. The B2B organization-grant path remains disabled until a safe client-facing projection exists.
+A direct user grant is restricted to the project. It does not create an organization membership, elevate the user's tenant role, grant access to another project, or grant client production access. The B2B organization-grant path must not be used for client/collaboration projects until a safe client-facing projection exists. The current administrative API still accepts organization targets, so disabling that mutation path is a separate hardening follow-up; this PR does not create or broaden such grants.
 
 RSBUILD `owner`/`admin` retain project-management authority within the existing RLS boundary. A verified platform administrator does not automatically inherit a project grant merely by holding platform authority. An RSBUILD `operator` must have an explicit direct `project_memberships` contributor grant to receive contribution controls for that project.
 
@@ -123,7 +123,7 @@ The sprint/task/deliverable/dependency routes use the authenticated Supabase cli
 - Run typecheck, unit tests, build and all relevant pgTAP suites on the PR head.
 - Verify direct-user viewer denial for every write route (sprints, tasks, deliverables, dependencies).
 - Verify direct-user contributor access is limited to the granted project and disappears after revocation.
-- Keep organization-level client grants disabled until the safe portal projection and its field-level security tests exist.
+- Do not issue organization-level grants for client/collaboration engagements until the safe portal projection and field-level security tests exist. Separately harden the administrative grant API/RLS so this operational rule cannot be bypassed.
 - Review whether project viewers/contributors should see budget, hourly rate, billing rate, billed amount and other commercial metadata. The current portfolio projection contains these fields; PR #224 explicitly blocked client organization grants until a curated projection exists. This handoff preserves that boundary.
 - Review the separate financial-data authorization issue in PR #206 / PR #104 on its own evidence.
 
