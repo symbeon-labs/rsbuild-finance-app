@@ -216,3 +216,52 @@ Mudanças de arquitetura devem atualizar este Handoff e, quando alterarem uma de
 A camada RSBUILD é o plano institucional que desenvolve e governa o portfólio de projetos acima dos workspaces operacionais. Ela organiza pessoas, projetos, planejamento, execução, entregas, evidências e controles sem absorver a operação dos clientes.
 
 O princípio de continuidade é preservar uma única fonte de autoridade para cada domínio: a RSBUILD governa o trabalho e a relação de entrega; cada tenant governa sua operação; a plataforma Symbeon mantém sua autoridade explícita e separada. Toda integração entre essas camadas deve ser deliberada, mínima, auditável e testável.
+
+
+## 14. Complemento da auditoria histórica — PRs adicionais
+
+A revisão ampliada do histórico do repositório identificou PRs anteriores que formam a fundação institucional e devem permanecer na linhagem do Handoff. Elas não estavam todas representadas na primeira versão da tabela.
+
+| Referência | Estado observado | Contribuição e interpretação |
+|---|---|---|
+| PR #27 | merged | Hardening inicial da Zona Dev e de operações de baixa: remove heurísticas por fragmento de e-mail, PIN estático e autorização baseada em `sessionStorage`; estabelece autorização de engenharia por allowlist server-side. É antecedente de segurança, não o modelo atual completo de RBAC por projeto. |
+| PR #59 | merged | Handoff da unidade mínima de atendimento institucional: transforma solicitações institucionais em inbox RSBUILD com leitura individual, status, responsável, notas internas e trilha. Antecedente direto da Central de Leads. |
+| PR #70 | merged | Constrói o hub institucional da holding RSBUILD, separando workspaces oficiais, QA e Sandbox e mostrando apenas ambientes resolvidos por memberships autorizados. É fundação da experiência institucional como hub de acesso e administração. |
+| PR #73 | merged | Institui a camada de governança institucional e módulos com escopo: separa RSBUILD dos módulos operacionais de clientes e documenta a esteira QA → pacote de evidências → Sandbox → homologação → promoção autorizada. O próprio texto da PR ressalva que o pipeline era especificação, não implementação integral. |
+| PR #77 | merged | Separa a visão institucional da navegação de QA e Sandbox; move cartões de ambientes autorizados para a área Sandbox e preserva o contexto institucional. |
+| PR #101 | merged | Handoff de experiência QA/Sandbox: distingue DEV, Sandbox, QA e Produção, seus objetivos e critérios; catálogo de capacidades é informativo e não concede licença. |
+| PR #102 | merged | Separa catálogo institucional da holding do catálogo de capacidades comerciais dos tenants e preserva troca de workspace apenas entre organizações autorizadas. |
+| PR #103 | merged | Formaliza Portões de Prontidão & Liberação Operacional: qualificação institucional, enquadramento técnico, homologação assistida e autorização operacional; teste concluído não libera capacidade automaticamente. |
+| PR #108 | merged | Separa visão institucional de Agentes & IA do console técnico; restringe dados técnicos e API ao Owner institucional. Demonstra governança de informação por nível de autoridade. |
+| PR #150 | merged | Cadastro de Relacionamentos V1: base multi-organização de relacionamentos e eventos auditáveis. É capacidade de relacionamento organizacional, relacionada à entrada/comercial, mas não deve ser confundida com o portfólio de projetos nem com um CRM completo. |
+| PR #161 | merged | Cria o Intelligence Registry como catálogo canônico de agentes, LLMs e motores de decisão; cadastro não concede atribuição, acesso ou execução. |
+| PR #162 | merged | Formaliza Assignment Layer e separação de autoridade: atribuição por organização, modalidade, ambiente e validade; conexões dependem de atribuição aprovada e ativa. |
+| PR #163 | merged | Promove a camada de governança de inteligências para main, incluindo registro, atribuições, conexões, credenciais protegidas, auditoria e UI institucional. Não significa que provedores externos tenham sido ativados. |
+| PR #165 | merged | Amplia a homologação da governança de inteligências com cenários negativos de autoridade, ambiente, atribuição e revogação. |
+| PR #185 | merged | Define a Torre de Controle Executiva e a arquitetura de reporting do RSBUILD Intelligence; estabelece separação entre domínios financeiros e interpretação LLM de contexto analítico minimizado, sem execução financeira pela IA nessa fase. |
+| PR #205 | merged | Incorpora instrumentos periciais, matriz de evidências e plano de homologação ponta a ponta. O próprio relatório registra riscos remotos ainda abertos e ausência de QA autenticado cross-tenant; não deve ser lido como certificação de segurança ou encerramento dos achados. |
+
+### PRs relacionadas, mas não constitutivas da camada institucional
+
+As PRs abaixo podem ser citadas em handoffs específicos, mas não devem ser tratadas como fundação da camada RSBUILD de desenvolvimento e governança de projetos:
+
+- **PRs #115, #116 e #128:** enforcement de entitlements e controles de licenciamento nos workspaces operacionais. São importantes para a fronteira institucional/tenant, mas tratam primariamente de acesso a capacidades operacionais.
+- **PR #150:** relacionamentos organizacionais; complementar à Central de Leads, não substitui gestão de projetos.
+- **PRs #159 e #208:** Data Intake e políticas de Storage; capacidades de ingestão documental e segurança de arquivos, não a camada de portfólio em si.
+- **PR #219:** escopo de eventos rotineiros de sessão da equipe RSBUILD na trilha dos workspaces clientes; reforça separação de auditoria institucional e operacional.
+- **PR #223:** correção de parser OFX e deduplicação multi-conta, voltada à operação financeira; está fechada sem merge no inventário consultado, portanto não é decisão integrada.
+- **PR #206:** documentação de bypass RBAC em reconciliação; permanece aberta em Draft e representa risco operacional específico não resolvido por este Handoff.
+- **PRs #12, #14, #15, #19, #20, #21, #23, #25, #31, #33, #37, #66, #71, #89, #95, #104, #107 e #128:** o histórico contém branches/PRs fechadas sem merge, superseded ou propostas abertas. Não devem ser listadas como decisões incorporadas. Quando uma decisão foi reaplicada em outra PR merged, citar a PR efetivamente integrada (por exemplo, #71 foi superseded pela #72; #37 pelo ciclo reconstruído em #89/#220).
+
+### Observação sobre estados do GitHub
+
+O inventário consultado retorna PRs fechadas sem merge e PRs abertas como estados distintos. Uma PR pode estar `closed` e ainda assim nunca ter sido integrada. A linhagem deste documento considera `merged_at` como evidência de integração, e não apenas `state = closed`. Os status de PRs abertas devem ser rechecados antes de qualquer release deste Handoff.
+
+## 15. Ajustes editoriais e de precisão identificados na revisão
+
+1. A primeira tabela histórica deve ser lida em conjunto com o complemento acima; as PRs #59, #70, #73, #77, #101–103, #108, #150, #161–165, #185 e #205 são antecedentes importantes para compreender a formação da camada institucional.
+2. A PR #73 definiu a arquitetura da esteira de homologação, mas explicitamente não implementou o pipeline completo. O Handoff deve preservar essa distinção.
+3. A PR #163 promoveu governança de inteligências, mas não ativou integrações externas ou execução de modelos.
+4. A PR #205 registrou achados e pendências de auditoria; não representa aprovação irrestrita do sistema.
+5. As PRs #235–#238 permanecem em revisão no corte desta auditoria; não descrever suas alterações como comportamento já disponível em main.
+6. A PR #238 é documental e não deve ser usada como prova de que permissões, fluxos, dados ou infraestrutura foram implementados.
