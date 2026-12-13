@@ -44,7 +44,7 @@ export interface RubiExecutionPort {
   ofxDuplicates(month: string): Promise<{ duplicateKeys: number; duplicateRecords: number; truncated: boolean }>;
   reconciliationStatus(month: string): Promise<{ pending: number; reconciled: number; ignored: number }>;
   explainMatch(recordId: string): Promise<MatchExplanation>;
-  titlesMissingProof(limit: number): Promise<{ count: number; risks: Record<string, number> }>;
+  titlesMissingProof(limit: number): Promise<{ count: number; risks: Record<string, number>; truncated: boolean }>;
   parseOrder(text: string): Promise<{ items: number; boxes: number; confidence: string; unrecognized: number }>;
   fleet(totalBoxes: number): Promise<{ totalBoxes: number; capacity: number; occupancyPercent: number; saturated: boolean }>;
   nfeKey(key: string): Promise<{ valid: boolean }>;

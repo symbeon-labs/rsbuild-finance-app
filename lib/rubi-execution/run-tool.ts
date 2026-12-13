@@ -45,6 +45,7 @@ export async function runRegisteredTool(
       return wrapPreview(await port.previewSettlement(String(args.month)));
     case "listar_titulos_sem_comprovante": {
       const data = await port.titlesMissingProof(numberArg(args.limit, 20));
+      if (data.truncated) return { summary: "A leitura de comprovantes atingiu o limite. Nenhuma lista foi preparada." };
       const risks = Object.entries(data.risks).map(([key, count]) => `${key}=${count}`).join(", ") || "nenhum";
       return { summary: `${data.count} título(s) em aberto sem comprovante completo. Riscos: ${risks}.` };
     }
@@ -60,8 +61,12 @@ export async function runRegisteredTool(
       const data = await port.nfeKey(String(args.chave));
       return { summary: data.valid ? "A chave de NF-e tem dígito verificador válido." : "A chave de NF-e não passou na validação do dígito." };
     }
-    case "gerar_lista_cobranca_documentos":
-      return wrapPreview(await port.previewDocuments(numberArg(args.limit, 20)));
+    case "gerar_lista_cobranca_documentos": {
+      const preview = await port.previewDocuments(numberArg(args.limit, 20));
+      const payload = preview.payload as { truncated?: boolean };
+      if (payload.truncated) return { summary: preview.summary };
+      return wrapPreview(preview);
+    }
     case "ler_acessos_auditoria": {
       const data = await port.accessSummary();
       const roles = Object.entries(data.roles).map(([key, count]) => `${key}=${count}`).join(", ") || "nenhum";

@@ -390,7 +390,13 @@ export async function confirmRubiProposal(input: {
     await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "recusada"));
     return { ok: true, status: "rejected", summary: "Proposta recusada. Nada foi gravado.", idempotent: false };
   }
-  const fresh = await input.port.currentPreview(tool.name, input.proposal.args, input.proposal.payload);
+  let fresh: Awaited<ReturnType<RubiExecutionPort["currentPreview"]>>;
+  try {
+    fresh = await input.port.currentPreview(tool.name, input.proposal.args, input.proposal.payload);
+  } catch {
+    await input.audit(eventOf(input.session, "rubi.tool.failed", tool.name, {}, "execucao_falhou"));
+    return { ok: false, error: "execucao_falhou" };
+  }
   const freshHash = hashPayload(fresh.payload);
   if (fresh.fingerprint !== input.proposal.inputFingerprint || freshHash !== input.proposal.payloadHash || freshHash !== hashPayload(input.proposal.payload)) {
     await input.audit(eventOf(input.session, "rubi.tool.failed", tool.name, {}, "dados_alterados"));

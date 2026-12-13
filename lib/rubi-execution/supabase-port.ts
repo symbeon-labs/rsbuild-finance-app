@@ -51,10 +51,11 @@ export function createRubiPort(db: RubiUserDb, organizationId: string): RubiExec
     explainMatch: (recordId) => explainMatch(db, organizationId, recordId),
     titlesMissingProof: async (limit) => {
       const preview = await previewDocuments(db, organizationId, limit);
-      const payload = preview.payload as { items: Array<{ risk: string }> };
+      const payload = preview.payload as { items?: Array<{ risk: string }>; truncated?: boolean };
+      const items = payload.items ?? [];
       const risks: Record<string, number> = {};
-      for (const item of payload.items) risks[item.risk] = (risks[item.risk] ?? 0) + 1;
-      return { count: payload.items.length, risks };
+      for (const item of items) risks[item.risk] = (risks[item.risk] ?? 0) + 1;
+      return { count: items.length, risks, truncated: payload.truncated === true };
     },
     parseOrder: async (text) => summarizeParsedOrder(text),
     fleet: async (totalBoxes) => fleetOccupancy(totalBoxes),
@@ -233,10 +234,8 @@ async function explainMatch(db: RubiUserDb, organizationId: string, recordId: st
   if (recordResult.error) throw new Error("leitura_lancamento");
   const row = ((recordResult.data ?? []) as Array<Record<string, unknown>>)[0];
   if (!row) return { found: false, status: "no_match", confidence: "none", evidence: [], amountSign: "none" as const };
-  const amount = Number(row.amount_minor ?? 0);
-  const amountSign = amount === 0 ? "zero" as const : amount < 0 ? "negative" as const : "positive" as const;
   if (row.status === "ignorado" || row.status === "conciliado") {
-    return { found: true, status: String(row.status), confidence: "none", evidence: [], amountSign };
+    return { found: true, status: String(row.status), confidence: "none", evidence: [], amountSign: "none" as const };
   }
   const record = toFinancialRecord(row);
   const { start, end } = monthBounds(String(row.transaction_date).slice(0, 7));
@@ -265,6 +264,45 @@ async function previewClassification(db: RubiUserDb, organizationId: string, mon
   return previewClassifications(records, limit);
 }
 
+async function loadProofs(db: RubiUserDb, organizationId: string): Promise<{ proofs: Map<string, DeliveryProof>; truncated: boolean }> {
+  const proofs = new Map<string, DeliveryProof>();
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    let query = db
+      .from("delivery_proofs")
+      .select("id, nfe_number, nfe_key, customer_name, nfe_amount_minor, issue_date, delivery_date, status, receiver_name, receiver_document, proof_file_url")
+      .eq("organization_id", organizationId)
+      .order("id", { ascending: true })
+      .limit(PAGE_SIZE);
+    if (cursor) query = query.gt("id", cursor);
+    const result = await query;
+    if (result.error) throw new Error("leitura_comprovantes");
+    const rows = (result.data ?? []) as Array<Record<string, unknown>>;
+    for (const row of rows) {
+      const number = normalizeDocument(String(row.nfe_number ?? ""));
+      if (!number) continue;
+      proofs.set(number, {
+        id: String(row.id),
+        nfeNumber: String(row.nfe_number ?? ""),
+        nfeKey: stringOrUndefined(row.nfe_key),
+        customerName: String(row.customer_name ?? ""),
+        nfeAmount: Number(row.nfe_amount_minor ?? 0) / 100,
+        issueDate: String(row.issue_date ?? ""),
+        deliveryDate: stringOrUndefined(row.delivery_date),
+        status: (row.status as DeliveryProof["status"]) ?? "pendente_entrega",
+        receiverName: stringOrUndefined(row.receiver_name),
+        receiverDocument: stringOrUndefined(row.receiver_document),
+        proofFileUrl: stringOrUndefined(row.proof_file_url)
+      });
+    }
+    if (rows.length < PAGE_SIZE) return { proofs, truncated: false };
+    const next = String(rows[rows.length - 1]?.id ?? "");
+    if (!next || next === cursor) return { proofs, truncated: true };
+    cursor = next;
+  }
+  return { proofs, truncated: true };
+}
+
 async function previewDocuments(db: RubiUserDb, organizationId: string, limit: number, boundPayload?: unknown): Promise<WritePreview> {
   const boundIds = readBoundIds(boundPayload, "titleId");
   let titlesQuery = db
@@ -276,34 +314,17 @@ async function previewDocuments(db: RubiUserDb, organizationId: string, limit: n
     .limit(boundIds ? boundIds.length : 200);
   if (boundIds) titlesQuery = titlesQuery.in("id", boundIds);
   const titlesResult = await titlesQuery;
-  const proofsResult = await db
-    .from("delivery_proofs")
-    .select("id, nfe_number, nfe_key, customer_name, nfe_amount_minor, issue_date, delivery_date, status, receiver_name, receiver_document, proof_file_url")
-    .eq("organization_id", organizationId)
-    .order("id", { ascending: true })
-    .limit(500);
-  if (titlesResult.error || proofsResult.error) throw new Error("leitura_comprovantes");
-  if (((proofsResult.data ?? []) as unknown[]).length >= 500) {
-    throw new Error("leitura_comprovantes_parcial");
+  if (titlesResult.error) throw new Error("leitura_comprovantes");
+  const proofsLoaded = await loadProofs(db, organizationId);
+  if (proofsLoaded.truncated) {
+    return {
+      fingerprint: "comprovantes-parciais",
+      summary: "A leitura de comprovantes atingiu o limite. Nenhuma lista foi preparada.",
+      preview: { itens: 0, leitura: "parcial" },
+      payload: { items: [], truncated: true }
+    };
   }
-  const proofs = new Map<string, DeliveryProof>();
-  for (const row of (proofsResult.data ?? []) as Array<Record<string, unknown>>) {
-    const number = normalizeDocument(String(row.nfe_number ?? ""));
-    if (!number) continue;
-    proofs.set(number, {
-      id: String(row.id),
-      nfeNumber: String(row.nfe_number ?? ""),
-      nfeKey: stringOrUndefined(row.nfe_key),
-      customerName: String(row.customer_name ?? ""),
-      nfeAmount: Number(row.nfe_amount_minor ?? 0) / 100,
-      issueDate: String(row.issue_date ?? ""),
-      deliveryDate: stringOrUndefined(row.delivery_date),
-      status: (row.status as DeliveryProof["status"]) ?? "pendente_entrega",
-      receiverName: stringOrUndefined(row.receiver_name),
-      receiverDocument: stringOrUndefined(row.receiver_document),
-      proofFileUrl: stringOrUndefined(row.proof_file_url)
-    });
-  }
+  const proofs = proofsLoaded.proofs;
   const titles: OpenTitle[] = ((titlesResult.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
     id: String(row.id),
     documentNumber: String(row.document_number ?? ""),

@@ -128,12 +128,14 @@ begin
     raise exception 'sem_capacidade' using errcode = '42501';
   end if;
 
-  v_environment := case when v_slug ~* '_qa(_|$)' then 'qa' else 'production' end;
-  if not (v_environment = any(coalesce(v_environments, array[]::text[]))) then
-    raise exception 'ambiente_nao_habilitado' using errcode = '42501';
-  end if;
-  if v_environment = 'production' and v_access_mode is distinct from 'contractual' then
-    raise exception 'producao_exige_contrato' using errcode = '42501';
+  if coalesce(cardinality(v_environments), 0) > 0 then
+    v_environment := case when v_slug ~* '_qa(_|$)' then 'qa' else 'production' end;
+    if not (v_environment = any(v_environments)) then
+      raise exception 'ambiente_nao_habilitado' using errcode = '42501';
+    end if;
+    if v_environment = 'production' and v_access_mode is distinct from 'contractual' then
+      raise exception 'producao_exige_contrato' using errcode = '42501';
+    end if;
   end if;
 
   if p_capability = 'build_batch_settlement' then
@@ -242,12 +244,14 @@ begin
     raise exception 'sem_capacidade' using errcode = '42501';
   end if;
 
-  v_environment := case when coalesce(v_slug, '') ~* '_qa(_|$)' then 'qa' else 'production' end;
-  if not (v_environment = any(coalesce(v_environments, array[]::text[]))) then
-    raise exception 'ambiente_nao_habilitado' using errcode = '42501';
-  end if;
-  if v_environment = 'production' and v_access_mode is distinct from 'contractual' then
-    raise exception 'producao_exige_contrato' using errcode = '42501';
+  if coalesce(cardinality(v_environments), 0) > 0 then
+    v_environment := case when coalesce(v_slug, '') ~* '_qa(_|$)' then 'qa' else 'production' end;
+    if not (v_environment = any(v_environments)) then
+      raise exception 'ambiente_nao_habilitado' using errcode = '42501';
+    end if;
+    if v_environment = 'production' and v_access_mode is distinct from 'contractual' then
+      raise exception 'producao_exige_contrato' using errcode = '42501';
+    end if;
   end if;
 end;
 $$;
