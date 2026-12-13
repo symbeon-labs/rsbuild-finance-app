@@ -48,7 +48,7 @@ node scripts/provision-users.mjs owner@empresa.com nova_empresa owner
 
 ## O que continua específico do Mundo do Sabor
 
-- A consulta Omie usa só o cofre da organização. Não há `OMIE_APP_KEY` global, nem para o Mundo do Sabor.
+- A consulta Omie, a listagem de títulos e o teste de conexão usam o cofre da organização. Não há `OMIE_APP_KEY` global, nem para o Mundo do Sabor nem para um QA novo. Uma variável `OMIE_APP_KEY_<UUID>` continua exclusiva daquele identificador.
 - Presets visuais, logotipos e textos de holding, Hub Açaí e Mundo do Sabor.
 - Avaliações de QA ainda presas a `mundo_sabor_qa` e `hub_acai_qa` na rota e na policy. O check `workspace_slug = 'mundo_sabor_qa'` em `qa_evaluations` não foi alterado.
 - Amostras carregadas só nos slugs `*_qa` já conhecidos.

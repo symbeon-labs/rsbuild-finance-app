@@ -72,18 +72,18 @@ export async function hasActiveStoredOmieCredentials(organizationId: string): Pr
 }
 
 /**
- * Compatibilidade legada para conectores que ainda usam configuração por env.
- * Não usar em rotas multi-tenant novas; prefira resolveStoredOrgOmieCredentials.
+ * Variável exclusiva desta organização (`OMIE_APP_KEY_<UUID>`).
+ * A chave global do processo não entra: um workspace QA novo não herda a conta de outro tenant.
  */
 export function resolveEnvOmieCredentials(organizationId: string): OmieCredentials | null {
   const orgSuffix = organizationId.toUpperCase().replace(/-/g, "_");
-  const appKey = process.env[`OMIE_APP_KEY_${orgSuffix}`] ?? process.env["OMIE_APP_KEY"];
-  const appSecret = process.env[`OMIE_APP_SECRET_${orgSuffix}`] ?? process.env["OMIE_APP_SECRET"];
+  const appKey = process.env[`OMIE_APP_KEY_${orgSuffix}`];
+  const appSecret = process.env[`OMIE_APP_SECRET_${orgSuffix}`];
   if (!appKey || !appSecret) return null;
   return { appKey, appSecret };
 }
 
-/** Compatibilidade legada: banco primeiro, env como fallback. */
+/** Cofre da organização e, só se faltar, a variável daquele UUID. Sem chave global. */
 export async function resolveOrgOmieCredentials(organizationId: string): Promise<OmieCredentials | null> {
   try {
     const stored = await resolveStoredOrgOmieCredentials(organizationId);
