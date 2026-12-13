@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(30);
+select plan(31);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -88,6 +88,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
 select is((select count(*)::int from public.projects where project_key like 'rls-%'),1,'Mundo do Sabor sees one project');
 select is((select project_key from public.projects where project_key like 'rls-%'),'rls-mundo-sabor','Mundo do Sabor cannot see Hub Açaí project');
+select ok(not public.can_operate_rsbuild_project((select id from public.projects where project_key='rls-mundo-sabor')),'organization viewer grant cannot operate project');
 select is((select count(*)::int from public.project_sprints s join public.projects p on p.id=s.project_id where p.project_key like 'rls-%'),2,'Mundo do Sabor sees only its own sprints');
 select is((select count(*)::int from public.project_tasks t join public.projects p on p.id=t.project_id where p.project_key like 'rls-%'),1,'Mundo do Sabor sees only its own tasks');
 select is((select count(*)::int from public.project_dependencies d join public.projects p on p.id=d.project_id where p.project_key like 'rls-%'),1,'Mundo do Sabor sees only its own dependencies');
