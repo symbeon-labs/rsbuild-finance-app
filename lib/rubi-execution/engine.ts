@@ -324,9 +324,13 @@ async function handleCall(input: {
     });
     await emit(input, "rubi.tool.proposed", tool.name, parsed.data, created.id);
     return { summary: preview.summary, trace: { name: tool.name, status: "proposta", summary: preview.summary } };
-  } catch {
-    await emit(input, "rubi.tool.failed", tool.name, parsed.data, "falha");
-    return { summary: "A ferramenta falhou.", trace: { name: tool.name, status: "falhou", summary: "Não foi possível concluir a ferramenta." } };
+  } catch (error) {
+    const partial = error instanceof Error && error.message === "leitura_comprovantes_parcial";
+    const summary = partial
+      ? "A leitura de comprovantes atingiu o limite. Nenhuma lista foi preparada."
+      : "Não foi possível concluir a ferramenta.";
+    await emit(input, "rubi.tool.failed", tool.name, parsed.data, partial ? "leitura_parcial" : "falha");
+    return { summary, trace: { name: tool.name, status: "falhou", summary } };
   }
 }
 

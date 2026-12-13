@@ -50,12 +50,18 @@ export function createRubiPort(db: RubiUserDb, organizationId: string): RubiExec
     reconciliationStatus: (month) => reconciliationStatus(db, organizationId, month),
     explainMatch: (recordId) => explainMatch(db, organizationId, recordId),
     titlesMissingProof: async (limit) => {
-      const preview = await previewDocuments(db, organizationId, limit);
-      const payload = preview.payload as { items?: Array<{ risk: string }>; truncated?: boolean };
-      const items = payload.items ?? [];
-      const risks: Record<string, number> = {};
-      for (const item of items) risks[item.risk] = (risks[item.risk] ?? 0) + 1;
-      return { count: items.length, risks, truncated: payload.truncated === true };
+      try {
+        const preview = await previewDocuments(db, organizationId, limit);
+        const payload = preview.payload as { items: Array<{ risk: string }> };
+        const risks: Record<string, number> = {};
+        for (const item of payload.items) risks[item.risk] = (risks[item.risk] ?? 0) + 1;
+        return { count: payload.items.length, risks, truncated: false };
+      } catch (error) {
+        if (error instanceof Error && error.message === "leitura_comprovantes_parcial") {
+          return { count: 0, risks: {}, truncated: true };
+        }
+        throw error;
+      }
     },
     parseOrder: async (text) => summarizeParsedOrder(text),
     fleet: async (totalBoxes) => fleetOccupancy(totalBoxes),
@@ -316,14 +322,7 @@ async function previewDocuments(db: RubiUserDb, organizationId: string, limit: n
   const titlesResult = await titlesQuery;
   if (titlesResult.error) throw new Error("leitura_comprovantes");
   const proofsLoaded = await loadProofs(db, organizationId);
-  if (proofsLoaded.truncated) {
-    return {
-      fingerprint: "comprovantes-parciais",
-      summary: "A leitura de comprovantes atingiu o limite. Nenhuma lista foi preparada.",
-      preview: { itens: 0, leitura: "parcial" },
-      payload: { items: [], truncated: true }
-    };
-  }
+  if (proofsLoaded.truncated) throw new Error("leitura_comprovantes_parcial");
   const proofs = proofsLoaded.proofs;
   const titles: OpenTitle[] = ((titlesResult.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
     id: String(row.id),

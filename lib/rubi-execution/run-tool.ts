@@ -61,12 +61,8 @@ export async function runRegisteredTool(
       const data = await port.nfeKey(String(args.chave));
       return { summary: data.valid ? "A chave de NF-e tem dígito verificador válido." : "A chave de NF-e não passou na validação do dígito." };
     }
-    case "gerar_lista_cobranca_documentos": {
-      const preview = await port.previewDocuments(numberArg(args.limit, 20));
-      const payload = preview.payload as { truncated?: boolean };
-      if (payload.truncated) return { summary: preview.summary };
-      return wrapPreview(preview);
-    }
+    case "gerar_lista_cobranca_documentos":
+      return wrapPreview(await port.previewDocuments(numberArg(args.limit, 20)));
     case "ler_acessos_auditoria": {
       const data = await port.accessSummary();
       const roles = Object.entries(data.roles).map(([key, count]) => `${key}=${count}`).join(", ") || "nenhum";

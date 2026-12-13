@@ -123,7 +123,7 @@ async function turn(input: {
   grant?: RubiOrgGrant | null;
   env?: RubiExecutionEnv;
   provider?: ProviderSpec | null;
-  port?: RubiExecutionPort;
+  port?: Partial<RubiExecutionPort>;
   tokens?: number | "erro";
   fetchImpl?: typeof fetch;
 }) {
@@ -224,6 +224,57 @@ test("operador não confirma lote de baixa", async () => {
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "papel_insuficiente");
   assert.equal(calls.includes("applySettlement"), false);
+});
+
+test("lista documental incompleta falha sem parecer executada", async () => {
+  const { result, audits, calls } = await turn({
+    call: { name: "gerar_lista_cobranca_documentos", args: { limit: 20 } },
+    port: {
+      previewDocuments: async () => {
+        throw new Error("leitura_comprovantes_parcial");
+      }
+    }
+  });
+  assert.equal(result.toolTrace[0]?.status, "falhou");
+  assert.equal(result.proposals.length, 0);
+  assert.equal(audits.some((event) => event.eventType === "rubi.tool.executed"), false);
+  assert.equal(audits.some((event) => event.eventType === "rubi.tool.failed" && event.result === "leitura_parcial"), true);
+  assert.equal(calls.includes("createProposal"), false);
+});
+
+test("confirmação de lista incompleta falha sem dizer que os dados mudaram", async () => {
+  const { port, calls } = fakePort({
+    currentPreview: async () => {
+      throw new Error("leitura_comprovantes_parcial");
+    }
+  });
+  const result = await confirmRubiProposal({
+    proposal: {
+      id: "44444444-4444-4444-8444-444444444444",
+      organizationId: ORG,
+      toolName: "gerar_lista_cobranca_documentos",
+      capability: "gerar_lista_cobranca_documentos",
+      status: "pending",
+      args: { limit: 20 },
+      payload: { items: [] },
+      inputFingerprint: "fp-lista",
+      payloadHash: hashPayload({ items: [] }),
+      approvalRoles: ["owner", "admin", "operator"],
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      requestedBy: ORG,
+      executionResult: null
+    },
+    decision: "confirm",
+    session: { organizationId: ORG, userId: ORG, role: "owner" },
+    port,
+    audit: () => undefined,
+    env: env(),
+    grant: grant(),
+    organizationSlug: "hub_acai"
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.error, "execucao_falhou");
+  assert.equal(calls.includes("applyDocuments"), false);
 });
 
 test("confirmação recusa quando a impressão dos dados mudou", async () => {
