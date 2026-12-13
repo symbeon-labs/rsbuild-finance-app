@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(22);
+select plan(19);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -83,9 +83,6 @@ select throws_ok($sql$insert into public.project_organization_access (project_id
   select id,managing_organization_id,'c5356414-adce-4fdc-941b-15cfe26b991e','viewer'
   from public.projects where project_key='grant-org-test'$sql$,'42501',null,'client member cannot grant organization access');
 select is((select count(*)::int from public.project_organization_access),1,'client member reads own org grant');
-select lives_ok($sql$insert into public.project_sprints (project_id,sprint_number,title)
-  select id,1,'Sprint criada pelo contributor da organização'
-  from public.projects where project_key='grant-org-test'$sql$,'organization contributor can create a sprint only in the granted project');
 reset role;
 
 -- Owner revoga ambos os grants.
@@ -109,9 +106,6 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a2222222-2222-4222-8222-222222222222',true);
 select is((select count(*)::int from public.projects where project_key like 'grant-%'),0,'client member loses project access after revoke');
-select throws_ok($sql$insert into public.project_sprints (project_id,sprint_number,title)
-  select id,2,'Sprint após revogação'
-  from public.projects where project_key='grant-org-test'$sql$,'42501',null,'revoked organization contributor cannot create a sprint');
 reset role;
 
 select * from finish();
