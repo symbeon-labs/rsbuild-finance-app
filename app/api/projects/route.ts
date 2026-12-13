@@ -65,6 +65,8 @@ export async function GET(request: Request) {
   // compartilhados com suas organizações clientes ou atribuídos diretamente.
   const { data: platformAdministrator } = await supabase.rpc("is_platform_administrator");
   let visibleProjectIds: Set<string> | null = null;
+  const directProjectAccess = new Map<string, string>();
+  const organizationProjectAccess = new Map<string, string>();
   if (platformAdministrator !== true) {
     const { data: clientMemberships, error: clientMembershipError } = await supabase
       .from("organization_memberships")
@@ -77,17 +79,16 @@ export async function GET(request: Request) {
     const clientOrganizationIds = (clientMemberships ?? []).map((membership: any) => membership.organization_id);
     const [sharedAccess, directMemberships] = await Promise.all([
       clientOrganizationIds.length
-        ? supabase.from("project_organization_access").select("project_id").in("client_organization_id", clientOrganizationIds)
+        ? supabase.from("project_organization_access").select("project_id, access_level").in("client_organization_id", clientOrganizationIds)
         : Promise.resolve({ data: [], error: null }),
-      supabase.from("project_memberships").select("project_id").eq("user_id", user.id)
+      supabase.from("project_memberships").select("project_id, access_level").eq("user_id", user.id)
     ]);
     if (sharedAccess.error || directMemberships.error) {
       return NextResponse.json({ error: "project_portfolio_unavailable" }, { status: 502 });
     }
-    visibleProjectIds = new Set([
-      ...(sharedAccess.data ?? []).map((item: any) => item.project_id),
-      ...(directMemberships.data ?? []).map((item: any) => item.project_id)
-    ]);
+    for (const grant of sharedAccess.data ?? []) organizationProjectAccess.set(grant.project_id, grant.access_level);
+    for (const grant of directMemberships.data ?? []) directProjectAccess.set(grant.project_id, grant.access_level);
+    visibleProjectIds = new Set([...organizationProjectAccess.keys(), ...directProjectAccess.keys()]);
   }
 
   const { data, error } = await supabase
@@ -114,8 +115,12 @@ export async function GET(request: Request) {
   const visibleRows = visibleProjectIds === null
     ? (data ?? [])
     : (data ?? []).filter((project: any) => visibleProjectIds?.has(project.id));
+  const canManageAllVisibleProjects = platformAdministrator === true || ["owner", "admin"].includes(rsbuildMembership.role);
   const projects = visibleRows.map((project: any) => ({
     ...project,
+    can_contribute: canManageAllVisibleProjects
+      || directProjectAccess.get(project.id) === "contributor"
+      || organizationProjectAccess.get(project.id) === "contributor",
     project_sprints: [...(project.project_sprints ?? [])]
       .sort((a: any, b: any) => a.sort_order - b.sort_order || a.sprint_number - b.sprint_number)
       .map((sprint: any) => ({
