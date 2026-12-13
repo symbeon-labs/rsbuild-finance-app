@@ -31,6 +31,18 @@ export function acceptedUsageTokens(value: unknown): number {
   return value;
 }
 
+export function usageChunks(value: unknown): number[] {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) return [];
+  const chunks: number[] = [];
+  let remaining = Math.min(value, 2_000_000);
+  while (remaining > 0) {
+    const chunk = Math.min(RUBI_USAGE_TOKEN_MAX, remaining);
+    chunks.push(chunk);
+    remaining -= chunk;
+  }
+  return chunks;
+}
+
 export function resolveExecutionEnv(env: Record<string, string | undefined>): RubiExecutionEnv {
   return {
     globalKillSwitch: TRUE_VALUES.has((env.RUBI_EXECUTION_KILL_SWITCH ?? "").trim().toLowerCase()),

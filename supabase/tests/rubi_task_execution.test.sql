@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(53);
+select plan(58);
 
 select ok(
   exists (select 1 from public.agents where slug = 'rubi'),
@@ -231,11 +231,9 @@ select throws_ok(
 );
 
 select set_config('request.jwt.claim.sub', 'f1313131-1313-4313-8313-131313131313', true);
-select throws_ok(
+select lives_ok(
   $$select public.record_rubi_llm_usage('f3333333-3333-4333-8333-333333333333', 10)$$,
-  '42501',
-  null,
-  'viewer cannot write the token meter'
+  'viewer with an active grant records token usage'
 );
 
 select set_config('request.jwt.claim.sub', 'f1111111-1111-4111-8111-111111111111', true);
@@ -341,8 +339,50 @@ select is(
 );
 select is(
   public.rubi_tokens_used_today('f3333333-3333-4333-8333-333333333333'),
-  0,
-  'the daily token sum starts at zero'
+  10,
+  'viewer usage counts toward the daily token sum'
+);
+select ok(
+  (select prosecdef from pg_proc where proname = 'rubi_assert_active_grant'),
+  'rubi_assert_active_grant is security definer'
+);
+select ok(
+  not has_function_privilege('authenticated', 'public.rubi_assert_active_grant(uuid,text)', 'EXECUTE'),
+  'authenticated cannot call the grant check directly'
+);
+select ok(
+  not has_function_privilege('anon', 'public.rubi_assert_active_grant(uuid,text)', 'EXECUTE'),
+  'anon cannot call the grant check directly'
+);
+select lives_ok(
+  $$select public.complete_rubi_action_proposal(
+      (select id from public.agent_action_proposals where idempotency_key = 'chave-idem-rubi' and status = 'pending'),
+      'decline',
+      'fp-1',
+      repeat('ab', 32),
+      '{}'::jsonb
+    )$$,
+  'owner declines the pending proposal'
+);
+select ok(
+  public.create_rubi_action_proposal(
+    'f3333333-3333-4333-8333-333333333333',
+    'preparar_lote_baixa',
+    'build_batch_settlement',
+    'Lote de novo',
+    'Resumo',
+    '{"pairs":[]}'::jsonb,
+    '{}'::jsonb,
+    'chave-idem-rubi',
+    repeat('ab', 32),
+    'fp-1',
+    array['owner', 'admin']::text[],
+    now() + interval '1 day'
+  ) is distinct from (
+    select id from public.agent_action_proposals
+    where idempotency_key = 'chave-idem-rubi' and status = 'rejected'
+  ),
+  'a declined proposal does not block the same request'
 );
 
 select finish();

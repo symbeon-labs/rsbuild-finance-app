@@ -3,7 +3,7 @@ import type { FinancialRecord } from "../finance";
 import { matchFinancialTitlesWithRecords, type FinancialTitle } from "../reconciliation-engine";
 import { isValidNfeKey } from "../delivery";
 import { monthBounds } from "./fingerprint";
-import { acceptedUsageTokens } from "./policy";
+import { usageChunks } from "./policy";
 import {
   countDuplicateKeys,
   explainRecordMatch,
@@ -447,12 +447,13 @@ async function tokensUsedToday(db: RubiUserDb, organizationId: string): Promise<
 }
 
 async function recordTokens(db: RubiUserDb, organizationId: string, tokens: number): Promise<void> {
-  const accepted = acceptedUsageTokens(tokens);
-  if (!accepted) return;
-  await db.rpc("record_rubi_llm_usage", {
-    p_organization_id: organizationId,
-    p_tokens: accepted
-  });
+  for (const chunk of usageChunks(tokens)) {
+    const result = await db.rpc("record_rubi_llm_usage", {
+      p_organization_id: organizationId,
+      p_tokens: chunk
+    });
+    if (result.error) throw new Error("medidor_indisponivel");
+  }
 }
 
 async function accessSummary(db: RubiUserDb, organizationId: string) {

@@ -6,7 +6,7 @@ import type { RubiWorkspaceContext } from "../lib/rubi-context";
 import { RUBI_CAPABILITIES } from "../lib/rubi-execution/catalog";
 import { confirmRubiProposal, runRubiTurn, type RubiAuditRecord } from "../lib/rubi-execution/engine";
 import { hashPayload } from "../lib/rubi-execution/fingerprint";
-import { acceptedUsageTokens, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
+import { acceptedUsageTokens, usageChunks, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
 import type { RubiExecutionPort, StoredProposal, WritePreview } from "../lib/rubi-execution/port";
 import { consultJevDecisor, type ProviderSpec } from "../lib/rubi-execution/providers";
 
@@ -216,7 +216,10 @@ test("operador não confirma lote de baixa", async () => {
     decision: "confirm",
     session: { organizationId: ORG, userId: proposal.requestedBy, role: "operator" },
     port,
-    audit: () => undefined
+    audit: () => undefined,
+    env: env(),
+    grant: grant(),
+    organizationSlug: "hub_acai"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "papel_insuficiente");
@@ -246,7 +249,10 @@ test("confirmação recusa quando a impressão dos dados mudou", async () => {
     decision: "confirm",
     session: { organizationId: ORG, userId: ORG, role: "owner" },
     port,
-    audit: () => undefined
+    audit: () => undefined,
+    env: env(),
+    grant: grant(),
+    organizationSlug: "hub_acai"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "dados_alterados");
@@ -274,7 +280,10 @@ test("segunda confirmação de proposta já executada não aplica de novo", asyn
     decision: "confirm",
     session: { organizationId: ORG, userId: ORG, role: "owner" },
     port,
-    audit: () => undefined
+    audit: () => undefined,
+    env: env(),
+    grant: grant(),
+    organizationSlug: "hub_acai"
   });
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.idempotent, true);
@@ -411,7 +420,10 @@ test("confirmação não aplica payload diferente do que a impressão revisou", 
     decision: "confirm",
     session: { organizationId: ORG, userId: ORG, role: "owner" },
     port,
-    audit: () => undefined
+    audit: () => undefined,
+    env: env(),
+    grant: grant(),
+    organizationSlug: "hub_acai"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "dados_alterados");
@@ -447,16 +459,66 @@ test("confirmação aplica a prévia recalculada quando o hash coincide", async 
     decision: "confirm",
     session: { organizationId: ORG, userId: ORG, role: "owner" },
     port,
-    audit: () => undefined
+    audit: () => undefined,
+    env: env(),
+    grant: grant(),
+    organizationSlug: "hub_acai"
   });
   assert.equal(result.ok, true);
   assert.deepEqual(applied, reviewed);
 });
 
-test("o medidor ignora tokens negativos ou fora da faixa e falha fechado se a leitura cai", async () => {
+test("kill switch e grant suspenso impedem a confirmação", async () => {
+  const { port, calls } = fakePort();
+  const proposal: StoredProposal = {
+    id: "44444444-4444-4444-8444-444444444444",
+    organizationId: ORG,
+    toolName: "preparar_lote_baixa",
+    capability: "build_batch_settlement",
+    status: "pending",
+    args: { month: "2026-06" },
+    payload: {},
+    inputFingerprint: "fp-lote",
+    payloadHash: hashPayload({}),
+    approvalRoles: ["owner", "admin"],
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    requestedBy: ORG,
+    executionResult: null
+  };
+  const stopped = await confirmRubiProposal({
+    proposal,
+    decision: "confirm",
+    session: { organizationId: ORG, userId: ORG, role: "owner" },
+    port,
+    audit: () => undefined,
+    env: env({ globalKillSwitch: true }),
+    grant: grant(),
+    organizationSlug: "hub_acai"
+  });
+  assert.equal(stopped.ok, false);
+  if (!stopped.ok) assert.equal(stopped.error, "execucao_desligada");
+  const declined = await confirmRubiProposal({
+    proposal,
+    decision: "decline",
+    session: { organizationId: ORG, userId: ORG, role: "owner" },
+    port,
+    audit: () => undefined,
+    env: env({ globalKillSwitch: true }),
+    grant: grant(),
+    organizationSlug: "hub_acai"
+  });
+  assert.equal(declined.ok, true);
+  assert.equal(calls.includes("applySettlement"), false);
+  assert.equal(calls.includes("completeProposal"), true);
+});
+
+test("o medidor ignora tokens negativos e parte o uso acima de 8192", async () => {
   assert.equal(acceptedUsageTokens(-100), 0);
   assert.equal(acceptedUsageTokens(8193), 0);
   assert.equal(acceptedUsageTokens(12), 12);
+  assert.deepEqual(usageChunks(8193), [8192, 1]);
+  assert.deepEqual(usageChunks(12), [12]);
+  assert.deepEqual(usageChunks(-1), []);
   let fetches = 0;
   const fetchImpl: typeof fetch = async () => {
     fetches += 1;

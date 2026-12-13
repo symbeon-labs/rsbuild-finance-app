@@ -3,8 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import { canAccessRubiAdvancedChannel } from "@/lib/rubi-context";
 import { confirmRubiProposal, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
-import { RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
-import { createRubiPort, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
+import { resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
+import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
 
 export const dynamic = "force-dynamic";
 
@@ -51,16 +51,21 @@ export async function POST(
   const port = createRubiPort(db, organizationId);
   const proposal = await port.loadProposal(proposalId).catch(() => null);
   if (!proposal) return NextResponse.json({ error: "proposal_not_found" }, { status: 404 });
+  const organization = await supabase.from("organizations").select("slug").eq("id", organizationId).maybeSingle();
+  const grant = await readRubiGrant(db, organizationId).catch(() => null);
 
   const result = await confirmRubiProposal({
     proposal,
     decision,
     session: { organizationId, userId: user.id, role: String(membership.data.role) },
     port,
+    env: resolveExecutionEnv(process.env),
+    grant,
+    organizationSlug: typeof organization.data?.slug === "string" ? organization.data.slug : null,
     audit: (event) => audit(db, event)
   });
   if (!result.ok) {
-    const status = result.error === "papel_insuficiente" || result.error === "organizacao_divergente" ? 403
+    const status = result.error === "papel_insuficiente" || result.error === "organizacao_divergente" || result.error === "execucao_desligada" ? 403
       : result.error === "dados_alterados" ? 409
       : 422;
     return NextResponse.json({ error: result.error }, { status, headers: { "Cache-Control": "private, no-store" } });

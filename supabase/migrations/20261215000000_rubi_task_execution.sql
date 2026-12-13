@@ -17,7 +17,7 @@ alter table public.agent_action_proposals
 
 create unique index if not exists agent_action_proposals_idempotency_uidx
   on public.agent_action_proposals (organization_id, idempotency_key)
-  where idempotency_key is not null;
+  where idempotency_key is not null and status = 'pending';
 
 alter table public.agent_organization_grants
   add column if not exists daily_token_budget integer;
@@ -155,7 +155,8 @@ begin
   select * into v_existing
   from public.agent_action_proposals p
   where p.organization_id = p_organization_id
-    and p.idempotency_key = p_idempotency_key;
+    and p.idempotency_key = p_idempotency_key
+    and p.status = 'pending';
   if found then
     if v_existing.payload_hash is distinct from p_payload_hash
        or v_existing.input_fingerprint is distinct from p_input_fingerprint
@@ -181,7 +182,8 @@ begin
       select * into v_existing
       from public.agent_action_proposals p
       where p.organization_id = p_organization_id
-        and p.idempotency_key = p_idempotency_key;
+        and p.idempotency_key = p_idempotency_key
+        and p.status = 'pending';
       if v_existing.payload_hash is distinct from p_payload_hash
          or v_existing.input_fingerprint is distinct from p_input_fingerprint
          or v_existing.tool_name is distinct from p_tool_name then
@@ -199,6 +201,54 @@ begin
   );
 
   return v_id;
+end;
+$$;
+
+create or replace function public.rubi_assert_active_grant(
+  p_organization_id uuid,
+  p_capability text
+) returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_slug text;
+  v_status text;
+  v_capabilities jsonb;
+  v_expires timestamptz;
+  v_access_mode text;
+  v_environments text[];
+  v_environment text;
+begin
+  select o.slug into v_slug
+  from public.organizations o
+  where o.id = p_organization_id;
+
+  select g.status, g.capabilities, g.expires_at, g.access_mode, g.entitled_environments
+    into v_status, v_capabilities, v_expires, v_access_mode, v_environments
+  from public.agent_organization_grants g
+  join public.agents a on a.id = g.agent_id
+  where g.organization_id = p_organization_id
+    and a.slug = 'rubi';
+
+  if v_status is distinct from 'active' then
+    raise exception 'sem_grant' using errcode = '42501';
+  end if;
+  if v_expires is not null and v_expires <= now() then
+    raise exception 'grant_expirada' using errcode = '42501';
+  end if;
+  if not (coalesce(v_capabilities, '[]'::jsonb) @> jsonb_build_array(p_capability)) then
+    raise exception 'sem_capacidade' using errcode = '42501';
+  end if;
+
+  v_environment := case when coalesce(v_slug, '') ~* '_qa(_|$)' then 'qa' else 'production' end;
+  if not (v_environment = any(coalesce(v_environments, array[]::text[]))) then
+    raise exception 'ambiente_nao_habilitado' using errcode = '42501';
+  end if;
+  if v_environment = 'production' and v_access_mode is distinct from 'contractual' then
+    raise exception 'producao_exige_contrato' using errcode = '42501';
+  end if;
 end;
 $$;
 
@@ -274,6 +324,8 @@ begin
      or p_expected_payload_hash is distinct from v_row.payload_hash then
     raise exception 'fingerprint_mismatch' using errcode = '22023';
   end if;
+
+  perform public.rubi_assert_active_grant(v_row.organization_id, coalesce(v_row.capability, ''));
 
   update public.agent_action_proposals
     set status = 'executed',
@@ -374,7 +426,7 @@ begin
   from public.organization_memberships m
   where m.organization_id = p_organization_id
     and m.user_id = v_actor;
-  if v_role is null or v_role not in ('owner', 'admin', 'operator') then
+  if v_role is null then
     raise exception 'insufficient_role' using errcode = '42501';
   end if;
 
@@ -525,6 +577,8 @@ begin
     raise exception 'proposta_expirada' using errcode = '22023';
   end if;
 
+  perform public.rubi_assert_active_grant(v_row.organization_id, coalesce(v_row.capability, ''));
+
   v_items := coalesce(v_row.payload #> '{payload,items}', v_row.payload->'items', '[]'::jsonb);
   if jsonb_typeof(v_items) is distinct from 'array' then
     v_items := '[]'::jsonb;
@@ -579,6 +633,7 @@ revoke all on function public.record_rubi_llm_usage(uuid, integer) from public, 
 revoke all on function public.read_rubi_organization_grant(uuid) from public, anon;
 revoke all on function public.rubi_tokens_used_today(uuid) from public, anon;
 revoke all on function public.apply_rubi_classification_proposal(uuid, text, text) from public, anon;
+revoke all on function public.rubi_assert_active_grant(uuid, text) from public, anon, authenticated;
 grant execute on function public.create_rubi_action_proposal(uuid, text, text, text, text, jsonb, jsonb, text, text, text, text[], timestamptz) to authenticated;
 grant execute on function public.complete_rubi_action_proposal(uuid, text, text, text, jsonb) to authenticated;
 grant execute on function public.record_rubi_tool_audit(uuid, text, text, jsonb) to authenticated;

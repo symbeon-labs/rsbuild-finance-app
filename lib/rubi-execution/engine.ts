@@ -160,7 +160,24 @@ export async function runRubiTurn(input: {
         providerFailed = true;
         break;
       }
-      if (offerTools) await input.port.recordTokens(generated.tokens);
+      if (offerTools) {
+        try {
+          await input.port.recordTokens(generated.tokens);
+        } catch {
+          return {
+            ...base,
+            mode: "local_context",
+            provider: "rubi-local",
+            model: "local",
+            reply: "Não foi possível registrar o uso da Rubi. A execução de ferramentas fica pausada.",
+            executionEnabled: true,
+            executionReason: "medidor_indisponivel",
+            aiConfigured: true,
+            toolTrace: trace,
+            proposals
+          };
+        }
+      }
       reply = generated.text || reply;
       if (generated.calls.length && !offerTools) {
         for (const call of generated.calls) {
@@ -319,6 +336,9 @@ export async function confirmRubiProposal(input: {
   session: RubiSession;
   port: RubiExecutionPort;
   audit: (event: RubiAuditRecord) => Promise<void> | void;
+  env: RubiExecutionEnv;
+  grant: RubiOrgGrant | null;
+  organizationSlug?: string | null;
   now?: Date;
 }): Promise<{ ok: true; status: string; summary: string; idempotent: boolean } | { ok: false; error: string }> {
   const now = input.now ?? new Date();
@@ -345,6 +365,18 @@ export async function confirmRubiProposal(input: {
   if (input.proposal.expiresAt && Date.parse(input.proposal.expiresAt) <= now.getTime()) {
     await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "expirada"));
     return { ok: false, error: "proposta_expirada" };
+  }
+  if (input.decision === "confirm") {
+    const gate = evaluateOrgExecution({
+      env: input.env,
+      grant: input.grant,
+      now,
+      organizationSlug: input.organizationSlug
+    });
+    if (!gate.enabled || !gate.capabilities.includes(tool.capability)) {
+      await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "execucao_desligada"));
+      return { ok: false, error: "execucao_desligada" };
+    }
   }
   if (input.decision === "decline") {
     await input.port.completeProposal({
