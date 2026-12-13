@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { canContributeToProject } from "../lib/project-access";
 
-test("project access: platform administrator can contribute across visible portfolio", () => {
-  assert.equal(canContributeToProject({ platformAdministrator: true, organizationRole: "viewer" }), true);
+test("project access: platform authority alone does not imply project contribution", () => {
+  assert.equal(canContributeToProject({ organizationRole: "viewer" }), false);
 });
 
 test("project access: RSBUILD owner and admin retain portfolio contribution authority", () => {
