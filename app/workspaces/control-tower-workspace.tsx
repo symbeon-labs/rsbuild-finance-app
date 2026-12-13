@@ -362,7 +362,7 @@ export default function ControlTowerWorkspace({
               onNavigateToSection={!isProjectCollaborator ? navigateTo : undefined}
             />
           )}
-          {section === "projetos" && canViewProjectPortfolio && <ProjectPortfolioView canManage={["owner", "admin", "operator"].includes(membershipRole)} />}
+          {section === "projetos" && canViewProjectPortfolio && <ProjectPortfolioView />}
           {!isProjectCollaborator && section === "mensagens" && <LeadInboxView />}
           {!isProjectCollaborator && section === "feedback" && <FeedbackAdminPanel />}
           {!isProjectCollaborator && section === "notificacoes" && <PetNotificationsAdmin />}
