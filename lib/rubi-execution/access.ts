@@ -1,0 +1,67 @@
+import type { EnabledModulesConfig } from "../../app/types/workspace";
+import { resolveOrganizationEnvironment } from "../platform-authorization";
+import type { RubiWorkspaceContext } from "../rubi-context";
+import { resolveContextualSkills } from "../rubi-context";
+import { RUBI_TOOLS, type RubiToolDefinition } from "./catalog";
+
+export interface LicenseRow {
+  capability_key: string;
+  license_status: string;
+  operational_status: string;
+  entitled_environments: string[] | null;
+  expires_at: string | null;
+}
+
+export function modulesFromLicenses(slug: string, rows: LicenseRow[], now = new Date()): EnabledModulesConfig {
+  const environment = resolveOrganizationEnvironment(slug);
+  const enabled = new Set<string>();
+  for (const row of rows) {
+    const expiry = row.expires_at ? Date.parse(row.expires_at) : null;
+    const validUntil = expiry === null || (Number.isFinite(expiry) && expiry > now.getTime());
+    const environments = row.entitled_environments ?? [];
+    if (
+      row.license_status === "granted" &&
+      row.operational_status === "active" &&
+      environments.includes(environment) &&
+      validUntil
+    ) {
+      enabled.add(row.capability_key);
+    }
+  }
+  return {
+    finance: enabled.has("finance"),
+    reconciliation: enabled.has("reconciliation"),
+    logistics: enabled.has("logistics"),
+    audit: enabled.has("audit")
+  };
+}
+
+/** Contexto usado para escolher ferramentas. Nunca repassa selectedReconciliation. */
+export function workspaceForTools(input: {
+  organizationId: string;
+  organizationSlug: string;
+  userRole: string;
+  userEmail?: string | null;
+  enabledModules: EnabledModulesConfig;
+  companyName?: string;
+  currentSection?: RubiWorkspaceContext["currentSection"];
+}): RubiWorkspaceContext {
+  return {
+    organizationId: input.organizationId,
+    organizationSlug: input.organizationSlug,
+    companyName: input.companyName,
+    currentSection: input.currentSection,
+    enabledModules: input.enabledModules,
+    userRole: input.userRole,
+    userEmail: input.userEmail ?? undefined
+  };
+}
+
+export function toolsVisibleForContext(
+  context: RubiWorkspaceContext | undefined,
+  grantedCapabilities: readonly string[]
+): RubiToolDefinition[] {
+  const skills = new Set(resolveContextualSkills(context).map((skill) => skill.id));
+  const granted = new Set(grantedCapabilities);
+  return RUBI_TOOLS.filter((tool) => tool.status === "implementada" && skills.has(tool.skillId) && granted.has(tool.capability));
+}
