@@ -1,130 +1,150 @@
-# RSBUILD OS — Access Control Handoff
+# RSBUILD OS — Handoff de Controle de Acesso
 
-**Status:** implementation handoff; decisions consolidated from merged code, migrations and PR history.  
-**Updated:** 2026-12-13  
-**Repository:** [symbeon-labs/rsbuild-finance-app](https://github.com/symbeon-labs/rsbuild-finance-app)  
-**Scope:** identity, organization membership, platform authority, project grants, sprint/task contribution and UI enforcement.
+**Status:** consolidação de decisões e implementação em revisão.  
+**Atualizado:** 13/12/2026  
+**Repositório:** [symbeon-labs/rsbuild-finance-app](https://github.com/symbeon-labs/rsbuild-finance-app)  
+**Escopo:** identidade, membership organizacional, autoridade de plataforma, concessões por projeto e autorização de sprints/tarefas.
 
-## 1. Executive decision
+## 1. Decisão central
 
-Authorization is layered and scope-bound. Do not collapse identity, organization role, platform authority, project grant, capability/license or environment entitlement into one role.
+A autorização do RSBUILD OS é composta por camadas com escopos distintos. Não devemos transformar identidade, papel organizacional, autoridade de plataforma, concessão de projeto, licença de capacidade ou permissão de ambiente em um único papel genérico.
 
-The governing rule is:
+Regra de governança:
 
-> Being a developer does not make someone an RSBUILD administrator. Membership in RSBUILD does not automatically grant access to every project. Access to a project does not grant access to a client's operational workspace or financial data.
+> Ser desenvolvedor não torna alguém administrador da RSBUILD. Ter vínculo com a RSBUILD não concede acesso automático a todos os projetos. Ter acesso a um projeto não concede acesso ao workspace operacional ou aos dados financeiros de uma empresa cliente.
 
-Default-deny applies. UI visibility is a usability layer; server authorization and database RLS are the enforcement boundary.
+A regra padrão é negar acesso quando não houver concessão explícita. A interface apenas representa permissões; a fronteira real é composta pelas verificações server-side e pelas políticas RLS do banco.
 
-## 2. Authorization layers
+## 2. Camadas de autorização
 
-| Layer | Source of truth | Purpose |
+| Camada | Fonte de verdade | Finalidade |
 |---|---|---|
-| Authenticated identity | Supabase Auth user | Who is acting |
-| Organization membership | `organization_memberships` | Access to a tenant/workspace and tenant-scoped role |
-| Platform authority | `is_platform_administrator()` / platform administrator registry | Platform-wide administrative authority |
-| Project grant | `project_memberships` | Individual access to a project |
-| Organization project grant | `project_organization_access` | Reserved B2B access model; do not issue grants to client organizations until a curated portal safely projects non-commercial fields |
-| Capability/license | `organization_capability_licenses` | Which product capability is usable by an organization and environment |
-| Environment grant | QA / production / sandbox entitlement | Where a capability may be used |
+| Identidade autenticada | Usuário Supabase Auth | Identificar quem está agindo |
+| Membership organizacional | `organization_memberships` | Acesso ao workspace e papel dentro do tenant |
+| Autoridade de plataforma | `is_platform_administrator()` / cadastro de administradores | Autoridade administrativa global da plataforma |
+| Concessão individual de projeto | `project_memberships` | Acesso de uma pessoa a um projeto específico |
+| Concessão organizacional de projeto | `project_organization_access` | Modelo reservado para futura colaboração B2B por organização |
+| Capacidade/licença | `organization_capability_licenses` | Capacidades contratadas e habilitadas por ambiente |
+| Ambiente | Concessões QA / produção / sandbox | Determinar onde uma capacidade pode ser usada |
 
-These layers are not interchangeable. In particular, `role_title`, onboarding profile choice, preferred module, email address, browser storage and client-side simulated roles are not authorization grants.
+Essas camadas não são intercambiáveis. `role_title`, perfil escolhido no onboarding, módulo preferido, endereço de e-mail, localStorage, sessionStorage e papéis simulados no cliente não são concessões de autorização.
 
-## 3. Organization roles
+## 3. Papéis organizacionais
 
-The implemented tenant RBAC vocabulary in `lib/permissions.ts` is:
+A matriz RBAC implementada em `lib/permissions.ts` contém:
 
-| Role | Meaning | Boundary |
+| Papel | Significado | Limite |
 |---|---|---|
-| `owner` | Organization owner | Manages the organization within allowed tenant scope; not automatically a platform administrator |
-| `admin` | Organization administration | Manages permitted organization operations and approvals |
-| `operator` | Operational execution | Executes enabled operations; does not administer members or grant capabilities |
-| `viewer` | Read-only | Reads information explicitly authorized for the organization |
+| `owner` | Responsável pela organização | Administra a organização dentro das alçadas permitidas; não recebe autoridade global automaticamente |
+| `admin` | Administração da organização | Gerencia a operação e aprova ações permitidas no tenant |
+| `operator` | Execução operacional | Executa atividades habilitadas; não administra membros nem concede capacidades |
+| `viewer` | Consulta | Consulta informações para as quais recebeu autorização |
 
-The role hierarchy is not a universal numeric permission ladder. Each protected action must use its own authorization rule.
+A hierarquia não deve ser tratada como uma escala universal. Cada ação protegida precisa aplicar sua própria regra.
 
-## 4. Platform authority
+## 4. Autoridade de plataforma
 
-Platform-wide authority is separate from tenant RBAC and is resolved server-side through `is_platform_administrator()`. Never infer it from an `owner` role, a job title, an email substring, a domain suffix or a UI state.
+A autoridade de plataforma é independente dos papéis organizacionais e deve ser resolvida no servidor por `is_platform_administrator()`.
 
-The master-identity restriction used for particular internal surfaces (for example, the advanced Rubi channel) is a product-specific gate. It must not become a general-purpose substitute for RBAC or project grants.
+Nunca inferir autoridade global a partir de:
+- papel `owner` ou `admin` de um tenant;
+- cargo ou título profissional;
+- fragmento, domínio ou substring de e-mail;
+- estado visual da interface;
+- preferência salva no navegador.
 
-## 5. Project access levels
+Restrições de identidade master aplicadas a superfícies específicas — como o canal avançado da Rubi — são regras de produto específicas. Não substituem o RBAC geral nem as concessões individuais de projeto.
 
-Project collaboration is scoped through:
+Um administrador de plataforma não recebe automaticamente permissão de contribuição em um projeto apenas por possuir autoridade global. O acesso ao projeto continua sujeito às regras de projeto.
 
-- `project_memberships`: direct user-to-project grant. This is the supported path for internal RSBUILD developers.
-- `project_organization_access`: reserved organization-to-project model for a future curated client portal. It must not be granted to client organizations while project APIs/RLS expose full project and commercial rows.
-- `access_level`: `viewer` or `contributor` on direct user grants. The organization-level table is not an alternate path to developer contribution.
+## 5. Níveis de acesso a projetos
 
-| Project level | Read project | Create/update sprints, tasks, deliverables and dependencies |
+A colaboração interna de desenvolvedores utiliza:
+
+- `project_memberships`: concessão direta entre usuário e projeto;
+- `access_level`: `viewer` ou `contributor`.
+
+| Nível | Leitura do projeto | Criar/alterar sprints, tarefas, entregáveis e dependências |
 |---|---:|---:|
-| `viewer` | Yes | No |
-| `contributor` | Yes | Yes |
+| `viewer` | Sim | Não |
+| `contributor` | Sim | Sim |
 
-A direct user grant is restricted to the project. It does not create an organization membership, elevate the user's tenant role, grant access to another project, or grant client production access. The B2B organization-grant path must not be used for client/collaboration projects until a safe client-facing projection exists. The current administrative API still accepts organization targets, so disabling that mutation path is a separate hardening follow-up; this PR does not create or broaden such grants.
+A concessão direta é limitada ao projeto. Ela não cria membership organizacional, não eleva o papel do usuário no tenant, não concede acesso a outros projetos e não libera acesso à operação do cliente.
 
-RSBUILD `owner`/`admin` retain project-management authority within the existing RLS boundary. A verified platform administrator does not automatically inherit a project grant merely by holding platform authority. An RSBUILD `operator` must have an explicit direct `project_memberships` contributor grant to receive contribution controls for that project.
+### Regra para desenvolvedores
 
-## 6. Enforcement contract
+- Um usuário com papel RSBUILD `operator` pode entrar no ambiente de desenvolvimento, mas não herda escrita em todos os projetos.
+- Para contribuir, precisa receber uma concessão direta `contributor` em `project_memberships`.
+- Se receber `viewer`, pode consultar o projeto, mas não deve visualizar controles de escrita.
+- RSBUILD `owner/admin` mantêm as alçadas existentes previstas pelas políticas RLS.
 
-1. Authenticate with Supabase Auth on every protected request.
-2. Resolve the real organization membership server-side.
-3. Resolve platform authority through the server-side platform-admin RPC.
-4. Resolve the direct user-to-project grant for the project being accessed. Do not use client-organization grants as a substitute for internal developer collaboration.
-5. Enforce read/write access in database RLS and any service-role API path.
-6. Return project-specific effective capabilities to the UI; never pass one organization-wide boolean as a substitute for per-project grants.
-7. Record access changes and relevant collaboration actions in the audit trail.
-8. Revocation must take effect on the next authorization check; cached UI state is not authority.
+### Limite B2B
 
-The sprint/task/deliverable/dependency routes use the authenticated Supabase client and rely on RLS. The project portfolio endpoint requires RSBUILD membership; RLS remains the project-row filter. Non-platform users are additionally narrowed to explicit project grants by the endpoint.
+`project_organization_access` é um modelo separado, reservado para uma futura experiência de portal do cliente. A PR #224 removeu concessões existentes em projetos `client` e `collaboration` porque a leitura atual expõe linhas completas, incluindo orçamento, taxas e valores faturados.
 
-## 7. Historical decisions and implementation lineage
+Não emitir concessões organizacionais para projetos B2B antes de existir uma projeção segura de campos para o portal do cliente. O endpoint administrativo atual ainda aceita alvos do tipo organização; desabilitar essa mutação ou implementar uma projeção segura é um hardening separado registrado como pendência. Esta PR não cria nem amplia concessões organizacionais.
 
-| Date | PR / migration | Decision or effect | Current interpretation |
+## 6. Contrato de enforcement
+
+1. Autenticar com Supabase Auth em toda requisição protegida.
+2. Resolver no servidor a membership organizacional real.
+3. Resolver autoridade de plataforma pelo RPC server-side.
+4. Resolver a concessão direta do usuário para o projeto específico.
+5. Aplicar leitura e escrita no RLS e em qualquer rota que use service role.
+6. Retornar capacidades efetivas por projeto para a interface; nunca usar um booleano organizacional global como substituto de concessão por projeto.
+7. Registrar alterações de acesso e ações relevantes na trilha de auditoria.
+8. A revogação deve valer na próxima checagem de autorização; estado em cache no navegador não é autoridade.
+
+As rotas de sprint, tarefa, entregável e dependência usam o cliente Supabase autenticado e dependem do RLS. O endpoint do portfólio exige membership RSBUILD; o RLS continua filtrando as linhas de projeto. Para usuários que não são Platform Admin, o endpoint também restringe o resultado aos projetos com concessão explícita.
+
+## 7. Histórico de decisões e linhagem de implementação
+
+| Data | PR / migration | Decisão ou efeito | Interpretação atual |
 |---|---|---|---|
-| 2026-11-06 | [PR #15](https://github.com/symbeon-labs/rsbuild-finance-app/pull/15) — closed without merge | Proposed a server-rendered observability console gated by exact `RSBUILD_DEV_EMAIL` allowlist | Historical restricted-console proposal. Do not treat the closed PR as merged; #27 is the later developer-zone hardening |
-| 2026-11-04 | [PR #12](https://github.com/symbeon-labs/rsbuild-finance-app/pull/12) — closed without merge | D02 proposal for SSR Supabase Auth, tenant provisioning, persistence, RLS and private Storage | Historical architecture package, not a merged authorization artifact. Verify current behavior against main and migrations |
-| 2026-11-10 | [PR #27](https://github.com/symbeon-labs/rsbuild-finance-app/pull/27) | Removed email-fragment developer heuristics, static browser PIN and sessionStorage authorization; introduced server-computed developer allowlist; enforced Owner/Admin for settlement actions | Merged developer-zone hardening. Does not define project-scoped collaboration |
-| 2026-11-11 | `20261111220000_project_portfolio_and_sprints.sql` | Created project portfolio, project memberships, organization project access, sprints, tasks, dependencies and deliverables with RLS | Foundation of project-scoped access |
-| 2026-11-17 | `20261117000100_project_scoped_collaboration.sql` | Added `can_read_rsbuild_project` and `can_operate_rsbuild_project`; separated read and contribution checks | Initial database enforcement for direct project grants |
-| 2026-11-18 | [PR #89](https://github.com/symbeon-labs/rsbuild-finance-app/pull/89) — closed without merge | Proposed invitation lifecycle: membership only after verified invitation acceptance, with expiry, revocation and audit events | The PR itself did not merge. Current invitation controls are represented by later migrations and PRs #217/#220; verify those artifacts, not the old branch |
-| 2026-11-18 | [PR #107](https://github.com/symbeon-labs/rsbuild-finance-app/pull/107) — closed without merge | Proposed license-driven module availability, environment entitlements and fail-closed navigation | The PR itself did not merge. The current capability/license model exists in main and remains separate from project grants |
-| 2026-11-28 | `20261128000000_separate_platform_and_org_authority.sql` | Created the separate platform-administrator registry and server-side `is_platform_administrator()`; moved project predicates into `app_private` with public SECURITY INVOKER wrappers | Canonical separation of platform authority and organization ownership; keep privileged predicate implementations private |
-| 2026-11-28 | [PR #174](https://github.com/symbeon-labs/rsbuild-finance-app/pull/174) | Corrected tenant sidebar leakage and separated RSBUILD control-plane navigation from tenant modules | Navigation/UI isolation only; not a substitute for RLS or API authorization |
-| 2026-11-30 | [PR #179](https://github.com/symbeon-labs/rsbuild-finance-app/pull/179) | Classified Mundo do Sabor QA samples and documented provenance, minimization, access, segregation and retention boundaries | Data-governance context; does not grant access or prove isolation by itself |
-| 2026-12-01 | [PR #217](https://github.com/symbeon-labs/rsbuild-finance-app/pull/217) | Restricted advanced Rubi channel and hardened invitation authorization using platform-admin checks | Product-specific privileged channel and invitation boundary; not a replacement for project access |
-| 2026-12-02 | [PR #220](https://github.com/symbeon-labs/rsbuild-finance-app/pull/220) | Protected governance, audit and multi-tenant invitations | Preserve separation of tenant administration and platform authority |
-| 2026-12-11 | [PR #224](https://github.com/symbeon-labs/rsbuild-finance-app/pull/224) | Extended B2B collaboration, engagement, demands and hours; removed existing client organization grants while no curated portal exists | Explicit boundary: project RLS exposes complete rows including budget, rates and billed values. Do not grant client organizations access before safe field projection |
-| 2026-12-13 | commit `268ff7da` | Decoupled engineering onboarding flow from operational module selection | Onboarding preference is UX only; it does not grant permissions |
-| 2026-12-13 | [PR #237](https://github.com/symbeon-labs/rsbuild-finance-app/pull/237) — `lib/project-access.ts`, project portfolio API/UI | Aligns project contribution controls with direct user-to-project grants; removes organization-wide `operator` as an implicit write capability. No database migration is required | Must be verified through CI and direct-grant QA before production claim |
+| 04/11/2026 | [PR #12](https://github.com/symbeon-labs/rsbuild-finance-app/pull/12) — fechada sem merge | Proposta D02 de autenticação SSR Supabase, provisionamento multi-tenant, persistência, RLS e Storage privado | Pacote arquitetural histórico, não artefato de autorização incorporado por merge. Conferir o comportamento atual na main e nas migrations |
+| 06/11/2026 | [PR #15](https://github.com/symbeon-labs/rsbuild-finance-app/pull/15) — fechada sem merge | Propôs console de observabilidade server-rendered com allowlist exata `RSBUILD_DEV_EMAIL` | Proposta histórica. Não tratar como mudança incorporada; a PR #27 é o hardening posterior relevante |
+| 10/11/2026 | [PR #27](https://github.com/symbeon-labs/rsbuild-finance-app/pull/27) — merged | Removeu heurísticas por fragmentos de e-mail, PIN estático no navegador e autorização via sessionStorage; introduziu allowlist server-side; reforçou Owner/Admin nas ações de baixa | Hardening incorporado da Zona Dev. Não define a colaboração por projeto |
+| 11/11/2026 | `20261111220000_project_portfolio_and_sprints.sql` | Criou portfólio, memberships de projeto, grants organizacionais, sprints, tarefas, dependências e entregáveis com RLS | Fundação do acesso por projeto |
+| 17/11/2026 | `20261117000100_project_scoped_collaboration.sql` | Criou `can_read_rsbuild_project` e `can_operate_rsbuild_project`, separando leitura e contribuição | Enforcement inicial para grants individuais de projeto |
+| 18/11/2026 | [PR #89](https://github.com/symbeon-labs/rsbuild-finance-app/pull/89) — fechada sem merge | Propôs ciclo de convite com membership somente após aceite verificado, expiração, revogação e auditoria | A PR não foi merged. As regras atuais de convite estão representadas por migrations e PRs posteriores, incluindo #217/#220 |
+| 18/11/2026 | [PR #107](https://github.com/symbeon-labs/rsbuild-finance-app/pull/107) — fechada sem merge | Propôs disponibilidade de módulos dirigida por licença, escopo de ambiente e navegação fail-closed | A PR não foi merged. O modelo atual de capacidade/licença existe na main e permanece separado de grants de projeto |
+| 28/11/2026 | `20261128000000_separate_platform_and_org_authority.sql` | Criou o cadastro separado de administradores de plataforma e `is_platform_administrator()`; moveu predicados de projeto para `app_private` com wrappers públicos SECURITY INVOKER | Separação canônica entre autoridade de plataforma e propriedade do tenant. Manter predicados privilegiados em `app_private` |
+| 28/11/2026 | [PR #174](https://github.com/symbeon-labs/rsbuild-finance-app/pull/174) — merged | Corrigiu vazamentos de navegação entre holding e tenants e organizou o sidebar | Isolamento de navegação/UI; não substitui RLS nem autorização de API |
+| 30/11/2026 | [PR #179](https://github.com/symbeon-labs/rsbuild-finance-app/pull/179) — merged | Classificou amostras QA do Mundo do Sabor e documentou proveniência, minimização, acesso, segregação e retenção | Contexto de governança de dados; não concede acesso nem comprova isolamento sozinho |
+| 01/12/2026 | [PR #217](https://github.com/symbeon-labs/rsbuild-finance-app/pull/217) — merged | Restringiu canal avançado da Rubi e reforçou autorização de convites usando checks de Platform Admin | Fronteira específica de canal privilegiado e convites; não substitui permissões por projeto |
+| 02/12/2026 | [PR #220](https://github.com/symbeon-labs/rsbuild-finance-app/pull/220) — merged | Protegeu governança, auditoria e convites multi-tenant | Preservar a separação entre administração de tenant e autoridade de plataforma |
+| 11/12/2026 | [PR #224](https://github.com/symbeon-labs/rsbuild-finance-app/pull/224) — merged | Estendeu colaboração B2B, engajamento, demandas e horas; removeu grants organizacionais existentes enquanto não houver portal curado | Limite explícito: RLS expõe linhas completas, incluindo orçamento, taxas e valores faturados. Não conceder acesso a organizações clientes antes de uma projeção segura |
+| 13/12/2026 | commit `268ff7da` | Desacoplou o onboarding de engenharia da seleção de módulos operacionais | Preferência de onboarding é UX; não concede permissão |
+| 13/12/2026 | [PR #237](https://github.com/symbeon-labs/rsbuild-finance-app/pull/237) — `lib/project-access.ts`, API/UI do portfólio | Alinha os controles de contribuição à concessão direta de usuário por projeto; remove `operator` organizacional como permissão implícita de escrita. Não adiciona migration | Exige CI e homologação de grants diretos antes de qualquer afirmação de prontidão para produção |
 
-### Related work that remains separate
+### Trabalhos relacionados que permanecem separados
 
-- [PR #206](https://github.com/symbeon-labs/rsbuild-finance-app/pull/206) documents a reconciliation authorization bypass. It is a separate financial-operation boundary and must not be silently considered fixed by project collaboration changes.
-- [PR #104](https://github.com/symbeon-labs/rsbuild-finance-app/pull/104) hardens public table privileges and default ACLs. It is a separate database privilege baseline, remains open, and does not define project membership semantics.
-- [PR #235](https://github.com/symbeon-labs/rsbuild-finance-app/pull/235) is an open company onboarding / environment-promotion change. Do not treat an open PR as a merged authorization decision.
-- [PR #236](https://github.com/symbeon-labs/rsbuild-finance-app/pull/236) is a separate Rubi task-execution change and remains outside this access-control handoff.
+- [PR #206](https://github.com/symbeon-labs/rsbuild-finance-app/pull/206) documenta um bypass de autorização na conciliação. É uma fronteira financeira separada e não deve ser considerada corrigida por esta PR.
+- [PR #104](https://github.com/symbeon-labs/rsbuild-finance-app/pull/104) endurece privilégios de tabelas públicas e default ACLs. É uma baseline de privilégios de banco separada, permanece aberta e não define a semântica de memberships de projeto.
+- [PR #235](https://github.com/symbeon-labs/rsbuild-finance-app/pull/235) é uma mudança aberta de onboarding de novas empresas e promoção QA → operacional. Não tratar PR aberta como decisão de autorização incorporada.
+- [PR #236](https://github.com/symbeon-labs/rsbuild-finance-app/pull/236) trata de execução de tarefas da Rubi e permanece fora do escopo deste Handoff.
 
-## 8. Decisions to preserve
+## 8. Decisões que devem ser preservadas
 
-- No public self-registration that grants organization membership.
-- Organization invitations and membership provisioning remain explicit and audited.
-- A developer onboarding choice does not elevate role or create a project grant.
-- No access by email substring, static PIN, localStorage, sessionStorage or simulated role.
-- Project `viewer` is read-only even if the user is an organization `operator`.
-- Project `contributor` is write-enabled only inside the directly granted project.
-- Do not grant `project_organization_access` to a client organization until a curated portal removes commercial fields from its projection; the current project row includes budgets, rates and billed values.
-- Client organizations remain isolated; project grants do not imply access to client operational data.
-- Platform administration is a distinct server-verified authority and does not, by itself, imply project-level contribution.
-- Service-role writes must perform an equivalent server-side authorization check before mutation.
+- Não permitir auto-cadastro público que conceda membership organizacional.
+- Convites e provisionamento de membership continuam explícitos e auditados.
+- Escolher perfil no onboarding não eleva papel nem cria grant de projeto.
+- Não autorizar por fragmento de e-mail, PIN estático, localStorage, sessionStorage ou papel simulado.
+- `viewer` de projeto permanece somente leitura, mesmo quando o usuário é `operator` na organização.
+- `contributor` só permite escrita no projeto diretamente concedido.
+- Não conceder `project_organization_access` a organizações clientes em projetos B2B antes de uma projeção curada que remova campos comerciais; a rota administrativa atual ainda permite esse alvo e precisa de hardening separado.
+- Organizações clientes permanecem isoladas; grant de projeto não implica acesso aos dados operacionais do cliente.
+- Administração de plataforma é autoridade server-side distinta e não implica, por si só, contribuição em projetos.
+- Escritas com service role devem executar checagem equivalente de autorização no servidor antes da mutação.
 
-## 9. Open validation items / non-goals
+## 9. Pendências de validação e fora de escopo
 
-- Run typecheck, unit tests, build and all relevant pgTAP suites on the PR head.
-- Verify direct-user viewer denial for every write route (sprints, tasks, deliverables, dependencies).
-- Verify direct-user contributor access is limited to the granted project and disappears after revocation.
-- Do not issue organization-level grants for client/collaboration engagements until the safe portal projection and field-level security tests exist. Separately harden the administrative grant API/RLS so this operational rule cannot be bypassed.
-- Review whether project viewers/contributors should see budget, hourly rate, billing rate, billed amount and other commercial metadata. The current portfolio projection contains these fields; PR #224 explicitly blocked client organization grants until a curated projection exists. This handoff preserves that boundary.
-- Review the separate financial-data authorization issue in PR #206 / PR #104 on its own evidence.
+- Concluir typecheck, testes unitários e build no HEAD da PR.
+- Executar as suítes pgTAP/RLS relevantes em ambiente QA.
+- Confirmar que viewer direto é bloqueado em todas as rotas de escrita (sprints, tarefas, entregáveis e dependências).
+- Confirmar que contributor direto escreve somente no projeto concedido e perde acesso após revogação.
+- Endurecer separadamente a API/RLS de concessão organizacional B2B ou implementar primeiro o portal com projeção segura.
+- Revisar a visibilidade de orçamento, taxa horária, taxa por tarefa, valor faturado e demais metadados comerciais para usuários viewer/contributor. A projeção atual do portfólio contém esses campos; a PR #224 bloqueou grants organizacionais B2B até existir uma projeção curada.
+- Revisar o bypass financeiro descrito nas PRs #206 e #104 com evidências próprias.
 
-No migration has been applied to any Supabase environment by this handoff. A code merge is not evidence of database application or production homologation.
+Esta PR não adiciona nem aplica migration no Supabase. Merge de código não comprova aplicação de banco nem homologação funcional em QA ou produção.
