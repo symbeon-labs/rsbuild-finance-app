@@ -528,6 +528,8 @@ export function WorkspaceModal({
                                   }
                                   setSelectedOrg(slug as OrganizationId);
                                   setTypedName(organization?.name ?? slug);
+                                  setCurrentColor(brandColor);
+                                  setActiveModulesState(enabledModules);
                                 }}
                                 style={{
                                   border: isCurrent ? "2px solid var(--rsbuild-terracotta)" : "1px solid var(--line)",

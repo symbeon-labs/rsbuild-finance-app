@@ -55,7 +55,8 @@ export function OmieReadOnlyView({
   organizationSlug: string;
   omieReadOnlyEnabled?: boolean;
 }) {
-  const enabled = omieReadOnlyEnabled ?? isOmieProductionReadOnlySlug(organizationSlug);
+  const legacyMundo = isOmieProductionReadOnlySlug(organizationSlug);
+  const enabled = omieReadOnlyEnabled ?? legacyMundo;
   const [connection, setConnection] = useState<ConnectionView | null>(null);
   const [connectionError, setConnectionError] = useState<LoadError | null>(null);
   const [connectionLoading, setConnectionLoading] = useState(enabled);
@@ -138,8 +139,9 @@ export function OmieReadOnlyView({
           </div>
         </div>
         <p role="status">
-          A consulta ao Omie de produção está disponível apenas no workspace operacional do Mundo do Sabor.
-          Nenhum outro tenant recebe essas credenciais.
+          {legacyMundo
+            ? "A consulta ao Omie de produção está disponível apenas no workspace operacional do Mundo do Sabor. Nenhum outro tenant recebe essas credenciais."
+            : "A consulta ao Omie desta organização ainda não está disponível. A chave de outra empresa não é usada."}
         </p>
       </section>
     );
@@ -153,7 +155,11 @@ export function OmieReadOnlyView({
         <div>
           <div className="eyebrow">FINANÇAS · SOMENTE LEITURA</div>
           <h1>Integração Omie</h1>
-          <p>Consulta de demonstração ao Omie do Mundo do Sabor. Nada é gravado no Omie nem no RSBUILD.</p>
+          <p>
+            {legacyMundo
+              ? "Consulta de demonstração ao Omie do Mundo do Sabor. Nada é gravado no Omie nem no RSBUILD."
+              : "Consulta somente leitura ao Omie desta organização. Nada é gravado no Omie nem no RSBUILD."}
+          </p>
         </div>
       </div>
 
