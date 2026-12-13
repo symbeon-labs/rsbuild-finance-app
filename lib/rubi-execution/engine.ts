@@ -142,6 +142,7 @@ export async function runRubiTurn(input: {
   const trace: RubiTurnResult["toolTrace"] = [];
   const proposals: RubiProposalView[] = [];
   let reply = "";
+  let providerFailed = false;
   let steps = 0;
 
   try {
@@ -155,7 +156,10 @@ export async function runRubiTurn(input: {
         signal: controller.signal,
         fetchImpl: input.fetchImpl
       });
-      if (!generated) break;
+      if (!generated) {
+        providerFailed = true;
+        break;
+      }
       if (offerTools) await input.port.recordTokens(generated.tokens);
       reply = generated.text || reply;
       if (generated.calls.length && !offerTools) {
@@ -193,6 +197,21 @@ export async function runRubiTurn(input: {
     }
   } finally {
     clearTimeout(timer);
+  }
+
+  if (providerFailed && !trace.length) {
+    return {
+      ...base,
+      mode: "local_context",
+      provider: "rubi-local",
+      model: "local",
+      reply: local.reply,
+      executionEnabled: gate.enabled && input.provider.supportsTools,
+      executionReason: "provedor_indisponivel",
+      aiConfigured: true,
+      toolTrace: trace,
+      proposals
+    };
   }
 
   if (!reply) {
@@ -339,7 +358,7 @@ export async function confirmRubiProposal(input: {
     await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "recusada"));
     return { ok: true, status: "rejected", summary: "Proposta recusada. Nada foi gravado.", idempotent: false };
   }
-  const fresh = await input.port.currentPreview(tool.name, input.proposal.args);
+  const fresh = await input.port.currentPreview(tool.name, input.proposal.args, input.proposal.payload);
   const freshHash = hashPayload(fresh.payload);
   if (fresh.fingerprint !== input.proposal.inputFingerprint || freshHash !== input.proposal.payloadHash || freshHash !== hashPayload(input.proposal.payload)) {
     await input.audit(eventOf(input.session, "rubi.tool.failed", tool.name, {}, "dados_alterados"));
@@ -347,7 +366,11 @@ export async function confirmRubiProposal(input: {
   }
   await input.audit(eventOf(input.session, "rubi.tool.confirmed", tool.name, {}, input.proposal.id));
   try {
-    const applied = await applyConfirmed(tool.name, fresh.payload, input.port);
+    const applied = await applyConfirmed(tool.name, fresh, input.proposal, input.port);
+    if (applied.completed) {
+      await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, "executada"));
+      return { ok: true, status: "executed", summary: applied.summary, idempotent: false };
+    }
     const completed = await input.port.completeProposal({
       id: input.proposal.id,
       decision: "confirm",
@@ -364,10 +387,21 @@ export async function confirmRubiProposal(input: {
   }
 }
 
-async function applyConfirmed(toolName: string, payload: unknown, port: RubiExecutionPort): Promise<{ summary: string }> {
-  if (toolName === "sugerir_classificacao_lancamentos") return port.applyClassification(payload);
-  if (toolName === "gerar_lista_cobranca_documentos") return port.applyDocuments(payload);
-  if (toolName === "preparar_lote_baixa") return port.applySettlement(payload);
+async function applyConfirmed(
+  toolName: string,
+  fresh: { fingerprint: string; payload: unknown },
+  proposal: { id: string; payloadHash: string },
+  port: RubiExecutionPort
+): Promise<{ summary: string; completed?: boolean }> {
+  if (toolName === "sugerir_classificacao_lancamentos") {
+    return port.applyClassification({
+      proposalId: proposal.id,
+      fingerprint: fresh.fingerprint,
+      payloadHash: proposal.payloadHash
+    });
+  }
+  if (toolName === "gerar_lista_cobranca_documentos") return port.applyDocuments(fresh.payload);
+  if (toolName === "preparar_lote_baixa") return port.applySettlement(fresh.payload);
   throw new Error("escrita_desconhecida");
 }
 

@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(41);
+select plan(53);
 
 select ok(
   exists (select 1 from public.agents where slug = 'rubi'),
@@ -291,6 +291,58 @@ select throws_ok(
   '22023',
   null,
   'the same idempotency key does not reuse a different payload'
+);
+
+select ok(
+  (select prosecdef from pg_proc where proname = 'read_rubi_organization_grant'),
+  'read_rubi_organization_grant is security definer'
+);
+select ok(
+  (select prosecdef from pg_proc where proname = 'rubi_tokens_used_today'),
+  'rubi_tokens_used_today is security definer'
+);
+select ok(
+  (select prosecdef from pg_proc where proname = 'apply_rubi_classification_proposal'),
+  'apply_rubi_classification_proposal is security definer'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.read_rubi_organization_grant(uuid)', 'EXECUTE'),
+  'authenticated can read the rubi grant through the function'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.rubi_tokens_used_today(uuid)', 'EXECUTE'),
+  'authenticated can read the daily token sum'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.apply_rubi_classification_proposal(uuid,text,text)', 'EXECUTE'),
+  'authenticated can apply a confirmed classification through the function'
+);
+select ok(
+  not has_function_privilege('anon', 'public.read_rubi_organization_grant(uuid)', 'EXECUTE'),
+  'anon cannot read the rubi grant'
+);
+select ok(
+  not has_function_privilege('anon', 'public.rubi_tokens_used_today(uuid)', 'EXECUTE'),
+  'anon cannot read the daily token sum'
+);
+select ok(
+  not has_function_privilege('anon', 'public.apply_rubi_classification_proposal(uuid,text,text)', 'EXECUTE'),
+  'anon cannot apply a classification'
+);
+select is(
+  (select count(*)::int from public.agents),
+  0,
+  'member still cannot inspect the global agent registry'
+);
+select is(
+  (select status from public.read_rubi_organization_grant('f3333333-3333-4333-8333-333333333333')),
+  'active',
+  'member reads only the rubi grant through the function'
+);
+select is(
+  public.rubi_tokens_used_today('f3333333-3333-4333-8333-333333333333'),
+  0,
+  'the daily token sum starts at zero'
 );
 
 select finish();

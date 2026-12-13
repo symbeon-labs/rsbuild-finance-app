@@ -16,17 +16,20 @@ export async function runRegisteredTool(
   switch (tool.name) {
     case "resumo_pendencias_ciclo": {
       const data = await port.cycleSummary(String(args.month));
-      return { summary: `Ciclo ${args.month}: ${data.pendingRecords} lançamento(s) pendente(s), ${data.unclassified} sem classificação, ${data.documentsPending} documento(s) do ciclo em aberto, ${data.proposalsPending} proposta(s) aguardando decisão.` };
+      const unclassified = data.unclassifiedTruncated ? `pelo menos ${data.unclassified}` : String(data.unclassified);
+      return { summary: `Ciclo ${args.month}: ${data.pendingRecords} lançamento(s) pendente(s), ${unclassified} sem classificação, ${data.documentsPending} documento(s) do ciclo em aberto, ${data.proposalsPending} proposta(s) aguardando decisão.` };
     }
     case "listar_lancamentos_sem_classificacao": {
       const data = await port.unclassified(String(args.month), numberArg(args.limit, 20));
-      return { summary: `${data.count} lançamento(s) de ${args.month} seguem sem classificação segura.` };
+      const prefix = data.truncated ? "Pelo menos " : "";
+      return { summary: `${prefix}${data.count} lançamento(s) de ${args.month} seguem sem classificação segura.` };
     }
     case "sugerir_classificacao_lancamentos":
       return wrapPreview(await port.previewClassification(String(args.month), numberArg(args.limit, 20)));
     case "checar_importacao_ofx": {
       const data = await port.ofxDuplicates(String(args.month));
-      return { summary: `Importação de ${args.month}: ${data.duplicateKeys} chave(s) de deduplicação repetida(s), em ${data.duplicateRecords} lançamento(s).` };
+      const partial = data.truncated ? " A leitura atingiu o limite e a contagem pode estar incompleta." : "";
+      return { summary: `Importação de ${args.month}: ${data.duplicateKeys} chave(s) de deduplicação repetida(s), em ${data.duplicateRecords} lançamento(s).${partial}` };
     }
     case "status_conciliacao": {
       const data = await port.reconciliationStatus(String(args.month));

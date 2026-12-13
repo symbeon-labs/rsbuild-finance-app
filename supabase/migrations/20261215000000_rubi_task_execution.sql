@@ -36,30 +36,8 @@ begin
 end;
 $$;
 
--- Members need to read their own allowlist. Writes stay with platform administrators.
-create policy "Members read grants of their organization"
-  on public.agent_organization_grants
-  for select to authenticated
-  using (
-    exists (
-      select 1 from public.organization_memberships m
-      where m.organization_id = agent_organization_grants.organization_id
-        and m.user_id = (select auth.uid())
-    )
-  );
-
-create policy "Members read agents granted to their organization"
-  on public.agents
-  for select to authenticated
-  using (
-    exists (
-      select 1
-      from public.agent_organization_grants g
-      join public.organization_memberships m on m.organization_id = g.organization_id
-      where g.agent_id = agents.id
-        and m.user_id = (select auth.uid())
-    )
-  );
+-- The global agent registry stays invisible to tenant members.
+-- The session reads only the Rubi grant through read_rubi_organization_grant.
 
 revoke insert on public.agent_action_proposals from anon, authenticated;
 
@@ -425,14 +403,189 @@ begin
 end;
 $$;
 
+create or replace function public.read_rubi_organization_grant(p_organization_id uuid)
+returns table (
+  status text,
+  capabilities jsonb,
+  expires_at timestamptz,
+  access_mode text,
+  entitled_environments text[],
+  daily_token_budget integer
+)
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_actor uuid := auth.uid();
+begin
+  if v_actor is null then
+    raise exception 'unauthenticated' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.organization_memberships m
+    where m.organization_id = p_organization_id
+      and m.user_id = v_actor
+  ) then
+    raise exception 'organization_access_denied' using errcode = '42501';
+  end if;
+
+  return query
+  select g.status, g.capabilities, g.expires_at, g.access_mode, g.entitled_environments, g.daily_token_budget
+  from public.agent_organization_grants g
+  join public.agents a on a.id = g.agent_id
+  where g.organization_id = p_organization_id
+    and a.slug = 'rubi';
+end;
+$$;
+
+create or replace function public.rubi_tokens_used_today(p_organization_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_total integer;
+begin
+  if v_actor is null then
+    raise exception 'unauthenticated' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.organization_memberships m
+    where m.organization_id = p_organization_id
+      and m.user_id = v_actor
+  ) then
+    raise exception 'organization_access_denied' using errcode = '42501';
+  end if;
+
+  select coalesce(sum((metadata->>'tokens')::integer), 0)::integer
+    into v_total
+  from public.audit_events
+  where organization_id = p_organization_id
+    and event_type = 'rubi.llm.usage'
+    and occurred_at >= (date_trunc('day', (now() at time zone 'utc'))) at time zone 'utc'
+    and coalesce(metadata->>'tokens', '') ~ '^[0-9]+$'
+    and (metadata->>'tokens')::integer between 1 and 8192;
+  return v_total;
+end;
+$$;
+
+create or replace function public.apply_rubi_classification_proposal(
+  p_proposal_id uuid,
+  p_expected_fingerprint text,
+  p_expected_payload_hash text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_row public.agent_action_proposals%rowtype;
+  v_role text;
+  v_item record;
+  v_items jsonb;
+  v_applied integer := 0;
+begin
+  if v_actor is null then
+    raise exception 'unauthenticated' using errcode = '42501';
+  end if;
+
+  select * into v_row
+  from public.agent_action_proposals
+  where id = p_proposal_id
+  for update;
+  if v_row.id is null then
+    raise exception 'proposta_inexistente' using errcode = '42501';
+  end if;
+
+  select m.role::text into v_role
+  from public.organization_memberships m
+  where m.organization_id = v_row.organization_id
+    and m.user_id = v_actor;
+  if v_role is null or v_role not in ('owner', 'admin', 'operator') then
+    raise exception 'insufficient_role' using errcode = '42501';
+  end if;
+  if v_row.tool_name is distinct from 'sugerir_classificacao_lancamentos' then
+    raise exception 'ferramenta_incorreta' using errcode = '22023';
+  end if;
+  if v_row.input_fingerprint is distinct from p_expected_fingerprint
+     or v_row.payload_hash is distinct from p_expected_payload_hash then
+    raise exception 'fingerprint_mismatch' using errcode = '22023';
+  end if;
+  if v_row.status = 'executed' then
+    return jsonb_build_object('status', 'executed', 'idempotent', true, 'summary', 'Proposta já executada.');
+  end if;
+  if v_row.status is distinct from 'pending' then
+    raise exception 'proposta_indisponivel' using errcode = '22023';
+  end if;
+  if v_row.expires_at is not null and v_row.expires_at <= now() then
+    raise exception 'proposta_expirada' using errcode = '22023';
+  end if;
+
+  v_items := coalesce(v_row.payload #> '{payload,items}', v_row.payload->'items', '[]'::jsonb);
+  if jsonb_typeof(v_items) is distinct from 'array' then
+    v_items := '[]'::jsonb;
+  end if;
+
+  for v_item in select value from jsonb_array_elements(v_items) as element(value)
+  loop
+    perform public.save_dre_classification(
+      v_row.organization_id,
+      (v_item.value->>'recordId')::uuid,
+      v_item.value->>'accountCode',
+      v_item.value->>'treatment',
+      coalesce((v_item.value->>'confidence')::numeric, 0),
+      'suggested',
+      left(coalesce(v_item.value->>'reason', 'Sugestão confirmada na Rubi.'), 2000),
+      'manual',
+      'dre-rules-v1',
+      coalesce(v_item.value->'allocations', '[]'::jsonb)
+    );
+    v_applied := v_applied + 1;
+  end loop;
+
+  update public.agent_action_proposals
+  set status = 'executed',
+      executed_at = now(),
+      decided_by = v_actor,
+      decided_at = now(),
+      execution_result = jsonb_build_object('applied', v_applied),
+      updated_at = now()
+  where id = v_row.id;
+
+  insert into public.audit_events (
+    organization_id, actor_id, event_type, entity_type, entity_id, metadata, actor_kind, agent_id
+  ) values (
+    v_row.organization_id, v_actor, 'rubi.tool.executed', 'rubi_tool', v_row.tool_name,
+    jsonb_build_object('proposalId', v_row.id, 'applied', v_applied),
+    'user', v_row.agent_id
+  );
+
+  return jsonb_build_object(
+    'status', 'executed',
+    'idempotent', false,
+    'summary', v_applied::text || ' classificação(ões) gravada(s) na organização da sessão.'
+  );
+end;
+$$;
+
 revoke all on function public.create_rubi_action_proposal(uuid, text, text, text, text, jsonb, jsonb, text, text, text, text[], timestamptz) from public, anon;
 revoke all on function public.complete_rubi_action_proposal(uuid, text, text, text, jsonb) from public, anon;
 revoke all on function public.record_rubi_tool_audit(uuid, text, text, jsonb) from public, anon;
 revoke all on function public.record_rubi_llm_usage(uuid, integer) from public, anon;
+revoke all on function public.read_rubi_organization_grant(uuid) from public, anon;
+revoke all on function public.rubi_tokens_used_today(uuid) from public, anon;
+revoke all on function public.apply_rubi_classification_proposal(uuid, text, text) from public, anon;
 grant execute on function public.create_rubi_action_proposal(uuid, text, text, text, text, jsonb, jsonb, text, text, text, text[], timestamptz) to authenticated;
 grant execute on function public.complete_rubi_action_proposal(uuid, text, text, text, jsonb) to authenticated;
 grant execute on function public.record_rubi_tool_audit(uuid, text, text, jsonb) to authenticated;
 grant execute on function public.record_rubi_llm_usage(uuid, integer) to authenticated;
+grant execute on function public.read_rubi_organization_grant(uuid) to authenticated;
+grant execute on function public.rubi_tokens_used_today(uuid) to authenticated;
+grant execute on function public.apply_rubi_classification_proposal(uuid, text, text) to authenticated;
 
 comment on function public.create_rubi_action_proposal(uuid, text, text, text, text, jsonb, jsonb, text, text, text, text[], timestamptz) is
   'Cria proposta HITL da Rubi. Reutiliza a chave só quando o hash do payload e a impressão coincidem.';

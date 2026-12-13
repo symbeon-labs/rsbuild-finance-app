@@ -60,8 +60,8 @@ function fakePort(overrides: Partial<RubiExecutionPort> = {}) {
   const port: RubiExecutionPort = {
     organizationId: ORG,
     cycleSummary: async () => { mark("cycleSummary"); return { pendingRecords: 2, unclassified: 1, documentsPending: 0, proposalsPending: 0 }; },
-    unclassified: async () => { mark("unclassified"); return { count: 1 }; },
-    ofxDuplicates: async () => { mark("ofxDuplicates"); return { duplicateKeys: 0, duplicateRecords: 0 }; },
+    unclassified: async () => { mark("unclassified"); return { count: 1, truncated: false }; },
+    ofxDuplicates: async () => { mark("ofxDuplicates"); return { duplicateKeys: 0, duplicateRecords: 0, truncated: false }; },
     reconciliationStatus: async () => { mark("reconciliationStatus"); return { pending: 1, reconciled: 0, ignored: 0 }; },
     explainMatch: async () => { mark("explainMatch"); return { found: true, status: "matched", confidence: "high", evidence: ["amount"], amountSign: "positive" }; },
     titlesMissingProof: async () => { mark("titlesMissingProof"); return { count: 1, risks: { alto: 1 } }; },
@@ -72,7 +72,7 @@ function fakePort(overrides: Partial<RubiExecutionPort> = {}) {
     previewClassification: async () => { mark("previewClassification"); return preview(); },
     previewDocuments: async () => { mark("previewDocuments"); return preview(); },
     previewSettlement: async () => { mark("previewSettlement"); return preview("fp-lote"); },
-    applyClassification: async () => { mark("applyClassification"); return { summary: "classificado" }; },
+    applyClassification: async () => { mark("applyClassification"); return { summary: "classificado", completed: true }; },
     applyDocuments: async () => { mark("applyDocuments"); return { summary: "lista registrada" }; },
     applySettlement: async () => { mark("applySettlement"); return { summary: "lote registrado", erpWrite: false }; },
     currentPreview: async () => { mark("currentPreview"); return preview("fp-lote"); },
@@ -465,6 +465,14 @@ test("o medidor ignora tokens negativos ou fora da faixa e falha fechado se a le
   const { result } = await turn({ tokens: "erro", fetchImpl });
   assert.equal(fetches, 0);
   assert.equal(result.executionReason, "limite_indisponivel");
+});
+
+test("falha do provedor não aparece como resposta do modelo", async () => {
+  const fetchImpl: typeof fetch = async () => new Response("falhou", { status: 500 });
+  const { result } = await turn({ fetchImpl, prompt: "como está o ciclo" });
+  assert.equal(result.mode, "local_context");
+  assert.equal(result.provider, "rubi-local");
+  assert.equal(result.executionReason, "provedor_indisponivel");
 });
 
 test("port e rotas não usam service role, Omie nem a rota de decisão de conciliação", () => {

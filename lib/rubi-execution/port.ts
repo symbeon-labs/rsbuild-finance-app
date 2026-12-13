@@ -3,6 +3,7 @@ export interface CycleSummary {
   unclassified: number;
   documentsPending: number;
   proposalsPending: number;
+  unclassifiedTruncated?: boolean;
 }
 
 export interface MatchExplanation {
@@ -39,8 +40,8 @@ export interface StoredProposal {
 export interface RubiExecutionPort {
   readonly organizationId: string;
   cycleSummary(month: string): Promise<CycleSummary>;
-  unclassified(month: string, limit: number): Promise<{ count: number }>;
-  ofxDuplicates(month: string): Promise<{ duplicateKeys: number; duplicateRecords: number }>;
+  unclassified(month: string, limit: number): Promise<{ count: number; truncated: boolean }>;
+  ofxDuplicates(month: string): Promise<{ duplicateKeys: number; duplicateRecords: number; truncated: boolean }>;
   reconciliationStatus(month: string): Promise<{ pending: number; reconciled: number; ignored: number }>;
   explainMatch(recordId: string): Promise<MatchExplanation>;
   titlesMissingProof(limit: number): Promise<{ count: number; risks: Record<string, number> }>;
@@ -51,10 +52,10 @@ export interface RubiExecutionPort {
   previewClassification(month: string, limit: number): Promise<WritePreview>;
   previewDocuments(limit: number): Promise<WritePreview>;
   previewSettlement(month: string): Promise<WritePreview>;
-  applyClassification(payload: unknown): Promise<{ summary: string }>;
+  applyClassification(input: { proposalId: string; fingerprint: string; payloadHash: string }): Promise<{ summary: string; completed: true }>;
   applyDocuments(payload: unknown): Promise<{ summary: string }>;
   applySettlement(payload: unknown): Promise<{ summary: string; erpWrite: false }>;
-  currentPreview(toolName: string, args: Record<string, unknown>): Promise<WritePreview>;
+  currentPreview(toolName: string, args: Record<string, unknown>, boundPayload?: unknown): Promise<WritePreview>;
   createProposal(input: {
     toolName: string;
     capability: string;

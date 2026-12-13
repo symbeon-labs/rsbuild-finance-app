@@ -106,9 +106,13 @@ async function loadVerifiedContext(
   });
 }
 
-function executionStatus(grant: Awaited<ReturnType<typeof readRubiGrant>>, provider: ReturnType<typeof resolveFreeLlmProvider>) {
+function executionStatus(
+  grant: Awaited<ReturnType<typeof readRubiGrant>>,
+  provider: ReturnType<typeof resolveFreeLlmProvider>,
+  organizationSlug?: string | null
+) {
   const env = resolveExecutionEnv(process.env);
-  const gate = evaluateOrgExecution({ env, grant });
+  const gate = evaluateOrgExecution({ env, grant, organizationSlug });
   if (!provider) return { executionEnabled: false, executionReason: "ia_nao_configurada" };
   if (!provider.supportsTools) return { executionEnabled: false, executionReason: "provedor_somente_texto" };
   return { executionEnabled: gate.enabled, executionReason: gate.reason };
@@ -141,7 +145,7 @@ export async function GET(request: Request) {
     : null;
   const db = access.supabase as unknown as RubiUserDb;
   const grant = verified?.organizationId ? await readRubiGrant(db, verified.organizationId).catch(() => null) : null;
-  const execution = executionStatus(grant, provider);
+  const execution = executionStatus(grant, provider, verified?.organizationSlug);
   return NextResponse.json({
     ok: true,
     freeLlmConnected: provider !== null,
