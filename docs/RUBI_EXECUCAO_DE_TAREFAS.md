@@ -134,3 +134,14 @@ O commit `455db6d` (2026-11-16, `feat(governance): agent control plane`) entrou 
 | [#233](https://github.com/symbeon-labs/rsbuild-finance-app/pull/233) | merged | 2026-12-11 | Explica o match do título para a Rubi no cliente, em `local_context`, sem enviar o movimento ao LLM. Commit `a77e080`. | rota assist, drawer, conciliação, `lib/rubi-context.ts` | A ferramenta `explicar_match_conciliacao` preserva a minimização: motor no servidor, só códigos. O atalho do movimento selecionado continua local. |
 
 PRs abertos que não fazem parte deste handoff e não devem ser fechados por ele: #33, #104, #206 e #235.
+
+## Relação com os Handoffs de acesso e de projetos
+
+A execução de IA atravessa dois domínios que permanecem normativamente separados:
+
+- **PR #237 — Handoff de níveis de acesso:** define identidade autenticada, autoridade de plataforma, membership, papéis organizacionais, concessões por projeto, viewer/contributor, enforcement e revogação. A capacidade da Rubi ou seu grant organizacional não concede a uma pessoa acesso ao projeto nem amplia o papel dessa pessoa.
+- **PR #238 — Handoff do ambiente de gestão de projetos e governança:** define o plano institucional, o portfólio, o ciclo de desenvolvimento e a fronteira entre projetos RSBUILD e workspaces operacionais. A existência de uma tarefa ou projeto não autoriza a Rubi a ler dados do tenant.
+
+Para qualquer ferramenta que opere sobre um projeto, devem coexistir e ser verificadas no servidor: (1) identidade e autorização da pessoa na sessão; (2) grant/capability ativo da Rubi para a organização e ambiente; (3) escopo de projeto/tenant permitido para aquela ferramenta; e (4) autorização humana específica quando houver proposta de escrita. A confirmação de uma proposta não deve transformar um grant de agente em permissão geral do usuário.
+
+As três PRs #236, #237 e #238 permanecem independentes enquanto abertas. Este documento descreve o domínio de IA; não declara incorporadas as mudanças de acesso da #237 nem as definições institucionais da #238.
