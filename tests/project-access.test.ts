@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { canContributeToProject } from "../lib/project-access";
 
-test("project access: platform authority alone does not imply project contribution", () => {
+test("project access: viewer without a project grant cannot contribute", () => {
   assert.equal(canContributeToProject({ organizationRole: "viewer" }), false);
 });
 
