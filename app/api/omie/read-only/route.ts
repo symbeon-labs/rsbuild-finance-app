@@ -1,15 +1,15 @@
 /**
  * GET /api/omie/read-only?organizationId=&resource=status|titles&year=2026&month=11
  *
- * Consulta somente leitura da API Omie para o workspace operacional do Mundo do Sabor.
+ * Consulta somente leitura do Omie com credencial isolada por organização.
  * Exige sessão, membership e capability finance. Não grava no Omie nem no banco.
- * Credenciais: OMIE_APP_KEY e OMIE_APP_SECRET, apenas no servidor.
  */
 import "server-only";
 import { NextResponse } from "next/server";
 import { requireOrgContext, type OrgContext } from "@/lib/api/org-guard";
 import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
-import { OmieClientError, readOmieEnvCredentials } from "@/lib/omie/read-only-policy";
+import { resolveStoredOrgOmieCredentials } from "@/lib/erp-credentials-store";
+import { OmieClientError } from "@/lib/omie/read-only-policy";
 import { fetchOmieConnection, fetchOmieMonthTitles, omieRouteBudget } from "@/lib/omie/read-only-service";
 import type { RsbuildBankAccountView } from "@/lib/omie/read-only-report";
 
@@ -63,17 +63,26 @@ export async function GET(request: Request) {
     );
   }
 
-  const credentials = readOmieEnvCredentials(process.env);
+  if (resource !== "status" && resource !== "titles") {
+    return jsonError(400, "omie_resource_invalid", "Recurso inválido. Use status ou titles.");
+  }
+
+  let credentials: Awaited<ReturnType<typeof resolveStoredOrgOmieCredentials>>;
+  try {
+    credentials = await resolveStoredOrgOmieCredentials(organizationId);
+  } catch {
+    return jsonError(
+      503,
+      "omie_credentials_unavailable",
+      "Não foi possível acessar as credenciais Omie deste workspace. Nenhuma consulta foi enviada ao Omie."
+    );
+  }
   if (!credentials) {
     return jsonError(
       503,
-      "omie_env_not_configured",
-      "As variáveis OMIE_APP_KEY e OMIE_APP_SECRET não estão configuradas no servidor. Nenhuma consulta foi enviada ao Omie."
+      "omie_credentials_not_configured",
+      "Configure e valide as credenciais Omie deste workspace em Governança & Identidade → Integrações ERP. Nenhuma consulta foi enviada ao Omie."
     );
-  }
-
-  if (resource !== "status" && resource !== "titles") {
-    return jsonError(400, "omie_resource_invalid", "Recurso inválido. Use status ou titles.");
   }
 
   try {
