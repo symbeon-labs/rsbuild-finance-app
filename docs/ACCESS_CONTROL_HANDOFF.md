@@ -148,3 +148,51 @@ As rotas de sprint, tarefa, entregável e dependência usam o cliente Supabase a
 - Revisar o bypass financeiro descrito nas PRs #206 e #104 com evidências próprias.
 
 Esta PR não adiciona nem aplica migration no Supabase. Merge de código não comprova aplicação de banco nem homologação funcional em QA ou produção.
+
+## 10. Complemento da linhagem institucional e de autorização
+
+A autorização por projeto não surgiu isoladamente. Sua interpretação depende da evolução do workspace institucional, da separação entre autoridade de plataforma e autoridade organizacional e da fundação do próprio portfólio. As referências abaixo foram conferidas no histórico do GitHub; o estado `merged` indica integração, não homologação de todos os fluxos atuais.
+
+| Referência | Estado observado | Relação com o controle de acesso | Limite da evidência |
+|---|---|---|---|
+| PR #27 | merged | Hardening inicial da Zona Dev: removeu heurísticas por fragmentos de e-mail, PIN estático e autorização por `sessionStorage`; antecedente do princípio fail-closed. | Não implementa o modelo atual de grants por projeto. |
+| PR #40 | merged | Fundação do portfólio central, projetos, memberships/grants, sprints, tarefas, dependências e entregáveis, sem fundir dados de tenants. | A existência do modelo não prova que todas as rotas atuais aplicam corretamente cada nível. |
+| PR #67 | merged | Corrige identidade canônica e rótulos de workspaces QA. | Correção de identidade/navegação; não concede membership nem autorização. |
+| PR #70 | merged | Constrói o hub institucional RSBUILD e separa workspaces oficiais, QA e Sandbox conforme acessos resolvidos. | Experiência de hub não substitui autorização server-side/RLS. |
+| PR #73 | merged | Separa workspace institucional e módulos operacionais e descreve governança/esteira de validação. | A esteira QA → evidências → Sandbox → homologação → promoção foi especificada, não implementada integralmente. |
+| PR #77 | merged | Separa a visão institucional da navegação de QA/Sandbox. | Organização de navegação; não é fronteira de segurança. |
+| PR #88 | merged | Separa autoridade Symbeon Platform Admin da propriedade/administração da organização RSBUILD; introduz concessão explícita de autoridade de plataforma. | Não concede automaticamente contribuição em projetos. |
+| PR #101 | merged | Distingue DEV, Sandbox, QA e Produção e seus objetivos. | Ambiente não é papel nem grant de usuário. |
+| PR #102 | merged | Separa catálogo institucional da holding do catálogo de capacidades dos tenants. | Catálogo e navegação não concedem licença nem membership. |
+| PR #103 | merged | Formaliza portões de prontidão e liberação operacional. | Qualificação ou teste concluído não libera capacidade automaticamente. |
+| PR #108 | merged | Separa visão institucional do console técnico Agentes & IA e restringe dados/API a Owner institucional. | Regra específica daquela superfície; não substitui RBAC geral nem grants de projeto. |
+| PR #174 | merged | Organiza navegação institucional e evita vazamentos de itens institucionais para tenants. | Isolamento visual não substitui API/RLS. |
+| PR #179 | merged | Classifica amostras reais controladas no QA do Mundo do Sabor e documenta proveniência, minimização, acesso e segregação. | Governança de dados; não concede acesso. |
+| PR #214 | merged | Reorganiza a entrada em Governança/Torre de Controle, a ordem da trilha e a superfície Equipe & Identidades. | Ajuste de navegação e UX; não é prova de enforcement. |
+| PR #217 | merged | Reforça checks server-side para canal avançado da Rubi e convites. | Superfícies específicas; não substitui concessão individual de projeto. |
+| PR #219 | merged | Separa eventos rotineiros de sessão da equipe RSBUILD da trilha dos workspaces clientes. | Escopo de auditoria de sessão, não modelo de autorização de projeto. |
+| PR #220 | merged | Protege governança, auditoria, diretório cross-tenant e ciclo de convites com aceite autenticado. | Não transforma convite enviado em membership; aceite autenticado continua necessário. |
+| PR #224 | merged | Amplia colaboração B2B e remove grants organizacionais existentes enquanto a leitura expõe campos comerciais completos. | Não reativar `project_organization_access` sem projeção curada e hardening da rota administrativa. |
+| PR #236 | open | Handoff e execução de tarefas da Rubi, com capacidades, propostas e confirmação. | Fora do escopo deste Handoff; execução depende de migration, grant e configuração explicitamente descritos na PR. |
+| PR #238 | open | Handoff do ambiente institucional de gestão de projetos e governança. | Documento complementar; não implementa nem altera autorização. |
+
+### Classificação de referências e não-equivalências
+
+- **Fundação do portfólio:** PR #40 e migrations `20261111220000_project_portfolio_and_sprints.sql` e `20261117000100_project_scoped_collaboration.sql`.
+- **Separação de autoridade:** PR #88 e migration `20261128000000_separate_platform_and_org_authority.sql`.
+- **Identidade e navegação institucional:** PRs #67, #70, #73, #77, #101–103, #102, #108, #174 e #214. São antecedentes de experiência e governança; não devem ser confundidos com enforcement.
+- **Auditoria e governança de dados:** PRs #179 e #219, complementadas por #220.
+- **Limites B2B e colaboração:** PR #224; mantém-se bloqueada a concessão organizacional ampla enquanto a projeção expuser orçamento, taxas e valores faturados.
+- **Handoffs complementares:** #236 governa IA; #238 governa o ambiente de projetos. Nenhum substitui as regras de autorização deste documento.
+
+As PRs #12, #15, #89 e #107 foram fechadas sem merge e permanecem referências históricas, não decisões incorporadas. A PR #206 documenta bypass de autorização na conciliação e permanece separada; a #104 trata de privilégios/default ACLs. Nenhuma delas é resolvida pela PR #237.
+
+## 11. Relação com os outros Handoffs
+
+| Handoff | Domínio | Regra de integração |
+|---|---|---|
+| PR #236 — IA | Agentes, capacidades, ferramentas, propostas, confirmação e auditoria. | A execução da IA deve usar a identidade e as alçadas da sessão; grants de agente não substituem memberships nem grants de projeto. |
+| PR #237 — Acesso | Identidade, autoridade, memberships, papéis, grants por projeto, enforcement e revogação. | É a referência normativa para decidir quem pode ler ou contribuir em cada escopo. |
+| PR #238 — Projetos e governança | Workspace institucional, portfólio, ciclo de projeto, QA e evidências. | Organiza o trabalho, mas não concede autoridade; toda ação continua sujeita a este Handoff e ao enforcement do servidor/banco. |
+
+Quando uma operação da Rubi atuar sobre um projeto, devem ser verificadas separadamente a autorização da pessoa, a autorização/capability do agente e a concessão sobre o projeto/tenant. Uma dessas condições não supre as demais.
