@@ -23,7 +23,7 @@ Default-deny applies. UI visibility is a usability layer; server authorization a
 | Organization membership | `organization_memberships` | Access to a tenant/workspace and tenant-scoped role |
 | Platform authority | `is_platform_administrator()` / platform administrator registry | Platform-wide administrative authority |
 | Project grant | `project_memberships` | Individual access to a project |
-| Organization project grant | `project_organization_access` | Project access for members of one explicitly granted client organization |
+| Organization project grant | `project_organization_access` | Reserved B2B access model; do not issue grants to client organizations until a curated portal safely projects non-commercial fields |
 | Capability/license | `organization_capability_licenses` | Which product capability is usable by an organization and environment |
 | Environment grant | QA / production / sandbox entitlement | Where a capability may be used |
 
@@ -52,25 +52,25 @@ The master-identity restriction used for particular internal surfaces (for examp
 
 Project collaboration is scoped through:
 
-- `project_memberships`: direct user-to-project grant.
-- `project_organization_access`: organization-to-project grant, limited by the project's client organization.
-- `access_level`: `viewer` or `contributor`.
+- `project_memberships`: direct user-to-project grant. This is the supported path for internal RSBUILD developers.
+- `project_organization_access`: reserved organization-to-project model for a future curated client portal. It must not be granted to client organizations while project APIs/RLS expose full project and commercial rows.
+- `access_level`: `viewer` or `contributor` on direct user grants. The organization-level table is not an alternate path to developer contribution.
 
 | Project level | Read project | Create/update sprints, tasks, deliverables and dependencies |
 |---|---:|---:|
 | `viewer` | Yes | No |
 | `contributor` | Yes | Yes |
 
-The grant is restricted to the project. It does not create an organization membership, elevate the user's tenant role, grant access to another project, or grant client production access.
+A direct user grant is restricted to the project. It does not create an organization membership, elevate the user's tenant role, grant access to another project, or grant client production access. The B2B organization-grant path remains disabled until a safe client-facing projection exists.
 
-RSBUILD `owner`/`admin` retain project-management authority within the existing RLS boundary. A verified platform administrator does not automatically inherit a project grant merely by holding platform authority. An RSBUILD `operator` must have an explicit direct or organization-level project contributor grant to receive contribution controls for that project.
+RSBUILD `owner`/`admin` retain project-management authority within the existing RLS boundary. A verified platform administrator does not automatically inherit a project grant merely by holding platform authority. An RSBUILD `operator` must have an explicit direct `project_memberships` contributor grant to receive contribution controls for that project.
 
 ## 6. Enforcement contract
 
 1. Authenticate with Supabase Auth on every protected request.
 2. Resolve the real organization membership server-side.
 3. Resolve platform authority through the server-side platform-admin RPC.
-4. Resolve the explicit project grant for the project being accessed.
+4. Resolve the direct user-to-project grant for the project being accessed. Do not use client-organization grants as a substitute for internal developer collaboration.
 5. Enforce read/write access in database RLS and any service-role API path.
 6. Return project-specific effective capabilities to the UI; never pass one organization-wide boolean as a substitute for per-project grants.
 7. Record access changes and relevant collaboration actions in the audit trail.
@@ -94,14 +94,14 @@ The sprint/task/deliverable/dependency routes use the authenticated Supabase cli
 | 2026-11-30 | [PR #179](https://github.com/symbeon-labs/rsbuild-finance-app/pull/179) | Classified Mundo do Sabor QA samples and documented provenance, minimization, access, segregation and retention boundaries | Data-governance context; does not grant access or prove isolation by itself |
 | 2026-12-01 | [PR #217](https://github.com/symbeon-labs/rsbuild-finance-app/pull/217) | Restricted advanced Rubi channel and hardened invitation authorization using platform-admin checks | Product-specific privileged channel and invitation boundary; not a replacement for project access |
 | 2026-12-02 | [PR #220](https://github.com/symbeon-labs/rsbuild-finance-app/pull/220) | Protected governance, audit and multi-tenant invitations | Preserve separation of tenant administration and platform authority |
-| 2026-12-11 | [PR #224](https://github.com/symbeon-labs/rsbuild-finance-app/pull/224) | Extended B2B collaboration, engagement, demands and hours | Project work includes commercial metadata; review data minimization for project viewers separately |
+| 2026-12-11 | [PR #224](https://github.com/symbeon-labs/rsbuild-finance-app/pull/224) | Extended B2B collaboration, engagement, demands and hours; removed existing client organization grants while no curated portal exists | Explicit boundary: project RLS exposes complete rows including budget, rates and billed values. Do not grant client organizations access before safe field projection |
 | 2026-12-13 | commit `268ff7da` | Decoupled engineering onboarding flow from operational module selection | Onboarding preference is UX only; it does not grant permissions |
-| 2026-12-13 | [PR #237](https://github.com/symbeon-labs/rsbuild-finance-app/pull/237) — `lib/project-access.ts`, project portfolio API/UI and `20261213000001_project_organization_contributor_rls.sql` | Aligns project contribution controls with direct and organization-level per-project grants; updates the private RLS predicate while preserving the public SECURITY INVOKER wrapper | Must be verified through CI and database homologation before production claim |
+| 2026-12-13 | [PR #237](https://github.com/symbeon-labs/rsbuild-finance-app/pull/237) — `lib/project-access.ts`, project portfolio API/UI | Aligns project contribution controls with direct user-to-project grants; removes organization-wide `operator` as an implicit write capability. No database migration is required | Must be verified through CI and direct-grant QA before production claim |
 
 ### Related work that remains separate
 
 - [PR #206](https://github.com/symbeon-labs/rsbuild-finance-app/pull/206) documents a reconciliation authorization bypass. It is a separate financial-operation boundary and must not be silently considered fixed by project collaboration changes.
-- [PR #104](https://github.com/symbeon-labs/rsbuild-finance-app/pull/104) concerns client grants for financial data. It is not the source of project membership semantics.
+- [PR #104](https://github.com/symbeon-labs/rsbuild-finance-app/pull/104) hardens public table privileges and default ACLs. It is a separate database privilege baseline, remains open, and does not define project membership semantics.
 - [PR #235](https://github.com/symbeon-labs/rsbuild-finance-app/pull/235) is an open company onboarding / environment-promotion change. Do not treat an open PR as a merged authorization decision.
 - [PR #236](https://github.com/symbeon-labs/rsbuild-finance-app/pull/236) is a separate Rubi task-execution change and remains outside this access-control handoff.
 
@@ -112,7 +112,8 @@ The sprint/task/deliverable/dependency routes use the authenticated Supabase cli
 - A developer onboarding choice does not elevate role or create a project grant.
 - No access by email substring, static PIN, localStorage, sessionStorage or simulated role.
 - Project `viewer` is read-only even if the user is an organization `operator`.
-- Project `contributor` is write-enabled only inside the granted project.
+- Project `contributor` is write-enabled only inside the directly granted project.
+- Do not grant `project_organization_access` to a client organization until a curated portal removes commercial fields from its projection; the current project row includes budgets, rates and billed values.
 - Client organizations remain isolated; project grants do not imply access to client operational data.
 - Platform administration is a distinct server-verified authority and does not, by itself, imply project-level contribution.
 - Service-role writes must perform an equivalent server-side authorization check before mutation.
@@ -120,10 +121,10 @@ The sprint/task/deliverable/dependency routes use the authenticated Supabase cli
 ## 9. Open validation items / non-goals
 
 - Run typecheck, unit tests, build and all relevant pgTAP suites on the PR head.
-- Apply the new migration in a controlled QA database and verify both direct-user and organization-level contributor grants.
-- Verify viewer denial for every write route (sprints, tasks, deliverables, dependencies).
-- Verify direct-user and organization-level contributor access is limited to the granted project and disappears after revocation.
-- Review whether project viewers/contributors should see budget, hourly rate, billing rate, billed amount and other commercial metadata. The current portfolio projection contains these fields; this handoff records the risk but does not silently redefine the commercial visibility policy.
+- Verify direct-user viewer denial for every write route (sprints, tasks, deliverables, dependencies).
+- Verify direct-user contributor access is limited to the granted project and disappears after revocation.
+- Keep organization-level client grants disabled until the safe portal projection and its field-level security tests exist.
+- Review whether project viewers/contributors should see budget, hourly rate, billing rate, billed amount and other commercial metadata. The current portfolio projection contains these fields; PR #224 explicitly blocked client organization grants until a curated projection exists. This handoff preserves that boundary.
 - Review the separate financial-data authorization issue in PR #206 / PR #104 on its own evidence.
 
 No migration has been applied to any Supabase environment by this handoff. A code merge is not evidence of database application or production homologation.
