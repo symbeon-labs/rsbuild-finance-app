@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
+import { batchQueueProgress } from "@/lib/batch-reconciliation-selection";
 import { formatDatePtBr } from "@/lib/date-format";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { QUICK_JUSTIFICATIONS } from "./shared";
@@ -24,10 +25,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
 
-  const totalItems = batchQueue.length > 0 ? filteredUnmatchedBank.length : unmatchedBank.length;
-  const withSuggestions = batchQueue.length > 0
-    ? filteredUnmatchedBank.filter((record) => suggestionsByBankId.has(record.id)).length
-    : suggestionsByBankId.size;
+  const batchProgress = batchQueueProgress(
+    batchQueue,
+    unmatchedBank.map((record) => record.id),
+    [...suggestionsByBankId.keys()]
+  );
+  const totalItems = batchQueue.length > 0 ? batchProgress.pendingCount : unmatchedBank.length;
+  const withSuggestions = batchQueue.length > 0 ? batchProgress.suggestedCount : suggestionsByBankId.size;
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
 
   return (

@@ -10,7 +10,7 @@ import {
   formatCurrency,
   parseOmieMovementsCsv
 } from "@/lib/finance";
-import { resolveBatchReconciliationSelection } from "@/lib/batch-reconciliation-selection";
+import { resolveBatchReconciliationSelection, visibleBatchUnmatchedIds } from "@/lib/batch-reconciliation-selection";
 import { detectInternalTransfers } from "@/lib/internal-transfers";
 import { suggestOmieCandidates, type OmieCandidate } from "@/lib/reconciliation-suggestions";
 import {
@@ -68,6 +68,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const [sortBy, setSortBy] = useState<"suggestions" | "amount_desc" | "date_asc">("suggestions");
   const omieInputRef = useRef<HTMLInputElement>(null);
   const titlesInputRef = useRef<HTMLInputElement>(null);
+  const batchSelectionSignatureRef = useRef("");
   const canMatch = canPerformManualMatch(role);
   const canApproveDiscrepancy = canApproveDiscrepantMatch(role);
   const roleMeta = getRoleMetadata(role);
@@ -78,26 +79,51 @@ export function useConciliacao(props: ConciliacaoViewProps) {
 
   const { matched, unmatchedBank, unmatchedOmie } = matchResults;
 
+  const batchSelectionSignature = initialSelectedBankIds.join("|");
+
   useEffect(() => {
-    const resolution = resolveBatchReconciliationSelection({
-      selectedIds: initialSelectedBankIds,
-      unmatchedIds: unmatchedBank.map((record) => record.id),
-      isLedgerLoading: isLoadingBankRecords
-    });
-    if (resolution.status === "waiting") return;
-    setBatchQueue(resolution.pendingIds);
-    setBatchSelectionFeedback(resolution.feedback);
-    if (resolution.status !== "ready") return;
-    setSelectedBankId(resolution.pendingIds[0] ?? null);
-    setExpandedBankId(resolution.pendingIds[0] ?? null);
-    setSelectedOmieId(null);
-    setSelectedBankAccountFilter(null);
-    setSearchQuery("");
-    setDirectionFilter("all");
-    setManualJustification("");
-    setSelectedTab("unmatched");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [initialSelectedBankIds, unmatchedBank, isLoadingBankRecords]);
+    if (!batchSelectionSignature) {
+      batchSelectionSignatureRef.current = "";
+      if (batchQueue.length) setBatchQueue([]);
+      return;
+    }
+    if (isLoadingBankRecords) return;
+
+    const unmatchedIds = new Set(unmatchedBank.map((record) => record.id));
+    if (batchSelectionSignatureRef.current !== batchSelectionSignature) {
+      const resolution = resolveBatchReconciliationSelection({
+        selectedIds: initialSelectedBankIds,
+        unmatchedIds: [...unmatchedIds],
+        isLedgerLoading: false
+      });
+      batchSelectionSignatureRef.current = batchSelectionSignature;
+      setBatchQueue(resolution.pendingIds);
+      setBatchSelectionFeedback(resolution.feedback);
+      if (resolution.status !== "ready") return;
+      setSelectedBankId(resolution.pendingIds[0] ?? null);
+      setExpandedBankId(resolution.pendingIds[0] ?? null);
+      setSelectedOmieId(null);
+      setSelectedBankAccountFilter(null);
+      setSearchQuery("");
+      setDirectionFilter("all");
+      setManualJustification("");
+      setSelectedTab("unmatched");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    // Keep the existing queue and filters. Remove only movements that have
+    // left the unmatched ledger after a successful reconciliation.
+    const nextQueue = batchQueue.filter((id) => unmatchedIds.has(id));
+    if (nextQueue.length !== batchQueue.length) {
+      setBatchQueue(nextQueue);
+      if (selectedBankId && !nextQueue.includes(selectedBankId)) {
+        setSelectedBankId(nextQueue[0] ?? null);
+        setExpandedBankId(nextQueue[0] ?? null);
+        setSelectedOmieId(null);
+      }
+    }
+  }, [batchSelectionSignature, initialSelectedBankIds, unmatchedBank, isLoadingBankRecords, batchQueue, selectedBankId]);
 
   const suggestionsByBankId = useMemo(() => {
     const map = new Map<string, OmieCandidate[]>();
@@ -306,9 +332,13 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   }, [selectedBankId, suggestionsByBankId]);
 
   const filteredUnmatchedBank = useMemo(() => {
-    const activeBatchIds = new Set(batchQueue);
+    const visibleBatchIds = new Set(visibleBatchUnmatchedIds(
+      batchQueue,
+      selectedBankId,
+      unmatchedBank.map((record) => record.id)
+    ));
     const filtered = unmatchedBank.filter((record) => {
-      if (activeBatchIds.size > 0 && record.id !== selectedBankId) return false;
+      if (batchQueue.length > 0 && !visibleBatchIds.has(record.id)) return false;
       if (selectedBankAccountFilter) {
         const identity = getBankAccountIdentity(record);
         if (identity.key !== selectedBankAccountFilter.key) return false;
