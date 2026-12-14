@@ -21,8 +21,16 @@ select ok(
  'project mutations require RSBUILD membership plus owner/admin/operator role or explicit contributor assignment'
 );
 
-select has_policy('public','project_organization_access','RSBUILD members read project grants','grant table has internal-only read policy');
-select has_policy('public','collaboration_access_logs','RSBUILD owners and admins read collaboration access logs','access logs are restricted to RSBUILD owners/admins');
+select ok(
+ exists (select 1 from pg_policies where schemaname='public' and tablename='project_organization_access'
+         and policyname='RSBUILD members read project grants' and cmd='SELECT'),
+ 'grant table has internal-only read policy'
+);
+select ok(
+ exists (select 1 from pg_policies where schemaname='public' and tablename='collaboration_access_logs'
+         and policyname='RSBUILD owners and admins read collaboration access logs' and cmd='SELECT'),
+ 'access logs are restricted to RSBUILD owners/admins'
+);
 
 select ok(
  not has_table_privilege('authenticated','public.project_organization_access','INSERT')
