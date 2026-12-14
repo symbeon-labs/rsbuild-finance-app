@@ -54,7 +54,7 @@ begin
     raise exception 'organization access denied' using errcode = '42501';
   end if;
 
-  if p_direction not in ('payable', 'receivable') then
+  if p_direction is null or p_direction not in ('payable', 'receivable') then
     raise exception 'invalid_direction' using errcode = '22023';
   end if;
   if p_settlement_id is null then
