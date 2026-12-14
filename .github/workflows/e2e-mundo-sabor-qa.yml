@@ -37,7 +37,7 @@ jobs:
           test -n "$E2E_BASE_URL" || { echo "E2E_QA_BASE_URL ausente"; exit 1; }
           test -n "$E2E_QA_EMAIL" || { echo "E2E_QA_EMAIL ausente"; exit 1; }
           test -n "$E2E_QA_PASSWORD" || { echo "E2E_QA_PASSWORD ausente"; exit 1; }
-          node -e 'const u = new URL(process.env.E2E_BASE_URL); if (u.protocol !== "https:" || !u.hostname === "rsbuild-os.vercel.app") process.exit(1)'
+          node -e 'const u = new URL(process.env.E2E_BASE_URL); if (u.protocol !== "https:" || u.hostname !== "rsbuild-os.vercel.app") process.exit(1)'
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Run read-only smoke
