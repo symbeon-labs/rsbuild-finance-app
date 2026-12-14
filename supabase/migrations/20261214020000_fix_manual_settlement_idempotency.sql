@@ -97,8 +97,19 @@ begin
     p_organization_id::text || ':manual-settlement:' || p_idempotency_key, 0
   ));
 
-  select count(*) over (), x.id, x.title_id, x.amount_minor, x.direction
-    into v_existing_count, v_existing
+  select count(*) into v_existing_count
+    from (
+      select a.id
+        from public.payable_payment_allocations a
+       where a.organization_id = p_organization_id and a.idempotency_key = p_idempotency_key
+      union all
+      select s.id
+        from public.settlements s
+       where s.organization_id = p_organization_id and s.idempotency_key = p_idempotency_key
+    ) x;
+
+  select x.id, x.title_id, x.amount_minor, x.direction
+    into v_existing
     from (
       select a.id, a.payable_title_id as title_id, a.amount_minor, 'payable'::text as direction
         from public.payable_payment_allocations a
