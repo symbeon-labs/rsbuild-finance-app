@@ -32,9 +32,17 @@ as $$
     where p.id = target_project_id
       and o.slug = 'rsbuild'
       and m.user_id = auth.uid()
-      and m.role in ('owner', 'admin', 'operator')
+      and (
+        m.role in ('owner', 'admin', 'operator')
+        or exists (
+          select 1 from public.project_memberships pm
+          where pm.project_id = p.id
+            and pm.user_id = auth.uid()
+            and pm.access_level = 'contributor'
+        )
+      )
   );
-$$;
+$;
 
 revoke all on function public.can_read_rsbuild_project(uuid) from public;
 revoke all on function public.can_operate_rsbuild_project(uuid) from public;
