@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(18);
+select plan(19);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -120,12 +120,17 @@ select ok(
     join pg_namespace n on n.oid=p.pronamespace
     where n.nspname='public'
       and p.proname in (
-        'can_operate_rsbuild_project','can_read_rsbuild_project','sandbox_reset',
-        'is_platform_administrator','has_sandbox_capability_entitlements',
+        'sandbox_reset','is_platform_administrator','has_sandbox_capability_entitlements',
         'set_organization_capability_license','sandbox_record_validation_run'
       )
   ),
-  'privileged public RPC wrappers are invoker-only and unavailable to anon'
+  'platform mutation RPC wrappers are invoker-only and unavailable to anon'
+);
+select ok(
+  (select bool_and(p.prosecdef and p.proconfig @> array['search_path=pg_catalog, public'])
+   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='public' and p.proname in ('can_operate_rsbuild_project','can_read_rsbuild_project')),
+  'project RLS predicate helpers use SECURITY DEFINER with a fixed safe search_path'
 );
 select throws_ok(
   $sql$select public.set_organization_capability_license('d2222222-2222-4222-8222-222222222222','finance','granted','active','missing environment',array[]::text[],null)$sql$,
