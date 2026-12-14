@@ -125,11 +125,6 @@ export async function GET(request: Request) {
       }))
   }));
 
-  if (projects.length) {
-    await Promise.all(projects.map((project: any) =>
-      recordProjectAccessEvent(project.id, user.id, "view", { source: "project_portfolio" })
-    ));
-  }
 
   return NextResponse.json({ projects }, {
     status: 200,
