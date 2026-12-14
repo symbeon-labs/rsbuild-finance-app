@@ -32,6 +32,7 @@ declare
   v_doc text;
   v_settlement_id uuid;
   v_existing record;
+  v_existing_count integer;
 begin
   if auth.role() <> 'service_role' then
     raise exception 'trusted backend role required' using errcode = '42501';
@@ -96,8 +97,8 @@ begin
     p_organization_id::text || ':manual-settlement:' || p_idempotency_key, 0
   ));
 
-  select x.id, x.title_id, x.amount_minor, x.direction
-    into v_existing
+  select count(*) over (), x.id, x.title_id, x.amount_minor, x.direction
+    into v_existing_count, v_existing
     from (
       select a.id, a.payable_title_id as title_id, a.amount_minor, 'payable'::text as direction
         from public.payable_payment_allocations a
@@ -108,6 +109,10 @@ begin
        where s.organization_id = p_organization_id and s.idempotency_key = p_idempotency_key
     ) x
    limit 1;
+
+  if coalesce(v_existing_count, 0) > 1 then
+    raise exception 'idempotency_key_conflict' using errcode = '23505';
+  end if;
 
   if v_existing.id is not null then
     if v_existing.title_id = p_title_id
