@@ -24,9 +24,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
 
-  const totalItems = batchQueue.length > 0 ? filteredUnmatchedBank.length : unmatchedBank.length;
+  const unmatchedIds = new Set(unmatchedBank.map((record) => record.id));
+  const pendingBatchIds = batchQueue.filter((id) => unmatchedIds.has(id));
+  const totalItems = batchQueue.length > 0 ? pendingBatchIds.length : unmatchedBank.length;
   const withSuggestions = batchQueue.length > 0
-    ? filteredUnmatchedBank.filter((record) => suggestionsByBankId.has(record.id)).length
+    ? pendingBatchIds.filter((id) => suggestionsByBankId.has(id)).length
     : suggestionsByBankId.size;
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
 
