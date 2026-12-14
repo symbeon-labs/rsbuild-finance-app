@@ -1,5 +1,7 @@
 # Tenant onboarding — RSBUILD Finance
 
+> Recorte histórico de 2026-11-10. A lista de migrations e os três UUIDs abaixo descrevem o banco naquela data. O fluxo atual de uma empresa nova está em [ONBOARDING_NOVA_EMPRESA.md](./ONBOARDING_NOVA_EMPRESA.md). A diferença entre QA e operacional está em [AMBIENTES_E_PROMOCAO.md](./AMBIENTES_E_PROMOCAO.md).
+
 **Status:** implementation branch in review; no production migration or deployment executed.
 
 ## Canonical organization mapping

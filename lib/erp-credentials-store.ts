@@ -8,6 +8,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptSecret, maskKey } from "@/lib/erp-credentials";
 import type { OmieCredentials } from "@/lib/omie-client";
+import { resolveOrgScopedOmieCredentialsFromEnv } from "@/lib/erp-credentials-env";
 
 export interface OrgOmieIntegrationSummary {
   provider: "omie";
@@ -20,10 +21,6 @@ export interface OrgOmieIntegrationSummary {
   updatedAt: string | null;
 }
 
-/**
- * Resolve exclusivamente a credencial persistida para o tenant informado.
- * Não usa OMIE_APP_KEY global nem variáveis com sufixo de organização.
- */
 export async function resolveStoredOrgOmieCredentials(organizationId: string): Promise<OmieCredentials | null> {
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -34,43 +31,38 @@ export async function resolveStoredOrgOmieCredentials(organizationId: string): P
     .maybeSingle();
 
   if (error) {
-    console.error(JSON.stringify({
-      event: "rsbuild_erp_credentials_lookup_failed",
-      organizationId,
-      code: error.code,
-    }));
+    console.error(JSON.stringify({ event: "rsbuild_erp_credentials_lookup_failed", organizationId, code: error.code }));
     throw new Error("Não foi possível acessar o cofre de integrações desta organização.");
   }
-
   if (!data || !["configured", "verified"].includes(data.status)) return null;
 
   try {
-    return {
-      appKey: data.app_key,
-      appSecret: decryptSecret(data.app_secret_encrypted),
-    };
+    return { appKey: data.app_key, appSecret: decryptSecret(data.app_secret_encrypted) };
   } catch {
-    console.error(JSON.stringify({
-      event: "rsbuild_erp_credentials_decryption_failed",
-      organizationId,
-    }));
+    console.error(JSON.stringify({ event: "rsbuild_erp_credentials_decryption_failed", organizationId }));
     throw new Error("As credenciais desta organização não puderam ser descriptografadas.");
   }
 }
 
-/**
- * Compatibilidade legada para conectores que ainda usam configuração por env.
- * Não usar em rotas multi-tenant novas; prefira resolveStoredOrgOmieCredentials.
- */
-export function resolveEnvOmieCredentials(organizationId: string): OmieCredentials | null {
-  const orgSuffix = organizationId.toUpperCase().replace(/-/g, "_");
-  const appKey = process.env[`OMIE_APP_KEY_${orgSuffix}`] ?? process.env["OMIE_APP_KEY"];
-  const appSecret = process.env[`OMIE_APP_SECRET_${orgSuffix}`] ?? process.env["OMIE_APP_SECRET"];
-  if (!appKey || !appSecret) return null;
-  return { appKey, appSecret };
+/** Só o status, sem descriptografar. Lança se a leitura falhar. */
+export async function hasActiveStoredOmieCredentials(organizationId: string): Promise<boolean> {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("organization_erp_credentials")
+    .select("status")
+    .eq("organization_id", organizationId)
+    .eq("provider", "omie")
+    .maybeSingle();
+  if (error) throw new Error("omie_credentials_status_lookup_failed");
+  return data?.status === "configured" || data?.status === "verified";
 }
 
-/** Compatibilidade legada: banco primeiro, env como fallback. */
+/** Compatibilidade legada: aceita apenas variáveis explicitamente vinculadas ao UUID do tenant. */
+export function resolveEnvOmieCredentials(organizationId: string): OmieCredentials | null {
+  return resolveOrgScopedOmieCredentialsFromEnv(organizationId, process.env);
+}
+
+/** Cofre da organização e, só se faltar, a variável daquele UUID. Sem chave global. */
 export async function resolveOrgOmieCredentials(organizationId: string): Promise<OmieCredentials | null> {
   try {
     const stored = await resolveStoredOrgOmieCredentials(organizationId);

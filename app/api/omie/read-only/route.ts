@@ -2,12 +2,12 @@
  * GET /api/omie/read-only?organizationId=&resource=status|titles&year=2026&month=11
  *
  * Consulta somente leitura do Omie com credencial isolada por organização.
+ * O cofre é a única fonte, inclusive no Mundo do Sabor. Não há chave global.
  * Exige sessão, membership e capability finance. Não grava no Omie nem no banco.
  */
 import "server-only";
 import { NextResponse } from "next/server";
 import { requireOrgContext, type OrgContext } from "@/lib/api/org-guard";
-import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 import { resolveStoredOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { OmieClientError } from "@/lib/omie/read-only-policy";
 import { fetchOmieConnection, fetchOmieMonthTitles, omieRouteBudget } from "@/lib/omie/read-only-service";
@@ -55,14 +55,6 @@ export async function GET(request: Request) {
   if (organizationError || !organization) {
     return jsonError(503, "organization_unavailable", "Não foi possível confirmar a organização.");
   }
-  if (!isOmieProductionReadOnlySlug(organization.slug)) {
-    return jsonError(
-      403,
-      "omie_read_only_org_not_enabled",
-      "A consulta somente leitura do Omie de produção está disponível apenas no workspace Mundo do Sabor."
-    );
-  }
-
   if (resource !== "status" && resource !== "titles") {
     return jsonError(400, "omie_resource_invalid", "Recurso inválido. Use status ou titles.");
   }

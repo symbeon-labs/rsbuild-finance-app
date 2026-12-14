@@ -9,6 +9,9 @@ import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
 import type { OrganizationId } from "@/app/types/workspace";
 import { canEnterOrganizationWorkspace } from "@/lib/platform-authorization";
+import { hasActiveStoredOmieCredentials } from "@/lib/erp-credentials-store";
+import { isCanonicalOrganizationSlug } from "@/lib/organization-slug";
+import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 
 export const dynamic = "force-dynamic";
 
@@ -149,8 +152,7 @@ export default async function Home({ searchParams }: Props) {
   if (!selected) redirect("/login?reason=workspace_not_found");
 
   const selectedMembership = memberships.find((membership) => membership.organization_id === selected.id);
-  const validOrganizationSlugs: OrganizationId[] = ["rsbuild", "hub_acai", "mundo_sabor", "hub_acai_qa", "mundo_sabor_qa"];
-  if (!validOrganizationSlugs.includes(selected.slug as OrganizationId)) {
+  if (!isCanonicalOrganizationSlug(selected.slug)) {
     return (
       <main className="app-shell" style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
         <section className="panel" style={{ width: "min(100%, 560px)", padding: 32 }}>
@@ -210,7 +212,7 @@ export default async function Home({ searchParams }: Props) {
     organizationSlug,
     organizationName: selected.display_name,
     availableOrganizationSlugs: organizations
-      .filter((organization) => canEnterOrganizationWorkspace({
+      .filter((organization) => isCanonicalOrganizationSlug(organization.slug) && canEnterOrganizationWorkspace({
         organizationSlug: organization.slug,
         organizationRole: memberships.find((membership) => membership.organization_id === organization.id)?.role,
         platformAdministrator: isPlatformAdministrator
@@ -228,10 +230,19 @@ export default async function Home({ searchParams }: Props) {
     preferredTheme: user.user_metadata?.preferred_theme === "dark" || user.user_metadata?.preferred_theme === "sand" ? user.user_metadata.preferred_theme : undefined
   };
   const holdingOrganizationId = organizations.find((organization) => organization.slug === "rsbuild")?.id ?? null;
+  let omieReadOnlyEnabled = isOmieProductionReadOnlySlug(selected.slug);
+  if (!isRsbuild && !omieReadOnlyEnabled) {
+    try {
+      omieReadOnlyEnabled = await hasActiveStoredOmieCredentials(selected.id);
+    } catch {
+      console.error(JSON.stringify({ event: "omie_read_only_flag_unavailable", organizationId: selected.id }));
+      omieReadOnlyEnabled = false;
+    }
+  }
   return (
     <Suspense fallback={null}>
       <PendingOrganizationInvitations />
-      {isRsbuild ? <ControlTowerWorkspace {...workspaceProps} canAccessSandbox={canAccessSandbox} /> : <OperationalWorkspace {...workspaceProps} holdingOrganizationId={holdingOrganizationId} />}
+      {isRsbuild ? <ControlTowerWorkspace {...workspaceProps} canAccessSandbox={canAccessSandbox} /> : <OperationalWorkspace {...workspaceProps} holdingOrganizationId={holdingOrganizationId} omieReadOnlyEnabled={omieReadOnlyEnabled} />}
     </Suspense>
   );
 }

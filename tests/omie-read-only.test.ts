@@ -583,7 +583,14 @@ test("a rota exige finanças, não grava e o cliente não loga credencial", () =
   assert.match(route, /resolveStoredOrgOmieCredentials/);
   assert.doesNotMatch(route, /readOmieEnvCredentials|OMIE_APP_KEY|OMIE_APP_SECRET/);
   assert.match(route, /omieRouteBudget/);
+  const store = fs.readFileSync(path.join(ROOT, "lib/erp-credentials-store.ts"), "utf8");
+  assert.match(store, /resolveStoredOrgOmieCredentials/);
+  assert.match(store, /hasActiveStoredOmieCredentials/);
+  assert.doesNotMatch(store, /legacyGlobalOmieCredentials/);
+  assert.doesNotMatch(store, /process\.env\["OMIE_APP_KEY"\]|process\.env\["OMIE_APP_SECRET"\]/);
   const view = fs.readFileSync(path.join(ROOT, "app/components/finance/omie-read-only-view.tsx"), "utf8");
+  assert.match(view, /legacyMundo/);
+  assert.match(view, /Consulta somente leitura ao Omie desta organização/);
   assert.match(view, /setTitles\(null\)/);
   assert.match(view, /titles && !titlesLoading/);
   assert.doesNotMatch(route, /\.(insert|update|delete|upsert)\(/);
