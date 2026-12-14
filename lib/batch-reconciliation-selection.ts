@@ -57,3 +57,27 @@ export function resolveBatchReconciliationSelection(input: {
     feedback
   };
 }
+
+/** Returns the pending queue entries visible in the main list. Deselecting
+ * the active row restores all still-pending queue entries. */
+export function visibleBatchUnmatchedIds(
+  batchQueue: readonly string[],
+  selectedId: string | null,
+  unmatchedIds: readonly string[]
+): string[] {
+  const pending = batchSelectionIds(batchQueue, unmatchedIds);
+  return selectedId ? pending.filter((id) => id === selectedId) : pending;
+}
+
+export function batchQueueProgress(
+  batchQueue: readonly string[],
+  unmatchedIds: readonly string[],
+  suggestedIds: readonly string[]
+): { pendingCount: number; suggestedCount: number } {
+  const pending = batchSelectionIds(batchQueue, unmatchedIds);
+  const suggested = new Set(suggestedIds);
+  return {
+    pendingCount: pending.length,
+    suggestedCount: pending.filter((id) => suggested.has(id)).length
+  };
+}
