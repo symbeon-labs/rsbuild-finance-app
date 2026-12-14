@@ -9198,3 +9198,22 @@ html:has(.inst-page) {
 .onboarding-step-num.offset {
   margin-left: 16px;
 }
+
+/* Calendário permanente da tela de lançamentos */
+.movement-calendar { display: grid; gap: 12px; padding: 16px; margin: 0 0 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.movement-calendar-header, .movement-calendar-navigation, .movement-calendar-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.movement-calendar-header > div:first-child { display: grid; gap: 3px; }
+.movement-calendar-header > div:first-child strong { color: var(--foreground); font-size: 14px; }
+.movement-calendar-header > div:first-child span, .movement-calendar-footer { color: var(--muted); font-size: 12px; }
+.movement-calendar-navigation { gap: 10px; }
+.movement-calendar-navigation strong { min-width: 145px; text-align: center; text-transform: capitalize; color: var(--foreground); font-size: 13px; }
+.movement-calendar-navigation button, .movement-calendar-footer button { border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); color: var(--foreground); padding: 5px 10px; cursor: pointer; }
+.movement-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.movement-calendar-weekdays span { text-align: center; color: var(--muted); font-size: 11px; font-weight: 600; padding: 4px; }
+.movement-calendar-day { min-height: 42px; display: flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid transparent; border-radius: 8px; background: var(--surface-raised); color: var(--foreground); cursor: pointer; }
+.movement-calendar-day.has-records { border-color: var(--border); font-weight: 700; }
+.movement-calendar-day small { min-width: 17px; padding: 1px 4px; border-radius: 10px; background: var(--accent); color: white; font-size: 10px; }
+.movement-calendar-day.selected { border-color: var(--accent); background: var(--accent); color: white; }
+.movement-calendar-footer { justify-content: flex-start; flex-wrap: wrap; }
+.movement-calendar-footer span:nth-child(2) { margin-left: auto; }
+@media (max-width: 640px) { .movement-calendar { padding: 12px; } .movement-calendar-day { min-height: 36px; gap: 2px; font-size: 12px; } .movement-calendar-day small { min-width: 14px; padding: 1px 3px; font-size: 9px; } .movement-calendar-header { align-items: flex-start; flex-direction: column; } }
