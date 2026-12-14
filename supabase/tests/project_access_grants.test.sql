@@ -82,6 +82,8 @@ select ok(not public.can_operate_rsbuild_project('b0000000-0000-4000-8000-000000
 select throws_ok($sql$insert into public.project_organization_access (project_id,managing_organization_id,client_organization_id,access_level)
   values ('b0000000-0000-4000-8000-000000000001','0269fe05-0990-41a8-a28c-2919691eaf0f','c5356414-adce-4fdc-941b-15cfe26b991e','viewer')$sql$,
   '42501',null,'client member cannot create organization grants');
+select throws_ok($sql$delete from public.project_organization_access where project_id='b0000000-0000-4000-8000-000000000002'$sql$,
+  '42501',null,'client member cannot revoke organization grants');
 reset role;
 
 -- An individual project membership alone does not confer RSBUILD portfolio access.
