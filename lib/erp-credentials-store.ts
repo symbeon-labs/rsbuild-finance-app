@@ -8,6 +8,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptSecret, maskKey } from "@/lib/erp-credentials";
 import type { OmieCredentials } from "@/lib/omie-client";
+import { resolveOrgScopedOmieCredentialsFromEnv } from "@/lib/erp-credentials-env";
 
 export interface OrgOmieIntegrationSummary {
   provider: "omie";
@@ -63,11 +64,7 @@ export async function resolveStoredOrgOmieCredentials(organizationId: string): P
  * Não usar em rotas multi-tenant novas; prefira resolveStoredOrgOmieCredentials.
  */
 export function resolveEnvOmieCredentials(organizationId: string): OmieCredentials | null {
-  const orgSuffix = organizationId.toUpperCase().replace(/-/g, "_");
-  const appKey = process.env[`OMIE_APP_KEY_${orgSuffix}`] ?? process.env["OMIE_APP_KEY"];
-  const appSecret = process.env[`OMIE_APP_SECRET_${orgSuffix}`] ?? process.env["OMIE_APP_SECRET"];
-  if (!appKey || !appSecret) return null;
-  return { appKey, appSecret };
+  return resolveOrgScopedOmieCredentialsFromEnv(organizationId, process.env);
 }
 
 /** Compatibilidade legada: banco primeiro, env como fallback. */
