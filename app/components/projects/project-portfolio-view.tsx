@@ -56,6 +56,8 @@ export function ProjectPortfolioView() {
     totalSprints, totalTasks, completedTasks, completionRate
   } = ctx;
   const canContribute = selectedProject?.can_contribute === true;
+  // Shared edit permission used by engineering links in the current main-branch view.
+  const canManage = canContribute;
   return (
     <>
       {/* 1. CABEÇALHO DO PORTFÓLIO */}
@@ -238,7 +240,7 @@ export function ProjectPortfolioView() {
                       </p>
                     </div>
 
-                    {canContribute && (
+                    {canManage && (
                       <button
                         className="primary-button"
                         type="button"
@@ -300,7 +302,7 @@ export function ProjectPortfolioView() {
                     </div>
                   )}
 
-                  {canContribute && creatingSprintFor === selectedProject.id && (
+                  {canManage && creatingSprintFor === selectedProject.id && (
                     <form className="panel" onSubmit={handleCreateSprint} style={{ display: "grid", gap: 10, margin: "16px 0" }}>
                       <h3>Nova sprint</h3>
                       <input required maxLength={140} value={sprintTitle} onChange={(event) => setSprintTitle(event.target.value)} placeholder="Nome da sprint" />
@@ -566,14 +568,14 @@ export function ProjectPortfolioView() {
                     <h3>Insumos Críticos & Dependências ({selectedProject.project_dependencies.length})</h3>
                     <p>Entradas externas, arquivos bancários e acessos que condicionam a evolução do projeto.</p>
                   </div>
-                  {canContribute && (
+                  {canManage && (
                     <button className="text-button" type="button" onClick={() => setShowDependencyForm((v) => !v)}>
                       ＋ Registrar Insumo
                     </button>
                   )}
                 </div>
 
-                {canContribute && showDependencyForm && (
+                {canManage && showDependencyForm && (
                   <form onSubmit={handleCreateDependency} style={{ display: "grid", gap: 8, margin: "12px 0", padding: 14, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 8 }}>
                     <input required maxLength={180} value={dependencyTitle} onChange={(event) => setDependencyTitle(event.target.value)} placeholder="Insumo, acesso ou decisão necessária" />
                     <textarea maxLength={3000} value={dependencyDescription} onChange={(event) => setDependencyDescription(event.target.value)} placeholder="Descrição e impacto no cronograma" rows={2} />

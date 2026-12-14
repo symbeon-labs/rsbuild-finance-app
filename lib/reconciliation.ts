@@ -8,8 +8,11 @@ export type ReceivableTitle = {
   customerDoc?: string;   // CNPJ ou CPF
   amount: number;         // Valor original do título em R$
   dueDate: string;        // Data de Vencimento YYYY-MM-DD
+  dueTime?: string;       // Horário de vencimento HH:mm quando fornecido pela origem
   issueDate?: string;     // Data de Emissão YYYY-MM-DD
+  issueTime?: string;     // Horário de emissão HH:mm quando fornecido pela origem
   settlementDate?: string;// Data de liquidação/pagamento
+  settlementTime?: string;// Horário de liquidação quando fornecido pela origem
   bankAccount?: string;   // Conta bancária de previsão (ex: "Itaú", "Safra")
   category?: string;      // Categoria no Omie (ex: "Venda de Mercadorias")
   ourNumber?: string;     // Nosso Número do Boleto
@@ -367,17 +370,20 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
     const customer = rawCustomer || (isPayable ? "Fornecedor Não Identificado" : "Cliente Não Identificado");
 
     const dueDate = parseExcelDate(cols[dateIdx]);
+    const dueTime = parseExcelTime(cols[dateIdx]) || undefined;
     if (!dueDate || !Number.isFinite(amount) || amount <= 0) {
       errors.push(`Linha ${i + 1}: título com data (${cols[dateIdx]}) ou valor (${cols[valueIdx]}) inválido.`);
       continue;
     }
 
     const issueDate = emissionIdx >= 0 ? parseExcelDate(cols[emissionIdx]) || undefined : undefined;
+    const issueTime = emissionIdx >= 0 ? parseExcelTime(cols[emissionIdx]) || undefined : undefined;
     const paidAmount = paidIdx >= 0 ? Math.abs(parseExcelNumber(cols[paidIdx])) : 0;
     const balance = balanceIdx >= 0 ? Math.abs(parseExcelNumber(cols[balanceIdx])) : undefined;
     const rawDocId = cnpjIdx >= 0 && cols[cnpjIdx] ? cols[cnpjIdx] : "";
     const customerDoc = rawDocId && rawDocId.toUpperCase() !== "N/D" ? rawDocId : undefined;
     const settlementDate = settlementDateIdx >= 0 ? parseExcelDate(cols[settlementDateIdx]) || undefined : undefined;
+    const settlementTime = settlementDateIdx >= 0 ? parseExcelTime(cols[settlementDateIdx]) || undefined : undefined;
     const isSettled = Boolean(settlementDate) || (paidAmount >= amount && amount > 0);
     const isPartial = !isSettled && paidAmount > 0;
 
@@ -388,11 +394,14 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
       customerDoc,
       amount: Math.round(amount * 100) / 100,
       dueDate,
+      dueTime,
       issueDate,
+      issueTime,
       bankAccount: accountIdx >= 0 && cols[accountIdx] ? cols[accountIdx] : undefined,
       paidAmount,
       balance,
       settlementDate,
+      settlementTime,
       category: isPayable ? "payable" : "receivable",
       status: isSettled ? "baixado" : isPartial ? "parcial" : "pendente"
     });
@@ -401,6 +410,15 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
   return { titles, errors };
 }
 
+function parseExcelTime(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  const match = String(value).trim().match(/(?:T|\s)(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/i);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
 function parseExcelDate(val: unknown): string | null {
   if (val === null || val === undefined || val === "") return null;
   const raw = typeof val === "string" ? val.trim() : val;

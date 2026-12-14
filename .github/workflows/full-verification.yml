@@ -166,13 +166,41 @@ jobs:
               ("api", "port"): free_port(),
               ("db", "port"): free_port(),
               ("db", "shadow_port"): free_port(),
+              # Supabase starts its local email testing server even when Studio and other optional
+              # services are excluded. Its default web, SMTP, and POP3 ports can
+              # collide with other services on shared/hosted runners.
+              ("local_smtp", "port"): free_port(),
+              ("local_smtp", "smtp_port"): free_port(),
+              ("local_smtp", "pop3_port"): free_port(),
           }
 
+          def set_toml_value(text, section, key, value):
+              section_header = f"[{section}]"
+              section_match = re.search(
+                  rf"(?m)^{re.escape(section_header)}\s*$", text
+              )
+              if section_match is None:
+                  text = text.rstrip() + f"\n\n{section_header}\n{key} = {value}\n"
+                  return text
+
+              next_section = re.search(
+                  r"(?m)^\[[^\]]+\]\s*$", text[section_match.end():]
+              )
+              section_end = (
+                  section_match.end() + next_section.start()
+                  if next_section else len(text)
+              )
+              block = text[section_match.end():section_end]
+              key_pattern = rf"(?m)^{re.escape(key)}\s*=\s*[^\n#]+"
+              updated, count = re.subn(
+                  key_pattern, f"{key} = {value}", block, count=1
+              )
+              if count == 0:
+                  updated = block.rstrip() + f"\n{key} = {value}\n"
+              return text[:section_match.end()] + updated + text[section_end:]
+
           for (section, key), port in ports.items():
-              pattern = rf"(?ms)(^\[{re.escape(section)}\].*?^){re.escape(key)}\s*=\s*\d+"
-              config, count = re.subn(pattern, rf"\g<1>{key} = {port}", config, count=1)
-              if count != 1:
-                  raise SystemExit(f"Could not set {section}.{key} in supabase/config.toml")
+              config = set_toml_value(config, section, key, port)
 
           config_path.write_text(config)
           print("Allocated isolated Supabase ports:", ports)
