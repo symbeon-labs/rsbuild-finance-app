@@ -7,6 +7,7 @@ import { deriveAccessibleAccent } from "@/lib/color-contrast";
 import { DateField } from "@/app/components/ui/date-field";
 import { useProjectPortfolio } from "./portfolio/use-project-portfolio";
 import { SprintDetailPanel } from "./portfolio/sprint-detail";
+import { EngineeringLinksPanel } from "./portfolio/engineering-links";
 import {
   dependencyTypeLabels,
   priorityBadges,
@@ -674,6 +675,9 @@ export function ProjectPortfolioView() {
                   </div>
                 )}
               </section>
+
+              {/* 7. REPOSITÓRIO DE LINKS DE ENGENHARIA */}
+              <EngineeringLinksPanel projectId={selectedProject.id} canEdit={canManage} />
             </>
           )}
         </div>
