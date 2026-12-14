@@ -73,7 +73,7 @@ begin
   v_transaction_same :=
     v_existing_date is not distinct from new.transaction_date
     and v_existing_amount is not distinct from new.amount_minor
-    and v_existing_direction is not distinct from new.direction;
+    and v_existing_direction::text is not distinct from new.direction::text;
 
   -- Explicit account UUIDs are authoritative when both are available.
   if v_existing_account_id is not null and v_incoming_account_id is not null then
