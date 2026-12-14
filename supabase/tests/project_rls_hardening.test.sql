@@ -14,11 +14,11 @@ select ok(
 select ok(
  (select pg_get_functiondef(p.oid) like '%owner%'
          and pg_get_functiondef(p.oid) like '%admin%'
-         and pg_get_functiondef(p.oid) like '%operator%'
+         and pg_get_functiondef(p.oid) not like '%operator%'
          and pg_get_functiondef(p.oid) like '%project_memberships%'
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='public' and p.proname='can_operate_rsbuild_project'),
- 'project mutations require RSBUILD membership plus owner/admin/operator role or explicit contributor assignment'
+ 'project mutations require RSBUILD owner/admin or explicit contributor assignment; operator alone is insufficient'
 );
 
 select ok(
