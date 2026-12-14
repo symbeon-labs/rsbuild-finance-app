@@ -131,12 +131,6 @@ export async function GET(request: Request) {
       }))
   }));
 
-  if (projects.length) {
-    await Promise.all(projects.map((project: any) =>
-      recordProjectAccessEvent(project.id, user.id, "view", { source: "project_portfolio" })
-    ));
-  }
-
   return NextResponse.json({ projects }, {
     status: 200,
     headers: { "Cache-Control": "private, no-store" }
@@ -233,8 +227,7 @@ export async function POST(request: Request) {
   }
 
   // O grant da organização cliente permanece desativado até existir um portal
-  // com projeção segura de dados. A RLS atual permite leitura direta via PostgREST,
-  // inclusive dos campos comerciais deste projeto.
+  // com projeção segura de dados; a RLS bloqueia leitura direta dos registros completos.
   await recordAuditEvent({
     organizationId: rsbuildOrg.id,
     actorId: user.id,
