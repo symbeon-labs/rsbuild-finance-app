@@ -31,12 +31,12 @@ select ok(
  'reusing a key for another title or direction fails with conflict'
 );
 
-select * from finish();
-rollback;
-
 select ok(
  (select pg_get_functiondef(p.oid) like '%p_direction is null%'
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='private' and p.proname='confirm_manual_settlement'),
  'manual settlement rejects a null direction before selecting a title table'
 );
+
+select * from finish();
+rollback;
