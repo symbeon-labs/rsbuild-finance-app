@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { resolveManualSettlementTarget } from "@/lib/manual-settlement-target";
 
 export const dynamic = "force-dynamic";
 
@@ -50,13 +51,12 @@ export async function POST(request: Request) {
 
   for (let i = 0; i < inputs.length; i++) {
     const item = inputs[i] ?? {};
-    const direction = item.direction === "payable" || item.direction === "receivable"
-      ? item.direction
-      : typeof item.payableTitleId === "string" ? "payable" : "receivable";
-    const titleId = typeof item.titleId === "string" ? item.titleId
-      : typeof item.receivableTitleId === "string" ? item.receivableTitleId
-      : typeof item.payableTitleId === "string" ? item.payableTitleId
-      : "";
+    const target = resolveManualSettlementTarget(item);
+    if (!target) {
+      results.push({ index: i, ok: false, error: "invalid_settlement_title_direction" });
+      continue;
+    }
+    const { direction, titleId } = target;
 
     const amountMinor = typeof item.amountMinor === "number" && Number.isSafeInteger(item.amountMinor) && item.amountMinor > 0
       ? item.amountMinor
