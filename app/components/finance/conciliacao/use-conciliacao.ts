@@ -244,7 +244,12 @@ export function useConciliacao(props: ConciliacaoViewProps) {
           candidate.confidence === best.confidence &&
           Math.abs(candidate.amountDifference) === Math.abs(best.amountDifference)
         );
-        if (tied.length === 1) map.set(bankRecord.id, [best]);
+        if (tied.length === 1) {
+          map.set(bankRecord.id, [best]);
+        } else if (tied.length > 1) {
+          // Em caso de empate, mostrar todos os candidatos para revisão manual
+          map.set(bankRecord.id, tied.slice(0, 3));
+        }
       }
     }
 

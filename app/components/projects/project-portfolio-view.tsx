@@ -679,7 +679,7 @@ export function ProjectPortfolioView() {
               </section>
 
               {/* 7. REPOSITÓRIO DE LINKS DE ENGENHARIA */}
-              <EngineeringLinksPanel projectId={selectedProject.id} canEdit={canManage} />
+              <EngineeringLinksPanel projectId={selectedProject.id} canEdit={true} />
             </>
           )}
         </div>

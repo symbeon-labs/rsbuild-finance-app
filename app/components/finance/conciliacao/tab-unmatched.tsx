@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
 import { batchQueueProgress } from "@/lib/batch-reconciliation-selection";
 import { formatDatePtBr } from "@/lib/date-format";
@@ -24,6 +24,14 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
+  const selectedRecordRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll para o extrato selecionado
+  useEffect(() => {
+    if (selectedBankId && selectedRecordRef.current) {
+      selectedRecordRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [selectedBankId]);
 
   const batchProgress = batchQueueProgress(
     batchQueue,
@@ -142,6 +150,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
             return (
               <Fragment key={record.id}>
                 <div
+                  ref={isSelected ? selectedRecordRef : undefined}
                   onClick={() => {
                     setSelectedBankId(isSelected ? null : record.id);
                     setSelectedOmieId(null);
@@ -180,17 +189,19 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                     {titleCandidates.length > 0 && (
                       <div style={{ marginBottom: candidates.length > 0 ? 12 : 0 }}>
                         <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                          Títulos Omie ({titleCandidates.length})
+                          {titleCandidates.length === 1 ? "Título Relacionado" : `Títulos Relacionados (${titleCandidates.length})`}
                         </div>
                         {titleCandidates.map((cand) => {
                           const isPayable = cand.title.category === "payable";
                           const canSettle = canConfirmBankLinkedSettlement(role) && canUseTransactionalBankAllocation(cand.title, record);
+                          const isBestMatch = titleCandidates.length === 1 || titleCandidates.indexOf(cand) === 0;
                           return (
                             <div
                               key={cand.title.id}
                               style={{
                                 display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12,
-                                padding: "8px", marginBottom: 4, background: "var(--surface)", borderRadius: 4, border: "1px solid var(--line)"
+                                padding: "8px", marginBottom: 4, background: isBestMatch ? "var(--accent-soft)" : "var(--surface)",
+                                borderRadius: 4, border: isBestMatch ? "2px solid var(--accent-action)" : "1px solid var(--line)"
                               }}
                             >
                               <div style={{ flex: 1, minWidth: 0 }}>
@@ -226,11 +237,17 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                       : "Confirmar a baixa vinculada a este movimento bancário."}
                                   onClick={async (e) => {
                                     e.stopPropagation();
+                                    if (settlingTitleId) return;
                                     setSettlingTitleId(cand.title.id);
                                     try {
                                       await onConfirmSingleTitleSettlement(cand.title.id, record.id);
-                                    } finally {
+                                      // Feedback visual de sucesso
+                                      setTimeout(() => {
+                                        setSettlingTitleId(null);
+                                      }, 1000);
+                                    } catch (error) {
                                       setSettlingTitleId(null);
+                                      console.error("Erro ao baixar título:", error);
                                     }
                                   }}
                                 >
