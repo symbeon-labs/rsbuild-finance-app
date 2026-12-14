@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(30);
+select plan(25);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -83,31 +83,26 @@ select lives_ok($sql$insert into public.project_sprints (project_id,sprint_numbe
 select lives_ok($sql$update public.project_sprints set status='active' where project_id=(select id from public.projects where project_key='rls-mundo-sabor') and sprint_number=1$sql$,'RSBUILD owner can update sprint status');
 reset role;
 
--- Mundo do Sabor sees its own project only, in its own workspace.
+-- Client organizations cannot read full project rows or nested operational/commercial data.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
-select is((select count(*)::int from public.projects where project_key like 'rls-%'),1,'Mundo do Sabor sees one project');
-select is((select project_key from public.projects where project_key like 'rls-%'),'rls-mundo-sabor','Mundo do Sabor cannot see Hub Açaí project');
-select is((select count(*)::int from public.project_sprints s join public.projects p on p.id=s.project_id where p.project_key like 'rls-%'),2,'Mundo do Sabor sees only its own sprints');
-select is((select count(*)::int from public.project_tasks t join public.projects p on p.id=t.project_id where p.project_key like 'rls-%'),1,'Mundo do Sabor sees only its own tasks');
-select is((select count(*)::int from public.project_dependencies d join public.projects p on p.id=d.project_id where p.project_key like 'rls-%'),1,'Mundo do Sabor sees only its own dependencies');
-select is((select count(*)::int from public.project_deliverables d join public.projects p on p.id=d.project_id where p.project_key like 'rls-%'),2,'Mundo do Sabor sees only its own deliverables');
-select throws_ok($sql$insert into public.project_sprints (project_id,sprint_number,title) select id,9,'Client forbidden' from public.projects where project_key='rls-mundo-sabor'$sql$,'42501',null,'client viewer cannot create sprints');
-select throws_ok($sql$insert into public.project_dependencies (project_id,title) select id,'Client forbidden' from public.projects where project_key='rls-mundo-sabor'$sql$,'42501',null,'client viewer cannot create dependencies');
-select throws_ok($sql$insert into public.project_deliverables (project_id,title) select id,'Client forbidden' from public.projects where project_key='rls-mundo-sabor'$sql$,'42501',null,'client viewer cannot register deliverables');
-select lives_ok($sql$update public.project_tasks set status='done' where id=(select t.id from public.project_tasks t join public.projects p on p.id=t.project_id where p.project_key='rls-mundo-sabor' limit 1)$sql$,'client task status update is filtered by RLS');
-select is((select t.status from public.project_tasks t join public.projects p on p.id=t.project_id where p.project_key='rls-mundo-sabor' limit 1),'todo','client cannot change task execution status');
+select is((select count(*)::int from public.projects where project_key like 'rls-%'),0,'Mundo do Sabor cannot read full project rows');
+select is((select count(*)::int from public.project_organization_access),0,'Mundo do Sabor cannot read internal project grants');
+select is((select count(*)::int from public.project_sprints),0,'Mundo do Sabor cannot read project sprints directly');
+select is((select count(*)::int from public.project_tasks),0,'Mundo do Sabor cannot read project tasks directly');
+select is((select count(*)::int from public.project_dependencies),0,'Mundo do Sabor cannot read project dependencies directly');
+select is((select count(*)::int from public.project_deliverables),0,'Mundo do Sabor cannot read project deliverables directly');
 reset role;
 
--- Hub Açaí sees its own project only.
+-- Hub Açaí is subject to the same internal-only portfolio boundary.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','ffffffff-ffff-4fff-8fff-ffffffffffff',true);
-select is((select count(*)::int from public.projects where project_key like 'rls-%'),1,'Hub Açaí sees one project');
-select is((select project_key from public.projects where project_key like 'rls-%'),'rls-hub-acai','Hub Açaí cannot see Mundo do Sabor project');
-select is((select count(*)::int from public.project_sprints s join public.projects p on p.id=s.project_id where p.project_key like 'rls-%'),1,'Hub Açaí sees only its own sprints');
-select is((select count(*)::int from public.project_tasks t join public.projects p on p.id=t.project_id where p.project_key like 'rls-%'),1,'Hub Açaí sees only its own tasks');
-select is((select count(*)::int from public.project_dependencies d join public.projects p on p.id=d.project_id where p.project_key like 'rls-%'),1,'Hub Açaí sees only its own dependencies');
-select is((select count(*)::int from public.project_deliverables d join public.projects p on p.id=d.project_id where p.project_key like 'rls-%'),1,'Hub Açaí sees only its own deliverables');
+select is((select count(*)::int from public.projects where project_key like 'rls-%'),0,'Hub Açaí cannot read full project rows');
+select is((select count(*)::int from public.project_organization_access),0,'Hub Açaí cannot read internal project grants');
+select is((select count(*)::int from public.project_sprints),0,'Hub Açaí cannot read project sprints directly');
+select is((select count(*)::int from public.project_tasks),0,'Hub Açaí cannot read project tasks directly');
+select is((select count(*)::int from public.project_dependencies),0,'Hub Açaí cannot read project dependencies directly');
+select is((select count(*)::int from public.project_deliverables),0,'Hub Açaí cannot read project deliverables directly');
 reset role;
 
 -- An organization without a project grant sees nothing.
