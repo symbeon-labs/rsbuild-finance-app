@@ -166,12 +166,12 @@ jobs:
               ("api", "port"): free_port(),
               ("db", "port"): free_port(),
               ("db", "shadow_port"): free_port(),
-              # Supabase starts Inbucket even when Studio and other optional
-              # services are excluded. Its default SMTP port (54324) can
+              # Supabase starts its local email testing server even when Studio and other optional
+              # services are excluded. Its default web, SMTP, and POP3 ports can
               # collide with other services on shared/hosted runners.
-              ("inbucket", "port"): free_port(),
-              ("inbucket", "smtp_port"): free_port(),
-              ("inbucket", "pop3_port"): free_port(),
+              ("local_smtp", "port"): free_port(),
+              ("local_smtp", "smtp_port"): free_port(),
+              ("local_smtp", "pop3_port"): free_port(),
           }
 
           def set_toml_value(text, section, key, value):
