@@ -23,7 +23,7 @@ create or replace function public.can_operate_rsbuild_project(target_project_id 
 returns boolean
 language sql stable security definer
 set search_path = pg_catalog, public
-as $$
+as $operate$
   select exists (
     select 1
     from public.projects p
