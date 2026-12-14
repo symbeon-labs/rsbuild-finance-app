@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(5);
+select plan(6);
 
 select has_function('private','preserve_legacy_ofx_deduplication','hardened OFX trigger function exists');
 
