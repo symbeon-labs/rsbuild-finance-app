@@ -412,7 +412,7 @@ export function parseReceivablesCsv(text: string): { titles: ReceivableTitle[]; 
 
 function parseExcelTime(value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
-  const match = String(value).trim().match(/(?:T|\\s)(\\d{1,2}):(\\d{2})(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?$/i);
+  const match = String(value).trim().match(/(?:T|\s)(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/i);
   if (!match) return null;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
