@@ -42,7 +42,7 @@ as $$
         )
       )
   );
-$;
+$operate$;
 
 revoke all on function public.can_read_rsbuild_project(uuid) from public;
 revoke all on function public.can_operate_rsbuild_project(uuid) from public;
