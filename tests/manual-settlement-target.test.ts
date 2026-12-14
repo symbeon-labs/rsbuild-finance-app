@@ -10,7 +10,6 @@ test("uses payable id when direction is payable", () => {
 });
 
 test("rejects empty payable id instead of inferring payable direction", () => {
-  assert.equal(resolveManualSettlementTarget({ payableTitleId: "", receivableTitleId: receivable }), null === resolveManualSettlementTarget({ payableTitleId: "", receivableTitleId: receivable }) ? null : "unexpected");
   assert.deepEqual(resolveManualSettlementTarget({ payableTitleId: "", receivableTitleId: receivable }), { direction: "receivable", titleId: receivable });
 });
 
