@@ -21,12 +21,12 @@ select ok(
  'payable reversal state and actor attribution remain recorded'
 );
 
-select * from finish();
-rollback;
-
 select ok(
  (select pg_get_functiondef(p.oid) like '%p_direction is null%'
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='private' and p.proname='reverse_bank_title_allocation'),
  'reversal rejects a null direction before selecting an allocation table'
 );
+
+select * from finish();
+rollback;
