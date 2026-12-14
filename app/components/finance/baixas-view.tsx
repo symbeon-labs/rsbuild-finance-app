@@ -53,6 +53,7 @@ export function BaixasView({
   const [natureFilter, setNatureFilter] = useState<NatureFilter>("todos");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("todos");
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDueDate, setSelectedDueDate] = useState("");
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const [settlingBatch, setSettlingBatch] = useState(false);
   const hasSettlementAuth = canApproveBatchSettlement(role);
@@ -135,6 +136,7 @@ export function BaixasView({
       const isSettled = t.status === "baixado";
       const isOverdue = !isSettled && t.dueDate < todayStr;
       const isFuture = !isSettled && t.dueDate >= todayStr;
+      if (selectedDueDate && t.dueDate !== selectedDueDate) return false;
 
       // Filtro da aba
       if (statusFilter === "prontos" && (isSettled || m.suggestedStatus !== "pronto_para_baixa")) return false;
@@ -159,7 +161,7 @@ export function BaixasView({
 
       return true;
     });
-  }, [matches, natureFilter, statusFilter, searchQuery, todayStr]);
+  }, [matches, natureFilter, statusFilter, searchQuery, todayStr, selectedDueDate]);
 
   return (
     <>
@@ -347,6 +349,11 @@ export function BaixasView({
           </div>
           <div className="settlement-search">
             <input type="text" placeholder="Buscar NF, cliente, banco..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="search-input" />
+            <label className="settlement-date-filter">
+              <span>Vencimento</span>
+              <input aria-label="Filtrar títulos por data de vencimento" type="date" value={selectedDueDate} onChange={(e) => setSelectedDueDate(e.target.value)} />
+              {selectedDueDate && <button type="button" className="text-button" onClick={() => setSelectedDueDate("")}>Limpar data</button>}
+            </label>
             <span className="settlement-result-count" aria-live="polite">{filteredMatches.length} de {matches.length}</span>
           </div>
         </div>
