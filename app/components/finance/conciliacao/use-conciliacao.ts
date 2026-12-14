@@ -10,7 +10,7 @@ import {
   formatCurrency,
   parseOmieMovementsCsv
 } from "@/lib/finance";
-import { resolveBatchReconciliationSelection } from "@/lib/batch-reconciliation-selection";
+import { resolveBatchReconciliationSelection, visibleBatchUnmatchedIds } from "@/lib/batch-reconciliation-selection";
 import { detectInternalTransfers } from "@/lib/internal-transfers";
 import { suggestOmieCandidates, type OmieCandidate } from "@/lib/reconciliation-suggestions";
 import {
@@ -332,9 +332,13 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   }, [selectedBankId, suggestionsByBankId]);
 
   const filteredUnmatchedBank = useMemo(() => {
-    const activeBatchIds = new Set(batchQueue);
+    const visibleBatchIds = new Set(visibleBatchUnmatchedIds(
+      batchQueue,
+      selectedBankId,
+      unmatchedBank.map((record) => record.id)
+    ));
     const filtered = unmatchedBank.filter((record) => {
-      if (activeBatchIds.size > 0 && (!activeBatchIds.has(record.id) || (selectedBankId && record.id !== selectedBankId))) return false;
+      if (batchQueue.length > 0 && !visibleBatchIds.has(record.id)) return false;
       if (selectedBankAccountFilter) {
         const identity = getBankAccountIdentity(record);
         if (identity.key !== selectedBankAccountFilter.key) return false;
