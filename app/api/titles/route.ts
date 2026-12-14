@@ -14,7 +14,7 @@ export async function GET(request: Request) {
 
   const [{ data, error }, { data: payableData, error: payableError }] = await Promise.all([
     supabase.from("receivable_titles")
-      .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date")
+      .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time")
       .eq("organization_id", organizationId).is("legacy_migrated_at", null).neq("category", "payable").order("due_date", { ascending: true }).limit(MAX_TITLES),
     supabase.from("payable_titles")
       .select("id, document_number, supplier_name, supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date")
@@ -33,13 +33,16 @@ export async function GET(request: Request) {
     customerDoc: row.customer_doc ?? undefined,
     amount: Number(row.amount_minor) / 100,
     dueDate: row.due_date,
+    dueTime: row.due_time ?? undefined,
     issueDate: row.issue_date ?? undefined,
+    issueTime: row.issue_time ?? undefined,
     bankAccount: row.bank_account ?? undefined,
     category: row.category ?? undefined,
     ourNumber: row.our_number ?? undefined,
     paidAmount: Number(row.paid_amount_minor ?? 0) / 100,
     balance: row.balance_minor == null ? undefined : Number(row.balance_minor) / 100,
     settlementDate: row.settlement_date ?? undefined,
+    settlementTime: row.settlement_time ?? undefined,
     status: row.status
   }));
 
@@ -52,6 +55,9 @@ export async function GET(request: Request) {
     dueDate: row.due_date,
     issueDate: row.issue_date ?? undefined,
     settlementDate: row.settlement_date ?? undefined,
+    settlementTime: row.settlement_time ?? undefined,
+    dueTime: row.due_time ?? undefined,
+    issueTime: row.issue_time ?? undefined,
     bankAccount: row.bank_account ?? undefined,
     category: "payable",
     paidAmount: Number(row.paid_amount_minor ?? 0) / 100,
@@ -67,7 +73,7 @@ export async function GET(request: Request) {
 
 type TitleInput = {
   documentNumber?: unknown; customerName?: unknown; customerDoc?: unknown;
-  amount?: unknown; dueDate?: unknown; issueDate?: unknown;
+  amount?: unknown; dueDate?: unknown; dueTime?: unknown; issueDate?: unknown; issueTime?: unknown; settlementTime?: unknown;
   bankAccount?: unknown; category?: unknown; ourNumber?: unknown;
 };
 
@@ -108,6 +114,9 @@ export async function POST(request: Request) {
       dueDate,
       issueDate,
       settlementDate,
+      dueTime: typeof (t as any).dueTime === "string" ? (t as any).dueTime : null,
+      issueTime: typeof (t as any).issueTime === "string" ? (t as any).issueTime : null,
+      settlementTime: typeof (t as any).settlementTime === "string" ? (t as any).settlementTime : null,
       bankAccount: typeof t.bankAccount === "string" ? t.bankAccount.slice(0, 120) : null,
       category: category.slice(0, 120) || null,
       ourNumber: typeof t.ourNumber === "string" ? t.ourNumber.slice(0, 80) : null,
