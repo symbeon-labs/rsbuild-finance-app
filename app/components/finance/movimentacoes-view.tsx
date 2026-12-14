@@ -187,31 +187,43 @@ export function MovimentacoesView({
           <>
             <section className="movement-calendar" aria-label="Calendário de movimentações">
               <div className="movement-calendar-header">
-                <div><strong>Calendário</strong><span>Selecione um dia para filtrar o extrato</span></div>
+                <div className="movement-calendar-intro">
+                  <span className="movement-calendar-kicker">VISÃO DIÁRIA</span>
+                  <strong>Movimentações por dia</strong>
+                  <span>Escolha uma data para visualizar os lançamentos do extrato.</span>
+                </div>
                 <div className="movement-calendar-navigation">
                   <button type="button" aria-label="Mês anterior" onClick={() => shiftCalendarMonth(-1)}>‹</button>
                   <strong>{new Date(Number(calendarMonth.slice(0, 4)), Number(calendarMonth.slice(5, 7)) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</strong>
                   <button type="button" aria-label="Próximo mês" onClick={() => shiftCalendarMonth(1)}>›</button>
+                  <button type="button" className="movement-calendar-today" onClick={() => { const now = new Date(); setCalendarMonth(now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0")); setSelectedDay("all"); }}>Hoje</button>
                 </div>
               </div>
-              <div className="movement-calendar-grid movement-calendar-weekdays">
-                {["D", "S", "T", "Q", "Q", "S", "S"].map((day, index) => <span key={day + index}>{day}</span>)}
-              </div>
-              <div className="movement-calendar-grid">
-                {calendarCells.map((day, index) => {
-                  const count = day ? recordsByDay.get(day) ?? 0 : 0;
-                  const isSelected = day === selectedDay;
-                  return day ? (
-                    <button key={day} type="button" className={"movement-calendar-day" + (count ? " has-records" : "") + (isSelected ? " selected" : "")} aria-pressed={isSelected} onClick={() => setSelectedDay(isSelected ? "all" : day)}>
-                      <span>{Number(day.slice(-2))}</span>{count > 0 && <small>{count}</small>}
-                    </button>
-                  ) : <span key={"empty-" + index} />;
-                })}
+              <div className="movement-calendar-body">
+                <div className="movement-calendar-grid movement-calendar-weekdays">
+                  {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((day) => <span key={day}>{day}</span>)}
+                </div>
+                <div className="movement-calendar-grid">
+                  {calendarCells.map((day, index) => {
+                    const count = day ? recordsByDay.get(day) ?? 0 : 0;
+                    const isSelected = day === selectedDay;
+                    const isToday = day === new Date().getFullYear() + "-" + String(new Date().getMonth() + 1).padStart(2, "0") + "-" + String(new Date().getDate()).padStart(2, "0");
+                    return day ? (
+                      <button key={day} type="button" disabled={!count} className={"movement-calendar-day" + (count ? " has-records" : " is-empty") + (isSelected ? " selected" : "") + (isToday ? " is-today" : "")} aria-pressed={isSelected} aria-label={Number(day.slice(-2)) + " de " + calendarMonth + ", " + count + " lançamento(s)"} title={count ? count + " lançamento(s)" : "Sem movimentações"} onClick={() => setSelectedDay(isSelected ? "all" : day)}>
+                        <span className="movement-calendar-day-number">{Number(day.slice(-2))}</span>
+                        {count > 0 && <span className="movement-calendar-count">{count}</span>}
+                      </button>
+                    ) : <span className="movement-calendar-empty-cell" key={"empty-" + index} />;
+                  })}
+                </div>
               </div>
               <div className="movement-calendar-footer">
-                <span>{selectedDay === "all" ? "Todos os dias" : "Filtrando: " + selectedDay.split("-").reverse().join("/")}</span>
-                <span>{selectedDay === "all" ? records.length : recordsByDay.get(selectedDay) ?? 0} lançamento(s)</span>
-                {selectedDay !== "all" && <button type="button" onClick={() => setSelectedDay("all")}>Limpar dia</button>}
+                <div className="movement-calendar-legend"><span className="movement-calendar-legend-dot" /> Dias com movimentações</div>
+                <div className="movement-calendar-selection">
+                  <span>{selectedDay === "all" ? "Todos os dias" : "Dia " + selectedDay.split("-").reverse().join("/")}</span>
+                  <strong>{selectedDay === "all" ? records.length : recordsByDay.get(selectedDay) ?? 0} lançamento(s)</strong>
+                  {selectedDay !== "all" && <button type="button" onClick={() => setSelectedDay("all")}>Limpar seleção</button>}
+                </div>
               </div>
             </section>
             <div className="movement-filters" aria-label="Filtros das movimentações">
