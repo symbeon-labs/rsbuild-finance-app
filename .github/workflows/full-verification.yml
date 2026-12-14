@@ -166,9 +166,18 @@ jobs:
               ("api", "port"): free_port(),
               ("db", "port"): free_port(),
               ("db", "shadow_port"): free_port(),
+              # Supabase starts Inbucket even when Studio and other optional
+              # services are excluded. Its default SMTP port (54324) can
+              # collide with other services on shared/hosted runners.
+              ("inbucket", "port"): free_port(),
+              ("inbucket", "smtp_port"): free_port(),
+              ("inbucket", "pop3_port"): free_port(),
           }
 
-          for (section, key), port in ports.items():
+          if "[inbucket]" not in config:
+              config += "\n[inbucket]\nenabled = true\n"
+
+          for section, key), port in ports.items():
               pattern = rf"(?ms)(^\[{re.escape(section)}\].*?^){re.escape(key)}\s*=\s*\d+"
               config, count = re.subn(pattern, rf"\g<1>{key} = {port}", config, count=1)
               if count != 1:
