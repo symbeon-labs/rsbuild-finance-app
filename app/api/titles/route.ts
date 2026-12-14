@@ -17,7 +17,7 @@ export async function GET(request: Request) {
       .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time")
       .eq("organization_id", organizationId).is("legacy_migrated_at", null).neq("category", "payable").order("due_date", { ascending: true }).limit(MAX_TITLES),
     supabase.from("payable_titles")
-      .select("id, document_number, supplier_name, supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date")
+      .select("id, document_number, supplier_name, supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time")
       .eq("organization_id", organizationId).order("due_date", { ascending: true }).limit(MAX_TITLES)
   ]);
 
@@ -133,6 +133,7 @@ export async function POST(request: Request) {
     !/^\d{4}-\d{2}-\d{2}$/.test(r.dueDate) ||
     (r.issueDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(r.issueDate)) ||
     (r.settlementDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(r.settlementDate)) ||
+    [r.dueTime, r.issueTime, r.settlementTime].some((time) => time !== null && !/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time)) ||
     !Number.isFinite(r.paidAmount) || r.paidAmount < 0 ||
     (r.balance !== undefined && (!Number.isFinite(r.balance) || r.balance < 0))
   );
