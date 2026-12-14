@@ -33,7 +33,7 @@ as $operate$
       and o.slug = 'rsbuild'
       and m.user_id = auth.uid()
       and (
-        m.role in ('owner', 'admin', 'operator')
+        m.role in ('owner', 'admin')
         or exists (
           select 1 from public.project_memberships pm
           where pm.project_id = p.id
