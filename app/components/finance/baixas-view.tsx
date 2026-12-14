@@ -399,7 +399,7 @@ export function BaixasView({
                         )}
                         {t.issueDate && (
                           <span style={{ display: "block", fontSize: "12px", color: "var(--muted)" }}>
-                            Emissão: {formatDate(t.issueDate)}
+                            Emissão: {formatDate(t.issueDate)}{t.issueTime ? ` · ${t.issueTime}` : ""}
                           </span>
                         )}
                       </td>
@@ -427,7 +427,7 @@ export function BaixasView({
                       </td>
                       <td>
                         <span style={{ color: isOverdue ? "var(--red, #DC2626)" : "var(--ink)", fontWeight: isOverdue ? 600 : 400 }}>
-                          {formatDate(t.dueDate)}
+                          {formatDate(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""}
                         </span>
                         {isOverdue && (
                           <span
