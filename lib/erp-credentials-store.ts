@@ -8,6 +8,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptSecret, maskKey } from "@/lib/erp-credentials";
 import type { OmieCredentials } from "@/lib/omie-client";
+import { resolveOrgScopedOmieCredentialsFromEnv } from "@/lib/erp-credentials-env";
 
 export interface OrgOmieIntegrationSummary {
   provider: "omie";
@@ -20,10 +21,6 @@ export interface OrgOmieIntegrationSummary {
   updatedAt: string | null;
 }
 
-/**
- * Resolve exclusivamente a credencial persistida para o tenant informado.
- * Não usa OMIE_APP_KEY global nem variáveis com sufixo de organização.
- */
 export async function resolveStoredOrgOmieCredentials(organizationId: string): Promise<OmieCredentials | null> {
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -34,26 +31,15 @@ export async function resolveStoredOrgOmieCredentials(organizationId: string): P
     .maybeSingle();
 
   if (error) {
-    console.error(JSON.stringify({
-      event: "rsbuild_erp_credentials_lookup_failed",
-      organizationId,
-      code: error.code,
-    }));
+    console.error(JSON.stringify({ event: "rsbuild_erp_credentials_lookup_failed", organizationId, code: error.code }));
     throw new Error("Não foi possível acessar o cofre de integrações desta organização.");
   }
-
   if (!data || !["configured", "verified"].includes(data.status)) return null;
 
   try {
-    return {
-      appKey: data.app_key,
-      appSecret: decryptSecret(data.app_secret_encrypted),
-    };
+    return { appKey: data.app_key, appSecret: decryptSecret(data.app_secret_encrypted) };
   } catch {
-    console.error(JSON.stringify({
-      event: "rsbuild_erp_credentials_decryption_failed",
-      organizationId,
-    }));
+    console.error(JSON.stringify({ event: "rsbuild_erp_credentials_decryption_failed", organizationId }));
     throw new Error("As credenciais desta organização não puderam ser descriptografadas.");
   }
 }
@@ -71,16 +57,9 @@ export async function hasActiveStoredOmieCredentials(organizationId: string): Pr
   return data?.status === "configured" || data?.status === "verified";
 }
 
-/**
- * Variável exclusiva desta organização (`OMIE_APP_KEY_<UUID>`).
- * A chave global do processo não entra: um workspace QA novo não herda a conta de outro tenant.
- */
+/** Compatibilidade legada: aceita apenas variáveis explicitamente vinculadas ao UUID do tenant. */
 export function resolveEnvOmieCredentials(organizationId: string): OmieCredentials | null {
-  const orgSuffix = organizationId.toUpperCase().replace(/-/g, "_");
-  const appKey = process.env[`OMIE_APP_KEY_${orgSuffix}`];
-  const appSecret = process.env[`OMIE_APP_SECRET_${orgSuffix}`];
-  if (!appKey || !appSecret) return null;
-  return { appKey, appSecret };
+  return resolveOrgScopedOmieCredentialsFromEnv(organizationId, process.env);
 }
 
 /** Cofre da organização e, só se faltar, a variável daquele UUID. Sem chave global. */
