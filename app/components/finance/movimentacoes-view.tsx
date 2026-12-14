@@ -33,6 +33,7 @@ export function MovimentacoesView({
   const [status, setStatus] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [selectedDay, setSelectedDay] = useState("all");
   const [showErpSettings, setShowErpSettings] = useState(false);
   const erpDialogRef = useRef<HTMLDivElement>(null);
   useDialogBehavior(showErpSettings, () => setShowErpSettings(false), erpDialogRef);
@@ -43,6 +44,10 @@ export function MovimentacoesView({
   );
   const institutions = useMemo(
     () => [...new Set(records.map((record) => record.bankName || record.source).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [records]
+  );
+  const availableDays = useMemo(
+    () => [...new Set(records.map((record) => record.date).filter((date): date is string => Boolean(date)))].sort((a, b) => b.localeCompare(a)),
     [records]
   );
 
@@ -63,11 +68,12 @@ export function MovimentacoesView({
         (category === "all" || record.category === category) &&
         (institution === "all" || (record.bankName || record.source) === institution) &&
         (status === "all" || record.status === status) &&
+        (selectedDay === "all" || record.date === selectedDay) &&
         (!dateFrom || record.date >= dateFrom) &&
         (!dateTo || record.date <= dateTo)
       );
     });
-  }, [records, query, direction, category, institution, status, dateFrom, dateTo]);
+  }, [records, query, direction, category, institution, status, dateFrom, dateTo, selectedDay]);
 
   function clearFilters() {
     setQuery("");
@@ -77,6 +83,7 @@ export function MovimentacoesView({
     setStatus("all");
     setDateFrom("");
     setDateTo("");
+    setSelectedDay("all");
   }
 
   function onExportFormat(format:ExportFormat,erpFormat?:ErpFormat) {
@@ -97,7 +104,7 @@ export function MovimentacoesView({
 
   const hasActiveFilters = Boolean(
     query || direction !== "all" || category !== "all" || institution !== "all" ||
-    status !== "all" || dateFrom || dateTo
+    status !== "all" || dateFrom || dateTo || selectedDay !== "all"
   );
 
   return (
@@ -195,6 +202,13 @@ export function MovimentacoesView({
                 <option value="all">Todos</option>
                 <option value="pendente">Pendente</option>
                 <option value="conciliado">Conciliado</option>
+              </select>
+            </label>
+            <label className="movement-filter-field">
+              Dia do extrato
+              <select value={selectedDay} onChange={(event) => setSelectedDay(event.target.value)}>
+                <option value="all">Todos os dias</option>
+                {availableDays.map((day) => <option key={day} value={day}>{day.split("-").reverse().join("/")}</option>)}
               </select>
             </label>
             <label className="movement-filter-field">
