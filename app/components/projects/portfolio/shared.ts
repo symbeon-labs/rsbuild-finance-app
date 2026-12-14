@@ -65,6 +65,7 @@ export type Project = {
   contract_end_date?: string | null;
   billing_model?: string | null;
   hourly_rate_minor?: number | null;
+  can_contribute?: boolean;
   project_sprints: ProjectSprint[];
   project_dependencies: ProjectDependency[];
 };

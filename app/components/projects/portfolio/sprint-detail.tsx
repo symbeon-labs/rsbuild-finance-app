@@ -14,7 +14,7 @@ function formatProjectCurrency(amountMinor: number, currency?: string | null) {
   }
 }
 
-export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPortfolioCtx; canManage: boolean; project: Project }) {
+export function SprintDetailPanel({ ctx, canContribute, project }: { ctx: ProjectPortfolioCtx; canContribute: boolean; project: Project }) {
   const selectedProject = project;
   const {
     projects, loading, error,
@@ -79,7 +79,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                             </div>
 
                             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                              {canManage ? (
+                              {canContribute ? (
                                 <select
                                   aria-label={`Status da sprint ${selectedSprint.title}`}
                                   value={selectedSprint.status}
@@ -97,7 +97,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                 <span className="subtle-tag">{statusLabels[selectedSprint.status] || selectedSprint.status}</span>
                               )}
 
-                              {canManage && (
+                              {canContribute && (
                                 <button
                                   className="secondary-button"
                                   type="button"
@@ -144,7 +144,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                           </div>
 
                           {/* Formulário de Criação de Atividade */}
-                          {canManage && creatingTaskFor?.sprintId === selectedSprint.id && (
+                          {canContribute && creatingTaskFor?.sprintId === selectedSprint.id && (
                             <form onSubmit={handleCreateTask} style={{ display: "grid", gap: 10, margin: "14px 0", padding: 14, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 8 }}>
                               <h4>Nova atividade para {selectedSprint.title}</h4>
                               <input required maxLength={180} value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="Nome da atividade" />
@@ -253,7 +253,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                       </div>
 
                                       <div>
-                                        {canManage ? (
+                                        {canContribute ? (
                                           <select
                                             aria-label={`Status da atividade ${task.title}`}
                                             value={task.status}
@@ -281,7 +281,7 @@ export function SprintDetailPanel({ ctx, canManage, project }: { ctx: ProjectPor
                                         )}
                                       </div>
 
-                                      {canManage && (
+                                      {canContribute && (
                                         <div style={{ display: "flex", alignItems: "center", gap: "6px" }} title="Registrar horas reais trabalhadas">
                                           <input
                                             key={`${task.id}-${task.actual_hours ?? ""}`}
