@@ -177,7 +177,7 @@ jobs:
           if "[inbucket]" not in config:
               config += "\n[inbucket]\nenabled = true\n"
 
-          for section, key), port in ports.items():
+          for (section, key), port in ports.items():
               pattern = rf"(?ms)(^\[{re.escape(section)}\].*?^){re.escape(key)}\s*=\s*\d+"
               config, count = re.subn(pattern, rf"\g<1>{key} = {port}", config, count=1)
               if count != 1:
