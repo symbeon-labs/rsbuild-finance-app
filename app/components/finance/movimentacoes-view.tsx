@@ -33,6 +33,27 @@ export function MovimentacoesView({
   const [status, setStatus] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [selectedDay, setSelectedDay] = useState("all");
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date().toISOString().slice(0, 7));
+
+  const recordsByDay = useMemo(() => {
+    const counts = new Map<string, number>();
+    records.forEach((record) => {
+      if (record.date) counts.set(record.date, (counts.get(record.date) ?? 0) + 1);
+    });
+    return counts;
+  }, [records]);
+  const calendarCells = useMemo(() => {
+    const parts = calendarMonth.split("-").map(Number);
+    const firstWeekday = new Date(parts[0], parts[1] - 1, 1).getDay();
+    const daysInMonth = new Date(parts[0], parts[1], 0).getDate();
+    return [...Array.from({ length: firstWeekday }, () => null), ...Array.from({ length: daysInMonth }, (_, index) => calendarMonth + "-" + String(index + 1).padStart(2, "0"))];
+  }, [calendarMonth]);
+  function shiftCalendarMonth(offset: number) {
+    const parts = calendarMonth.split("-").map(Number);
+    const next = new Date(parts[0], parts[1] - 1 + offset, 1);
+    setCalendarMonth(next.getFullYear() + "-" + String(next.getMonth() + 1).padStart(2, "0"));
+  }
   const [showErpSettings, setShowErpSettings] = useState(false);
   const erpDialogRef = useRef<HTMLDivElement>(null);
   useDialogBehavior(showErpSettings, () => setShowErpSettings(false), erpDialogRef);
@@ -43,6 +64,10 @@ export function MovimentacoesView({
   );
   const institutions = useMemo(
     () => [...new Set(records.map((record) => record.bankName || record.source).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [records]
+  );
+  const availableDays = useMemo(
+    () => [...new Set(records.map((record) => record.date).filter((date): date is string => Boolean(date)))].sort((a, b) => b.localeCompare(a)),
     [records]
   );
 
@@ -63,11 +88,12 @@ export function MovimentacoesView({
         (category === "all" || record.category === category) &&
         (institution === "all" || (record.bankName || record.source) === institution) &&
         (status === "all" || record.status === status) &&
+        (selectedDay === "all" || record.date === selectedDay) &&
         (!dateFrom || record.date >= dateFrom) &&
         (!dateTo || record.date <= dateTo)
       );
     });
-  }, [records, query, direction, category, institution, status, dateFrom, dateTo]);
+  }, [records, query, direction, category, institution, status, dateFrom, dateTo, selectedDay]);
 
   function clearFilters() {
     setQuery("");
@@ -77,6 +103,7 @@ export function MovimentacoesView({
     setStatus("all");
     setDateFrom("");
     setDateTo("");
+    setSelectedDay("all");
   }
 
   function onExportFormat(format:ExportFormat,erpFormat?:ErpFormat) {
@@ -97,7 +124,7 @@ export function MovimentacoesView({
 
   const hasActiveFilters = Boolean(
     query || direction !== "all" || category !== "all" || institution !== "all" ||
-    status !== "all" || dateFrom || dateTo
+    status !== "all" || dateFrom || dateTo || selectedDay !== "all"
   );
 
   return (
@@ -157,7 +184,37 @@ export function MovimentacoesView({
         </div>
 
         {records.length > 0 && (
-          <div className="movement-filters" aria-label="Filtros das movimentações">
+          <>
+            <section className="movement-calendar" aria-label="Calendário de movimentações">
+              <div className="movement-calendar-header">
+                <div><strong>Calendário</strong><span>Selecione um dia para filtrar o extrato</span></div>
+                <div className="movement-calendar-navigation">
+                  <button type="button" aria-label="Mês anterior" onClick={() => shiftCalendarMonth(-1)}>‹</button>
+                  <strong>{new Date(Number(calendarMonth.slice(0, 4)), Number(calendarMonth.slice(5, 7)) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</strong>
+                  <button type="button" aria-label="Próximo mês" onClick={() => shiftCalendarMonth(1)}>›</button>
+                </div>
+              </div>
+              <div className="movement-calendar-grid movement-calendar-weekdays">
+                {["D", "S", "T", "Q", "Q", "S", "S"].map((day, index) => <span key={day + index}>{day}</span>)}
+              </div>
+              <div className="movement-calendar-grid">
+                {calendarCells.map((day, index) => {
+                  const count = day ? recordsByDay.get(day) ?? 0 : 0;
+                  const isSelected = day === selectedDay;
+                  return day ? (
+                    <button key={day} type="button" className={"movement-calendar-day" + (count ? " has-records" : "") + (isSelected ? " selected" : "")} aria-pressed={isSelected} onClick={() => setSelectedDay(isSelected ? "all" : day)}>
+                      <span>{Number(day.slice(-2))}</span>{count > 0 && <small>{count}</small>}
+                    </button>
+                  ) : <span key={"empty-" + index} />;
+                })}
+              </div>
+              <div className="movement-calendar-footer">
+                <span>{selectedDay === "all" ? "Todos os dias" : "Filtrando: " + selectedDay.split("-").reverse().join("/")}</span>
+                <span>{selectedDay === "all" ? records.length : recordsByDay.get(selectedDay) ?? 0} lançamento(s)</span>
+                {selectedDay !== "all" && <button type="button" onClick={() => setSelectedDay("all")}>Limpar dia</button>}
+              </div>
+            </section>
+            <div className="movement-filters" aria-label="Filtros das movimentações">
             <div className="movement-filters-heading">
               <div>
                 <strong>Refinar movimentações</strong>
@@ -198,6 +255,13 @@ export function MovimentacoesView({
               </select>
             </label>
             <label className="movement-filter-field">
+              Dia do extrato
+              <select value={selectedDay} onChange={(event) => setSelectedDay(event.target.value)}>
+                <option value="all">Todos os dias</option>
+                {availableDays.map((day) => <option key={day} value={day}>{day.split("-").reverse().join("/")}</option>)}
+              </select>
+            </label>
+            <label className="movement-filter-field">
               Data inicial
               <DateField label="Data inicial" value={dateFrom} onChange={setDateFrom} />
             </label>
@@ -205,7 +269,8 @@ export function MovimentacoesView({
               Data final
               <DateField label="Data final" value={dateTo} onChange={setDateTo} />
             </label>
-          </div>
+            </div>
+          </>
         )}
 
         {filteredRecords.length ? (
