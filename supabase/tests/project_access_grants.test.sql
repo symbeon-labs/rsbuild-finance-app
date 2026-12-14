@@ -2,13 +2,15 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(19);
+select plan(21);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
  ('a1111111-1111-4111-8111-111111111111','00000000-0000-0000-0000-000000000000','authenticated','authenticated','grant-rs@test.invalid','',now(),now(),now()),
  ('a2222222-2222-4222-8222-222222222222','00000000-0000-0000-0000-000000000000','authenticated','authenticated','grant-mundo@test.invalid','',now(),now(),now()),
- ('a3333333-3333-4333-8333-333333333333','00000000-0000-0000-0000-000000000000','authenticated','authenticated','grant-noaccess@test.invalid','',now(),now(),now())
+ ('a3333333-3333-4333-8333-333333333333','00000000-0000-0000-0000-000000000000','authenticated','authenticated','grant-noaccess@test.invalid','',now(),now(),now()),
+ ('a4444444-4444-4444-8444-444444444444','00000000-0000-0000-0000-000000000000','authenticated','authenticated','grant-operator@test.invalid','',now(),now(),now()),
+ ('a5555555-5555-4555-8555-555555555555','00000000-0000-0000-0000-000000000000','authenticated','authenticated','grant-contributor@test.invalid','',now(),now(),now())
 on conflict (id) do nothing;
 
 insert into public.organizations (id,legal_name,display_name,slug)
@@ -22,7 +24,9 @@ insert into public.organization_memberships (organization_id,user_id,role)
 values
  ('0269fe05-0990-41a8-a28c-2919691eaf0f','a1111111-1111-4111-8111-111111111111','owner'),
  ('c5356414-adce-4fdc-941b-15cfe26b991e','a2222222-2222-4222-8222-222222222222','viewer'),
- ('44444444-4444-4444-8444-444444444444','a3333333-3333-4333-8333-333333333333','viewer')
+ ('44444444-4444-4444-8444-444444444444','a3333333-3333-4333-8333-333333333333','viewer'),
+ ('0269fe05-0990-41a8-a28c-2919691eaf0f','a4444444-4444-4444-8444-444444444444','operator'),
+ ('0269fe05-0990-41a8-a28c-2919691eaf0f','a5555555-5555-4555-8555-555555555555','operator')
 on conflict do nothing;
 
 insert into public.projects (
@@ -47,6 +51,11 @@ on conflict (project_id,client_organization_id) do nothing;
 
 insert into public.project_memberships (project_id,managing_organization_id,user_id,access_level)
 select id,managing_organization_id,'a3333333-3333-4333-8333-333333333333','viewer'
+from public.projects where project_key='grant-user-test'
+on conflict do nothing;
+
+insert into public.project_memberships (project_id,managing_organization_id,user_id,access_level)
+select id,managing_organization_id,'a5555555-5555-4555-8555-555555555555','contributor'
 from public.projects where project_key='grant-user-test'
 on conflict do nothing;
 
@@ -92,6 +101,17 @@ select set_config('request.jwt.claim.sub','a3333333-3333-4333-8333-333333333333'
 select is((select count(*)::int from public.projects where project_key like 'grant-%'),0,'individual project membership does not expose project rows to external users');
 select ok(not public.can_read_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'individual viewer assignment does not bypass RSBUILD membership');
 select ok(not public.can_operate_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'individual viewer assignment does not grant project operation');
+reset role;
+
+-- RSBUILD operator needs an explicit contributor assignment to mutate a project.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a4444444-4444-4444-8444-444444444444',true);
+select ok(not public.can_operate_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'RSBUILD operator without project grant cannot operate the project');
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a5555555-5555-4555-8555-555555555555',true);
+select ok(public.can_operate_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'RSBUILD operator with explicit contributor grant can operate the project');
 reset role;
 
 -- An unassigned organization cannot inspect internal grants.
