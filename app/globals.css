@@ -9217,3 +9217,46 @@ html:has(.inst-page) {
 .movement-calendar-footer { justify-content: flex-start; flex-wrap: wrap; }
 .movement-calendar-footer span:nth-child(2) { margin-left: auto; }
 @media (max-width: 640px) { .movement-calendar { padding: 12px; } .movement-calendar-day { min-height: 36px; gap: 2px; font-size: 12px; } .movement-calendar-day small { min-width: 14px; padding: 1px 3px; font-size: 9px; } .movement-calendar-header { align-items: flex-start; flex-direction: column; } }
+
+/* Calendar UX refinement: compact, legible and activity-focused */
+.movement-calendar { gap: 14px; padding: 18px 20px; margin: 0 0 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.movement-calendar-header { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.movement-calendar-intro { display:grid; gap:4px; }
+.movement-calendar-kicker { color:var(--accent); font-size:10px; font-weight:800; letter-spacing:.12em; }
+.movement-calendar-intro strong { color:var(--foreground); font-size:16px; }
+.movement-calendar-intro > span:last-child { color:var(--muted); font-size:12px; }
+.movement-calendar-navigation { display:flex; align-items:center; gap:8px; }
+.movement-calendar-navigation strong { min-width:150px; color:var(--foreground); font-size:13px; text-align:center; text-transform:capitalize; }
+.movement-calendar-navigation button { width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--foreground); cursor:pointer; }
+.movement-calendar-navigation button:hover:not(:disabled) { border-color:var(--accent); background:var(--surface-raised); }
+.movement-calendar-navigation .movement-calendar-today { width:auto; padding:0 11px; margin-left:4px; color:var(--accent); font-size:12px; font-weight:700; }
+.movement-calendar-body { max-width:760px; margin:0 auto; width:100%; }
+.movement-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+.movement-calendar-weekdays { margin-bottom:6px; }
+.movement-calendar-weekdays span { padding:5px 0; color:var(--muted); font-size:11px; font-weight:700; text-align:center; }
+.movement-calendar-day { position:relative; min-height:54px; display:flex; align-items:center; justify-content:center; gap:5px; border:1px solid transparent; border-radius:9px; background:var(--surface-raised); color:var(--foreground); cursor:pointer; transition:background .15s,border-color .15s,transform .15s; }
+.movement-calendar-day.has-records { border-color:color-mix(in srgb,var(--accent) 25%,var(--border)); background:color-mix(in srgb,var(--accent) 5%,var(--surface)); font-weight:700; }
+.movement-calendar-day.has-records:hover { transform:translateY(-1px); border-color:var(--accent); background:color-mix(in srgb,var(--accent) 11%,var(--surface)); }
+.movement-calendar-day.is-empty { background:transparent; color:var(--muted); opacity:.48; cursor:not-allowed; }
+.movement-calendar-day.is-today .movement-calendar-day-number { text-decoration:underline; text-decoration-color:var(--accent); text-decoration-thickness:2px; text-underline-offset:4px; }
+.movement-calendar-day.selected { border-color:var(--accent); background:var(--accent); color:white; box-shadow:0 2px 7px color-mix(in srgb,var(--accent) 25%,transparent); }
+.movement-calendar-count { min-width:19px; height:19px; display:inline-flex; align-items:center; justify-content:center; padding:0 4px; border-radius:20px; background:color-mix(in srgb,var(--accent) 15%,var(--surface)); color:var(--accent); font-size:10px; font-weight:800; }
+.movement-calendar-day.selected .movement-calendar-count { background:rgba(255,255,255,.2); color:white; }
+.movement-calendar-empty-cell { min-height:54px; }
+.movement-calendar-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-top:12px; border-top:1px solid var(--border); }
+.movement-calendar-legend { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:11px; }
+.movement-calendar-legend-dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
+.movement-calendar-selection { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:12px; }
+.movement-calendar-selection strong { color:var(--foreground); font-size:12px; }
+.movement-calendar-selection button { border:0; background:transparent; color:var(--accent); font-size:12px; font-weight:700; cursor:pointer; }
+@media (max-width:700px) {
+  .movement-calendar { padding:14px; }
+  .movement-calendar-header { align-items:flex-start; flex-direction:column; }
+  .movement-calendar-navigation { width:100%; justify-content:space-between; }
+  .movement-calendar-navigation strong { min-width:0; flex:1; }
+  .movement-calendar-grid { gap:3px; }
+  .movement-calendar-day,.movement-calendar-empty-cell { min-height:42px; }
+  .movement-calendar-day { flex-direction:column; gap:2px; font-size:12px; }
+  .movement-calendar-count { min-width:16px; height:16px; font-size:9px; }
+  .movement-calendar-footer,.movement-calendar-selection { align-items:flex-start; flex-wrap:wrap; }
+}
