@@ -12,57 +12,28 @@ import {
   type RubiSkill,
   type RubiWorkspaceContext
 } from "@/lib/rubi-context";
+import { modulesFromLicenses, toolsVisibleForContext, workspaceForTools, type LicenseRow } from "@/lib/rubi-execution/access";
+import { RUBI_TOOLS } from "@/lib/rubi-execution/catalog";
+import { runRubiTurn, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
+import { evaluateOrgExecution, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
+import { JEV_DECISOR, resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
+import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type FreeProvider = "gemini" | "groq" | "openrouter";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-interface ProviderSpec {
-  provider: FreeProvider;
-  apiKey: string;
-  model: string;
-}
-
-function resolveFreeLlmProvider(): ProviderSpec | null {
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
-    return {
-      provider: "gemini",
-      apiKey: geminiKey,
-      model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash"
-    };
-  }
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  if (groqKey) {
-    return {
-      provider: "groq",
-      apiKey: groqKey,
-      model: process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile"
-    };
-  }
-  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
-  if (openRouterKey) {
-    return {
-      provider: "openrouter",
-      apiKey: openRouterKey,
-      model: process.env.OPENROUTER_MODEL?.trim() || "meta-llama/llama-3.3-70b-instruct:free"
-    };
-  }
-  return null;
-}
-
-function buildSystemInstruction(context: RubiWorkspaceContext, skills: RubiSkill[]): string {
-  const meta = getRubiSectionMeta(context.currentSection);
+function buildSystemInstruction(context: RubiWorkspaceContext, skills: RubiSkill[], toolNames: string[]): string {
+  const meta = getRubiSectionMeta(context.currentSection, context.userEmail);
   const company = context.companyName?.trim() || (isHoldingWorkspace(context) ? "RSBUILD Holding" : "Workspace Operacional");
   const modulesSummary = isHoldingWorkspace(context)
-    ? "Holding · Projetos, Governança de IAs (JEV), Identidades, Auditoria, Sandbox"
+    ? "Holding · Projetos, Governança de IAs, Identidades, Auditoria, Sandbox"
     : formatEnabledModulesList(resolveEnabledModules(context));
-  const skillList = skills
-    .slice(0, 6)
-    .map((s) => `- ${s.title} (${s.statusLabel}): ${s.subtitle}`)
-    .join("\n");
-
+  const skillList = skills.slice(0, 6).map((skill) => `- ${skill.title} (${skill.statusLabel}): ${skill.subtitle}`).join("\n");
+  const toolList = toolNames.length
+    ? toolNames.map((name) => `- ${name}`).join("\n")
+    : "Nenhuma ferramenta executável neste contexto.";
   return [
     "Você é a Rubi, assistente contextual operacional da plataforma RSBUILD OS.",
     `Organização ativa: ${company} (slug: ${context.organizationSlug || "indefinido"}).`,
@@ -70,155 +41,143 @@ function buildSystemInstruction(context: RubiWorkspaceContext, skills: RubiSkill
     `Módulos habilitados: ${modulesSummary}.`,
     context.userRole ? `Papel do usuário: ${context.userRole}.` : "",
     "Regras estritas:",
-    "1. Responda em português do Brasil de forma objetiva, prática e alinhada apenas aos módulos realmente habilitados.",
-    "2. Nunca invente valores financeiros, saldos, extratos ou registros não exibidos na tela.",
-    "3. Quando envolver regras de decisão automatizada ou conciliação assistida, alinhe a resposta à arquitetura do motor JEV e às skills abaixo.",
+    "1. Responda em português do Brasil de forma objetiva.",
+    "2. Nunca invente valores financeiros, saldos, extratos ou registros.",
+    "3. Só peça ferramentas desta lista. Qualquer outro nome será recusado.",
+    "4. Ferramentas de escrita apenas propõem. Não diga que algo foi gravado ou enviado ao ERP.",
+    "5. Não repita descrições bancárias, documentos, chaves ou nomes de contraparte.",
     "Skills disponíveis neste contexto:",
-    skillList
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-async function queryFreeLlm(
-  spec: ProviderSpec,
-  systemPrompt: string,
-  userPrompt: string
-): Promise<string | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
-
-  try {
-    if (spec.provider === "gemini") {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(spec.model)}:generateContent`;
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": spec.apiKey
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature: 0.35, maxOutputTokens: 480 }
-        }),
-        signal: controller.signal
-      });
-      if (!res.ok) return null;
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
-      return text || null;
-    }
-
-    const endpoint =
-      spec.provider === "groq"
-        ? "https://api.groq.com/openai/v1/chat/completions"
-        : "https://openrouter.ai/api/v1/chat/completions";
-
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${spec.apiKey}`
-      },
-      body: JSON.stringify({
-        model: spec.model,
-        temperature: 0.35,
-        max_tokens: 480,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt }
-        ]
-      }),
-      signal: controller.signal
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const text = json.choices?.[0]?.message?.content?.trim();
-    return text || null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
+    skillList,
+    "Ferramentas disponíveis:",
+    toolList
+  ].filter(Boolean).join("\n");
 }
 
 async function authorizeRequest(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) {
-    return { user: null, error: "origin_forbidden" as const };
+    return { user: null, supabase: null, error: "origin_forbidden" as const };
   }
-  const client = await createClient();
-  const {
-    data: { user },
-    error
-  } = await client.auth.getUser();
-  if (error || !user) {
-    return { user: null, error: "unauthenticated" as const };
-  }
+  const supabase = await createClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) return { user: null, supabase: null, error: "unauthenticated" as const };
   if (!canAccessRubiAdvancedChannel(user.email)) {
-    return { user: null, error: "rubi_channel_restricted" as const };
+    return { user: null, supabase: null, error: "rubi_channel_restricted" as const };
   }
   if (!consumeRateLimit(`${user.id}:/api/rubi/assist`, 30)) {
-    return { user: null, error: "rate_limited" as const };
+    return { user: null, supabase: null, error: "rate_limited" as const };
   }
-  return { user, error: null };
+  return { user, supabase, error: null };
+}
+
+async function loadVerifiedContext(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  userEmail: string | null | undefined,
+  requested: RubiWorkspaceContext
+) {
+  const organizationId = requested.organizationId ?? "";
+  if (!UUID.test(organizationId)) return null;
+  const membership = await supabase
+    .from("organization_memberships")
+    .select("role, organizations!inner(slug, display_name)")
+    .eq("organization_id", organizationId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (membership.error || !membership.data) return null;
+  const relation = membership.data.organizations as unknown as { slug?: string; display_name?: string } | Array<{ slug?: string; display_name?: string }>;
+  const organization = Array.isArray(relation) ? relation[0] : relation;
+  const licenses = await supabase
+    .from("organization_capability_licenses")
+    .select("capability_key, license_status, operational_status, entitled_environments, expires_at")
+    .eq("organization_id", organizationId);
+  const rows = licenses.error ? [] : (licenses.data ?? []) as LicenseRow[];
+  const slug = organization?.slug ?? "";
+  return workspaceForTools({
+    organizationId,
+    organizationSlug: slug,
+    userRole: String(membership.data.role),
+    userEmail,
+    enabledModules: isHoldingWorkspace({ organizationSlug: slug })
+      ? { finance: true, reconciliation: true, logistics: true, audit: true }
+      : modulesFromLicenses(slug, rows),
+    companyName: organization?.display_name || requested.companyName,
+    currentSection: requested.currentSection
+  });
+}
+
+function executionStatus(
+  grant: Awaited<ReturnType<typeof readRubiGrant>>,
+  provider: ReturnType<typeof resolveFreeLlmProvider>,
+  organizationSlug?: string | null
+) {
+  const env = resolveExecutionEnv(process.env);
+  const gate = evaluateOrgExecution({ env, grant, organizationSlug });
+  if (!provider) return { executionEnabled: false, executionReason: "ia_nao_configurada" };
+  if (!provider.supportsTools) return { executionEnabled: false, executionReason: "provedor_somente_texto" };
+  return { executionEnabled: gate.enabled, executionReason: gate.reason };
+}
+
+async function auditWithSession(supabase: RubiUserDb, event: RubiAuditRecord) {
+  if (!RUBI_CLIENT_AUDIT_EVENTS.includes(event.eventType as typeof RUBI_CLIENT_AUDIT_EVENTS[number])) return;
+  try {
+    await supabase.rpc("record_rubi_tool_audit", {
+      p_organization_id: event.organizationId,
+      p_event_type: event.eventType,
+      p_tool_name: event.tool,
+      p_metadata: { params: event.params, result: event.result }
+    });
+  } catch {
+    console.error(JSON.stringify({ event: "rubi_audit_failed", tool: event.tool }));
+  }
 }
 
 export async function GET(request: Request) {
   const access = await authorizeRequest(request);
-  if (access.error || !access.user) {
+  if (access.error || !access.user || !access.supabase) {
     const status = access.error === "unauthenticated" ? 401 : access.error === "rate_limited" ? 429 : 403;
     return NextResponse.json({ error: access.error }, { status });
   }
-
-  const provider = resolveFreeLlmProvider();
-  return NextResponse.json(
-    {
-      ok: true,
-      freeLlmConnected: provider !== null,
-      configuredProvider: provider?.provider ?? null,
-      configuredModel: provider?.model ?? null,
-      jevReady: true,
-      supportedProviders: ["gemini", "groq", "openrouter"]
-    },
-    { headers: { "Cache-Control": "private, no-store" } }
-  );
+  const provider = resolveFreeLlmProvider(process.env);
+  const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
+  const verified = UUID.test(organizationId)
+    ? await loadVerifiedContext(access.supabase, access.user.id, access.user.email, { organizationId })
+    : null;
+  const db = access.supabase as unknown as RubiUserDb;
+  const grant = verified?.organizationId ? await readRubiGrant(db, verified.organizationId).catch(() => null) : null;
+  const execution = executionStatus(grant, provider, verified?.organizationSlug);
+  return NextResponse.json({
+    ok: true,
+    freeLlmConnected: provider !== null,
+    configuredProvider: provider?.provider ?? null,
+    configuredModel: provider?.model ?? null,
+    executionEnabled: execution.executionEnabled,
+    executionReason: verified ? execution.executionReason : "org_desligada",
+    jev: { vendor: JEV_DECISOR.vendor, model: JEV_DECISOR.model, contract: JEV_DECISOR.contract, configured: JEV_DECISOR.configured },
+    supportedProviders: ["gemini", "groq", "openrouter"]
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(request: Request) {
   const access = await authorizeRequest(request);
-  if (access.error || !access.user) {
+  if (access.error || !access.user || !access.supabase) {
     const status = access.error === "unauthenticated" ? 401 : access.error === "rate_limited" ? 429 : 403;
     return NextResponse.json({ error: access.error }, { status });
   }
 
-  const body = (await request.json().catch(() => null)) as {
-    prompt?: unknown;
-    context?: RubiWorkspaceContext;
-  } | null;
-
-  if (!body || typeof body !== "object") {
-    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
-  }
-
+  const body = await request.json().catch(() => null) as { prompt?: unknown; context?: RubiWorkspaceContext } | null;
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   const prompt = String(body.prompt ?? "").trim();
-  if (!prompt || prompt.length > 1200) {
-    return NextResponse.json({ error: "invalid_prompt" }, { status: 400 });
-  }
+  if (!prompt || prompt.length > 1200) return NextResponse.json({ error: "invalid_prompt" }, { status: 400 });
 
-  const context: RubiWorkspaceContext =
-    body.context && typeof body.context === "object" ? body.context : {};
-  const skills = resolveContextualSkills(context);
-  const localFallback = buildLocalRubiAssistReply(prompt, context);
+  const requested = body.context && typeof body.context === "object" ? body.context : {};
+  const verified = await loadVerifiedContext(access.supabase, access.user.id, access.user.email, requested);
+  const context = verified ?? { currentSection: requested.currentSection, companyName: requested.companyName };
+  const skills = resolveContextualSkills(verified ?? requested);
+  const localFallback = buildLocalRubiAssistReply(prompt, requested);
+  const provider = resolveFreeLlmProvider(process.env);
 
-  // Match data can include bank descriptions and document identifiers. Keep this
-  // response grounded locally instead of forwarding selected financial data to an LLM provider.
-  if (context.selectedReconciliation) {
+  if (requested.selectedReconciliation) {
     return NextResponse.json({
       ok: true,
       mode: "local_context",
@@ -228,47 +187,50 @@ export async function POST(request: Request) {
       suggestedSection: localFallback.suggestedSection,
       matchedSkill: localFallback.matchedSkill ?? null,
       activeSkills: skills.slice(0, 6),
-      jevReady: true
+      aiConfigured: provider !== null,
+      executionEnabled: false,
+      executionReason: "dados_financeiros_locais",
+      toolTrace: [],
+      proposals: [],
+      jevReady: false
     }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
-  const providerSpec = resolveFreeLlmProvider();
-
-  if (providerSpec) {
-    const llmReply = await queryFreeLlm(
-      providerSpec,
-      buildSystemInstruction(context, skills),
-      prompt
-    );
-    if (llmReply) {
-      return NextResponse.json(
-        {
-          ok: true,
-          mode: "llm",
-          provider: providerSpec.provider,
-          model: providerSpec.model,
-          reply: llmReply,
-          suggestedSection: localFallback.suggestedSection,
-          activeSkills: skills.slice(0, 6),
-          jevReady: true
-        },
-        { headers: { "Cache-Control": "private, no-store" } }
-      );
-    }
-  }
-
-  return NextResponse.json(
-    {
-      ok: true,
-      mode: localFallback.mode,
-      provider: "rubi-local",
-      model: null,
-      reply: localFallback.reply,
-      suggestedSection: localFallback.suggestedSection,
-      matchedSkill: localFallback.matchedSkill ?? null,
-      activeSkills: skills.slice(0, 6),
-      jevReady: true
+  const db = access.supabase as unknown as RubiUserDb;
+  const grant = verified?.organizationId ? await readRubiGrant(db, verified.organizationId).catch(() => null) : null;
+  const env = resolveExecutionEnv(process.env);
+  const port = createRubiPort(db, verified?.organizationId ?? "00000000-0000-4000-8000-000000000000");
+  const visible = verified ? toolsVisibleForContext(verified, grant?.capabilities ?? []) : [];
+  const turn = await runRubiTurn({
+    prompt,
+    context: verified ?? context,
+    session: {
+      organizationId: verified?.organizationId ?? "",
+      userId: access.user.id,
+      role: verified?.userRole ?? "viewer"
     },
-    { headers: { "Cache-Control": "private, no-store" } }
-  );
+    grant,
+    env,
+    provider,
+    port,
+    audit: (event) => auditWithSession(db, event),
+    system: buildSystemInstruction(verified ?? context, skills, visible.map((tool) => tool.name))
+  });
+
+  return NextResponse.json({
+    ok: true,
+    mode: turn.mode,
+    provider: turn.provider,
+    model: turn.model,
+    reply: turn.reply,
+    suggestedSection: localFallback.suggestedSection,
+    activeSkills: skills.slice(0, 6),
+    aiConfigured: turn.aiConfigured,
+    executionEnabled: turn.executionEnabled,
+    executionReason: turn.executionReason,
+    toolTrace: turn.toolTrace,
+    proposals: turn.proposals,
+    jevReady: false,
+    knownTools: RUBI_TOOLS.map((tool) => tool.name)
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }

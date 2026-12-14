@@ -12,12 +12,29 @@ import {
   type RubiWorkspaceContext
 } from "@/lib/rubi-context";
 
+interface ToolTrace {
+  name: string;
+  status: string;
+  summary: string;
+}
+
+interface ProposalCard {
+  id: string;
+  toolName: string;
+  title: string;
+  summary: string;
+  previewLines: string[];
+  status: "pending" | "executed" | "rejected";
+}
+
 interface ChannelMessage {
   id: string;
   role: "user" | "rubi";
   text: string;
   badge?: string;
   suggestedSection?: NavSection;
+  toolTrace?: ToolTrace[];
+  proposals?: ProposalCard[];
 }
 
 interface RubiChannelDrawerProps {
@@ -54,29 +71,37 @@ export function RubiChannelDrawer({
     checked: boolean;
     connected: boolean;
     provider: string | null;
-  }>({ checked: false, connected: false, provider: null });
+    executionEnabled: boolean;
+    executionReason: string | null;
+  }>({ checked: false, connected: false, provider: null, executionEnabled: false, executionReason: null });
 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    fetch("/api/rubi/assist", { cache: "no-store" })
+    const organizationId = workspaceContext?.organizationId;
+    const statusUrl = organizationId
+      ? `/api/rubi/assist?organizationId=${encodeURIComponent(organizationId)}`
+      : "/api/rubi/assist";
+    fetch(statusUrl, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !data) return;
         setLlmStatus({
           checked: true,
           connected: Boolean(data.freeLlmConnected),
-          provider: data.configuredProvider ?? null
+          provider: data.configuredProvider ?? null,
+          executionEnabled: Boolean(data.executionEnabled),
+          executionReason: data.executionReason ?? null
         });
       })
       .catch(() => {
-        if (active) setLlmStatus({ checked: true, connected: false, provider: null });
+        if (active) setLlmStatus({ checked: true, connected: false, provider: null, executionEnabled: false, executionReason: "ia_nao_configurada" });
       });
 
     return () => {
       active = false;
     };
-  }, [isOpen]);
+  }, [isOpen, workspaceContext?.organizationId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -129,21 +154,29 @@ export function RubiChannelDrawer({
       if (res.ok) {
         const data = (await res.json()) as {
           reply: string;
-          mode: "llm" | "local_context";
+          mode: "llm" | "local_context" | "tools";
           provider?: string;
           suggestedSection?: NavSection;
+          aiConfigured?: boolean;
+          toolTrace?: ToolTrace[];
+          proposals?: ProposalCard[];
         };
         setMessages((prev) => [
           ...prev,
           {
             id: `r-${Date.now()}`,
             role: "rubi",
-            badge:
-              data.mode === "llm" && data.provider
+            badge: data.mode === "tools"
+              ? "Rubi · ferramenta"
+              : data.mode === "llm" && data.provider
                 ? `LLM · ${data.provider.toUpperCase()}`
-                : matchedSkill?.statusLabel || "Canal Contextual · Local",
+                : data.aiConfigured === false
+                  ? "IA não configurada · contexto local"
+                  : matchedSkill?.statusLabel || "Canal Contextual · Local",
             text: data.reply,
-            suggestedSection: matchedSkill?.targetSection ?? data.suggestedSection
+            suggestedSection: matchedSkill?.targetSection ?? data.suggestedSection,
+            toolTrace: data.toolTrace ?? [],
+            proposals: data.proposals ?? []
           }
         ]);
         return;
@@ -166,6 +199,45 @@ export function RubiChannelDrawer({
       }
     ]);
   }
+
+  async function decideProposal(messageId: string, proposal: ProposalCard, decision: "confirm" | "decline") {
+    const organizationId = workspaceContext?.organizationId;
+    if (!organizationId || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/rubi/proposals/${proposal.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, decision })
+      });
+      const data = (await res.json().catch(() => null)) as { summary?: string; error?: string } | null;
+      const nextStatus = res.ok && decision === "confirm" ? "executed" : res.ok ? "rejected" : proposal.status;
+      const note = res.ok
+        ? data?.summary || (decision === "confirm" ? "Proposta confirmada." : "Proposta recusada.")
+        : data?.error === "dados_alterados"
+          ? "Os dados mudaram desde a proposta. Ela não foi aplicada."
+          : data?.error === "papel_insuficiente"
+            ? "Seu papel não confirma esta proposta."
+            : "Não foi possível concluir a proposta.";
+      setMessages((prev) => prev.map((message) => message.id === messageId
+        ? {
+            ...message,
+            text: `${message.text}\n\n${note}`,
+            proposals: message.proposals?.map((item) => item.id === proposal.id ? { ...item, status: nextStatus } : item)
+          }
+        : message));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const statusLabel = !llmStatus.checked
+    ? "Verificando IA…"
+    : !llmStatus.connected
+      ? "IA não configurada"
+      : llmStatus.executionEnabled
+        ? `Execução ligada · ${llmStatus.provider?.toUpperCase() ?? "LLM"}`
+        : "Execução desligada";
 
   return (
     <div
@@ -238,21 +310,29 @@ export function RubiChannelDrawer({
                 style={{
                   fontSize: "10px",
                   fontWeight: 600,
-                  color: llmStatus.connected ? "#15803d" : "var(--muted)",
-                  background: llmStatus.connected ? "rgba(22, 163, 74, 0.12)" : "var(--bg)",
-                  border: llmStatus.connected ? "1px solid rgba(22, 163, 74, 0.3)" : "1px solid var(--line)",
+                  color: llmStatus.executionEnabled ? "#15803d" : llmStatus.connected ? "#a16207" : "var(--muted)",
+                  background: llmStatus.executionEnabled ? "rgba(22, 163, 74, 0.12)" : llmStatus.connected ? "rgba(202, 138, 4, 0.12)" : "var(--bg)",
+                  border: llmStatus.executionEnabled ? "1px solid rgba(22, 163, 74, 0.3)" : "1px solid var(--line)",
                   padding: "2px 8px",
                   borderRadius: "999px"
                 }}
               >
-                {llmStatus.connected && llmStatus.provider
-                  ? `LLM Ativo (${llmStatus.provider.toUpperCase()})`
-                  : canSeeAdvancedDetails ? "Skills & JEV · Pronto para API LLM" : "Assistente contextual"}
+                {statusLabel}
               </span>
             </div>
             <h2 id="rubi-channel-title" style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>
               Rubi · Canal Contextual ({sectionMeta.title})
             </h2>
+            {llmStatus.checked && !llmStatus.connected && (
+              <p style={{ margin: "6px 0 0", fontSize: "12px", color: "var(--muted)" }}>
+                IA não configurada. A Rubi responde só com o contexto local e não executa ferramentas.
+              </p>
+            )}
+            {llmStatus.checked && llmStatus.connected && !llmStatus.executionEnabled && (
+              <p style={{ margin: "6px 0 0", fontSize: "12px", color: "var(--muted)" }}>
+                Execução desligada nesta organização. A conversa continua, sem ferramentas.
+              </p>
+            )}
           </div>
 
           <button
@@ -376,6 +456,48 @@ export function RubiChannelDrawer({
                   </span>
                 )}
                 <div style={{ fontSize: "13px", lineHeight: 1.55, whiteSpace: "pre-line" }}>{msg.text}</div>
+                {msg.toolTrace && msg.toolTrace.length > 0 && (
+                  <div style={{ display: "grid", gap: "4px" }}>
+                    {msg.toolTrace.map((trace, index) => (
+                      <div key={`${msg.id}-tool-${index}`} style={{ fontSize: "11.5px", color: "var(--muted)" }}>
+                        Ferramenta {trace.name} · {trace.status}: {trace.summary}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {msg.proposals?.map((proposal) => (
+                  <div
+                    key={proposal.id}
+                    style={{
+                      border: "1px solid var(--line)",
+                      borderRadius: "8px",
+                      padding: "8px 10px",
+                      display: "grid",
+                      gap: "6px",
+                      background: "var(--surface)"
+                    }}
+                  >
+                    <strong style={{ fontSize: "12.5px" }}>{proposal.title}</strong>
+                    <span style={{ fontSize: "12px" }}>{proposal.summary}</span>
+                    {proposal.previewLines.map((line) => (
+                      <span key={line} style={{ fontSize: "11.5px", color: "var(--muted)" }}>{line}</span>
+                    ))}
+                    {proposal.status === "pending" ? (
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <button type="button" className="primary-button" disabled={busy} onClick={() => void decideProposal(msg.id, proposal, "confirm")} style={{ fontSize: "11.5px", padding: "5px 10px" }}>
+                          Confirmar
+                        </button>
+                        <button type="button" className="secondary-button" disabled={busy} onClick={() => void decideProposal(msg.id, proposal, "decline")} style={{ fontSize: "11.5px", padding: "5px 10px" }}>
+                          Recusar
+                        </button>
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: "11.5px", fontWeight: 700 }}>
+                        {proposal.status === "executed" ? "Confirmada" : "Recusada"}
+                      </span>
+                    )}
+                  </div>
+                ))}
                 {msg.suggestedSection && onNavigateToSection && (
                   <div>
                     <button
@@ -437,7 +559,7 @@ export function RubiChannelDrawer({
               disabled={busy || !prompt.trim()}
               style={{ padding: "9px 16px", fontSize: "12.5px", whiteSpace: "nowrap" }}
             >
-              {busy ? "Analisando…" : "Enviar"}
+              {busy ? (llmStatus.executionEnabled ? "Consultando ferramentas…" : "Analisando…") : "Enviar"}
             </button>
           </form>
 
