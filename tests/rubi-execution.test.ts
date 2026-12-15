@@ -599,7 +599,7 @@ test("port e rotas não usam service role, Omie nem a rota de decisão de concil
     const source = fs.readFileSync(path.join(ROOT, file), "utf8");
     assert.equal(forbidden.test(source), false, file);
   }
-  const migration = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261215000000_rubi_task_execution.sql"), "utf8");
+  const migration = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261216000000_rubi_task_execution.sql"), "utf8");
   const auditFunction = migration.split("create or replace function public.record_rubi_tool_audit")[1]?.split("create or replace function public.record_rubi_llm_usage")[0] ?? "";
   assert.equal(auditFunction.includes("rubi.llm.usage"), false);
   assert.equal(auditFunction.includes("rubi.tool.executed"), false);
