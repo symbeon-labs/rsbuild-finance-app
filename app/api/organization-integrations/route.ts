@@ -106,8 +106,17 @@ export async function PUT(request: Request) {
       lastVerifiedAt = new Date().toISOString();
     } catch (err) {
       const detail = err instanceof OmieClientError ? err.message : "Falha ao validar credenciais na API Omie.";
+      const errorCode = err instanceof OmieClientError ? err.code : "UNKNOWN";
+      console.error(JSON.stringify({
+        event: "rsbuild_omie_verification_failed",
+        organizationId,
+        errorCode,
+        detail,
+        appKeyLength: appKey.length,
+        appSecretLength: appSecret.length
+      }));
       return NextResponse.json(
-        { error: "omie_verification_failed", detail },
+        { error: "omie_verification_failed", detail, errorCode },
         { status: 422 }
       );
     }
