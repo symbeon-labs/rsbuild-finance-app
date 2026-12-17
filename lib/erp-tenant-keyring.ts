@@ -8,7 +8,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { decryptSecretForTenant, encryptSecretForTenant } from "@/lib/erp-credentials";
+import { decryptSecret, decryptSecretForTenant, encryptSecretForTenant } from "@/lib/erp-credentials";
 
 const KEYRING_TABLE = "organization_erp_keyrings";
 
@@ -81,6 +81,8 @@ export async function decryptOrganizationSecret(
   cipherText: string,
   organizationId: string
 ): Promise<string> {
+  // Legacy v1 records remain readable during the transition; every new write is v2.
+  if (cipherText.startsWith("enc:v1:")) return decryptSecret(cipherText);
   const dek = await getOrganizationDek(organizationId);
   return decryptSecretForTenant(cipherText, dek, organizationId);
 }
