@@ -76,6 +76,8 @@ export async function resolveOrgOmieCredentials(organizationId: string): Promise
       organizationId,
       error: err instanceof Error ? err.message : "unknown",
     }));
+    // Never silently replace a broken database credential with another source.
+    throw new Error("Credenciais armazenadas desta organização estão indisponíveis.");
   }
   return resolveEnvOmieCredentials(organizationId);
 }
