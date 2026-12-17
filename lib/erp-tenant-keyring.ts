@@ -20,27 +20,39 @@ function resolveKek(): string {
   return key;
 }
 
-export async function getOrCreateOrganizationDek(organizationId: string): Promise<string> {
-  if (!organizationId) throw new Error("organizationId obrigatório.");
+async function readOrganizationDek(organizationId: string): Promise<string | null> {
   const admin = createAdminClient();
-
-  const { data: existing, error: lookupError } = await admin
+  const { data, error } = await admin
     .from(KEYRING_TABLE)
     .select("dek_wrapped")
     .eq("organization_id", organizationId)
     .maybeSingle();
 
-  if (lookupError) throw new Error("Não foi possível consultar o keyring desta organização.");
-  if (existing?.dek_wrapped) {
-    const dek = decryptSecretForTenant(existing.dek_wrapped, resolveKek(), organizationId);
-    if (Buffer.from(dek, "base64").length !== 32) {
-      throw new Error("DEK armazenada possui tamanho inválido.");
-    }
-    return dek;
+  if (error) throw new Error("Não foi possível consultar o keyring desta organização.");
+  if (!data?.dek_wrapped) return null;
+
+  const dek = decryptSecretForTenant(data.dek_wrapped, resolveKek(), organizationId);
+  if (Buffer.from(dek, "base64").length !== 32) {
+    throw new Error("DEK armazenada possui tamanho inválido.");
   }
+  return dek;
+}
+
+export async function getOrganizationDek(organizationId: string): Promise<string> {
+  if (!organizationId) throw new Error("organizationId obrigatório.");
+  const dek = await readOrganizationDek(organizationId);
+  if (!dek) throw new Error("Keyring não provisionado para esta organização.");
+  return dek;
+}
+
+export async function getOrCreateOrganizationDek(organizationId: string): Promise<string> {
+  if (!organizationId) throw new Error("organizationId obrigatório.");
+  const existing = await readOrganizationDek(organizationId);
+  if (existing) return existing;
 
   const dek = randomBytes(32).toString("base64");
   const wrapped = encryptSecretForTenant(dek, resolveKek(), organizationId);
+  const admin = createAdminClient();
   const { error: insertError } = await admin.from(KEYRING_TABLE).insert({
     organization_id: organizationId,
     dek_wrapped: wrapped,
@@ -48,20 +60,10 @@ export async function getOrCreateOrganizationDek(organizationId: string): Promis
   });
 
   if (insertError) {
-    // A concorrência pode fazer outra requisição criar a chave primeiro.
-    const { data: raced, error: raceError } = await admin
-      .from(KEYRING_TABLE)
-      .select("dek_wrapped")
-      .eq("organization_id", organizationId)
-      .maybeSingle();
-    if (raceError || !raced?.dek_wrapped) {
-      throw new Error("Não foi possível provisionar a chave criptográfica desta organização.");
-    }
-    const racedDek = decryptSecretForTenant(raced.dek_wrapped, resolveKek(), organizationId);
-    if (Buffer.from(racedDek, "base64").length !== 32) {
-      throw new Error("DEK concorrente possui tamanho inválido.");
-    }
-    return racedDek;
+    // Another request may have provisioned the key concurrently.
+    const racedDek = await readOrganizationDek(organizationId);
+    if (racedDek) return racedDek;
+    throw new Error("Não foi possível provisionar a chave criptográfica desta organização.");
   }
 
   return dek;
@@ -79,6 +81,6 @@ export async function decryptOrganizationSecret(
   cipherText: string,
   organizationId: string
 ): Promise<string> {
-  const dek = await getOrCreateOrganizationDek(organizationId);
+  const dek = await getOrganizationDek(organizationId);
   return decryptSecretForTenant(cipherText, dek, organizationId);
 }
