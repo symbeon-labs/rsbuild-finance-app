@@ -26,7 +26,7 @@ export type UroShadowInput = { runId: string; organizationId: string; observatio
 export type UroDecision = {
   organizationId: string;
   subjectId: string;
-  counterpartId: string | null;
+  counterpartIds: string[];
   status: UroDecisionStatus;
   participatingEngines: UroEngineId[];
   supportingEngines: UroEngineId[];
