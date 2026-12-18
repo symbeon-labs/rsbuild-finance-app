@@ -183,7 +183,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (batchQueue.length) setBatchQueue([]);
       return;
     }
-    if (isLoadingBankRecords) return;
+    if (isLoadingBankRecords || isLoadingDecisionHistory) return;
 
     const unmatchedIds = new Set(unmatchedBank.map((record) => record.id));
     if (batchSelectionSignatureRef.current !== batchSelectionSignature) {
@@ -219,7 +219,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
         setSelectedOmieId(null);
       }
     }
-  }, [batchSelectionSignature, initialSelectedBankIds, unmatchedBank, isLoadingBankRecords, batchQueue, selectedBankId]);
+  }, [batchSelectionSignature, initialSelectedBankIds, unmatchedBank, isLoadingBankRecords, isLoadingDecisionHistory, batchQueue, selectedBankId]);
 
   const suggestionsByBankId = useMemo(() => {
     const map = new Map<string, OmieCandidate[]>();
@@ -664,6 +664,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     accountTotals, kpis,
     selectedBankRecord, selectedOmieRecord, selectedBankCandidateMap,
     filteredUnmatchedBank, filteredUnmatchedOmie,
+    decisionHistory, isLoadingDecisionHistory, decisionHistoryError, loadDecisionHistory,
     titles, matches, matchStats, proofs,
     titleMatchesByBankId, titleCandidatesByBankId,
     onConfirmSettlementInSession, onConfirmSingleTitleSettlement, onExportBatchSettlement,
