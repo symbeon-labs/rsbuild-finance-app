@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(4);
+select plan(6);
 
 select ok(
   to_regprocedure('public.apply_reconciliation_decisions_trusted(uuid,uuid,jsonb)') is not null,
@@ -33,6 +33,29 @@ select ok(
        and acl.privilege_type = 'EXECUTE'
   ),
   'browser roles cannot invoke the privileged reconciliation RPC'
+);
+
+
+select ok(
+  exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public'
+       and table_name = 'reconciliation_decisions'
+       and column_name = 'erp_movement_id'
+       and data_type = 'uuid'
+  ),
+  'reconciliation decisions persist a typed ERP movement ID'
+);
+
+select ok(
+  exists (
+    select 1
+      from pg_constraint
+     where conrelid = 'public.reconciliation_decisions'::regclass
+       and conname = 'reconciliation_decisions_organization_erp_movement_fkey'
+       and contype = 'f'
+  ),
+  'ERP movement reference is constrained by organization'
 );
 
 select * from finish();
