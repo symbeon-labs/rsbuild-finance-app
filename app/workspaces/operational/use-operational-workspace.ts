@@ -644,13 +644,14 @@ export function useOperationalWorkspace({
     recordId: string,
     decisionType: "manual_match" | "unmatch",
     counterpartLabel?: string,
-    justification?: string
+    justification?: string,
+    erpMovementId?: string
   ) {
     return withCriticalOperation("Decisão de conciliação", async () => {
     const response = await fetch(`/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decisions: [{ financialRecordId: recordId, decisionType, counterpartLabel, justification }] })
+      body: JSON.stringify({ decisions: [{ financialRecordId: recordId, decisionType, erpMovementId, counterpartLabel, justification }] })
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "A decisão não foi persistida. Atualize a tela antes de continuar.");
