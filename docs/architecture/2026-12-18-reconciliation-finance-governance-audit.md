@@ -166,3 +166,40 @@ Nenhuma migration de produção deve ser aplicada até:
 - `app/components/shell/sidebar.tsx`
 - `app/workspaces/operational-workspace.tsx`
 - Migrations listadas na seção 4.
+
+
+## 11. Investigação de causa — divergência dos lotes clean-load-v2 (18/12/2026)
+
+Nova verificação somente leitura do tenant `mundo_sabor_qa` confirmou a distribuição:
+
+| Versão / status | Lotes | Contagem declarada | Contagem real em financial_records | inserted_count no metadata |
+|---|---:|---:|---:|---:|
+| `clean-load-v2` / `received` | 13 | 0 | 3.420 | 3.420 |
+| `d02` / `committed` | 1 | 667 | 667 | 667 |
+
+Os 13 lotes `clean-load-v2` foram criados entre 12:40:23 e 12:44:17 UTC. Em cada lote, `financial_records.created_at` começa poucos segundos após `received_at`; todos os registros estão vinculados ao respectivo `import_batch_id`. Os metadados guardam `inserted_count`, `rejected_count` e `duplicate_count`, mas as colunas oficiais do lote ficaram zeradas e o status permaneceu `received`.
+
+### Rastreamento do caminho oficial
+
+O código de `POST /api/imports` na branch `main`:
+1. valida e normaliza o arquivo;
+2. grava o artefato em `rsbuild-source-artifacts`;
+3. chama `commit_financial_import_trusted`;
+4. a função SQL delega a `private.commit_financial_import_trusted`, que insere registros e, na mesma transação, atualiza o lote para `committed`, preenche `record_count`/`accepted_count`/`rejected_count` e grava `financial_import_committed`;
+5. a API registra `import.committed`.
+
+A função SQL oficial `private.commit_financial_import` segue o mesmo princípio transacional: inserção dos registros, atualização do lote e evento de auditoria na mesma transação.
+
+### Conclusão técnica
+
+**Causa imediata confirmada:** os 13 lotes foram persistidos por um caminho de ingestão diferente do contrato transacional oficial `d02`/ `commit_financial_import_trusted`, ou por uma execução que contornou a atualização final e a auditoria desse contrato. Evidências: `metadata.version = clean-load-v2`, `status = received`, contadores oficiais zerados, `metadata.inserted_count` coerente com os registros efetivos e ausência, para cada lote, dos eventos `financial_import_committed` e `import.committed` associados.
+
+**Limite da investigação:** o código atual do repositório não contém uma implementação identificável de `clean-load-v2`; a pesquisa na árvore `main` encontrou o caminho oficial `/api/imports` e as funções SQL `d02`, mas não o executor que gerou os 13 lotes. Portanto, ainda não é possível atribuir o desvio a um script, usuário ou serviço específico. É necessário obter o artefato/commit do carregador externo (Antigravity ou outro executor) e seus logs de execução para fechar a atribuição causal.
+
+### Integridade e segurança
+
+- Nenhuma linha, status, contador ou arquivo foi alterado nesta investigação.
+- Não executar backfill nem promover os lotes para `committed` com base apenas em `metadata.inserted_count`.
+- Os 3.420 registros continuam em `pendente`; não há evidência de decisões de conciliação ou classificação DRE para eles.
+- Tratar os lotes como ingestão persistida, porém não certificada pelo fechamento transacional oficial.
+- Antes de nova carga, bloquear/restringir o carregador alternativo e exigir que toda ingestão passe pela RPC transacional oficial, com validação pós-commit de lote, contadores, artefato e eventos de auditoria.
