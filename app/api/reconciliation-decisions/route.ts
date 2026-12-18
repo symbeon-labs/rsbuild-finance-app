@@ -15,6 +15,89 @@ type DecisionInput = {
   justification?: unknown;
 };
 
+export async function GET(request: Request) {
+  const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
+  const guard = await requireOrgContext(
+    request,
+    organizationId,
+    ["owner", "admin", "operator", "viewer"],
+    "reconciliation"
+  );
+  if (!guard.ok) return guard.response;
+
+  const { data: decisions, error } = await guard.ctx.supabase
+    .from("reconciliation_decisions")
+    .select("id, financial_record_id, erp_movement_id, decision_type, counterpart_label, justification, actor_id, created_at, decision_sequence")
+    .eq("organization_id", organizationId)
+    .order("decision_sequence", { ascending: true })
+    .limit(10000);
+
+  if (error) {
+    console.error(JSON.stringify({
+      event: "rsbuild_reconciliation_history_read_failed",
+      organizationId,
+      code: error.code
+    }));
+    return NextResponse.json({ error: "reconciliation_history_unavailable" }, { status: 502 });
+  }
+
+  const erpIds = [...new Set((decisions ?? [])
+    .map((decision) => decision.erp_movement_id)
+    .filter((id): id is string => typeof id === "string"))];
+
+  let movementsById = new Map<string, {
+    id: string; date: string; description: string; amount: number;
+    direction: string; documentNumber?: string; category?: string;
+  }>();
+
+  if (erpIds.length) {
+    const { data: movements, error: movementsError } = await guard.ctx.supabase
+      .from("erp_movements")
+      .select("id, movement_date, description, amount_minor, direction, document_number, category")
+      .eq("organization_id", organizationId)
+      .in("id", erpIds);
+
+    if (movementsError) {
+      console.error(JSON.stringify({
+        event: "rsbuild_reconciliation_history_erp_read_failed",
+        organizationId,
+        code: movementsError.code
+      }));
+      return NextResponse.json({ error: "reconciliation_history_unavailable" }, { status: 502 });
+    }
+
+    movementsById = new Map((movements ?? []).map((movement) => [movement.id, {
+      id: movement.id,
+      date: movement.movement_date,
+      description: movement.description,
+      amount: Number(movement.amount_minor) / 100,
+      direction: movement.direction,
+      documentNumber: movement.document_number ?? undefined,
+      category: movement.category ?? undefined
+    }]));
+  }
+
+  const history = (decisions ?? []).map((decision) => ({
+    id: decision.id,
+    financialRecordId: decision.financial_record_id,
+    erpMovementId: decision.erp_movement_id,
+    decisionType: decision.decision_type,
+    counterpartLabel: decision.counterpart_label,
+    justification: decision.justification,
+    actorId: decision.actor_id,
+    createdAt: decision.created_at,
+    sequence: String(decision.decision_sequence),
+    erpMovement: decision.erp_movement_id
+      ? movementsById.get(decision.erp_movement_id) ?? null
+      : null
+  }));
+
+  return NextResponse.json({ decisions: history, count: history.length }, {
+    status: 200,
+    headers: { "Cache-Control": "private, no-store" }
+  });
+}
+
 export async function POST(request: Request) {
   const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
   const guard = await requireOrgContext(
@@ -67,8 +150,6 @@ export async function POST(request: Request) {
       : null
   }));
 
-  // All business invariants are revalidated inside the database transaction.
-  // A reconciliation decision never settles a title or changes the ledger status.
   const admin = createAdminClient();
   const { data: insertedCount, error } = await admin.rpc(
     "apply_reconciliation_decisions_trusted",
