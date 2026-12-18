@@ -487,7 +487,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     const updatedRecords = bankRecords.map(r => r.id === updated.id ? updated : r);
     onRecordsUpdated(updatedRecords);
     try {
-      await onReconciliationDecision?.(bankRecord.id, "manual_match", omieRecord.description, manualJustification);
+      await onReconciliationDecision?.(bankRecord.id, "manual_match", omieRecord.description, manualJustification, omieRecord.id);
       setBatchSelectionFeedback("Conciliação manual registrada e confirmada no servidor.");
       setSelectedBankId(null);
       setSelectedOmieId(null);
