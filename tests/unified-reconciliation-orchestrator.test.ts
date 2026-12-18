@@ -89,3 +89,17 @@ test("URO shadow: duplicate engine observations do not count as independent agre
   assert.equal(result.decisions[0].status, "PARTIAL_AGREEMENT");
   assert.equal(result.decisions[0].supportingEngines.length, 1);
 });
+
+test("URO shadow: competing counterparties for one subject produce CONFLICT", () => {
+  const result = runUroShadow({
+    runId: "run-8",
+    organizationId: "org-a",
+    observations: [
+      observation(),
+      observation({ engine: "bank_title", counterpartId: "movement-2" })
+    ]
+  });
+  assert.equal(result.decisions.length, 1);
+  assert.equal(result.decisions[0].status, "CONFLICT");
+  assert.equal(result.decisions[0].counterpartId, null);
+});
