@@ -58,7 +58,7 @@ test("URO adapter C requires explicit canonical subject resolution", () => {
   };
   const adapted = adaptBankOmieResults("org-a", {
     matched: [matched], unmatchedBank: [], unmatchedOmie: []
-  }, bank => "canonical-title-for-" + bank.id);
+  }, bank => "canonical-title-for-" + (bank?.id ?? "missing-bank"));
   assert.equal(adapted[0].subjectId, "canonical-title-for-bank-1");
   assert.equal(adapted[0].outcome, "MATCH");
   assert.deepEqual(adapted[0].counterpartIds, ["omie-1"]);
