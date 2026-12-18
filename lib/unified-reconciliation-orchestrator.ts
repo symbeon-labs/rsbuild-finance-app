@@ -15,7 +15,7 @@ export type UroEngineObservation = {
   engine: UroEngineId;
   organizationId: string;
   subjectId: string;
-  counterpartId: string | null;
+  counterpartIds: string[];
   outcome: UroObservationOutcome;
   direction: "entrada" | "saída";
   amountMinor: number;
@@ -83,7 +83,7 @@ export function runUroShadow(input: UroShadowInput): UroShadowResult {
       decisions.push({
         organizationId: input.organizationId,
         subjectId: typeof item?.subjectId === "string" ? item.subjectId : "INVALID_SUBJECT",
-        counterpartId: typeof item?.counterpartId === "string" ? item.counterpartId : null,
+        counterpartIds: Array.isArray(item?.counterpartIds) ? item.counterpartIds.filter(id => typeof id === "string") : [],
         status: "REJECTED",
         participatingEngines: ENGINE_ORDER.includes(item?.engine) ? [item.engine] : [],
         supportingEngines: [],
@@ -103,7 +103,7 @@ export function runUroShadow(input: UroShadowInput): UroShadowResult {
     const matchingItems = items.filter(x => x.outcome === "MATCH");
     const supporting = unique(matchingItems.map(x => x.engine))
       .sort((a,b) => ENGINE_ORDER.indexOf(a)-ENGINE_ORDER.indexOf(b));
-    const candidateIds = unique(matchingItems.map(x => x.counterpartId!));
+    const candidateIds = unique(matchingItems.flatMap(x => x.counterpartIds));
     const hardConflict = items.some(x => x.outcome === "CONFLICT") ||
       unique(items.map(x => x.direction)).length > 1 ||
       unique(items.map(x => x.amountMinor)).length > 1 ||
@@ -126,7 +126,7 @@ export function runUroShadow(input: UroShadowInput): UroShadowResult {
 
     decisions.push({
       organizationId: input.organizationId, subjectId,
-      counterpartId: candidateIds.length === 1 ? candidateIds[0] : null,
+      counterpartIds: candidateIds,
       status, participatingEngines: engines, supportingEngines: supporting,
       evidence: items.flatMap(x => x.evidence),
       reasons: unique(items.flatMap(x => x.reasons ?? [])),
@@ -135,7 +135,7 @@ export function runUroShadow(input: UroShadowInput): UroShadowResult {
   }
 
   decisions.sort((a,b) => a.subjectId.localeCompare(b.subjectId) ||
-    (a.counterpartId ?? "").localeCompare(b.counterpartId ?? ""));
+    a.counterpartIds.join("|").localeCompare(b.counterpartIds.join("|")));
   const count = (status: UroDecisionStatus) => decisions.filter(x => x.status === status).length;
   return {
     runId: input.runId, mode: "SHADOW", decisions,
