@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: p0-validation-${{ github.ref }}
+  group: p0-validation-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -61,17 +61,16 @@ jobs:
                     ("db", "shadow_port"): free_port(), ("local_smtp", "port"): free_port(),
                     ("local_smtp", "smtp_port"): free_port(), ("local_smtp", "pop3_port"): free_port()}
           for (section, key), value in values.items():
-              header = f"[{section}]"
-              match = re.search(rf"(?m)^\\[{re.escape(section)}\\]\\s*$", text)
+              match = re.search(rf"(?m)^\[{re.escape(section)}\]\s*$", text)
               if not match:
-                  text += f"\\n{header}\\n{key} = {value}\\n"
+                  text += f"\n[{section}]\n{key} = {value}\n"
                   continue
-              end = re.search(r"(?m)^\\[[^\\]]+\\]\\s*$", text[match.end():])
+              end = re.search(r"(?m)^\[[^\]]+\]\s*$", text[match.end():])
               stop = match.end() + end.start() if end else len(text)
               block = text[match.end():stop]
-              block, count = re.subn(rf"(?m)^{re.escape(key)}\\s*=\\s*[^\\n#]+", f"{key} = {value}", block, count=1)
+              block, count = re.subn(rf"(?m)^{re.escape(key)}\s*=\s*[^\n#]+", f"{key} = {value}", block, count=1)
               if not count:
-                  block = block.rstrip() + f"\\n{key} = {value}\\n"
+                  block = block.rstrip() + f"\n{key} = {value}\n"
               text = text[:match.end()] + block + text[stop:]
           path.write_text(text)
           PY
