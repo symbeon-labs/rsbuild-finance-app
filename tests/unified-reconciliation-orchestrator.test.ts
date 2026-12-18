@@ -55,7 +55,7 @@ test("URO shadow: review evidence prevents agreement", () => {
     organizationId: "org-a",
     observations: [
       observation(),
-      observation({ engine: "bank_title", outcome: "REVIEW" })
+      observation({ engine: "bank_title", outcome: "REVIEW", counterpartIds: [] })
     ]
   });
   assert.equal(result.decisions[0].status, "AMBIGUOUS");
