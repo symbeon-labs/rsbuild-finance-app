@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { OmieRecord } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
 
