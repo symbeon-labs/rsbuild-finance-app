@@ -1,6 +1,28 @@
--- Reconciliation decisions and financial status must commit as one trusted transaction.
--- The API authenticates the human actor; this RPC revalidates tenant membership,
--- locks the affected records, persists the decisions, updates status and audits atomically.
+-- A-16 + PR #256: decisions require typed ERP evidence and server-side approval.
+-- Decision history is not settlement: this function deliberately does not mutate
+-- financial_records.status, title balances, allocations or settlements.
+
+alter table public.reconciliation_decisions
+  add column if not exists erp_movement_id uuid;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'reconciliation_decisions_organization_erp_movement_fkey'
+      and conrelid = 'public.reconciliation_decisions'::regclass
+  ) then
+    alter table public.reconciliation_decisions
+      add constraint reconciliation_decisions_organization_erp_movement_fkey
+      foreign key (organization_id, erp_movement_id)
+      references public.erp_movements (organization_id, id);
+  end if;
+end;
+$$;
+
+create index if not exists reconciliation_decisions_erp_movement_idx
+  on public.reconciliation_decisions (organization_id, erp_movement_id)
+  where erp_movement_id is not null;
 
 create or replace function public.apply_reconciliation_decisions_trusted(
   p_actor_id uuid,
@@ -13,55 +35,55 @@ security definer
 set search_path = pg_catalog, public
 as $function$
 declare
-  v_count integer;
+  v_count integer := 0;
+  v_item jsonb;
   v_record_id uuid;
+  v_erp_id uuid;
+  v_decision_type text;
+  v_role public.rsbuild_member_role;
+  v_record public.financial_records%rowtype;
+  v_erp public.erp_movements%rowtype;
+  v_difference bigint;
+  v_justification text;
 begin
   if auth.role() <> 'service_role' then
     raise exception 'trusted backend role required' using errcode = '42501';
   end if;
-  if p_actor_id is null or p_organization_id is null then
-    raise exception 'actor and organization are required' using errcode = '22023';
-  end if;
-  if jsonb_typeof(p_decisions) is distinct from 'array'
+
+  if p_actor_id is null or p_organization_id is null
+     or jsonb_typeof(p_decisions) is distinct from 'array'
      or jsonb_array_length(p_decisions) < 1
      or jsonb_array_length(p_decisions) > 500 then
-    raise exception 'decisions must be an array with 1 to 500 items' using errcode = '22023';
+    raise exception 'invalid decision batch' using errcode = '22023';
   end if;
 
-  if not exists (
-    select 1
-      from public.organization_memberships m
-     where m.organization_id = p_organization_id
-       and m.user_id = p_actor_id
-       and m.role in ('owner', 'admin', 'operator')
-  ) then
+  select m.role into v_role
+    from public.organization_memberships m
+   where m.organization_id = p_organization_id
+     and m.user_id = p_actor_id;
+  if not found or v_role not in ('owner', 'admin', 'operator') then
     raise exception 'organization access denied' using errcode = '42501';
   end if;
 
-  if exists (
-    select 1
-      from jsonb_array_elements(p_decisions) d(value)
-     where jsonb_typeof(d.value) <> 'object'
-        or coalesce(d.value->>'decisionType', '') not in ('manual_match', 'unmatch', 'erp_match')
-        or (
-          nullif(d.value->>'financialRecordId', '') is not null
-          and d.value->>'financialRecordId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
-        )
-        or length(coalesce(d.value->>'counterpartLabel', '')) > 200
-        or length(coalesce(d.value->>'justification', '')) > 2000
-  ) then
-    raise exception 'invalid reconciliation decision payload' using errcode = '22023';
-  end if;
-
-  -- Lock every affected record in a stable order to prevent cross-tenant writes
-  -- and reduce deadlock risk when concurrent batches overlap.
-  for v_record_id in
-    select distinct (d.value->>'financialRecordId')::uuid
-      from jsonb_array_elements(p_decisions) d(value)
-     where nullif(d.value->>'financialRecordId', '') is not null
-     order by 1
+  -- Process in stable order; locks serialize decisions touching the same records.
+  for v_item in
+    select value from jsonb_array_elements(p_decisions)
+    order by value->>'financialRecordId', value->>'erpMovementId'
   loop
-    perform 1
+    if jsonb_typeof(v_item) <> 'object'
+       or coalesce(v_item->>'decisionType', '') not in ('manual_match', 'unmatch', 'erp_match')
+       or coalesce(v_item->>'financialRecordId', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+       or length(coalesce(v_item->>'counterpartLabel', '')) > 200
+       or length(coalesce(v_item->>'justification', '')) > 2000 then
+      raise exception 'invalid reconciliation decision payload' using errcode = '22023';
+    end if;
+
+    v_record_id := (v_item->>'financialRecordId')::uuid;
+    v_decision_type := v_item->>'decisionType';
+    v_erp_id := nullif(v_item->>'erpMovementId', '')::uuid;
+    v_justification := nullif(btrim(v_item->>'justification'), '');
+
+    select * into v_record
       from public.financial_records fr
      where fr.id = v_record_id
        and fr.organization_id = p_organization_id
@@ -69,52 +91,98 @@ begin
     if not found then
       raise exception 'financial record not found in organization' using errcode = 'P0002';
     end if;
+
+    if v_decision_type = 'unmatch' then
+      if v_erp_id is not null then
+        raise exception 'unmatch cannot carry an ERP movement' using errcode = '22023';
+      end if;
+      if exists (
+        select 1 from public.payable_payment_allocations a
+         where a.organization_id = p_organization_id
+           and a.financial_record_id = v_record_id
+           and a.status = 'confirmed'
+      ) or exists (
+        select 1 from public.settlements s
+         where s.organization_id = p_organization_id
+           and s.financial_record_id = v_record_id
+           and s.status in ('confirmada', 'exportada')
+      ) then
+        raise exception 'active allocation or settlement requires reversal before unmatch' using errcode = '23505';
+      end if;
+    else
+      if v_erp_id is null then
+        raise exception 'ERP movement ID is required for a match decision' using errcode = '22023';
+      end if;
+
+      select * into v_erp
+        from public.erp_movements em
+       where em.id = v_erp_id
+         and em.organization_id = p_organization_id
+       for update;
+      if not found then
+        raise exception 'ERP movement not found in organization' using errcode = 'P0002';
+      end if;
+
+      if v_record.direction <> v_erp.direction then
+        raise exception 'bank and ERP movement directions differ' using errcode = '22023';
+      end if;
+
+      v_difference := abs(v_record.amount_minor - v_erp.amount_minor);
+      if v_difference > 0 then
+        if v_role not in ('owner', 'admin') then
+          raise exception 'divergent match requires owner or admin approval' using errcode = '42501';
+        end if;
+        if v_justification is null then
+          raise exception 'divergent match requires justification' using errcode = '22023';
+        end if;
+      end if;
+
+      -- An ERP movement can have only one current bank association. An unmatch
+      -- releases the association without deleting the historical decision.
+      if exists (
+        select 1
+          from public.reconciliation_decisions prior
+         where prior.organization_id = p_organization_id
+           and prior.erp_movement_id = v_erp_id
+           and prior.decision_type in ('manual_match', 'erp_match')
+           and not exists (
+             select 1
+               from public.reconciliation_decisions later
+              where later.organization_id = prior.organization_id
+                and later.financial_record_id = prior.financial_record_id
+                and later.decision_type = 'unmatch'
+                and later.created_at > prior.created_at
+           )
+      ) then
+        raise exception 'ERP movement is already associated with an active decision' using errcode = '23505';
+      end if;
+    end if;
+
+    insert into public.reconciliation_decisions (
+      organization_id, financial_record_id, erp_movement_id,
+      decision_type, counterpart_label, justification, actor_id
+    ) values (
+      p_organization_id, v_record_id, v_erp_id,
+      v_decision_type,
+      nullif(left(coalesce(v_item->>'counterpartLabel', ''), 200), ''),
+      v_justification,
+      p_actor_id
+    );
+    v_count := v_count + 1;
   end loop;
-
-  insert into public.reconciliation_decisions (
-    organization_id, financial_record_id, decision_type,
-    counterpart_label, justification, actor_id
-  )
-  select
-    p_organization_id,
-    nullif(d.value->>'financialRecordId', '')::uuid,
-    d.value->>'decisionType',
-    nullif(left(coalesce(d.value->>'counterpartLabel', ''), 200), ''),
-    nullif(left(coalesce(d.value->>'justification', ''), 2000), ''),
-    p_actor_id
-  from jsonb_array_elements(p_decisions) d(value);
-
-  get diagnostics v_count = row_count;
-
-  -- When a batch contains more than one decision for the same record, the
-  -- last submitted decision determines the current status.
-  update public.financial_records fr
-     set status = case when latest.decision_type = 'unmatch' then 'pendente' else 'conciliado' end,
-         updated_at = now()
-    from (
-      select distinct on ((d.value->>'financialRecordId')::uuid)
-             (d.value->>'financialRecordId')::uuid as financial_record_id,
-             d.value->>'decisionType' as decision_type
-        from jsonb_array_elements(p_decisions) with ordinality as d(value, ordinal)
-       where nullif(d.value->>'financialRecordId', '') is not null
-       order by (d.value->>'financialRecordId')::uuid, d.ordinal desc
-    ) latest
-   where fr.id = latest.financial_record_id
-     and fr.organization_id = p_organization_id;
 
   insert into public.audit_events (
     organization_id, actor_id, event_type, entity_type, metadata
   ) values (
-    p_organization_id,
-    p_actor_id,
-    'reconciliation.decision',
+    p_organization_id, p_actor_id, 'reconciliation.decision',
     'reconciliation_decision',
     jsonb_build_object(
       'insertedCount', v_count,
       'decisionTypes', (
-        select jsonb_agg(distinct d.value->>'decisionType')
-          from jsonb_array_elements(p_decisions) d(value)
-      )
+        select jsonb_agg(distinct value->>'decisionType')
+          from jsonb_array_elements(p_decisions)
+      ),
+      'financialLedgerMutated', false
     )
   );
 
@@ -128,4 +196,4 @@ grant execute on function public.apply_reconciliation_decisions_trusted(uuid, uu
   to service_role;
 
 comment on function public.apply_reconciliation_decisions_trusted(uuid, uuid, jsonb) is
-  'Atomically persists tenant-validated reconciliation decisions, updates financial record status, and writes the audit event. Callable only by the trusted backend.';
+  'Atomically records tenant-scoped, ERP-backed reconciliation decisions with server-side divergence approval and audit. Does not settle or mutate financial ledger state.';
