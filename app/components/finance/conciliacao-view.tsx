@@ -61,6 +61,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
     omieInputRef, titlesInputRef,
     canMatch, canApproveDiscrepancy, roleMeta,
     matched, unmatchedBank, unmatchedOmie,
+    decisionHistory, isLoadingDecisionHistory, decisionHistoryError, loadDecisionHistory,
     suggestionsByBankId, internalTransfers, suggestedTransfers, ambiguousTransfers,
     accountTotals, kpis,
     selectedBankRecord, selectedOmieRecord, selectedBankCandidateMap,
@@ -140,6 +141,14 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
       />
 
       {batchSelectionFeedback && <div className="panel" role="status" aria-live="polite" style={{ padding: 12, marginBottom: 12 }}>{batchSelectionFeedback}{batchQueue.length > 0 && <strong style={{ display: "block", marginTop: 4 }}>Fila ativa: {batchQueue.length} movimentação(ões).</strong>}</div>}
+      {isLoadingDecisionHistory && <div className="panel" role="status" style={{ padding: 12, marginBottom: 12 }}>Carregando histórico de decisões financeiras…</div>}
+      {decisionHistoryError && (
+        <div className="panel" role="alert" style={{ padding: 12, marginBottom: 12, borderColor: "var(--rsbuild-terracotta)" }}>
+          <strong>Não foi possível carregar o histórico de conciliação.</strong>
+          <p style={{ margin: "4px 0 8px", color: "var(--muted)" }}>{decisionHistoryError}</p>
+          <button type="button" className="secondary-button" onClick={() => void loadDecisionHistory().catch(() => undefined)}>Tentar novamente</button>
+        </div>
+      )}
       {omieRecords.length === 0 && <div className="panel" role="status" style={{ padding: 14, marginBottom: 12 }}><strong>Arquivo de movimentações Omie ainda não carregado.</strong><p style={{ margin: "6px 0 0" }}>Na V1, importe manualmente o CSV de movimentos exportado do Omie para comparar com o extrato bancário. A integração por API fica fora deste fluxo.</p></div>}
       <div className="reconciliation-kpi-grid" aria-label="Indicadores de conciliação">
         <button
@@ -495,7 +504,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
                     <td>{m.bankRecord.description}</td>
                     <td><strong>{formatCurrency(m.bankRecord.amount)}</strong></td>
                     <td>{m.omieRecord?.description || "-"}</td>
-                    <td>{formatCurrency(m.omieRecord?.amount || 0)}</td>
+                    <td>{m.omieRecord ? formatCurrency(m.omieRecord.amount) : "—"}</td>
                     <td>
                       <span className={`badge ${m.matchType === "automatic" ? "badge-green" : "badge-blue"}`}>
                         {m.matchType === "automatic" ? "Automático" : "Manual"}
@@ -504,6 +513,12 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
                     <td>{m.matchScore ? `${m.matchScore}%` : "-"}</td>
                     <td className="cell-justify" style={{ fontSize: "12px", color: "var(--muted)" }}>
                       {m.matchReason || m.bankRecord.matchJustification || "-"}
+                      {m.bankRecord.matchDate && (
+                        <small style={{ display: "block", marginTop: 4 }}>
+                          Registrado em {new Date(m.bankRecord.matchDate).toLocaleString("pt-BR")}
+                          {m.bankRecord.matchAuthor ? ` · ator ${m.bankRecord.matchAuthor}` : ""}
+                        </small>
+                      )}
                     </td>
                     <td>
                       <button
@@ -520,6 +535,53 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
             </tbody>
           </table>
           </div>
+          <section className="panel" style={{ marginTop: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <h3 style={{ margin: 0 }}>Histórico de decisões</h3>
+                <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: 12 }}>
+                  Trilha append-only recuperada do servidor. Decisões e reversões permanecem visíveis após recarregar a página.
+                </p>
+              </div>
+              <span className="badge badge-blue">{decisionHistory.length} evento(s)</span>
+            </div>
+            {decisionHistory.length === 0 ? (
+              <p style={{ color: "var(--muted)", padding: "12px 0" }}>Nenhuma decisão registrada para esta organização.</p>
+            ) : (
+              <div className="reconciliation-table-wrap" style={{ marginTop: 12 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Data / hora</th>
+                      <th>Evento</th>
+                      <th>Movimento bancário</th>
+                      <th>Movimento ERP</th>
+                      <th>Responsável</th>
+                      <th>Justificativa</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...decisionHistory].reverse().slice(0, 50).map((decision) => {
+                      const bank = bankRecords.find((record) => record.id === decision.financialRecordId);
+                      const eventLabel = decision.decisionType === "unmatch"
+                        ? "Correspondência desfeita"
+                        : decision.decisionType === "erp_match" ? "Correspondência ERP" : "Correspondência manual";
+                      return (
+                        <tr key={decision.id}>
+                          <td>{new Date(decision.createdAt).toLocaleString("pt-BR")}</td>
+                          <td><span className={`badge ${decision.decisionType === "unmatch" ? "badge-orange" : "badge-blue"}`}>{eventLabel}</span></td>
+                          <td>{bank?.description || decision.financialRecordId}</td>
+                          <td>{decision.erpMovement?.description || decision.counterpartLabel || "—"}</td>
+                          <td>{decision.actorId || "Sistema"}</td>
+                          <td className="cell-justify">{decision.justification || "—"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </section>
       )}
 
