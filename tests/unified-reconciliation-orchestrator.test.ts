@@ -1,0 +1,91 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runUroShadow, type UroEngineObservation } from "../lib/unified-reconciliation-orchestrator";
+
+const observation = (overrides: Partial<UroEngineObservation> = {}): UroEngineObservation => ({
+  engine: "bidirectional",
+  organizationId: "org-a",
+  subjectId: "title-1",
+  counterpartId: "movement-1",
+  outcome: "MATCH",
+  direction: "saída",
+  amountMinor: 125000,
+  evidence: [{ code: "EXACT_AMOUNT", description: "Valor exato" }],
+  ...overrides
+});
+
+test("URO shadow: two engines agreeing on the same pair produce AGREEMENT", () => {
+  const result = runUroShadow({
+    runId: "run-1",
+    organizationId: "org-a",
+    observations: [
+      observation(),
+      observation({ engine: "bank_title" })
+    ]
+  });
+  assert.equal(result.mode, "SHADOW");
+  assert.equal(result.decisions[0].status, "AGREEMENT");
+  assert.equal(result.decisions[0].settlementAuthorized, false);
+});
+
+test("URO shadow: a single engine match is only PARTIAL_AGREEMENT", () => {
+  const result = runUroShadow({
+    runId: "run-2",
+    organizationId: "org-a",
+    observations: [observation()]
+  });
+  assert.equal(result.decisions[0].status, "PARTIAL_AGREEMENT");
+});
+
+test("URO shadow: conflicting amount or direction is CONFLICT", () => {
+  const result = runUroShadow({
+    runId: "run-3",
+    organizationId: "org-a",
+    observations: [
+      observation(),
+      observation({ engine: "bank_title", amountMinor: 125001 })
+    ]
+  });
+  assert.equal(result.decisions[0].status, "CONFLICT");
+});
+
+test("URO shadow: review evidence prevents agreement", () => {
+  const result = runUroShadow({
+    runId: "run-4",
+    organizationId: "org-a",
+    observations: [
+      observation(),
+      observation({ engine: "bank_title", outcome: "REVIEW" })
+    ]
+  });
+  assert.equal(result.decisions[0].status, "AMBIGUOUS");
+});
+
+test("URO shadow: cross-tenant observations are rejected", () => {
+  const result = runUroShadow({
+    runId: "run-5",
+    organizationId: "org-a",
+    observations: [observation({ organizationId: "org-b" })]
+  });
+  assert.equal(result.decisions[0].status, "REJECTED");
+  assert.equal(result.metrics.rejected, 1);
+});
+
+test("URO shadow: malformed match without counterpart is rejected", () => {
+  const result = runUroShadow({
+    runId: "run-6",
+    organizationId: "org-a",
+    observations: [observation({ counterpartId: null })]
+  });
+  assert.equal(result.decisions[0].status, "REJECTED");
+});
+
+test("URO shadow: duplicate engine observations do not count as independent agreement", () => {
+  const result = runUroShadow({
+    runId: "run-7",
+    organizationId: "org-a",
+    observations: [observation(), observation()]
+  });
+  assert.equal(result.decisions[0].status, "PARTIAL_AGREEMENT");
+  assert.equal(result.decisions[0].supportingEngines.length, 1);
+});
