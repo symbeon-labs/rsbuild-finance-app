@@ -49,7 +49,7 @@ declare
   v_difference bigint;
   v_justification text;
 begin
-  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+  if auth.role() <> 'service_role' then
     raise exception 'trusted backend role required' using errcode = '42501';
   end if;
 
