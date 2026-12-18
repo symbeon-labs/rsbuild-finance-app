@@ -1,5 +1,5 @@
 import type { FinancialMatchResult } from "./reconciliation-engine";
-import type { FinancialRecord, MatchResult } from "./finance";
+import type { FinancialRecord, MatchResult, OmieRecord } from "./finance";
 import type { BankMovement, BankTitleSuggestion } from "./bank-title-reconciliation";
 import type { UroEngineObservation, UroEvidence } from "./unified-reconciliation-orchestrator";
 
@@ -79,7 +79,7 @@ export function adaptBankTitleSuggestions(
   });
 }
 
-export type BankOmieSubjectResolver = (bankRecord: FinancialRecord, omieRecord?: MatchResult["omieRecord"]) => string;
+export type BankOmieSubjectResolver = (bankRecord?: FinancialRecord, omieRecord?: OmieRecord) => string;
 
 /**
  * Adapter C: bank ↔ Omie results. A caller must explicitly resolve a canonical
