@@ -79,6 +79,12 @@ export function useConciliacao(props: ConciliacaoViewProps) {
 
   const loadDecisionHistory = useCallback(async () => {
     setIsLoadingDecisionHistory(true);
+    if (!organizationId) {
+      setDecisionHistory([]);
+      setDecisionHistoryError("");
+      setIsLoadingDecisionHistory(false);
+      return;
+    }
     try {
       const response = await fetch(
         `/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`,
