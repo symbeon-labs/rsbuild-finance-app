@@ -9,6 +9,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 
 type DecisionInput = {
   financialRecordId?: unknown;
+  erpMovementId?: unknown;
   decisionType?: unknown;
   counterpartLabel?: unknown;
   justification?: unknown;
@@ -39,9 +40,12 @@ export async function POST(request: Request) {
 
   const invalid = inputs.some((decision) => {
     const recordId = decision.financialRecordId;
-    return !DECISION_TYPES.has(String(decision.decisionType))
-      || (recordId !== undefined && recordId !== null && recordId !== ""
-        && (typeof recordId !== "string" || !UUID_PATTERN.test(recordId)))
+    const erpId = decision.erpMovementId;
+    const type = String(decision.decisionType);
+    return !DECISION_TYPES.has(type)
+      || typeof recordId !== "string" || !UUID_PATTERN.test(recordId)
+      || (type !== "unmatch" && (typeof erpId !== "string" || !UUID_PATTERN.test(erpId)))
+      || (type === "unmatch" && erpId !== undefined && erpId !== null && erpId !== "")
       || (decision.counterpartLabel !== undefined && decision.counterpartLabel !== null
         && typeof decision.counterpartLabel !== "string")
       || (decision.justification !== undefined && decision.justification !== null
@@ -52,20 +56,19 @@ export async function POST(request: Request) {
   }
 
   const normalized = inputs.map((decision) => ({
-    financialRecordId: typeof decision.financialRecordId === "string" && decision.financialRecordId
-      ? decision.financialRecordId
-      : null,
+    financialRecordId: decision.financialRecordId as string,
+    erpMovementId: typeof decision.erpMovementId === "string" ? decision.erpMovementId : null,
     decisionType: String(decision.decisionType),
     counterpartLabel: typeof decision.counterpartLabel === "string"
       ? decision.counterpartLabel.slice(0, 200)
       : null,
     justification: typeof decision.justification === "string"
-      ? decision.justification.slice(0, 2000)
+      ? decision.justification.slice(0, 2000).trim()
       : null
   }));
 
-  // The service-role RPC is the only writer: decision history, status transition
-  // and audit event either all commit or all roll back.
+  // All business invariants are revalidated inside the database transaction.
+  // A reconciliation decision never settles a title or changes the ledger status.
   const admin = createAdminClient();
   const { data: insertedCount, error } = await admin.rpc(
     "apply_reconciliation_decisions_trusted",
@@ -85,6 +88,7 @@ export async function POST(request: Request) {
     const status = error?.code === "42501" ? 403
       : error?.code === "P0002" ? 404
       : error?.code === "22023" ? 422
+      : error?.code === "23505" ? 409
       : 502;
     return NextResponse.json({ error: "decisions_commit_failed" }, { status });
   }
