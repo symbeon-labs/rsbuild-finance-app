@@ -61,7 +61,7 @@ export async function GET(request: Request) {
   }));
 
   const payables = (payablesResult.data ?? []).map((row) => ({
-    id: row.id,
+    id: `payable_title:${row.id}`,
     evidenceId: row.id,
     evidenceType: "payable_title" as EvidenceType,
     date: row.settlement_date ?? row.due_date,
@@ -76,7 +76,7 @@ export async function GET(request: Request) {
   }));
 
   const receivables = (receivablesResult.data ?? []).map((row) => ({
-    id: row.id,
+    id: `receivable_title:${row.id}`,
     evidenceId: row.id,
     evidenceType: "receivable_title" as EvidenceType,
     date: row.settlement_date ?? row.due_date,
