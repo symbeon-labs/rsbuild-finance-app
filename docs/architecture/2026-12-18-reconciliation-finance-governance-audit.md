@@ -100,8 +100,9 @@ Consulta somente leitura ao tenant `mundo_sabor_qa`:
 | Registros declarados no lote committed | 667 |
 | Lotes `received` | 13 |
 | Registros declarados nos lotes received | 0 |
+| Registros efetivamente vinculados aos lotes received | 3.420 |
 
-Esses números não comprovam que os 4.087 registros estejam incorretos; indicam que o tenant ainda não tem evidência persistida de conciliação/classificação para o fluxo de fechamento proposto. O estado atual não permite homologar a passagem Conciliação → Finanças.
+**Achado adicional de integridade P0:** consulta por lote confirmou que os 13 lotes em `received`, cada um com `record_count = 0` e `accepted_count = 0`, já possuem 3.420 registros efetivamente vinculados em `financial_records`. Os outros 667 registros pertencem ao único lote `committed`. Portanto, os metadados do lote divergem do conteúdo persistido e o estado `received` não pode ser interpretado como ausência de ingestão. Não corrigir contagens nem promover status automaticamente: primeiro rastrear a origem da gravação e preservar os dados. O estado atual não permite homologar a passagem Conciliação → Finanças.
 
 Para comparação, o tenant de produção `mundo_sabor` foi observado com 667 registros financeiros, zero classificações DRE, zero decisões de conciliação e um lote de importação. Nenhum dado foi alterado.
 
