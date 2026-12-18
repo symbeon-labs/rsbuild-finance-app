@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(18);
+select plan(22);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -39,7 +39,9 @@ values
  ('44444444-4444-4444-8444-444444444444','b1111111-1111-4111-8111-111111111111','2026-12-18','Allocated bank',10000,'entrada','abababab-abab-4bab-8bab-abababababab'),
  ('55555555-5555-4555-8555-555555555555','b1111111-1111-4111-8111-111111111111','2026-12-18','Rollback valid bank',10000,'entrada','abababab-abab-4bab-8bab-abababababab'),
  ('66666666-6666-4666-8666-666666666666','b1111111-1111-4111-8111-111111111111','2026-12-18','Rollback invalid bank',10000,'entrada','abababab-abab-4bab-8bab-abababababab'),
- ('77777777-7777-4777-8777-777777777777','b1111111-1111-4111-8111-111111111111','2026-12-18','Duplicate ERP bank',10000,'entrada','abababab-abab-4bab-8bab-abababababab')
+ ('77777777-7777-4777-8777-777777777777','b1111111-1111-4111-8111-111111111111','2026-12-18','Duplicate ERP bank',10000,'entrada','abababab-abab-4bab-8bab-abababababab'),
+ ('88888888-8888-4888-8888-888888888888','b1111111-1111-4111-8111-111111111111','2026-12-18','Payable title bank',8000,'saída','abababab-abab-4bab-8bab-abababababab'),
+ ('99999999-9999-4999-8999-999999999999','b1111111-1111-4111-8111-111111111111','2026-12-18','Receivable title bank',9000,'entrada','abababab-abab-4bab-8bab-abababababab')
 on conflict (id) do nothing;
 
 insert into public.erp_movements
@@ -52,6 +54,18 @@ values
  ('a5555555-5555-4555-8555-555555555555','b1111111-1111-4111-8111-111111111111','c1111111-1111-4111-8111-111111111111','2026-12-18','Rollback ERP',10000,'entrada','ROLLBACK'),
  ('a6666666-6666-4666-8666-666666666666','b2222222-2222-4222-8222-222222222222','c2222222-2222-4222-8222-222222222222','2026-12-18','Foreign ERP',10000,'entrada','FOREIGN'),
  ('a7777777-7777-4777-8777-777777777777','b1111111-1111-4111-8111-111111111111','c1111111-1111-4111-8111-111111111111','2026-12-18','Wrong direction for rollback',10000,'saída','ROLLBACK-WRONG-DIRECTION')
+on conflict (id) do nothing;
+
+insert into public.payable_titles
+ (id, organization_id, supplier_name, document_number, due_date, amount_minor, paid_amount_minor, status)
+values
+ ('d1111111-1111-4111-8111-111111111111','b1111111-1111-4111-8111-111111111111','Fornecedor Teste','PAG-TEST-01','2026-12-18',8000,8000,'paid')
+on conflict (id) do nothing;
+
+insert into public.receivable_titles
+ (id, organization_id, document_number, customer_name, amount_minor, paid_amount_minor, due_date, status)
+values
+ ('e1111111-1111-4111-8111-111111111111','b1111111-1111-4111-8111-111111111111','REC-TEST-01','Cliente Teste',9000,9000,'2026-12-18','baixado')
 on conflict (id) do nothing;
 
 set local role service_role;
@@ -189,6 +203,34 @@ select ok(
      and column_name='decision_sequence' and data_type='bigint'
  ),
  'typed ERP evidence and ordered decision history are persisted'
+);
+
+select is(
+ public.apply_reconciliation_decisions_trusted(
+  'abababab-abab-4bab-8bab-abababababab','b1111111-1111-4111-8111-111111111111',
+  '[{"financialRecordId":"88888888-8888-4888-8888-888888888888","erpEvidenceId":"d1111111-1111-4111-8111-111111111111","erpEvidenceType":"payable_title","decisionType":"manual_match"}]'::jsonb
+ ), 1, 'operator can confirm an exact payable-title evidence match'
+);
+
+select is(
+ (select payable_title_id from public.reconciliation_decisions
+   where financial_record_id='88888888-8888-4888-8888-888888888888'
+   order by decision_sequence desc limit 1),
+ 'd1111111-1111-4111-8111-111111111111'::uuid,
+ 'payable title evidence is stored as a typed foreign reference'
+);
+
+select is(
+ public.apply_reconciliation_decisions_trusted(
+  'abababab-abab-4bab-8bab-abababababab','b1111111-1111-4111-8111-111111111111',
+  '[{"financialRecordId":"99999999-9999-4999-8999-999999999999","erpEvidenceId":"e1111111-1111-4111-8111-111111111111","erpEvidenceType":"receivable_title","decisionType":"manual_match"}]'::jsonb
+ ), 1, 'operator can confirm an exact receivable-title evidence match'
+);
+
+select is(
+ (select status from public.receivable_titles where id='e1111111-1111-4111-8111-111111111111'),
+ 'baixado',
+ 'reconciliation decision does not mutate the ERP title settlement status'
 );
 
 select * from finish();
