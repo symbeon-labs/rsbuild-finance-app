@@ -114,7 +114,8 @@ begin
        or (coalesce(v_item->>'decisionType', '') <> 'unmatch'
            and coalesce(v_item->>'erpEvidenceType', 'movement') not in ('movement', 'payable_title', 'receivable_title'))
        or (coalesce(v_item->>'decisionType', '') <> 'unmatch'
-           and coalesce(v_item->>'erpEvidenceId', v_item->>'erpMovementId', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}       or length(coalesce(v_item->>'counterpartLabel', '')) > 200
+           and coalesce(v_item->>'erpEvidenceId', v_item->>'erpMovementId', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
+       or length(coalesce(v_item->>'counterpartLabel', '')) > 200
        or length(coalesce(v_item->>'justification', '')) > 2000 then
       raise exception 'invalid reconciliation decision payload' using errcode = '22023';
     end if;
