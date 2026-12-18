@@ -56,10 +56,11 @@ function validateObservation(item: UroEngineObservation, organizationId: string)
   if (!["entrada", "saída"].includes(item.direction)) return "INVALID_DIRECTION";
   if (!["MATCH", "REVIEW", "NO_MATCH", "CONFLICT"].includes(item.outcome)) return "INVALID_OUTCOME";
   if (!Number.isSafeInteger(item.amountMinor) || item.amountMinor < 0) return "INVALID_AMOUNT_MINOR";
-  if (item.counterpartId !== null && (typeof item.counterpartId !== "string" || !item.counterpartId.trim())) {
-    return "INVALID_COUNTERPART";
+  if (!Array.isArray(item.counterpartIds) || item.counterpartIds.some(id => typeof id !== "string" || !id.trim())) {
+    return "INVALID_COUNTERPARTS";
   }
-  if (item.outcome === "MATCH" && !item.counterpartId) return "MATCH_WITHOUT_COUNTERPART";
+  if (item.outcome === "MATCH" && item.counterpartIds.length === 0) return "MATCH_WITHOUT_COUNTERPART";
+  if (item.outcome !== "MATCH" && item.counterpartIds.length > 0) return "COUNTERPARTS_WITHOUT_MATCH";
   if (!Array.isArray(item.evidence)) return "INVALID_EVIDENCE";
   return null;
 }
