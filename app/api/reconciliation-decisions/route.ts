@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     .from("reconciliation_decisions")
     .select("id, financial_record_id, erp_movement_id, decision_type, counterpart_label, justification, actor_id, created_at, decision_sequence")
     .eq("organization_id", organizationId)
-    .order("decision_sequence", { ascending: true })
+    .order("decision_sequence", { ascending: false })
     .limit(10000);
 
   if (error) {
@@ -92,7 +92,7 @@ export async function GET(request: Request) {
       : null
   }));
 
-  return NextResponse.json({ decisions: history, count: history.length }, {
+  return NextResponse.json({ decisions: history, count: history.length, truncated: history.length === 10000 }, {
     status: 200,
     headers: { "Cache-Control": "private, no-store" }
   });
