@@ -200,6 +200,19 @@ const SKILL_CATALOG: RubiSkill[] = [
     promptTemplate: "Como preparar e validar uma nova importação OFX ou sincronização Omie sem gerar duplicidades?"
   },
   {
+    id: "skill-reconciliation-audit",
+    title: "Auditar conciliação & transferências",
+    subtitle: "Mapear matches exatos, agrupados, parciais e transferências entre contas",
+    category: "reconciliation",
+    engine: "jev",
+    statusLabel: "JEV · Conciliação",
+    targetSection: "conciliacao",
+    requiredModule: "reconciliation",
+    operationalOnly: true,
+    prioritySections: ["conciliacao", "baixas", "visao-geral", "workspace"],
+    promptTemplate: "Audite a conciliação bancária do mês: quantos matches exatos, agrupados, parciais, ambíguos e transferências internas existem?"
+  },
+  {
     id: "skill-reconciliation-match",
     title: "Assistente de baixas & match",
     subtitle: "Identificar títulos divergentes e regras sugeridas de conciliação",

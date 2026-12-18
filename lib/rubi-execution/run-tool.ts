@@ -35,6 +35,13 @@ export async function runRegisteredTool(
       const data = await port.reconciliationStatus(String(args.month));
       return { summary: `Conciliação de ${args.month}: ${data.pending} pendente(s), ${data.reconciled} conciliado(s), ${data.ignored} ignorado(s).` };
     }
+    case "diagnosticar_conciliacao_bancaria": {
+      const data = await port.reconciliationAudit(String(args.month));
+      const partialNote = data.truncated ? " A leitura atingiu o limite e as contagens podem estar parciais." : "";
+      return {
+        summary: `Diagnóstico da conciliação de ${args.month}: ${data.titlesConsidered} título(s) aberto(s) e ${data.movementsAvailable} lançamento(s) com saldo disponível. Sugestões título×extrato: exato=${data.exact}, agrupado=${data.grouped}, parcial=${data.partial}, ambíguo=${data.ambiguous}, provável=${data.probable}. Transferências entre contas: sugerida=${data.transfersSuggested}, ambígua=${data.transfersAmbiguous}. A aprovação continua humana.${partialNote}`
+      };
+    }
     case "explicar_match_conciliacao": {
       const data = await port.explainMatch(String(args.financialRecordId));
       if (!data.found) return { summary: "Não há match explicável para esse lançamento dentro da organização." };

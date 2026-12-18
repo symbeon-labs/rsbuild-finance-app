@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import type { RubiWorkspaceContext } from "../lib/rubi-context";
 import { RUBI_CAPABILITIES } from "../lib/rubi-execution/catalog";
+import { auditBankReconciliation } from "../lib/rubi-execution/domain";
 import { confirmRubiProposal, runRubiTurn, type RubiAuditRecord } from "../lib/rubi-execution/engine";
 import { hashPayload } from "../lib/rubi-execution/fingerprint";
 import { acceptedUsageTokens, usageChunks, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
@@ -63,6 +64,10 @@ function fakePort(overrides: Partial<RubiExecutionPort> = {}) {
     unclassified: async () => { mark("unclassified"); return { count: 1, truncated: false }; },
     ofxDuplicates: async () => { mark("ofxDuplicates"); return { duplicateKeys: 0, duplicateRecords: 0, truncated: false }; },
     reconciliationStatus: async () => { mark("reconciliationStatus"); return { pending: 1, reconciled: 0, ignored: 0 }; },
+    reconciliationAudit: async () => {
+      mark("reconciliationAudit");
+      return { titlesConsidered: 4, movementsAvailable: 5, exact: 1, grouped: 1, partial: 1, ambiguous: 0, probable: 1, transfersSuggested: 1, transfersAmbiguous: 0, truncated: false };
+    },
     explainMatch: async () => { mark("explainMatch"); return { found: true, status: "matched", confidence: "high", evidence: ["amount"], amountSign: "positive" }; },
     titlesMissingProof: async () => { mark("titlesMissingProof"); return { count: 1, risks: { alto: 1 }, truncated: false }; },
     parseOrder: async () => { mark("parseOrder"); return { items: 1, boxes: 2, confidence: "alta", unrecognized: 0 }; },
@@ -605,4 +610,62 @@ test("port e rotas não usam service role, Omie nem a rota de decisão de concil
   assert.equal(auditFunction.includes("rubi.tool.executed"), false);
   assert.equal(migration.includes("proposta_divergente"), true);
   assert.equal(migration.includes("tokens_invalidos"), true);
+});
+
+test("diagnosticar_conciliacao_bancaria executa somente com módulo ativo e rejeita argumentos inválidos", async () => {
+  const { calls, result } = await turn({
+    context: context({ currentSection: "conciliacao" }),
+    call: { name: "diagnosticar_conciliacao_bancaria", args: { month: "2026-11" } }
+  });
+  assert.equal(calls.includes("reconciliationAudit"), true);
+  assert.equal(result.toolTrace[0]?.status, "executada");
+
+  const blocked = await turn({
+    context: context({ enabledModules: { finance: true, reconciliation: false, logistics: false, audit: true } }),
+    call: { name: "diagnosticar_conciliacao_bancaria", args: { month: "2026-11" } }
+  });
+  assert.equal(blocked.calls.includes("reconciliationAudit"), false);
+  assert.equal(blocked.result.toolTrace[0]?.status, "rejeitada");
+
+  const invalidArgs = await turn({
+    context: context({ currentSection: "conciliacao" }),
+    call: { name: "diagnosticar_conciliacao_bancaria", args: { month: "novembro" } }
+  });
+  assert.equal(invalidArgs.calls.includes("reconciliationAudit"), false);
+  assert.equal(invalidArgs.result.toolTrace[0]?.status, "rejeitada");
+});
+
+test("auditBankReconciliation agrega exatos, agrupados, transferências e descarta saldo já alocado sem vazar PII", () => {
+  const summary = auditBankReconciliation({
+    titles: [
+      { id: "t1", direction: "receivable", counterparty: "Distribuidora Alfa Ltda", documentNumber: "1001", dueDate: "2026-11-10", amountMinor: 50_000, remainingMinor: 50_000 },
+      { id: "t2", direction: "payable", counterparty: "Fornecedor Beta S/A", documentNumber: "2002", dueDate: "2026-11-12", amountMinor: 30_000, remainingMinor: 30_000 },
+      { id: "t3", direction: "receivable", counterparty: "Cliente Gama Sem Saldo", documentNumber: "3003", dueDate: "2026-11-15", amountMinor: 40_000, remainingMinor: 40_000 }
+    ],
+    movements: [
+      { id: "m1", transactionDate: "2026-11-10", description: "PIX DISTRIBUIDORA ALFA 12345678000199", amountMinor: 50_000, direction: "entrada", sourceRecordId: null, availableMinor: 50_000 },
+      { id: "m2a", transactionDate: "2026-11-11", description: "TED FORNECEDOR BETA PARTE 1", amountMinor: 10_000, direction: "saída", sourceRecordId: null, availableMinor: 10_000 },
+      { id: "m2b", transactionDate: "2026-11-12", description: "TED FORNECEDOR BETA PARTE 2", amountMinor: 20_000, direction: "saída", sourceRecordId: null, availableMinor: 20_000 },
+      { id: "m3", transactionDate: "2026-11-15", description: "PIX CLIENTE GAMA JA BAIXADO", amountMinor: 40_000, direction: "entrada", sourceRecordId: null, availableMinor: 0 }
+    ],
+    records: [
+      { id: "r1", date: "2026-11-18", description: "TRANSF ENTRE CONTAS PROPRIAS", amount: 250, direction: "saída", category: "Não classificado", source: "Supabase", status: "pendente", accountId: "acc-1", bankCode: "001", branchId: "1234" },
+      { id: "r2", date: "2026-11-18", description: "TRANSF RECEBIDA MESMA TITULARIDADE", amount: 250, direction: "entrada", category: "Não classificado", source: "Supabase", status: "pendente", accountId: "acc-2", bankCode: "260", branchId: "0001" }
+    ]
+  });
+
+  assert.deepEqual(summary, {
+    titlesConsidered: 3,
+    movementsAvailable: 3,
+    exact: 1,
+    grouped: 1,
+    partial: 0,
+    ambiguous: 0,
+    probable: 0,
+    transfersSuggested: 1,
+    transfersAmbiguous: 0,
+    truncated: false
+  });
+  const serialized = JSON.stringify(summary);
+  assert.equal(/Alfa|Beta|Gama|12345678000199|PROPRIAS|TITULARIDADE/i.test(serialized), false);
 });

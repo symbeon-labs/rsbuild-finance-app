@@ -84,6 +84,7 @@ Nenhuma chave entra no código. A chave do Gemini não está na Vercel; sem ela 
 | skill-dre-review | sugerir_classificacao_lancamentos | proposta; na confirmação chama `save_dre_classification` | implementada |
 | skill-ofx-intake | checar_importacao_ofx | leitura | implementada |
 | skill-reconciliation-match | status_conciliacao | leitura | implementada |
+| skill-reconciliation-audit | diagnosticar_conciliacao_bancaria | leitura, só contagens | implementada |
 | skill-reconciliation-match | explicar_match_conciliacao | leitura, só códigos e sinal do valor | implementada |
 | skill-reconciliation-match | preparar_lote_baixa | proposta; confirmação não escreve no ERP | implementada |
 | skill-logistics-proof | listar_titulos_sem_comprovante | leitura | implementada |
