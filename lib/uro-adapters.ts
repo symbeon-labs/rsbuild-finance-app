@@ -117,5 +117,16 @@ export function adaptBankOmieResults(
       evidence: [evidence("BANK_RECORD_UNMATCHED", bank.description, bank.id)]
     });
   }
+  for (const omie of results.unmatchedOmie) {
+    observations.push({
+      engine: "bank_omie", organizationId,
+      subjectId: resolveSubjectId(undefined, omie),
+      counterpartIds: [],
+      outcome: "NO_MATCH",
+      direction: omie.direction,
+      amountMinor: toMinor(omie.amount),
+      evidence: [evidence("OMIE_RECORD_UNMATCHED", omie.description, omie.id)]
+    });
+  }
   return observations;
 }
