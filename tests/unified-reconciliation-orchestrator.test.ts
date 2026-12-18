@@ -103,3 +103,24 @@ test("URO shadow: competing counterparties for one subject produce CONFLICT", ()
   assert.equal(result.decisions[0].status, "CONFLICT");
   assert.equal(result.decisions[0].counterpartId, null);
 });
+
+test("URO shadow: matching observations without evidence remain INSUFFICIENT_EVIDENCE", () => {
+  const result = runUroShadow({
+    runId: "run-9",
+    organizationId: "org-a",
+    observations: [
+      observation({ evidence: [] }),
+      observation({ engine: "bank_title", evidence: [] })
+    ]
+  });
+  assert.equal(result.decisions[0].status, "INSUFFICIENT_EVIDENCE");
+});
+
+test("URO shadow: invalid runtime direction is rejected", () => {
+  const result = runUroShadow({
+    runId: "run-10",
+    organizationId: "org-a",
+    observations: [observation({ direction: "sideways" as "entrada" })]
+  });
+  assert.equal(result.decisions[0].status, "REJECTED");
+});
