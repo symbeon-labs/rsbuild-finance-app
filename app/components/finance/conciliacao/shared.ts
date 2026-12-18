@@ -16,6 +16,7 @@ export interface ReconciliationDecisionHistoryItem {
   id: string;
   financialRecordId: string;
   erpMovementId: string | null;
+  erpEvidenceType?: import("@/lib/finance").OmieEvidenceType | null;
   decisionType: "manual_match" | "unmatch" | "erp_match";
   counterpartLabel: string | null;
   justification: string | null;
