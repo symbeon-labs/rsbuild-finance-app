@@ -2,8 +2,8 @@
 -- Decisions are evidence only; they do not settle or mutate titles, balances, or allocations.
 alter table public.reconciliation_decisions add column payable_title_id uuid;
 alter table public.reconciliation_decisions add column receivable_title_id uuid;
-alter table public.reconciliation_decisions add constraint reconciliation_decisions_payable_title_fkey foreign key (payable_title_id) references public.payable_titles(id);
-alter table public.reconciliation_decisions add constraint reconciliation_decisions_receivable_title_fkey foreign key (receivable_title_id) references public.receivable_titles(id);
+alter table public.reconciliation_decisions add constraint reconciliation_decisions_payable_title_fkey foreign key (organization_id, payable_title_id) references public.payable_titles(organization_id, id);
+alter table public.reconciliation_decisions add constraint reconciliation_decisions_receivable_title_fkey foreign key (organization_id, receivable_title_id) references public.receivable_titles(organization_id, id);
 alter table public.reconciliation_decisions add constraint reconciliation_decisions_single_erp_evidence_check check (num_nonnulls(erp_movement_id, payable_title_id, receivable_title_id) <= 1) not valid;
 create index reconciliation_decisions_payable_title_idx on public.reconciliation_decisions (organization_id, payable_title_id) where payable_title_id is not null;
 create index reconciliation_decisions_receivable_title_idx on public.reconciliation_decisions (organization_id, receivable_title_id) where receivable_title_id is not null;
