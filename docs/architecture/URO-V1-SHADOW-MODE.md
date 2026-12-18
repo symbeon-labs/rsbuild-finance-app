@@ -7,7 +7,7 @@ Introduzir um núcleo determinístico de consolidação de observações dos mot
 ## Escopo desta entrega
 
 - Contrato normalizado de observações por motor.
-- Consolidação por par título/movimento.
+- Consolidação por título/assunto, com detecção de disputa entre movimentos candidatos.
 - Detecção de incompatibilidade de organização, direção e valor.
 - Estados AGREEMENT, PARTIAL_AGREEMENT, AMBIGUOUS, CONFLICT, INSUFFICIENT_EVIDENCE e REJECTED.
 - Métricas de execução.
@@ -33,7 +33,7 @@ Esta PR entrega o núcleo de consolidação e seu contrato de entrada. Os adapta
 - Uma única confirmação produz PARTIAL_AGREEMENT.
 - Divergência de valor/direção ou conflito explícito produz CONFLICT.
 - Revisão explícita ou mistura de match e no-match produz AMBIGUOUS.
-- Evidência ausente produz INSUFFICIENT_EVIDENCE.
+- Evidência ausente ou inválida em qualquer observação de correspondência impede acordo e produz INSUFFICIENT_EVIDENCE.
 - Observação de outro tenant ou malformada é REJECTED.
 - Toda saída mantém `settlementAuthorized: false`.
 
