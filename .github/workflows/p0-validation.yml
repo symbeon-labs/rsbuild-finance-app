@@ -9,6 +9,8 @@ on:
       - "app/**"
       - "lib/**"
       - "tests/**"
+      - "e2e/**"
+      - "playwright.config.ts"
       - "supabase/**"
       - "package.json"
       - "package-lock.json"
@@ -79,3 +81,48 @@ jobs:
       - run: supabase test db
       - if: always()
         run: supabase stop --no-backup
+
+  e2e:
+    name: E2E — authenticated QA journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      E2E_EMAIL: \${{ secrets.E2E_EMAIL }}
+      E2E_PASSWORD: \${{ secrets.E2E_PASSWORD }}
+      E2E_ORGANIZATION_ID: "550e8400-e29b-41d4-a716-446655440002"
+      NEXT_PUBLIC_SUPABASE_URL: \${{ secrets.E2E_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: \${{ secrets.E2E_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: \${{ secrets.E2E_SUPABASE_ANON_KEY }}
+      E2E_ALLOWED_ORGANIZATION_ID: "550e8400-e29b-41d4-a716-446655440002"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.16.0
+          cache: npm
+      - run: npm ci
+      - name: Validate QA-only credentials and target
+        shell: bash
+        run: |
+          test -n "$E2E_EMAIL" || (echo "::error::Missing E2E_EMAIL repository secret" && exit 1)
+          test -n "$E2E_PASSWORD" || (echo "::error::Missing E2E_PASSWORD repository secret" && exit 1)
+          test -n "$NEXT_PUBLIC_SUPABASE_URL" || (echo "::error::Missing E2E_SUPABASE_URL repository secret" && exit 1)
+          test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY" || (echo "::error::Missing E2E_SUPABASE_ANON_KEY repository secret" && exit 1)
+          case "$NEXT_PUBLIC_SUPABASE_URL" in
+            https://*.supabase.co) ;;
+            *) echo "::error::E2E target must be a Supabase QA project URL"; exit 1 ;;
+          esac
+          test "$E2E_ORGANIZATION_ID" = "$E2E_ALLOWED_ORGANIZATION_ID"
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Run end-to-end journeys
+        run: npm run test:e2e
+      - name: Upload Playwright evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-evidence
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
