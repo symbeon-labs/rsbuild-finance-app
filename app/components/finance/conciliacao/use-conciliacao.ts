@@ -66,6 +66,8 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const [decisionHistory, setDecisionHistory] = useState<ReconciliationDecisionHistoryItem[]>([]);
   const [isLoadingDecisionHistory, setIsLoadingDecisionHistory] = useState(true);
   const [decisionHistoryError, setDecisionHistoryError] = useState("");
+  const [titleEvidence, setTitleEvidence] = useState<OmieRecord[]>([]);
+  const [titleEvidenceError, setTitleEvidenceError] = useState("");
   const [selectedBankAccountFilter, setSelectedBankAccountFilter] = useState<BankAccountFilter | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [directionFilter, setDirectionFilter] = useState<"all" | "entrada" | "saída">("all");
@@ -109,6 +111,41 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     void loadDecisionHistory().catch(() => undefined);
   }, [loadDecisionHistory]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!organizationId) {
+      setTitleEvidence([]);
+      setTitleEvidenceError("");
+      return;
+    }
+    void fetch(`/api/reconciliation-evidence?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !Array.isArray(payload.evidence)) {
+          throw new Error(payload.error || "Não foi possível carregar as evidências ERP.");
+        }
+        if (!cancelled) {
+          setTitleEvidence(payload.evidence as OmieRecord[]);
+          setTitleEvidenceError("");
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setTitleEvidenceError(error instanceof Error ? error.message : "Falha ao carregar títulos ERP.");
+        }
+      });
+    return () => { cancelled = true; };
+  }, [organizationId]);
+
+  const reconciliationOmieRecords = useMemo(() => {
+    const byId = new Map<string, OmieRecord>();
+    for (const record of omieRecords) byId.set(record.id, record);
+    for (const record of titleEvidence) {
+      if (!byId.has(record.id)) byId.set(record.id, record);
+    }
+    return [...byId.values()];
+  }, [omieRecords, titleEvidence]);
+
   // O histórico append-only é a fonte de verdade para correspondências confirmadas.
   // O status de financial_records permanece independente e não é usado para inferir match.
   const latestDecisionByBankId = useMemo(() => {
@@ -148,7 +185,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       const bankRecord = byId.get(decision.financialRecordId);
       if (!bankRecord) continue;
       const erpMovement = decision.erpMovement
-        ?? omieRecords.find((movement) => movement.id === decision.erpMovementId);
+        ?? reconciliationOmieRecords.find((movement) => movement.id === decision.erpMovementId);
       const reason = decision.justification
         || decision.counterpartLabel
         || (decision.erpMovementId ? "Correspondência ERP confirmada" : "Decisão legada sem vínculo ERP tipado");
@@ -168,7 +205,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       });
     }
     return results.sort((a, b) => b.bankRecord.date.localeCompare(a.bankRecord.date));
-  }, [activeDecisionByBankId, bankRecords, omieRecords]);
+  }, [activeDecisionByBankId, bankRecords, reconciliationOmieRecords]);
 
   const unmatchedBank = useMemo(
     () => bankRecords.filter((record) => !activeBankRecordIds.has(record.id)),
@@ -176,8 +213,8 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   );
 
   const unmatchedOmie = useMemo(
-    () => omieRecords.filter((movement) => !activeErpMovementIds.has(movement.id)),
-    [omieRecords, activeErpMovementIds]
+    () => reconciliationOmieRecords.filter((movement) => !activeErpMovementIds.has(movement.id)),
+    [reconciliationOmieRecords, activeErpMovementIds]
   );
 
   const batchSelectionSignature = initialSelectedBankIds.join("|");
@@ -650,7 +687,8 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     author,
     role,
     bankRecords,
-    omieRecords,
+    omieRecords: reconciliationOmieRecords,
+    titleEvidenceError,
     selectedTab, setSelectedTab, blockingNotice, setBlockingNotice,
     selectedBankId, setSelectedBankId,
     selectedOmieId, setSelectedOmieId,
