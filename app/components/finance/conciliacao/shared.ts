@@ -26,7 +26,7 @@ export interface ReconciliationDecisionHistoryItem {
 }
 
 export interface ConciliacaoViewProps {
-  organizationId: string;
+  organizationId?: string;
   bankRecords: FinancialRecord[];
   omieRecords: OmieRecord[];
   author: string;
