@@ -2,7 +2,6 @@
 
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FinancialRecord,
   OmieRecord,
   type MatchResult,
   manualMatch,
