@@ -173,7 +173,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
 
   const activeErpMovementIds = useMemo(
     () => new Set([...activeDecisionByBankId.values()]
-      .map((decision) => decision.erpMovementId)
+      .map((decision) => decision.erpMovementId ? String(decision.erpEvidenceType ?? "movement") + ":" + decision.erpMovementId : null)
       .filter((id): id is string => Boolean(id))),
     [activeDecisionByBankId]
   );
@@ -213,7 +213,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   );
 
   const unmatchedOmie = useMemo(
-    () => reconciliationOmieRecords.filter((movement) => !activeErpMovementIds.has(movement.id)),
+    () => reconciliationOmieRecords.filter((movement) => !activeErpMovementIds.has(String(movement.evidenceType ?? "movement") + ":" + (movement.evidenceId ?? movement.id))),
     [reconciliationOmieRecords, activeErpMovementIds]
   );
 
