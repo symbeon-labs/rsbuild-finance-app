@@ -203,3 +203,20 @@ A função SQL oficial `private.commit_financial_import` segue o mesmo princípi
 - Os 3.420 registros continuam em `pendente`; não há evidência de decisões de conciliação ou classificação DRE para eles.
 - Tratar os lotes como ingestão persistida, porém não certificada pelo fechamento transacional oficial.
 - Antes de nova carga, bloquear/restringir o carregador alternativo e exigir que toda ingestão passe pela RPC transacional oficial, com validação pós-commit de lote, contadores, artefato e eventos de auditoria.
+
+
+### 11.1. Evidência definitiva nos Edge Logs — executor identificado por tecnologia
+
+A consulta aos Edge Logs do Supabase para 18/12/2026, entre 12:39:00 e 12:46:00 UTC, fechou a lacuna sobre o mecanismo de gravação:
+
+- As chamadas que criaram os lotes e inseriram movimentos aparecem como requisições REST diretas ao PostgREST: `POST /rest/v1/import_batches`, `POST /rest/v1/financial_records` e `POST /rest/v1/data_sources`.
+- O User-Agent registrado é `Python-urllib/3.11`, não o runtime Node da aplicação.
+- As respostas foram HTTP 201 para a criação dos lotes e dos registros.
+- As chamadas ocorreram em sequência por arquivo, com criação do lote seguida de uma ou mais inserções em `financial_records`.
+- Os logs registram uso de uma chave Supabase da família secreta no gateway; o valor da chave não foi recuperado nem reproduzido neste relatório.
+
+Isso confirma que a carga `clean-load-v2` foi feita por um carregador Python externo, usando a Data API diretamente para inserir `import_batches` e `financial_records`, contornando o endpoint `POST /api/imports` e a RPC transacional `commit_financial_import_trusted`. O nome comercial/origem exata do executor (Antigravity ou outro processo) e o responsável humano ainda não podem ser provados apenas pelo User-Agent e IP dos logs.
+
+**Risco operacional:** o caminho direto permitiu persistir os movimentos sem o fechamento transacional, sem atualizar contadores/status e sem gerar os eventos de auditoria esperados. A chave secreta foi usada em um cliente Python; é necessário confirmar onde ela estava armazenada, quem tinha acesso e se foi temporária. Se a chave foi distribuída fora de um ambiente backend controlado, rotacioná-la e revisar os logs de uso. Não expor nem copiar a chave em scripts, issues ou documentação.
+
+**Correção estrutural requerida:** impedir que carregadores externos gravem diretamente em `financial_records` e `import_batches`; encaminhar a carga pelo backend autenticado e pela RPC oficial. Antes de qualquer backfill, identificar e preservar o manifesto original de arquivos e o script Python que executou essa carga.
