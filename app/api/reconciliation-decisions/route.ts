@@ -103,7 +103,7 @@ export async function GET(request: Request) {
   const titleEvidenceById = new Map<string, OmieRecord>();
   for (const row of payablesResult.data ?? []) {
     titleEvidenceById.set(row.id, {
-      id: row.id, date: row.settlement_date ?? row.due_date,
+      id: "payable_title:" + row.id, evidenceId: row.id, date: row.settlement_date ?? row.due_date,
       description: row.supplier_name || row.document_number || "Título a pagar",
       amount: Number(row.paid_amount_minor && row.paid_amount_minor > 0 ? row.paid_amount_minor : row.amount_minor) / 100,
       direction: "saída", documentNumber: row.document_number ?? undefined,
@@ -112,7 +112,7 @@ export async function GET(request: Request) {
   }
   for (const row of receivablesResult.data ?? []) {
     titleEvidenceById.set(row.id, {
-      id: row.id, date: row.settlement_date ?? row.due_date,
+      id: "receivable_title:" + row.id, evidenceId: row.id, date: row.settlement_date ?? row.due_date,
       description: row.customer_name || row.document_number || "Título a receber",
       amount: Number(row.paid_amount_minor && row.paid_amount_minor > 0 ? row.paid_amount_minor : row.amount_minor) / 100,
       direction: "entrada", documentNumber: row.document_number ?? undefined,
