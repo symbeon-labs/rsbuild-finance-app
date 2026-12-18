@@ -652,7 +652,7 @@ export function useOperationalWorkspace({
     const response = await fetch(`/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decisions: [{ financialRecordId: recordId, decisionType, erpMovementId, erpEvidenceType: evidenceType, counterpartLabel, justification }] })
+      body: JSON.stringify({ decisions: [{ financialRecordId: recordId, decisionType, erpMovementId: decisionType === "unmatch" ? undefined : erpMovementId, erpEvidenceType: decisionType === "unmatch" ? undefined : evidenceType, counterpartLabel, justification }] })
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "A decisão não foi persistida. Atualize a tela antes de continuar.");
