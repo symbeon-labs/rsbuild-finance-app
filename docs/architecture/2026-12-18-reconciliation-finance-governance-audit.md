@@ -1,0 +1,167 @@
+# Auditoria arquitetural — Conciliação → Finanças → Governança
+
+**Escopo:** código principal, contratos HTTP, schema Supabase remoto, migrations e estado operacional do Mundo do Sabor QA.  
+**Data:** 2026-12-18  
+**Issue:** #254  
+**Estado:** auditoria concluída; implementação funcional condicionada à aprovação do contrato e correção das lacunas P0.
+
+## 1. Resumo executivo
+
+A base já contém os blocos necessários para a arquitetura proposta: importação idempotente, registros financeiros por organização, decisões de conciliação, títulos a pagar/receber, baixas, classificações DRE e eventos de classificação. O problema principal é de fronteira de domínio e elegibilidade: a fila de revisão está embutida na tela de DRE, o DRE ainda apresenta KPIs de caixa calculados sobre todos os movimentos válidos, e não existe uma etapa persistida e inequívoca de fechamento/handoff entre a operação de conciliação e a consolidação financeira.
+
+**Não foi aplicada migration nem escrita no banco remoto durante esta auditoria.** A inspeção foi somente leitura.
+
+## 2. Mapa de código confirmado
+
+| Área | Arquivo | Evidência / responsabilidade atual |
+|---|---|---|
+| Entrada e seleção de workspace | `app/page.tsx` | Autenticação Supabase, membership e seleção de organização |
+| Navegação | `app/components/shell/sidebar.tsx` | Finanças, Reconciliação, Logística e Governança são módulos irmãos |
+| Contratos de navegação | `app/types/workspace.ts` | `ModuleType` contém os quatro módulos; `NavSection` separa as telas |
+| Workspace operacional | `app/workspaces/operational-workspace.tsx` | Monta importações, conciliação, baixas, DRE e Torre no mesmo workspace |
+| Estado operacional | `app/workspaces/operational/use-operational-workspace.ts` | Carrega `/api/imports`, records e estados de operação |
+| Motor de conciliação | `app/components/finance/conciliacao-view.tsx` e `app/components/finance/conciliacao/use-conciliacao.ts` | Correspondência banco/Omie, divergências e decisões |
+| Motor DRE | `lib/dre-engine.ts` | Classifica movimentos em `suggested`, `review`, `excluded` e `overridden`; rateio fixo só existe para rubricas documentadas |
+| Tela DRE | `app/components/finance/relatorios-dre-view.tsx` | Busca classificações persistidas e hospeda a fila de revisão com aprovação manual |
+| API de classificação | `app/api/dre-classifications/route.ts` | GET lista classificações; POST grava override via RPC e auditoria |
+| Torre | `app/components/executive/torre-controle-view.tsx` | Abas estratégia, fluxo, controladoria, sincronização e DRE |
+| DRE executivo | `app/components/executive/torre-controle/tab-dre.tsx` | Visão DRE separada que deve ser somente leitura e agregada |
+
+## 3. Schema remoto observado
+
+Projeto Supabase `rsbuild-finance-app` (Postgres 17.11), consultado em modo read-only.
+
+Tabelas relevantes existentes:
+
+- `organizations`, `organization_memberships`
+- `financial_accounts`, `data_sources`, `import_batches`, `source_artifacts`, `financial_records`
+- `erp_snapshots`, `erp_movements`
+- `receivable_titles`, `payable_titles`, `payable_payment_allocations`, `settlements`
+- `reconciliation_decisions`
+- `dre_classifications`, `dre_classification_events`
+- `audit_events`
+
+Campos importantes confirmados:
+
+- `financial_records`: organização, conta, origem, lote de importação, data, descrição, valor em centavos, moeda, direção, categoria, status, chave de deduplicação e payload bruto.
+- `import_batches`: status tipado (`received`, `parsed`, `validated`, `rejected`, `committed`), hash, contagens, usuário e timestamps.
+- `reconciliation_decisions`: organização, movimento financeiro, tipo de decisão, contraparte, justificativa, ator e data.
+- `dre_classifications`: rubrica, tratamento, confiança, status, origem da classificação, versão de regra, rateios, revisor e timestamps.
+- `dre_classification_events`: ator, tipo de evento, estado anterior/novo e justificativa.
+
+As tabelas críticas observadas têm RLS habilitado. As políticas consultadas restringem leitura por membership da organização. Escrita de classificação DRE é centralizada na RPC `save_dre_classification`; escrita direta foi revogada na migration de hardening. A RPC precisa continuar sendo revisada com atenção porque a migration atual usa `SECURITY DEFINER`; não criar novos caminhos privilegiados para resolver permissões.
+
+## 4. Migrations e views existentes
+
+A migration remota inclui, entre outras:
+
+- `d02_transactional_imports`: importação transacional, hash do arquivo, idempotência e artefato de origem.
+- `dre_classification_persistence`, `dre_classification_write_policies`, `harden_dre_classification_writes`, `validate_dre_allocations`: persistência e histórico de classificação.
+- `create_dre_cash_reporting_views_v1`: views `dre_cash_movements_v1` e `dre_cash_daily_summary_v1`, ambas com `security_invoker = true`.
+- `financial_title_ingestion`, `transactional_bank_title_allocations_v1`, `reconciliation_reversal`: títulos, alocações, baixa e estorno.
+- `title_source_times`: precisão temporal de origem.
+
+A view `dre_cash_movements_v1` remove snapshots de saldo diário e saldo inicial, mas não é um contrato de fechamento. Ela expõe os movimentos de caixa da origem e não filtra a elegibilidade por aprovação operacional. Deve ser tratada como fonte preliminar, não como ledger fechado.
+
+## 5. Lacunas P0 identificadas
+
+### P0.1 — Fila no domínio errado
+A fila de revisão está dentro de `RelatoriosDreView`. O componente calcula os itens `review`, apresenta os formulários de rubrica/unidade/justificativa e chama `POST /api/dre-classifications`. A tela financeira está, portanto, executando trabalho de preparação que deve pertencer à Conciliação.
+
+### P0.2 — KPIs de caixa não representam a consolidação elegível
+Na tela DRE, `totals`, `categories` e `months` são calculados a partir de `rows` (movimentos válidos filtrados apenas por ano e por snapshots de saldo). Esses KPIs incluem registros sem classificação aprovada. Em outra seção, `dreEngine.pnl` é calculado a partir das classificações com alocação. O mesmo relatório mistura, assim, totais brutos de caixa com uma prévia classificada. Separar explicitamente:
+- caixa bruto importado (indicador preliminar);
+- classificação sugerida;
+- revisão pendente;
+- classificação validada;
+- consolidação fechada.
+
+### P0.3 — Ausência de estado de handoff/fechamento
+O schema atual registra importação, decisão de conciliação e classificação DRE, mas não oferece um estado de lote/competência que represente fechamento operacional aprovado e entregue ao domínio financeiro. Não inferir fechamento a partir de `financial_records.status` ou do simples fato de existir uma classificação.
+
+### P0.4 — A fila não é um recurso independente
+A fila depende do motor DRE executado no cliente e do conjunto de records carregado no workspace. A API GET de classificações é limitada a 1.000 registros e exige capability `finance`; a extração deve definir paginação, escopo por competência e acesso de operador ao módulo Reconciliação sem abrir permissões financeiras adicionais.
+
+### P0.5 — Estados atuais não distinguem claramente sugestão e aprovação
+O motor gera `suggested` para algumas regras automáticas, `review` para casos sem segurança/rateio, `excluded` para transferências/estornos e `overridden` para classificação manual. A interface rotula a ação manual como “Aprovar classificação”, mas o banco grava `overridden`. O contrato novo precisa definir o significado de cada estado e a diferença entre revisão humana, aprovação, fechamento e baixa.
+
+## 6. Estado real do Mundo do Sabor QA observado
+
+Consulta somente leitura ao tenant `mundo_sabor_qa`:
+
+| Indicador | Resultado |
+|---|---:|
+| Registros financeiros | 4.087 |
+| Registros com status `pendente` | 4.087 |
+| Classificações DRE persistidas | 0 |
+| Decisões de conciliação | 0 |
+| Lotes de importação | 14 |
+| Lotes `committed` | 1 |
+| Registros declarados no lote committed | 667 |
+| Lotes `received` | 13 |
+| Registros declarados nos lotes received | 0 |
+
+Esses números não comprovam que os 4.087 registros estejam incorretos; indicam que o tenant ainda não tem evidência persistida de conciliação/classificação para o fluxo de fechamento proposto. O estado atual não permite homologar a passagem Conciliação → Finanças.
+
+Para comparação, o tenant de produção `mundo_sabor` foi observado com 667 registros financeiros, zero classificações DRE, zero decisões de conciliação e um lote de importação. Nenhum dado foi alterado.
+
+## 7. Contrato de domínio proposto
+
+### Conciliação é proprietária de
+- Importação, integridade, deduplicação e proveniência.
+- Correspondência entre extrato, ERP, títulos e liquidações.
+- Revisão de classificações gerenciais pendentes.
+- Registro de divergências, justificativas e evidências.
+- Aprovação operacional e fechamento por organização/competência.
+
+### Finanças é proprietária de
+- Leitura de dados elegíveis para consolidação.
+- Ledger/visão financeira consolidada, DRE e indicadores.
+- Status explícito de preliminar versus fechado.
+- Reconciliação de totais de origem, totais aprovados e itens excluídos.
+
+### Governança é proprietária de
+- Síntese read-only de todos os domínios.
+- Indicadores de completude, riscos, pendências e exceções.
+- Drill-down para o domínio operacional responsável.
+- Visão por organização e holding conforme autorização.
+
+### Estados sugeridos para o ciclo
+`received → parsed → validated → matched / needs_review → reviewed → approved → closed → consolidated`
+
+Estados terminais e exceções:
+- `rejected`: lote inválido ou não aceito.
+- `excluded`: movimento identificado como fora do escopo financeiro, com justificativa.
+- `reopened`: fechamento reaberto por ator autorizado, com evento e motivo.
+- `reversed`: operação de baixa/alocação estornada, sem apagar histórico.
+
+O contrato deve ser implementado por lote/competência e item, sem substituir os estados legados de `financial_records`, `settlements` ou `dre_classifications` até concluir a migração compatível.
+
+## 8. Sequência de implementação e gates
+
+1. **Auditoria — concluída:** mapa de componentes, APIs, tabelas, migrations, RLS e estado QA documentado.
+2. **Contrato de handoff — especificado nesta entrega:** falta validar nomes finais dos estados, critério de fechamento e papéis de aprovação com a operação.
+3. **Fila de revisão — pendente:** extrair interface/consulta para Conciliação, preservando RPC, eventos e histórico.
+4. **Finanças elegível — pendente:** separar bruto/preliminar de classificado/aprovado/fechado e impedir dupla contagem.
+5. **Torre — pendente:** consolidar sinais de todos os módulos sem permitir mutação de origem.
+6. **Navegação/permissões — pendente:** mover a fila para Reconciliação e manter DRE em Finanças; revisar capability checks server-side.
+7. **QA — bloqueado até os gates anteriores:** executar casos de importação, duplicidade, divergência, rateio, aprovação, fechamento, reabertura, estorno e isolamento multi-tenant.
+
+## 9. Critérios para iniciar migrations
+
+Nenhuma migration de produção deve ser aplicada até:
+- modelo de fechamento e transições serem aprovados;
+- invariantes de idempotência e append-only serem cobertas por testes;
+- políticas RLS e autorização server-side serem validadas;
+- estratégia de compatibilidade e backfill ser definida;
+- execução no ambiente Mundo do Sabor QA passar pelos testes de regressão.
+
+## 10. Fontes de implementação
+
+- `app/components/finance/relatorios-dre-view.tsx`
+- `app/api/dre-classifications/route.ts`
+- `lib/dre-engine.ts`
+- `app/components/finance/conciliacao-view.tsx`
+- `app/components/shell/sidebar.tsx`
+- `app/workspaces/operational-workspace.tsx`
+- Migrations listadas na seção 4.
