@@ -7,7 +7,7 @@ Introduzir um núcleo determinístico de consolidação de observações dos mot
 ## Escopo desta entrega
 
 - Contrato normalizado de observações por motor.
-- Consolidação por título/assunto, com detecção de disputa entre movimentos candidatos.
+- Consolidação por título/assunto, preservando conjuntos de movimentos (inclusive agrupamentos) e detectando disputas entre candidatos.
 - Detecção de incompatibilidade de organização, direção e valor.
 - Estados AGREEMENT, PARTIAL_AGREEMENT, AMBIGUOUS, CONFLICT, INSUFFICIENT_EVIDENCE e REJECTED.
 - Métricas de execução.
