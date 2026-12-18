@@ -89,7 +89,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (!response.ok || !Array.isArray(payload.decisions)) {
         throw new Error(payload.error || "Não foi possível carregar o histórico de conciliação.");
       }
-      setDecisionHistory(payload.decisions as ReconciliationDecisionHistoryItem[]);
+      setDecisionHistory([...(payload.decisions as ReconciliationDecisionHistoryItem[])].reverse());
       setDecisionHistoryError("");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha ao carregar o histórico de conciliação.";
