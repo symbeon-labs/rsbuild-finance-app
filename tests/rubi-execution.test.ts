@@ -669,3 +669,20 @@ test("auditBankReconciliation agrega exatos, agrupados, transferências e descar
   const serialized = JSON.stringify(summary);
   assert.equal(/Alfa|Beta|Gama|12345678000199|PROPRIAS|TITULARIDADE/i.test(serialized), false);
 });
+
+test("migration de grants standby pré-provisiona QA e produção em status suspended com todas as capacidades", () => {
+  const standby = fs.readFileSync(
+    path.join(ROOT, "supabase/migrations/20261218000000_rubi_workspace_grants_standby.sql"),
+    "utf8"
+  );
+  const sqlBody = standby.replace(/^--.*$/gm, "");
+  for (const slug of ["mundo_sabor_qa", "hub_acai_qa", "mundo_sabor", "hub_acai"]) {
+    assert.equal(sqlBody.includes(`'${slug}'`), true, slug);
+  }
+  assert.equal(sqlBody.includes("'suspended'"), true);
+  assert.equal(sqlBody.includes("'active'"), false);
+  assert.equal(sqlBody.includes("on conflict (agent_id, organization_id) do nothing"), true);
+  for (const cap of RUBI_CAPABILITIES) {
+    assert.equal(sqlBody.includes(`"${cap}"`), true, cap);
+  }
+});

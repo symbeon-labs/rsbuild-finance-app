@@ -49,6 +49,22 @@ on conflict (agent_id, organization_id) do update
 
 Organização de QA (slug com `_qa`) pode usar `access_mode = 'internal'` e `entitled_environments = array['qa']`. Produção exige `contractual` e o ambiente `production` na lista. O array de capacidades é um subconjunto de `RUBI_CAPABILITIES` em `lib/rubi-execution/catalog.ts`.
 
+A migration `supabase/migrations/20261218000000_rubi_workspace_grants_standby.sql` pré-provisiona esses grants em `status = 'suspended'` (desligados por padrão) para `mundo_sabor_qa`, `hub_acai_qa`, `mundo_sabor` e `hub_acai`. Para ativar ou suspender depois de configurar `GEMINI_API_KEY`:
+
+```sql
+-- Ativar em QA (Hub Açaí QA ou Mundo do Sabor QA) ou Produção (hub_acai / mundo_sabor):
+update public.agent_organization_grants g
+set status = 'active',
+    updated_at = now()
+from public.agents a, public.organizations o
+where g.agent_id = a.id
+  and g.organization_id = o.id
+  and a.slug = 'rubi'
+  and o.slug in ('hub_acai_qa', 'mundo_sabor_qa'); -- troque pelos slugs desejados
+```
+
+Para desligar uma organização sem perder histórico, altere `status = 'suspended'`.
+
 `daily_token_budget` nulo usa `RUBI_DAILY_TOKEN_BUDGET`.
 
 ## Variáveis de ambiente
