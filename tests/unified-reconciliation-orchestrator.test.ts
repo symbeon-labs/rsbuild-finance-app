@@ -6,7 +6,7 @@ const observation = (overrides: Partial<UroEngineObservation> = {}): UroEngineOb
   engine: "bidirectional",
   organizationId: "org-a",
   subjectId: "title-1",
-  counterpartId: "movement-1",
+  counterpartIds: ["movement-1"],
   outcome: "MATCH",
   direction: "saída",
   amountMinor: 125000,
@@ -75,7 +75,7 @@ test("URO shadow: malformed match without counterpart is rejected", () => {
   const result = runUroShadow({
     runId: "run-6",
     organizationId: "org-a",
-    observations: [observation({ counterpartId: null })]
+    observations: [observation({ counterpartIds: [] })]
   });
   assert.equal(result.decisions[0].status, "REJECTED");
 });
@@ -96,12 +96,12 @@ test("URO shadow: competing counterparties for one subject produce CONFLICT", ()
     organizationId: "org-a",
     observations: [
       observation(),
-      observation({ engine: "bank_title", counterpartId: "movement-2" })
+      observation({ engine: "bank_title", counterpartIds: ["movement-2"] })
     ]
   });
   assert.equal(result.decisions.length, 1);
   assert.equal(result.decisions[0].status, "CONFLICT");
-  assert.equal(result.decisions[0].counterpartId, null);
+  assert.deepEqual(result.decisions[0].counterpartIds.sort(), ["movement-1", "movement-2"]);
 });
 
 test("URO shadow: matching observations without evidence remain INSUFFICIENT_EVIDENCE", () => {
@@ -123,4 +123,17 @@ test("URO shadow: invalid runtime direction is rejected", () => {
     observations: [observation({ direction: "sideways" as "entrada" })]
   });
   assert.equal(result.decisions[0].status, "REJECTED");
+});
+
+test("URO shadow: grouped movements are preserved as one candidate set", () => {
+  const result = runUroShadow({
+    runId: "run-11",
+    organizationId: "org-a",
+    observations: [
+      observation({ counterpartIds: ["movement-1", "movement-2"] }),
+      observation({ engine: "bank_title", counterpartIds: ["movement-1", "movement-2"] })
+    ]
+  });
+  assert.equal(result.decisions[0].status, "AGREEMENT");
+  assert.deepEqual(result.decisions[0].counterpartIds, ["movement-1", "movement-2"]);
 });
