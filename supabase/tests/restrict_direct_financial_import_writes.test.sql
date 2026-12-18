@@ -4,10 +4,10 @@ set local search_path = public, extensions;
 select plan(12);
 
 select ok(
-  not has_table_privilege('authenticated','public.financial_records','INSERT')
+  has_table_privilege('authenticated','public.financial_records','INSERT')
   and not has_table_privilege('service_role','public.financial_records','INSERT')
   and not has_table_privilege('anon','public.financial_records','INSERT'),
-  'financial records cannot be inserted directly through the Data API'
+  'only tenant-scoped authenticated operators retain financial-record inserts; service_role cannot bypass the pipeline'
 );
 select ok(
   not has_table_privilege('authenticated','public.import_batches','INSERT')
@@ -23,10 +23,10 @@ select ok(
 );
 
 select ok(
-  not exists (select 1 from pg_policies where schemaname='public' and tablename='financial_records' and policyname='operators insert financial records')
+  exists (select 1 from pg_policies where schemaname='public' and tablename='financial_records' and policyname='operators insert financial records')
   and not exists (select 1 from pg_policies where schemaname='public' and tablename='import_batches' and policyname='operators insert import batches')
   and not exists (select 1 from pg_policies where schemaname='public' and tablename='data_sources' and policyname='operators insert data sources'),
-  'legacy operator INSERT policies are removed'
+  'only the legacy tenant-scoped financial-record INSERT policy remains'
 );
 
 select ok(
@@ -50,8 +50,9 @@ select ok(
 );
 
 select ok(
-  has_table_privilege('authenticated','public.financial_records','UPDATE'),
-  'reconciliation workflow retains authenticated status updates'
+  not has_table_privilege('authenticated','public.financial_records','UPDATE')
+  and not has_column_privilege('authenticated','public.financial_records','status','UPDATE'),
+  'authenticated clients cannot bypass the reconciliation decision workflow with direct updates'
 );
 
 select ok(
