@@ -154,7 +154,7 @@ select is(
 select throws_ok(
  $$select public.apply_reconciliation_decisions_trusted(
   'abababab-abab-4bab-8bab-abababababab','b1111111-1111-4111-8111-111111111111',
-  '[{"financialRecordId":"55555555-5555-4555-8555-555555555555","erpMovementId":"a5555555-5555-4555-8555-555555555555","decisionType":"manual_match"},{"financialRecordId":"66666666-6666-4666-8666-666666666666","erpMovementId":"a3333333-3333-4333-8333-333333333333","decisionType":"manual_match"}]'::jsonb
+  '[{"financialRecordId":"55555555-5555-4555-8555-555555555555","erpMovementId":"a5555555-5555-4555-8555-555555555555","decisionType":"manual_match"},{"financialRecordId":"66666666-6666-4666-8666-666666666666","erpMovementId":"a7777777-7777-4777-8777-777777777777","decisionType":"manual_match"}]'::jsonb
  )$$, '22023', null, 'a failure in a later batch item rolls back earlier decisions'
 );
 
