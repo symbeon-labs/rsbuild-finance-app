@@ -1,12 +1,12 @@
 /**
  * RSBUILD OS · ERP Credentials Store (server-only)
  *
- * Credenciais Omie são resolvidas por organização no cofre interno.
- * A resolução estrita nunca recorre a variáveis globais: falha fechada para
- * impedir que um tenant herde silenciosamente a conta Omie de outro.
+ * Credentials are isolated by organization. Stored secrets use a tenant-specific
+ * DEK; only the infrastructure KEK can unwrap that DEK.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { decryptSecret, maskKey } from "@/lib/erp-credentials";
+import { maskKey } from "@/lib/erp-credentials";
+import { decryptOrganizationSecret } from "@/lib/erp-tenant-keyring";
 import type { OmieCredentials } from "@/lib/omie-client";
 import { resolveOrgScopedOmieCredentialsFromEnv } from "@/lib/erp-credentials-env";
 
@@ -37,7 +37,10 @@ export async function resolveStoredOrgOmieCredentials(organizationId: string): P
   if (!data || !["configured", "verified"].includes(data.status)) return null;
 
   try {
-    return { appKey: data.app_key, appSecret: decryptSecret(data.app_secret_encrypted) };
+    return {
+      appKey: data.app_key,
+      appSecret: await decryptOrganizationSecret(data.app_secret_encrypted, organizationId),
+    };
   } catch {
     console.error(JSON.stringify({ event: "rsbuild_erp_credentials_decryption_failed", organizationId }));
     throw new Error("As credenciais desta organização não puderam ser descriptografadas.");
@@ -73,6 +76,8 @@ export async function resolveOrgOmieCredentials(organizationId: string): Promise
       organizationId,
       error: err instanceof Error ? err.message : "unknown",
     }));
+    // Never silently replace a broken database credential with another source.
+    throw new Error("Credenciais armazenadas desta organização estão indisponíveis.");
   }
   return resolveEnvOmieCredentials(organizationId);
 }

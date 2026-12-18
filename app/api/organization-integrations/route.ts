@@ -1,15 +1,15 @@
 /**
  * /api/organization-integrations
  *
- * Gerencia credenciais de integração ERP (Omie) por organização.
- * Somente Owner, Admin ou Platform Admin podem consultar, salvar, testar ou remover.
- * Segredos (app_secret) são criptografados no servidor e NUNCA retornados ao cliente.
+ * Manages ERP credentials per organization. App secrets are encrypted with a
+ * tenant-specific DEK and never returned to the client.
  */
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordAuditEvent } from "@/lib/api/audit";
-import { encryptSecret, maskKey } from "@/lib/erp-credentials";
+import { maskKey } from "@/lib/erp-credentials";
+import { encryptOrganizationSecret } from "@/lib/erp-tenant-keyring";
 import { getOrgOmieSummary, resolveOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { listReceivableTitles, OmieClientError } from "@/lib/omie-client";
 
@@ -19,26 +19,20 @@ export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function authorizeAdmin(organizationId: string) {
-  if (!UUID.test(organizationId)) {
-    return { user: null, error: "invalid_organization" as const };
-  }
+  if (!UUID.test(organizationId)) return { user: null, error: "invalid_organization" as const };
   const session = await createClient();
   const { data: { user }, error } = await session.auth.getUser();
-  if (error || !user) {
-    return { user: null, error: "unauthenticated" as const };
-  }
+  if (error || !user) return { user: null, error: "unauthenticated" as const };
+
   const { data: membership } = await session
     .from("organization_memberships")
     .select("role")
     .eq("organization_id", organizationId)
     .eq("user_id", user.id)
     .maybeSingle();
-
   const { data: platformAdmin } = await session.rpc("is_platform_administrator");
   const canAdmin = ["owner", "admin"].includes(membership?.role ?? "") || platformAdmin === true;
-  if (!canAdmin) {
-    return { user: null, error: "forbidden" as const };
-  }
+  if (!canAdmin) return { user: null, error: "forbidden" as const };
   return { user, error: null };
 }
 
@@ -46,17 +40,15 @@ export async function GET(request: Request) {
   const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
   const access = await authorizeAdmin(organizationId);
   if (access.error) {
-    return NextResponse.json(
-      { error: access.error },
-      { status: access.error === "unauthenticated" ? 401 : 403 }
-    );
+    return NextResponse.json({ error: access.error }, {
+      status: access.error === "unauthenticated" ? 401 : 403,
+    });
   }
-
   const omie = await getOrgOmieSummary(organizationId);
-  return NextResponse.json(
-    { integrations: [omie] },
-    { status: 200, headers: { "Cache-Control": "private, no-store" } }
-  );
+  return NextResponse.json({ integrations: [omie] }, {
+    status: 200,
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
 export async function PUT(request: Request) {
@@ -73,32 +65,24 @@ export async function PUT(request: Request) {
   const organizationId = String(body.organizationId ?? "");
   const access = await authorizeAdmin(organizationId);
   if (access.error || !access.user) {
-    return NextResponse.json(
-      { error: access.error },
-      { status: access.error === "unauthenticated" ? 401 : 403 }
-    );
+    return NextResponse.json({ error: access.error }, {
+      status: access.error === "unauthenticated" ? 401 : 403,
+    });
   }
 
-  const provider = String(body.provider ?? "omie");
-  if (provider !== "omie") {
+  if (String(body.provider ?? "omie") !== "omie") {
     return NextResponse.json({ error: "unsupported_provider" }, { status: 400 });
   }
 
   const appKey = String(body.appKey ?? "").trim();
   const appSecret = String(body.appSecret ?? "").trim();
   const shouldTest = body.testConnection !== false;
-
   if (appKey.length < 4 || appSecret.length < 4) {
-    return NextResponse.json(
-      { error: "invalid_credentials", detail: "Informe App Key e App Secret válidos." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "invalid_credentials", detail: "Informe App Key e App Secret válidos." }, { status: 400 });
   }
 
-  let status: "configured" | "verified" | "error" = "configured";
+  let status: "configured" | "verified" = "configured";
   let lastVerifiedAt: string | null = null;
-  let lastError: string | null = null;
-
   if (shouldTest) {
     try {
       await listReceivableTitles({ appKey, appSecret }, { nPagina: 1, nRegPorPagina: 1 });
@@ -107,48 +91,40 @@ export async function PUT(request: Request) {
     } catch (err) {
       const detail = err instanceof OmieClientError ? err.message : "Falha ao validar credenciais na API Omie.";
       const errorCode = err instanceof OmieClientError ? err.code : "UNKNOWN";
-      console.error(JSON.stringify({
-        event: "rsbuild_omie_verification_failed",
-        organizationId,
-        errorCode,
-        detail,
-        appKeyLength: appKey.length,
-        appSecretLength: appSecret.length
-      }));
-      return NextResponse.json(
-        { error: "omie_verification_failed", detail, errorCode },
-        { status: 422 }
-      );
+      console.error(JSON.stringify({ event: "rsbuild_omie_verification_failed", organizationId, errorCode }));
+      return NextResponse.json({ error: "omie_verification_failed", detail, errorCode }, { status: 422 });
     }
   }
 
   let encryptedSecret: string;
   try {
-    encryptedSecret = encryptSecret(appSecret);
+    encryptedSecret = await encryptOrganizationSecret(appSecret, organizationId);
   } catch (err) {
-    return NextResponse.json(
-      { error: "encryption_unavailable", detail: err instanceof Error ? err.message : "Falha de criptografia." },
-      { status: 500 }
-    );
+    console.error(JSON.stringify({
+      event: "rsbuild_erp_encryption_failed",
+      organizationId,
+      error: err instanceof Error ? err.message : "unknown",
+    }));
+    return NextResponse.json({
+      error: "encryption_unavailable",
+      detail: "O cofre criptográfico não está provisionado. Nenhuma credencial foi armazenada.",
+    }, { status: 503 });
   }
 
   const admin = createAdminClient();
   const now = new Date().toISOString();
-  const { error: upsertError } = await admin.from("organization_erp_credentials").upsert(
-    {
-      organization_id: organizationId,
-      provider: "omie",
-      app_key: appKey,
-      app_secret_encrypted: encryptedSecret,
-      app_key_hint: maskKey(appKey),
-      status,
-      last_verified_at: lastVerifiedAt,
-      last_error: lastError,
-      updated_by: access.user.id,
-      updated_at: now,
-    },
-    { onConflict: "organization_id,provider" }
-  );
+  const { error: upsertError } = await admin.from("organization_erp_credentials").upsert({
+    organization_id: organizationId,
+    provider: "omie",
+    app_key: appKey,
+    app_secret_encrypted: encryptedSecret,
+    app_key_hint: maskKey(appKey),
+    status,
+    last_verified_at: lastVerifiedAt,
+    last_error: null,
+    updated_by: access.user.id,
+    updated_at: now,
+  }, { onConflict: "organization_id,provider" });
 
   if (upsertError) {
     console.error(JSON.stringify({ event: "rsbuild_erp_credentials_save_failed", organizationId, code: upsertError.code }));
@@ -162,7 +138,7 @@ export async function PUT(request: Request) {
     eventType: "integration.omie_configured",
     entityType: "organization_erp_credentials",
     entityId: `${organizationId}:omie`,
-    metadata: { status, appKeyHint: maskKey(appKey) },
+    metadata: { status, appKeyHint: maskKey(appKey), encryption: "tenant_dek_v2" },
   });
 
   const omie = await getOrgOmieSummary(organizationId);
@@ -179,45 +155,33 @@ export async function POST(request: Request) {
   const organizationId = String(body?.organizationId ?? "");
   const access = await authorizeAdmin(organizationId);
   if (access.error || !access.user) {
-    return NextResponse.json(
-      { error: access.error },
-      { status: access.error === "unauthenticated" ? 401 : 403 }
-    );
+    return NextResponse.json({ error: access.error }, {
+      status: access.error === "unauthenticated" ? 401 : 403,
+    });
   }
 
   const credentials = await resolveOrgOmieCredentials(organizationId);
   if (!credentials) {
-    return NextResponse.json(
-      { error: "omie_credentials_not_configured", detail: "Nenhuma credencial Omie configurada para testar." },
-      { status: 404 }
-    );
+    return NextResponse.json({
+      error: "omie_credentials_not_configured",
+      detail: "Nenhuma credencial Omie configurada para testar.",
+    }, { status: 404 });
   }
 
   const admin = createAdminClient();
   const now = new Date().toISOString();
-
   try {
     const res = await listReceivableTitles(credentials, { nPagina: 1, nRegPorPagina: 1 });
-    await admin
-      .from("organization_erp_credentials")
-      .update({ status: "verified", last_verified_at: now, last_error: null, updated_at: now })
-      .eq("organization_id", organizationId)
-      .eq("provider", "omie");
-
+    await admin.from("organization_erp_credentials").update({
+      status: "verified", last_verified_at: now, last_error: null, updated_at: now,
+    }).eq("organization_id", organizationId).eq("provider", "omie");
     const omie = await getOrgOmieSummary(organizationId);
-    return NextResponse.json({
-      ok: true,
-      totalRecords: res.totalRecords,
-      integration: omie,
-    });
+    return NextResponse.json({ ok: true, totalRecords: res.totalRecords, integration: omie });
   } catch (err) {
     const detail = err instanceof OmieClientError ? err.message : "Erro ao conectar com a API Omie.";
-    await admin
-      .from("organization_erp_credentials")
-      .update({ status: "error", last_error: detail.slice(0, 500), updated_at: now })
-      .eq("organization_id", organizationId)
-      .eq("provider", "omie");
-
+    await admin.from("organization_erp_credentials").update({
+      status: "error", last_error: detail.slice(0, 500), updated_at: now,
+    }).eq("organization_id", organizationId).eq("provider", "omie");
     return NextResponse.json({ error: "omie_verification_failed", detail }, { status: 422 });
   }
 }
@@ -228,26 +192,18 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "origin_forbidden" }, { status: 403 });
   }
 
-  const url = new URL(request.url);
-  const organizationId = url.searchParams.get("organizationId") ?? "";
+  const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
   const access = await authorizeAdmin(organizationId);
   if (access.error || !access.user) {
-    return NextResponse.json(
-      { error: access.error },
-      { status: access.error === "unauthenticated" ? 401 : 403 }
-    );
+    return NextResponse.json({ error: access.error }, {
+      status: access.error === "unauthenticated" ? 401 : 403,
+    });
   }
 
   const admin = createAdminClient();
-  const { error } = await admin
-    .from("organization_erp_credentials")
-    .delete()
-    .eq("organization_id", organizationId)
-    .eq("provider", "omie");
-
-  if (error) {
-    return NextResponse.json({ error: "integration_delete_failed" }, { status: 502 });
-  }
+  const { error } = await admin.from("organization_erp_credentials")
+    .delete().eq("organization_id", organizationId).eq("provider", "omie");
+  if (error) return NextResponse.json({ error: "integration_delete_failed" }, { status: 502 });
 
   await recordAuditEvent({
     organizationId,

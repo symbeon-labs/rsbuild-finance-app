@@ -1,17 +1,14 @@
 /**
  * RSBUILD OS · ERP Credentials Crypto & Masking (server-only)
  *
- * Criptografia simétrica autenticada (AES-256-GCM) para segredos de API (Omie app_secret)
- * armazenados por organização no Supabase.
- *
- * A chave de criptografia é derivada de:
- *   1. process.env.ERP_CREDENTIALS_ENCRYPTION_KEY (recomendado em produção)
- *   2. process.env.SUPABASE_SECRET_KEY (fallback server-only já presente no ambiente)
+ * AES-256-GCM envelope encryption primitives. v1 remains readable for controlled
+ * migration; tenant-scoped secrets use v2 with organization-bound AAD.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 const CIPHER_ALGO = "aes-256-gcm";
-const PREFIX = "enc:v1:";
+const LEGACY_PREFIX = "enc:v1:";
+const AAD_PREFIX = "enc:v2:";
 
 function resolveMasterKey(overrideSecret?: string): Buffer {
   const secret =
@@ -22,55 +19,76 @@ function resolveMasterKey(overrideSecret?: string): Buffer {
 
   if (!secret || secret.trim().length < 16) {
     throw new Error(
-      "Chave mestra de criptografia ausente no servidor (ERP_CREDENTIALS_ENCRYPTION_KEY ou SUPABASE_SECRET_KEY)."
+      "Chave mestra de criptografia ausente no servidor (ERP_CREDENTIALS_ENCRYPTION_KEY)."
     );
   }
 
   return createHash("sha256").update(secret, "utf8").digest();
 }
 
-/**
- * Criptografa um segredo em texto plano usando AES-256-GCM.
- * Formato retornado: `enc:v1:<iv_hex>:<tag_hex>:<cipher_hex>`
- */
-export function encryptSecret(plainText: string, overrideSecret?: string): string {
-  const key = resolveMasterKey(overrideSecret);
+function encrypt(plainText: string, key: Buffer, aad?: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv(CIPHER_ALGO, key, iv);
+  if (aad) cipher.setAAD(Buffer.from(aad, "utf8"));
   const encrypted = Buffer.concat([cipher.update(plainText, "utf8"), cipher.final()]);
   const authTag = cipher.getAuthTag();
-  return `${PREFIX}${iv.toString("hex")}:${authTag.toString("hex")}:${encrypted.toString("hex")}`;
+  const prefix = aad ? AAD_PREFIX : LEGACY_PREFIX;
+  return `${prefix}${iv.toString("hex")}:${authTag.toString("hex")}:${encrypted.toString("hex")}`;
 }
 
-/**
- * Descriptografa um segredo gerado por `encryptSecret`.
- * Lança erro caso o formato seja inválido ou a tag de autenticação falhe (tampering).
- */
-export function decryptSecret(cipherText: string, overrideSecret?: string): string {
-  if (!cipherText.startsWith(PREFIX)) {
+function decrypt(cipherText: string, key: Buffer, aad?: string): string {
+  const prefix = aad ? AAD_PREFIX : LEGACY_PREFIX;
+  if (!cipherText.startsWith(prefix)) {
     throw new Error("Formato de credencial criptografada inválido.");
   }
-  const rest = cipherText.slice(PREFIX.length);
-  const parts = rest.split(":");
-  if (parts.length !== 3) {
-    throw new Error("Estrutura de credencial criptografada corrompida.");
-  }
+  const parts = cipherText.slice(prefix.length).split(":");
+  if (parts.length !== 3) throw new Error("Estrutura de credencial criptografada corrompida.");
 
   const [ivHex, tagHex, dataHex] = parts;
-  const iv = Buffer.from(ivHex, "hex");
-  const authTag = Buffer.from(tagHex, "hex");
-  const encrypted = Buffer.from(dataHex, "hex");
+  if (!/^[0-9a-f]{24}$/i.test(ivHex) || !/^[0-9a-f]{32}$/i.test(tagHex) || !/^(?:[0-9a-f]{2})*$/i.test(dataHex)) {
+    throw new Error("Payload criptográfico malformado.");
+  }
 
-  const key = resolveMasterKey(overrideSecret);
-  const decipher = createDecipheriv(CIPHER_ALGO, key, iv);
-  decipher.setAuthTag(authTag);
-  const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+  const decipher = createDecipheriv(CIPHER_ALGO, key, Buffer.from(ivHex, "hex"));
+  if (aad) decipher.setAAD(Buffer.from(aad, "utf8"));
+  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+  const decrypted = Buffer.concat([
+    decipher.update(Buffer.from(dataHex, "hex")),
+    decipher.final(),
+  ]);
   return decrypted.toString("utf8");
 }
 
-/**
- * Mascara uma App Key para exibição segura na interface sem vazar o segredo completo.
- */
+/** Compatibilidade legada: criptografia direta com a chave de infraestrutura. */
+export function encryptSecret(plainText: string, overrideSecret?: string): string {
+  return encrypt(plainText, resolveMasterKey(overrideSecret));
+}
+
+/** Compatibilidade legada: descriptografa somente payloads enc:v1. */
+export function decryptSecret(cipherText: string, overrideSecret?: string): string {
+  return decrypt(cipherText, resolveMasterKey(overrideSecret));
+}
+
+/** Criptografia com AAD vinculada ao tenant; usada para envolver DEKs e segredos. */
+export function encryptSecretForTenant(
+  plainText: string,
+  tenantKey: string,
+  organizationId: string
+): string {
+  if (!organizationId) throw new Error("organizationId obrigatório para criptografia por tenant.");
+  return encrypt(plainText, resolveMasterKey(tenantKey), `rsbuild:erp:tenant:${organizationId}:v2`);
+}
+
+export function decryptSecretForTenant(
+  cipherText: string,
+  tenantKey: string,
+  organizationId: string
+): string {
+  if (!organizationId) throw new Error("organizationId obrigatório para descriptografia por tenant.");
+  return decrypt(cipherText, resolveMasterKey(tenantKey), `rsbuild:erp:tenant:${organizationId}:v2`);
+}
+
+/** Mascaramento seguro de App Key para a interface. */
 export function maskKey(key: string): string {
   const clean = key.trim();
   if (clean.length <= 6) return "••••••";
