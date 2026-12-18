@@ -10,6 +10,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 type DecisionInput = {
   financialRecordId?: unknown;
   erpMovementId?: unknown;
+  erpEvidenceType?: unknown;
   decisionType?: unknown;
   counterpartLabel?: unknown;
   justification?: unknown;
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
 
   const { data: decisions, error } = await guard.ctx.supabase
     .from("reconciliation_decisions")
-    .select("id, financial_record_id, erp_movement_id, decision_type, counterpart_label, justification, actor_id, created_at, decision_sequence")
+    .select("id, financial_record_id, erp_movement_id, payable_title_id, receivable_title_id, decision_type, counterpart_label, justification, actor_id, created_at, decision_sequence")
     .eq("organization_id", organizationId)
     .order("decision_sequence", { ascending: false })
     .limit(10000);
@@ -43,6 +44,12 @@ export async function GET(request: Request) {
 
   const erpIds = [...new Set((decisions ?? [])
     .map((decision) => decision.erp_movement_id)
+    .filter((id): id is string => typeof id === "string"))];
+  const payableIds = [...new Set((decisions ?? [])
+    .map((decision) => decision.payable_title_id)
+    .filter((id): id is string => typeof id === "string"))];
+  const receivableIds = [...new Set((decisions ?? [])
+    .map((decision) => decision.receivable_title_id)
     .filter((id): id is string => typeof id === "string"))];
 
   let movementsById = new Map<string, {
@@ -77,10 +84,46 @@ export async function GET(request: Request) {
     }]));
   }
 
+  const [payablesResult, receivablesResult] = await Promise.all([
+    payableIds.length
+      ? guard.ctx.supabase.from("payable_titles")
+          .select("id, supplier_name, document_number, due_date, settlement_date, amount_minor, paid_amount_minor, category, status")
+          .eq("organization_id", organizationId).in("id", payableIds)
+      : Promise.resolve({ data: [], error: null }),
+    receivableIds.length
+      ? guard.ctx.supabase.from("receivable_titles")
+          .select("id, customer_name, document_number, due_date, settlement_date, amount_minor, paid_amount_minor, category, status")
+          .eq("organization_id", organizationId).in("id", receivableIds)
+      : Promise.resolve({ data: [], error: null })
+  ]);
+  if (payablesResult.error || receivablesResult.error) {
+    return NextResponse.json({ error: "reconciliation_history_unavailable" }, { status: 502 });
+  }
+  const titleEvidenceById = new Map<string, OmieRecord>();
+  for (const row of payablesResult.data ?? []) {
+    titleEvidenceById.set(row.id, {
+      id: row.id, date: row.settlement_date ?? row.due_date,
+      description: row.supplier_name || row.document_number || "Título a pagar",
+      amount: Number(row.paid_amount_minor && row.paid_amount_minor > 0 ? row.paid_amount_minor : row.amount_minor) / 100,
+      direction: "saída", documentNumber: row.document_number ?? undefined,
+      category: row.category ?? undefined, evidenceType: "payable_title", status: row.status
+    });
+  }
+  for (const row of receivablesResult.data ?? []) {
+    titleEvidenceById.set(row.id, {
+      id: row.id, date: row.settlement_date ?? row.due_date,
+      description: row.customer_name || row.document_number || "Título a receber",
+      amount: Number(row.paid_amount_minor && row.paid_amount_minor > 0 ? row.paid_amount_minor : row.amount_minor) / 100,
+      direction: "entrada", documentNumber: row.document_number ?? undefined,
+      category: row.category ?? undefined, evidenceType: "receivable_title", status: row.status
+    });
+  }
+
   const history = (decisions ?? []).map((decision) => ({
     id: decision.id,
     financialRecordId: decision.financial_record_id,
-    erpMovementId: decision.erp_movement_id,
+    erpMovementId: decision.erp_movement_id ?? decision.payable_title_id ?? decision.receivable_title_id,
+    erpEvidenceType: decision.erp_movement_id ? "movement" : decision.payable_title_id ? "payable_title" : decision.receivable_title_id ? "receivable_title" : null,
     decisionType: decision.decision_type,
     counterpartLabel: decision.counterpart_label,
     justification: decision.justification,
@@ -89,7 +132,9 @@ export async function GET(request: Request) {
     sequence: String(decision.decision_sequence),
     erpMovement: decision.erp_movement_id
       ? movementsById.get(decision.erp_movement_id) ?? null
-      : null
+      : decision.payable_title_id || decision.receivable_title_id
+        ? titleEvidenceById.get(decision.payable_title_id ?? decision.receivable_title_id) ?? null
+        : null
   }));
 
   return NextResponse.json({ decisions: history, count: history.length, truncated: history.length === 10000 }, {
@@ -127,8 +172,12 @@ export async function POST(request: Request) {
     const type = String(decision.decisionType);
     return !DECISION_TYPES.has(type)
       || typeof recordId !== "string" || !UUID_PATTERN.test(recordId)
-      || (type !== "unmatch" && (typeof erpId !== "string" || !UUID_PATTERN.test(erpId)))
+      || (type !== "unmatch" && (
+        typeof erpId !== "string" || !UUID_PATTERN.test(erpId)
+        || !["movement", "payable_title", "receivable_title"].includes(String(decision.erpEvidenceType ?? "movement"))
+      ))
       || (type === "unmatch" && erpId !== undefined && erpId !== null && erpId !== "")
+      || (type === "unmatch" && decision.erpEvidenceType !== undefined && decision.erpEvidenceType !== null)
       || (decision.counterpartLabel !== undefined && decision.counterpartLabel !== null
         && typeof decision.counterpartLabel !== "string")
       || (decision.justification !== undefined && decision.justification !== null
@@ -141,6 +190,8 @@ export async function POST(request: Request) {
   const normalized = inputs.map((decision) => ({
     financialRecordId: decision.financialRecordId as string,
     erpMovementId: typeof decision.erpMovementId === "string" ? decision.erpMovementId : null,
+    erpEvidenceId: typeof decision.erpMovementId === "string" ? decision.erpMovementId : null,
+    erpEvidenceType: typeof decision.erpEvidenceType === "string" ? decision.erpEvidenceType : "movement",
     decisionType: String(decision.decisionType),
     counterpartLabel: typeof decision.counterpartLabel === "string"
       ? decision.counterpartLabel.slice(0, 200)
