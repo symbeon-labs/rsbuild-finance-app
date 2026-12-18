@@ -63,3 +63,12 @@ test("URO adapter C requires explicit canonical subject resolution", () => {
   assert.equal(adapted[0].outcome, "MATCH");
   assert.deepEqual(adapted[0].counterpartIds, ["omie-1"]);
 });
+
+test("URO adapter C preserves unmatched Omie-side records", () => {
+  const omie = { id: "omie-only", date: "2026-11-18", description: "Fornecedor Beta", amount: 900, direction: "entrada" as const };
+  const adapted = adaptBankOmieResults("org-a", {
+    matched: [], unmatchedBank: [], unmatchedOmie: [omie]
+  }, (_bank, record) => "canonical-title-for-" + record?.id);
+  assert.equal(adapted[0].subjectId, "canonical-title-for-omie-only");
+  assert.equal(adapted[0].outcome, "NO_MATCH");
+});
