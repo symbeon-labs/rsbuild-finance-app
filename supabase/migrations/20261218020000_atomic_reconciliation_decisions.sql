@@ -47,7 +47,7 @@ declare
   v_difference bigint;
   v_justification text;
 begin
-  if auth.role() <> 'service_role' then
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception 'trusted backend role required' using errcode = '42501';
   end if;
 
@@ -56,6 +56,15 @@ begin
      or jsonb_array_length(p_decisions) < 1
      or jsonb_array_length(p_decisions) > 500 then
     raise exception 'invalid decision batch' using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1
+      from jsonb_array_elements(p_decisions) d(value)
+     group by d.value->>'financialRecordId'
+    having count(*) > 1
+  ) then
+    raise exception 'a batch cannot contain multiple decisions for the same bank movement' using errcode = '22023';
   end if;
 
   select m.role into v_role
@@ -93,6 +102,21 @@ begin
     end if;
 
     if v_decision_type = 'unmatch' then
+      if not exists (
+        select 1
+          from public.reconciliation_decisions active_match
+         where active_match.organization_id = p_organization_id
+           and active_match.financial_record_id = v_record_id
+           and active_match.decision_type in ('manual_match', 'erp_match')
+           and not exists (
+             select 1 from public.reconciliation_decisions later
+              where later.organization_id = active_match.organization_id
+                and later.financial_record_id = active_match.financial_record_id
+                and later.decision_sequence > active_match.decision_sequence
+           )
+      ) then
+        raise exception 'no active reconciliation decision to undo' using errcode = '23505';
+      end if;
       if v_erp_id is not null then
         raise exception 'unmatch cannot carry an ERP movement' using errcode = '22023';
       end if;
@@ -135,6 +159,24 @@ begin
         if v_justification is null then
           raise exception 'divergent match requires justification' using errcode = '22023';
         end if;
+      end if;
+
+      -- A bank movement must be explicitly unmatched before it can be
+      -- associated with another ERP movement.
+      if exists (
+        select 1
+          from public.reconciliation_decisions prior_bank_match
+         where prior_bank_match.organization_id = p_organization_id
+           and prior_bank_match.financial_record_id = v_record_id
+           and prior_bank_match.decision_type in ('manual_match', 'erp_match')
+           and not exists (
+             select 1 from public.reconciliation_decisions later
+              where later.organization_id = prior_bank_match.organization_id
+                and later.financial_record_id = prior_bank_match.financial_record_id
+                and later.decision_sequence > prior_bank_match.decision_sequence
+           )
+      ) then
+        raise exception 'bank movement already has an active ERP association' using errcode = '23505';
       end if;
 
       -- An ERP movement can have only one current bank association. An unmatch
