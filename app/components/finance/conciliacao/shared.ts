@@ -12,7 +12,21 @@ export interface TitleCandidateMatch {
   evidence?: string[];
 }
 
+export interface ReconciliationDecisionHistoryItem {
+  id: string;
+  financialRecordId: string;
+  erpMovementId: string | null;
+  decisionType: "manual_match" | "unmatch" | "erp_match";
+  counterpartLabel: string | null;
+  justification: string | null;
+  actorId: string | null;
+  createdAt: string;
+  sequence: string;
+  erpMovement: OmieRecord | null;
+}
+
 export interface ConciliacaoViewProps {
+  organizationId: string;
   bankRecords: FinancialRecord[];
   omieRecords: OmieRecord[];
   author: string;
