@@ -190,3 +190,49 @@ Não declarar “aderente” ou “homologado” até que:
 - Financeiro e Governança demonstrem que não consolidam sugestões/pendências como liquidações.
 
 **Resultado desta auditoria:** baseline V1.0 congelada; aderência parcial; operação financeira ponta a ponta ainda não homologada.
+
+
+## 8. Atualização de execução — 18/12/2026 (revalidação)
+
+### Baseline documental
+- PR #257 foi revalidada pelo GitHub como mergeable e incorporada por squash ao `main`.
+- Commit de merge: `d513be481c60e02b9d1122d40e43535dcf529b10`.
+- Contrato V1.0 e matriz passam a estar disponíveis no branch principal.
+
+### Verificação direta do Mundo do Sabor QA
+Consulta somente leitura ao projeto Supabase `vsgbzgoeiatgjopasnlu`, organização `mundo_sabor_qa` (`550e8400-e29b-41d4-a716-446655440002`):
+
+| Entidade | Registros encontrados |
+|---|---:|
+| `financial_records` | 4.087 |
+| `receivable_titles` | 552 |
+| `payable_titles` | 977 |
+| `erp_movements` | 0 |
+| `reconciliation_decisions` | 0 |
+| `settlements` | 0 |
+| `payable_payment_allocations` | 0 |
+
+**Interpretação:** há base suficiente de movimentos bancários e títulos para preparar testes de correspondência bancária↔título, mas não há movimentos ERP persistidos nem decisões/alocações para validar o ciclo completo. A homologação banco↔Omie e comparação URO contra decisões humanas fica bloqueada até carregar/importar o dataset ERP autorizado e executar as revisões humanas de referência. Nenhum dado foi alterado por esta consulta.
+
+### PR #256 — revalidação do SHA
+No SHA `3b979c505fafe7de7530067be5d281c8a9e06c9a`, os seis workflows consultados terminaram com `success`: Full Verification, Database Tests, PWA Build Verification, CI, Sandbox Access Verification e Final Finance QA. O check Vercel também estava `success`.
+
+Isso valida os checks automatizados do commit, mas **não autoriza merge**: a RPC ainda promove decisão `manual_match`/`erp_match` a `financial_records.status='conciliado'` sem alocação ativa; não exige nem persiste `erpMovementId`; não recalcula direção/diferença no banco; e não bloqueia `unmatch` com alocação ativa. Foi registrado comentário de revisão bloqueante na PR #256. A PR permanece aberta/draft e suas migrations não constam na lista de migrations aplicadas ao projeto remoto.
+
+### Estado da sequência solicitada
+
+| Etapa | Situação em 18/12/2026 | Gate para avançar |
+|---|---|---|
+| 1. Integridade das decisões / PR #256 | EM CORREÇÃO — CI verde, sem aprovação semântica | Remover promoção de status por decisão; introduzir prova ERP tipada; bloquear unmatch com alocação ativa; testar rollback |
+| 2. Alçadas / A-16 | IDENTIFICADO, NÃO RESOLVIDO | Backend recalcula valor/direção, exige owner/admin em divergência e persiste vínculo ERP |
+| 3. Unificar operações | PARCIAL | Consolidar escrita de alocação, baixa manual, decisão e estorno; retirar/delegar rota legada; auditoria atômica por operação |
+| 4. URO | SHADOW MODE | Conectar adaptadores ao carregamento real e identidade canônica; manter `settlementAuthorized=false` |
+| 5. Mundo do Sabor QA | BLOQUEADO PARA HOMOLOGAÇÃO COMPLETA | Importar movimentos ERP; preparar amostra de referência; executar testes autenticados AR/AP e comparar decisões |
+| 6. Financeiro e Governança | AGUARDANDO HOMOLOGAÇÃO | Ajustar consolidação e hierarquia somente após os gates anteriores |
+
+### Ações de governança registradas
+- Comentário técnico bloqueante adicionado à PR #256 com os requisitos de correção.
+- A-16 reafirmado na PR #206 como achado de auditoria, não como correção implementada.
+- Comentário adicionado à PR #252 mantendo URO em Shadow Mode e exigindo shadow run auditável no QA.
+
+**Conclusão atualizada:** a baseline V1.0 foi incorporada ao `main`. A execução técnica começou, mas as etapas 1–6 ainda não estão concluídas. Não aplicar migrations ao Supabase compartilhado nem liberar conciliação financeira operacional enquanto os P0 e a homologação permanecerem pendentes.
