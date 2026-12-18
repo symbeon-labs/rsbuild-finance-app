@@ -103,11 +103,12 @@ export function runUroShadow(input: UroShadowInput): UroShadowResult {
     const matchingItems = items.filter(x => x.outcome === "MATCH");
     const supporting = unique(matchingItems.map(x => x.engine))
       .sort((a,b) => ENGINE_ORDER.indexOf(a)-ENGINE_ORDER.indexOf(b));
+    const candidateSets = unique(matchingItems.map(x => [...x.counterpartIds].sort().join("\\u001f")));
     const candidateIds = unique(matchingItems.flatMap(x => x.counterpartIds));
     const hardConflict = items.some(x => x.outcome === "CONFLICT") ||
       unique(items.map(x => x.direction)).length > 1 ||
       unique(items.map(x => x.amountMinor)).length > 1 ||
-      candidateIds.length > 1;
+      candidateSets.length > 1;
     const hasReview = items.some(x => x.outcome === "REVIEW");
     const hasNoMatch = items.some(x => x.outcome === "NO_MATCH");
     const allMatch = items.every(x => x.outcome === "MATCH");
