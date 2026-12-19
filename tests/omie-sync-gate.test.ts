@@ -48,3 +48,16 @@ test("Baixas, Torre de Controle, Omie card and API route display padlock and enf
   assert.ok(routeSource.includes("isOmieApiSyncEnabledForSlug"));
   assert.ok(routeSource.includes("omie_api_sync_in_development"));
 });
+
+test("title sync route enforces QA gate and persists extraction provenance", () => {
+  const routeSource = fs.readFileSync(
+    path.join(ROOT, "app", "api", "omie", "sync-titles", "route.ts"),
+    "utf8"
+  );
+  assert.ok(routeSource.includes("isOmieApiSyncEnabledForSlug"));
+  assert.ok(routeSource.includes('from("integration_runs")'));
+  assert.ok(routeSource.includes('from("integration_records")'));
+  assert.ok(routeSource.includes("source_extraction_id"));
+  assert.ok(routeSource.includes("createHash"));
+  assert.ok(routeSource.includes("Nenhuma consulta foi enviada ao Omie") === false || routeSource.includes("omie_extraction_audit_unavailable"));
+});
