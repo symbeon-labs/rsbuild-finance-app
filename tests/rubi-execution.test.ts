@@ -376,7 +376,7 @@ test("aprovação de proposta sem efeito externo não é reportada como execuç�
       status: "pending",
       args: { limit: 10 },
       payload: { items: [] },
-      inputFingerprint: "fp-1",
+      inputFingerprint: "fp-lote",
       payloadHash: hashPayload({ items: [{ recordId: RECORD }] }),
       approvalRoles: ["owner", "admin", "operator"],
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
