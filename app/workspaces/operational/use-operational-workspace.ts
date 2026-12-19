@@ -758,16 +758,15 @@ export function useOperationalWorkspace({
     }
     setIsSyncingOmie(true);
     try {
-      const response = await fetch(`/api/omie/titles?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Não foi possível sincronizar títulos do Omie.");
-      const fetchedTitles = Array.isArray(payload.titles) ? payload.titles : [];
-      if (!fetchedTitles.length) {
-        setNotice("Consulta concluída: nenhum título em aberto retornado pela API do Omie.");
-      } else {
-        setTitles(fetchedTitles);
-        setNotice(`${fetchedTitles.length} títulos sincronizados com sucesso da API do Omie.`);
-      }
+      const response = await fetch("/api/omie/sync-titles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || payload.error || "Não foi possível sincronizar títulos do Omie.");
+      await refreshTitlesAndRecordsFromServer();
+      setNotice(`Sincronização Omie concluída: ${payload.payables ?? 0} títulos a pagar e ${payload.receivables ?? 0} a receber atualizados.`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Falha na sincronização com API Omie.");
     } finally {

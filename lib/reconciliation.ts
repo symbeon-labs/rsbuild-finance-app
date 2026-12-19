@@ -70,7 +70,7 @@ export type OmieReceiptPayload = {
  * Normaliza strings para busca insensível a maiúsculas, espaços e acentos.
  */
 function cleanString(str: string): string {
-  return str
+  return String(str ?? "")
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
