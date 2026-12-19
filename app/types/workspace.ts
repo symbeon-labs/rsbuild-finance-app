@@ -228,11 +228,12 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { id: "movimentacoes", label: "Lançamentos", icon: "finance", module: "finance" },
 
   // 2. Módulo Reconciliação ERP (Independente)
+  // Ordem do processo: títulos (Omie) → extrato (importação) → conciliação → baixas → lote → fechamento
+  { id: "integracao-omie", label: "Integração Omie", icon: "integration", module: "reconciliation" },
+  { id: "importacoes", label: "Importações", icon: "import", module: "reconciliation" },
   { id: "conciliacao", label: "Conciliação bancária", icon: "reconciliation", module: "reconciliation" },
   { id: "baixas", label: "Títulos e baixas", icon: "matching", module: "reconciliation" },
-  { id: "integracao-omie", label: "Integração Omie", icon: "integration", module: "reconciliation" },
   { id: "operacoes-lote", label: "Operações em lote", icon: "matching", module: "reconciliation" },
-  { id: "importacoes", label: "Importações", icon: "import", module: "reconciliation" },
   { id: "ciclo-mensal", label: "Ciclo Mensal", icon: "import", module: "reconciliation" },
 
   // 3. Módulo Logística & Expedição

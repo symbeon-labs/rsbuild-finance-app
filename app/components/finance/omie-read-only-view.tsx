@@ -251,7 +251,7 @@ export function OmieReadOnlyView({
             <div className="panel-heading">
               <div>
                 <h2>Contas correntes</h2>
-                <p>Ativas e inativas, com banco e código interno do Omie. Somente exibição.</p>
+                
               </div>
             </div>
             <DataTable
@@ -262,10 +262,10 @@ export function OmieReadOnlyView({
               columns={[
                 { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
                 { id: "bank", header: "Banco", sortValue: (row) => row.bankName, cell: (row) => `${row.bankName} (${row.bankCode || "—"})` },
-                { id: "branch", header: "Agência", sortValue: (row) => row.branch, cell: (row) => row.branch || "—" },
-                { id: "account", header: "Conta", sortValue: (row) => row.accountNumber, cell: (row) => row.accountNumber || "—" },
+                ...(connection.accounts.some((row) => row.branch) ? [{ id: "branch", header: "Agência", sortValue: (row: typeof connection.accounts[number]) => row.branch, cell: (row: typeof connection.accounts[number]) => row.branch || "—" }] : []),
+                ...(connection.accounts.some((row) => row.accountNumber) ? [{ id: "account", header: "Conta", sortValue: (row: typeof connection.accounts[number]) => row.accountNumber, cell: (row: typeof connection.accounts[number]) => row.accountNumber || "—" }] : []),
                 { id: "type", header: "Tipo", sortValue: (row) => row.typeLabel, cell: (row) => row.typeLabel },
-                { id: "code", header: "Código", sortValue: (row) => row.code, numeric: true, align: "end", cell: (row) => row.code },
+                { id: "code", header: "Código", sortValue: (row) => row.code, numeric: true, align: "end" as const, cell: (row) => row.code },
                 { id: "status", header: "Situação", sortValue: (row) => (row.inactive ? 1 : 0), cell: (row) => row.inactive ? "Inativa" : "Ativa" },
               ]}
             />
