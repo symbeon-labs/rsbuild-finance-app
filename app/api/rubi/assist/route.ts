@@ -175,6 +175,32 @@ export async function POST(request: Request) {
   const context = verified ?? {};
   const skills = resolveContextualSkills(verified ?? undefined);
   const localFallback = buildLocalRubiAssistReply(prompt, verified ?? undefined);
+
+  // Selected reconciliation data is client-provided context. Keep it in the
+  // deterministic local explanation path only; never pass it to the LLM/tool loop.
+  if (requested.selectedReconciliation) {
+    const selectedContext = {
+      ...(verified ?? {}),
+      selectedReconciliation: requested.selectedReconciliation
+    };
+    const selectedFallback = buildLocalRubiAssistReply(prompt, selectedContext);
+    return NextResponse.json({
+      ok: true,
+      mode: "local_context",
+      provider: "rubi-local",
+      model: null,
+      reply: selectedFallback.reply,
+      suggestedSection: selectedFallback.suggestedSection,
+      activeSkills: skills.slice(0, 6),
+      aiConfigured: resolveFreeLlmProvider(process.env) !== null,
+      executionEnabled: false,
+      executionReason: "dados_financeiros_locais",
+      toolTrace: [],
+      proposals: [],
+      jevReady: false,
+      knownTools: RUBI_TOOL_REGISTRY.map((tool) => tool.name)
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   const provider = resolveFreeLlmProvider(process.env);
 
 
