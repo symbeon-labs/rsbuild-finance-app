@@ -1,4 +1,4 @@
-import { resolveOrganizationEnvironment } from "../platform-authorization";
+import type { Environment } from "../platform-authorization";
 import { canApproveBatchSettlement, normalizeRole, type MemberRole } from "../permissions";
 import type { RubiToolDefinition } from "./catalog";
 
@@ -24,7 +24,7 @@ export type ExecutionGate =
 
 const TRUE_VALUES = new Set(["1", "true", "on", "yes"]);
 export const RUBI_USAGE_TOKEN_MAX = 8192;
-export const RUBI_CLIENT_AUDIT_EVENTS = ["rubi.tool.requested", "rubi.tool.rejected", "rubi.tool.failed"] as const;
+export const RUBI_CLIENT_AUDIT_EVENTS = ["rubi.tool.requested", "rubi.tool.proposed", "rubi.tool.confirmed", "rubi.tool.executed", "rubi.tool.rejected", "rubi.tool.failed"] as const;
 
 export function acceptedUsageTokens(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > RUBI_USAGE_TOKEN_MAX) return 0;
@@ -56,7 +56,7 @@ export function evaluateOrgExecution(input: {
   env: RubiExecutionEnv;
   grant: RubiOrgGrant | null;
   now?: Date;
-  organizationSlug?: string | null;
+  environment?: Environment | null;
 }): ExecutionGate {
   const budget = input.grant?.dailyTokenBudget ?? input.env.dailyTokenBudget;
   if (input.env.globalKillSwitch) {
@@ -72,14 +72,15 @@ export function evaluateOrgExecution(input: {
       return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason: "grant_expirada" };
     }
   }
-  if (grant.entitledEnvironments && grant.entitledEnvironments.length > 0) {
-    const environment = resolveOrganizationEnvironment(input.organizationSlug ?? "");
-    if (!grant.entitledEnvironments.includes(environment)) {
-      return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason: "ambiente_nao_habilitado" };
-    }
-    if (environment === "production" && grant.accessMode !== "contractual") {
-      return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason: "producao_exige_contrato" };
-    }
+  const environment = input.environment;
+  if (!environment) {
+    return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason: "ambiente_nao_configurado" };
+  }
+  if (!grant.entitledEnvironments?.length || !grant.entitledEnvironments.includes(environment)) {
+    return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason: "ambiente_nao_habilitado" };
+  }
+  if (environment === "production" && grant.accessMode !== "contractual") {
+    return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason: "producao_exige_contrato" };
   }
   const capabilities = grant.capabilities.filter((item) => item.trim().length > 0);
   if (!capabilities.length) {
