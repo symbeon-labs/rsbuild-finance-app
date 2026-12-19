@@ -126,7 +126,7 @@ const SECTION_META: Record<string, RubiSectionMeta> = {
     brief: "Semáforo de riscos, fechamento pendente e fila de aprovações."
   },
   relatorios: {
-    title: "DRE Gerencial",
+    title: "Resultado de Caixa",
     domain: "Governança",
     brief: "Demonstrativo em base de caixa, critérios de apuração e importação de dados."
   },
@@ -365,13 +365,13 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
   if (modules.audit) {
     steps.push({
       id: "tenant-governance-tower",
-      title: "Torre de Controle & DRE Gerencial",
+      title: "Torre de Controle & Resultado de Caixa",
       domain: "Governança Executiva",
       badge: "Habilitado",
-      summary: "A Governança abre pela Torre de Controle para priorizar alertas, seguindo para DRE Gerencial, Identidades e Trilha de Auditoria.",
+      summary: "A Governança abre pela Torre de Controle para priorizar alertas, seguindo para Resultado de Caixa, Identidades e Trilha de Auditoria.",
       highlights: [
         "Torre de Controle como primeiro ponto tático após o Início.",
-        "DRE gerencial em base de caixa com recebimento de dados integrado.",
+        "Resultado de Caixa com recebimento de dados integrado.",
         "Equipe & Identidades acessível no menu e no cabeçalho da Torre."
       ],
       targetSection: "torre-controle",
