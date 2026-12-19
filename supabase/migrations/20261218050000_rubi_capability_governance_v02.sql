@@ -232,6 +232,7 @@ begin
     'rubi.tool.requested',
     'rubi.tool.proposed',
     'rubi.tool.confirmed',
+    'rubi.tool.approved',
     'rubi.tool.executed',
     'rubi.tool.rejected',
     'rubi.tool.failed'
@@ -282,7 +283,7 @@ begin
         and p.status = 'approved'
         and coalesce(p.execution_result->>'lifecycleState', '') = 'APPROVED'
     ) then
-      new.event_type := 'rubi.tool.confirmed';
+      new.event_type := 'rubi.tool.approved';
       new.metadata := coalesce(new.metadata, '{}'::jsonb)
         || jsonb_build_object('lifecycleState', 'APPROVED', 'operationApplied', false);
     end if;
