@@ -430,7 +430,6 @@ export async function confirmRubiProposal(input: {
       result: { summary: applied.summary, erpWrite: false, lifecycleState: "APPROVED", operationApplied: false },
       actorId: input.session.userId
     });
-    await input.audit(eventOf(input.session, "rubi.tool.confirmed", tool.name, {}, "aprovacao_sem_efeito_externo"));
     return {
       ok: true,
       status: "approved",
