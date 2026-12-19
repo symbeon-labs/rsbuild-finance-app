@@ -5,6 +5,8 @@ import test from "node:test";
 import type { RubiWorkspaceContext } from "../lib/rubi-context";
 import { RUBI_CAPABILITIES } from "../lib/rubi-execution/catalog";
 import { CAPABILITY_REGISTRY, findCapability } from "../lib/rubi-execution/capability-registry";
+import { RUBI_SKILL_REGISTRY, findRubiSkill } from "../lib/rubi-execution/skill-registry";
+import { RUBI_TOOL_REGISTRY } from "../lib/rubi-execution/tool-registry";
 import { confirmRubiProposal, runRubiTurn, type RubiAuditRecord } from "../lib/rubi-execution/engine";
 import { hashPayload } from "../lib/rubi-execution/fingerprint";
 import { acceptedUsageTokens, evaluateOrgExecution, usageChunks, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
@@ -178,6 +180,11 @@ test("ambiente ausente ou sem entitlement bloqueia execução; QA e sandbox exig
 test("Capability Registry possui chaves únicas e cobre o catálogo operacional", () => {
   assert.equal(new Set(CAPABILITY_REGISTRY.map((item) => item.key)).size, CAPABILITY_REGISTRY.length);
   for (const capability of RUBI_CAPABILITIES) assert.ok(findCapability(capability));
+  assert.equal(new Set(RUBI_SKILL_REGISTRY.map((skill) => skill.id)).size, RUBI_SKILL_REGISTRY.length);
+  for (const tool of RUBI_TOOL_REGISTRY) {
+    assert.ok(findRubiSkill(tool.skillId), `tool ${tool.name} references a registered skill`);
+    assert.ok(findCapability(tool.capability), `tool ${tool.name} references a registered capability`);
+  }
 });
 
 test("ferramenta desconhecida é recusada e auditada sem chamar o port de dados", async () => {
