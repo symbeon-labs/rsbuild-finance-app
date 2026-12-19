@@ -1,10 +1,9 @@
 "use client";
 
-import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FinancialRecord,
   OmieRecord,
-  matchRecords,
+  type MatchResult,
   manualMatch,
   unmatchRecord,
   formatCurrency,
@@ -23,7 +22,8 @@ import {
   matchesSearchTerm,
   type BankAccountFilter,
   type ConciliacaoViewProps,
-  type TitleCandidateMatch
+  type TitleCandidateMatch,
+  type ReconciliationDecisionHistoryItem
 } from "./shared";
 import type { ReconciliationMatch } from "@/lib/reconciliation";
 
@@ -31,6 +31,7 @@ const EMPTY_BANK_IDS: string[] = [];
 
 export function useConciliacao(props: ConciliacaoViewProps) {
   const {
+    organizationId,
     bankRecords,
     omieRecords,
     author,
@@ -62,6 +63,11 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const [omieImportFeedback, setOmieImportFeedback] = useState("");
   const [batchQueue, setBatchQueue] = useState<string[]>([]);
   const [batchSelectionFeedback, setBatchSelectionFeedback] = useState("");
+  const [decisionHistory, setDecisionHistory] = useState<ReconciliationDecisionHistoryItem[]>([]);
+  const [isLoadingDecisionHistory, setIsLoadingDecisionHistory] = useState(true);
+  const [decisionHistoryError, setDecisionHistoryError] = useState("");
+  const [titleEvidence, setTitleEvidence] = useState<OmieRecord[]>([]);
+  const [titleEvidenceError, setTitleEvidenceError] = useState("");
   const [selectedBankAccountFilter, setSelectedBankAccountFilter] = useState<BankAccountFilter | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [directionFilter, setDirectionFilter] = useState<"all" | "entrada" | "saída">("all");
@@ -73,11 +79,143 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const canApproveDiscrepancy = canApproveDiscrepantMatch(role);
   const roleMeta = getRoleMetadata(role);
 
-  const matchResults = useMemo(() => {
-    return matchRecords(bankRecords, omieRecords, author);
-  }, [bankRecords, omieRecords, author]);
+  const loadDecisionHistory = useCallback(async () => {
+    setIsLoadingDecisionHistory(true);
+    if (!organizationId) {
+      setDecisionHistory([]);
+      setDecisionHistoryError("");
+      setIsLoadingDecisionHistory(false);
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`,
+        { cache: "no-store" }
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(payload.decisions)) {
+        throw new Error(payload.error || "Não foi possível carregar o histórico de conciliação.");
+      }
+      setDecisionHistory([...(payload.decisions as ReconciliationDecisionHistoryItem[])].reverse());
+      setDecisionHistoryError("");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Falha ao carregar o histórico de conciliação.";
+      setDecisionHistoryError(message);
+      throw error;
+    } finally {
+      setIsLoadingDecisionHistory(false);
+    }
+  }, [organizationId]);
 
-  const { matched, unmatchedBank, unmatchedOmie } = matchResults;
+  useEffect(() => {
+    void loadDecisionHistory().catch(() => undefined);
+  }, [loadDecisionHistory]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!organizationId) {
+      setTitleEvidence([]);
+      setTitleEvidenceError("");
+      return;
+    }
+    void fetch(`/api/reconciliation-evidence?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !Array.isArray(payload.evidence)) {
+          throw new Error(payload.error || "Não foi possível carregar as evidências ERP.");
+        }
+        if (!cancelled) {
+          setTitleEvidence(payload.evidence as OmieRecord[]);
+          setTitleEvidenceError("");
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setTitleEvidenceError(error instanceof Error ? error.message : "Falha ao carregar títulos ERP.");
+        }
+      });
+    return () => { cancelled = true; };
+  }, [organizationId]);
+
+  const reconciliationOmieRecords = useMemo(() => {
+    const byId = new Map<string, OmieRecord>();
+    for (const record of omieRecords) byId.set(record.id, record);
+    for (const record of titleEvidence) {
+      if (!byId.has(record.id)) byId.set(record.id, record);
+    }
+    return [...byId.values()];
+  }, [omieRecords, titleEvidence]);
+
+  // O histórico append-only é a fonte de verdade para correspondências confirmadas.
+  // O status de financial_records permanece independente e não é usado para inferir match.
+  const latestDecisionByBankId = useMemo(() => {
+    const latest = new Map<string, ReconciliationDecisionHistoryItem>();
+    for (const decision of decisionHistory) {
+      latest.set(decision.financialRecordId, decision);
+    }
+    return latest;
+  }, [decisionHistory]);
+
+  const activeDecisionByBankId = useMemo(() => {
+    const active = new Map<string, ReconciliationDecisionHistoryItem>();
+    for (const [bankId, decision] of latestDecisionByBankId) {
+      if (decision.decisionType === "manual_match" || decision.decisionType === "erp_match") {
+        active.set(bankId, decision);
+      }
+    }
+    return active;
+  }, [latestDecisionByBankId]);
+
+  const activeBankRecordIds = useMemo(
+    () => new Set(activeDecisionByBankId.keys()),
+    [activeDecisionByBankId]
+  );
+
+  const activeErpMovementIds = useMemo(
+    () => new Set([...activeDecisionByBankId.values()]
+      .map((decision) => decision.erpMovementId ? String(decision.erpEvidenceType ?? "movement") + ":" + decision.erpMovementId : null)
+      .filter((id): id is string => Boolean(id))),
+    [activeDecisionByBankId]
+  );
+
+  const matched = useMemo<MatchResult[]>(() => {
+    const byId = new Map(bankRecords.map((record) => [record.id, record]));
+    const results: MatchResult[] = [];
+    for (const decision of activeDecisionByBankId.values()) {
+      const bankRecord = byId.get(decision.financialRecordId);
+      if (!bankRecord) continue;
+      const erpMovement = decision.erpMovement
+        ?? reconciliationOmieRecords.find((movement) => movement.id === decision.erpMovementId);
+      const reason = decision.justification
+        || decision.counterpartLabel
+        || (decision.erpMovementId ? "Correspondência ERP confirmada" : "Decisão legada sem vínculo ERP tipado");
+      results.push({
+        bankRecord: {
+          ...bankRecord,
+          matchedWith: decision.erpMovementId ?? undefined,
+          matchType: "manual",
+          matchDate: decision.createdAt,
+          matchAuthor: decision.actorId ?? "sistema",
+          matchJustification: reason,
+          status: "conciliado"
+        },
+        omieRecord: erpMovement ?? undefined,
+        matchType: "manual",
+        matchReason: reason
+      });
+    }
+    return results.sort((a, b) => b.bankRecord.date.localeCompare(a.bankRecord.date));
+  }, [activeDecisionByBankId, bankRecords, reconciliationOmieRecords]);
+
+  const unmatchedBank = useMemo(
+    () => bankRecords.filter((record) => !activeBankRecordIds.has(record.id)),
+    [bankRecords, activeBankRecordIds]
+  );
+
+  const unmatchedOmie = useMemo(
+    () => reconciliationOmieRecords.filter((movement) => !activeErpMovementIds.has(String(movement.evidenceType ?? "movement") + ":" + (movement.evidenceId ?? movement.id))),
+    [reconciliationOmieRecords, activeErpMovementIds]
+  );
 
   const batchSelectionSignature = initialSelectedBankIds.join("|");
 
@@ -87,7 +225,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (batchQueue.length) setBatchQueue([]);
       return;
     }
-    if (isLoadingBankRecords) return;
+    if (isLoadingBankRecords || isLoadingDecisionHistory) return;
 
     const unmatchedIds = new Set(unmatchedBank.map((record) => record.id));
     if (batchSelectionSignatureRef.current !== batchSelectionSignature) {
@@ -123,7 +261,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
         setSelectedOmieId(null);
       }
     }
-  }, [batchSelectionSignature, initialSelectedBankIds, unmatchedBank, isLoadingBankRecords, batchQueue, selectedBankId]);
+  }, [batchSelectionSignature, initialSelectedBankIds, unmatchedBank, isLoadingBankRecords, isLoadingDecisionHistory, batchQueue, selectedBankId]);
 
   const suggestionsByBankId = useMemo(() => {
     const map = new Map<string, OmieCandidate[]>();
@@ -277,7 +415,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       }
       totals[key].total += record.amount;
       totals[key].count += 1;
-      if (record.status === "conciliado") {
+      if (activeBankRecordIds.has(record.id)) {
         totals[key].matched += record.amount;
       } else {
         totals[key].unmatched += record.amount;
@@ -286,7 +424,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     }
 
     return totals;
-  }, [bankRecords]);
+  }, [bankRecords, activeBankRecordIds]);
 
   const kpis = useMemo(() => {
     const totalBankCount = bankRecords.length;
@@ -487,8 +625,13 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     const updatedRecords = bankRecords.map(r => r.id === updated.id ? updated : r);
     onRecordsUpdated(updatedRecords);
     try {
-      await onReconciliationDecision?.(bankRecord.id, "manual_match", omieRecord.description, manualJustification);
-      setBatchSelectionFeedback("Conciliação manual registrada e confirmada no servidor.");
+      await onReconciliationDecision?.(bankRecord.id, "manual_match", omieRecord.description, manualJustification, omieRecord.evidenceId ?? omieRecord.id, omieRecord.evidenceType ?? "movement");
+      try {
+        await loadDecisionHistory();
+        setBatchSelectionFeedback("Conciliação manual registrada e confirmada no histórico do servidor.");
+      } catch {
+        setBatchSelectionFeedback("A decisão foi gravada, mas a leitura do histórico falhou. Atualize a tela antes de continuar.");
+      }
       setSelectedBankId(null);
       setSelectedOmieId(null);
       setManualJustification("");
@@ -509,7 +652,12 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     onRecordsUpdated(bankRecords.map(r => r.id === updated.id ? updated : r));
     try {
       await onReconciliationDecision?.(bankId, "unmatch");
-      setBatchSelectionFeedback("Desconciliação registrada e confirmada no servidor.");
+      try {
+        await loadDecisionHistory();
+        setBatchSelectionFeedback("Desconciliação registrada no histórico do servidor.");
+      } catch {
+        setBatchSelectionFeedback("A reversão da correspondência foi gravada, mas a leitura do histórico falhou. Atualize a tela.");
+      }
     } catch (error) {
       onRecordsUpdated(bankRecords);
       setBatchSelectionFeedback(error instanceof Error ? error.message : "Não foi possível confirmar a desconciliação. O estado anterior foi restaurado.");
@@ -539,7 +687,8 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     author,
     role,
     bankRecords,
-    omieRecords,
+    omieRecords: reconciliationOmieRecords,
+    titleEvidenceError,
     selectedTab, setSelectedTab, blockingNotice, setBlockingNotice,
     selectedBankId, setSelectedBankId,
     selectedOmieId, setSelectedOmieId,
@@ -558,6 +707,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     accountTotals, kpis,
     selectedBankRecord, selectedOmieRecord, selectedBankCandidateMap,
     filteredUnmatchedBank, filteredUnmatchedOmie,
+    decisionHistory, isLoadingDecisionHistory, decisionHistoryError, loadDecisionHistory,
     titles, matches, matchStats, proofs,
     titleMatchesByBankId, titleCandidatesByBankId,
     onConfirmSettlementInSession, onConfirmSingleTitleSettlement, onExportBatchSettlement,

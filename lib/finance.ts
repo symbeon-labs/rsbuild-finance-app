@@ -593,6 +593,8 @@ function toIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+export type OmieEvidenceType = "movement" | "payable_title" | "receivable_title";
+
 export type OmieRecord = {
   id: string;
   date: string;
@@ -601,6 +603,11 @@ export type OmieRecord = {
   direction: Direction;
   documentNumber?: string;
   category?: string;
+  evidenceId?: string;
+  evidenceType?: OmieEvidenceType;
+  status?: string;
+  balance?: number;
+  sourceSystem?: string;
 };
 
 export type MatchResult = {
