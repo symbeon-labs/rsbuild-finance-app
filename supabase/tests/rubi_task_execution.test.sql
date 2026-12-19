@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(59);
+select plan(61);
 
 select ok(
   exists (select 1 from public.agents where slug = 'rubi'),
@@ -182,8 +182,8 @@ select is(
     repeat('ab', 32),
     '{"erpWrite":false}'::jsonb
   ))->>'status',
-  'executed',
-  'owner can confirm a batch settlement proposal'
+  'approved',
+  'owner can approve a batch settlement proposal without claiming execution'
 );
 
 select is(
@@ -196,6 +196,20 @@ select is(
   ))->>'idempotent',
   'true',
   'a second confirmation is idempotent'
+);
+
+select is(
+  (select status::text from public.agent_action_proposals where id = 'f5555555-5555-4555-8555-555555555555'),
+  'approved',
+  'approval-only proposal is persisted with approved status'
+);
+
+select is(
+  (select count(*)::int from public.audit_events
+    where event_type = 'rubi.tool.approved'
+      and metadata->>'proposalId' = 'f5555555-5555-4555-8555-555555555555'),
+  1,
+  'approval is recorded as a distinct audit event'
 );
 
 select throws_ok(
