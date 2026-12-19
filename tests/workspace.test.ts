@@ -65,7 +65,7 @@ test("GOV-03: Produto 4 (Governança) mantém a área de controle no módulo de 
   const auditItems = ALL_NAV_ITEMS.filter((i) => i.module === "audit");
   assert.equal(auditItems.length, 5);
   assert.ok(auditItems.some((i) => i.id === "torre-controle" && i.label === "Torre de controle"));
-  assert.ok(auditItems.some((i) => i.id === "relatorios" && i.label === "DRE gerencial"));
+  assert.ok(auditItems.some((i) => i.id === "relatorios" && i.label === "Resultado de Caixa"));
   assert.ok(auditItems.some((i) => i.id === "agentes" && i.label === "Agentes & IA"));
   assert.ok(auditItems.some((i) => i.id === "auditoria" && i.label === "Trilha de auditoria"));
   assert.ok(auditItems.some((i) => i.id === "acessos" && i.label === "Equipe & Identidades"));

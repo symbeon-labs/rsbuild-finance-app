@@ -141,7 +141,7 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
           className={`torre-command-tab${activeSubTab === "dre" ? " torre-command-tab--active" : ""}`}
         >
           <RsbuildIcon name="analytics" size={16} tone={activeSubTab === "dre" ? "accent" : "secondary"} aria-hidden="true" />
-          <span>DRE Gerencial</span>
+          <span>Resultado de Caixa</span>
         </button>
 
         {hasSprintZone && (

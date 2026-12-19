@@ -111,7 +111,7 @@ test("Local contextual brief stays grounded in current workspace and section", (
 
   assert.equal(result.mode, "local_context");
   assert.ok(result.reply.includes("Mundo do Sabor QA"));
-  assert.ok(result.reply.includes("DRE Gerencial"));
+  assert.ok(result.reply.includes("Resultado de Caixa"));
   assert.equal(result.suggestedSection, "relatorios");
 });
 
