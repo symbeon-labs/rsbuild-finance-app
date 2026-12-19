@@ -343,15 +343,30 @@ grant execute on function public.record_rubi_tool_audit(uuid, text, text, jsonb)
     return v_existing.id;
   end if;
 
-  insert into public.agent_action_proposals (
-    agent_id, organization_id, action_type, title, summary, payload, status,
-    tool_name, capability, approval_roles, idempotency_key, payload_hash,
-    input_fingerprint, preview, expires_at, requested_by
-  ) values (
-    v_agent, p_organization_id, p_tool_name, p_title, p_summary, coalesce(p_payload, '{}'::jsonb), 'pending',
-    p_tool_name, p_capability, v_roles, p_idempotency_key, p_payload_hash,
-    p_input_fingerprint, coalesce(p_preview, '{}'::jsonb), p_expires_at, v_actor
-  ) returning id into v_id;
+  begin
+    insert into public.agent_action_proposals (
+      agent_id, organization_id, action_type, title, summary, payload, status,
+      tool_name, capability, approval_roles, idempotency_key, payload_hash,
+      input_fingerprint, preview, expires_at, requested_by
+    ) values (
+      v_agent, p_organization_id, p_tool_name, p_title, p_summary, coalesce(p_payload, '{}'::jsonb), 'pending',
+      p_tool_name, p_capability, v_roles, p_idempotency_key, p_payload_hash,
+      p_input_fingerprint, coalesce(p_preview, '{}'::jsonb), p_expires_at, v_actor
+    ) returning id into v_id;
+  exception when unique_violation then
+    select * into v_existing
+    from public.agent_action_proposals p
+    where p.organization_id = p_organization_id
+      and p.idempotency_key = p_idempotency_key
+      and p.status = 'pending';
+    if not found
+       or v_existing.payload_hash is distinct from p_payload_hash
+       or v_existing.input_fingerprint is distinct from p_input_fingerprint
+       or v_existing.tool_name is distinct from p_tool_name then
+      raise exception 'proposta_divergente' using errcode = '22023';
+    end if;
+    return v_existing.id;
+  end;
 
   insert into public.audit_events (
     organization_id, actor_id, event_type, entity_type, entity_id, metadata, actor_kind, agent_id
