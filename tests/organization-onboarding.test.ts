@@ -64,6 +64,10 @@ test("o plano de provisionamento não altera workspace reservado e não copia ca
   assert.equal(plan.ok, true);
   if (!plan.ok) return;
   assert.equal(plan.slug, "nova_empresa");
+  assert.equal(plan.environment, "production");
+  const qaPlan = buildOrganizationProvisionPlan({ slug: "empresa_qa", legalName: "Empresa QA Ltda", displayName: "Empresa QA", environment: "qa" });
+  assert.equal(qaPlan.ok, true);
+  if (qaPlan.ok) assert.equal(qaPlan.environment, "qa");
   assert.equal(plan.steps.some((step) => step.id === "omie"), true);
   assert.equal(plan.steps.some((step) => /Não copie o cadastro do Mundo do Sabor/.test(step.detail)), true);
 });
@@ -86,6 +90,8 @@ test("a entrada deixa a lista fixa e o diff não grava nem imprime segredo", () 
   for (const slug of RESERVED_ORGANIZATION_SLUGS) assert.match(script, new RegExp(slug));
   assert.match(script, /if \(!input\.apply\)/);
   assert.match(script, /confirm-host/);
+  assert.match(script, /execution_environment: plan.environment/);
+  assert.match(script, /--environment production\\|qa\\|sandbox/);
 
   const sql = fs.readFileSync(path.join(ROOT, "scripts/diff-qa-operacional.sql"), "utf8")
     .replace(/--.*$/gm, "");
