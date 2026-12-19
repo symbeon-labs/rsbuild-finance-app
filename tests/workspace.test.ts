@@ -65,7 +65,7 @@ test("GOV-03: Produto 4 (Governança) mantém a área de controle no módulo de 
   const auditItems = ALL_NAV_ITEMS.filter((i) => i.module === "audit");
   assert.equal(auditItems.length, 5);
   assert.ok(auditItems.some((i) => i.id === "torre-controle" && i.label === "Torre de controle"));
-  assert.ok(auditItems.some((i) => i.id === "relatorios" && i.label === "DRE gerencial"));
+  assert.ok(auditItems.some((i) => i.id === "relatorios" && i.label === "Resultado de Caixa"));
   assert.ok(auditItems.some((i) => i.id === "agentes" && i.label === "Agentes & IA"));
   assert.ok(auditItems.some((i) => i.id === "auditoria" && i.label === "Trilha de auditoria"));
   assert.ok(auditItems.some((i) => i.id === "acessos" && i.label === "Equipe & Identidades"));
@@ -90,11 +90,14 @@ test("GOV-04: Filtragem de menu respeita estritamente o módulo ativo e os produ
   const finItems = getItems("finance", allActive);
   assert.ok(finItems.some((i) => i.id === "visao-geral" && i.label === "Visão financeira"));
   assert.ok(finItems.some((i) => i.id === "movimentacoes"));
-  assert.ok(finItems.some((i) => i.id === "importacoes"));
+  assert.ok(!finItems.some((i) => i.id === "importacoes"), "Importações pertence à conciliação");
   assert.ok(!finItems.some((i) => i.id === "relatorios"), "DRE pertence à governança, não a finanças");
 
   const recItems = getItems("reconciliation", allActive);
   assert.ok(recItems.some((i) => i.id === "baixas"));
+  assert.ok(recItems.some((i) => i.id === "importacoes"));
+  assert.ok(recItems.some((i) => i.id === "ciclo-mensal"));
+  assert.ok(recItems.some((i) => i.id === "operacoes-lote"));
 
   const logItems = getItems("logistics", allActive);
   assert.ok(logItems.some((i) => i.id === "pedidos-ha"));
@@ -185,9 +188,9 @@ test("GOV-08: Mundo do Sabor QA com somente Finance ativo não acessa outros mó
 
   assert.equal(canAccessWorkspaceSection("visao-geral", financeOnly), true);
   assert.equal(canAccessWorkspaceSection("movimentacoes", financeOnly), true);
-  assert.equal(canAccessWorkspaceSection("importacoes", financeOnly), true);
-  assert.equal(canAccessWorkspaceSection("integracao-omie", financeOnly), true);
-  assert.equal(getRequiredModuleForSection("integracao-omie"), "finance");
+  assert.equal(canAccessWorkspaceSection("importacoes", financeOnly), false, "Importações pertence à conciliação");
+  assert.equal(canAccessWorkspaceSection("integracao-omie", financeOnly), false, "Integração Omie pertence à conciliação");
+  assert.equal(getRequiredModuleForSection("integracao-omie"), "reconciliation");
   assert.equal(canAccessWorkspaceSection("relatorios", financeOnly), false, "DRE exige módulo de auditoria");
   assert.equal(canAccessWorkspaceSection("baixas", financeOnly), false);
   assert.equal(canAccessWorkspaceSection("conciliacao", financeOnly), false);
