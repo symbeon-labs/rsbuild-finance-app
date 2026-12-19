@@ -1,7 +1,7 @@
 /**
  * GET /api/omie/titles?organizationId=&status=ABERTO&dDtVencIni=DD/MM/AAAA&dDtVencFim=DD/MM/AAAA
  *
- * Consulta títulos a receber diretamente na API Omie (Financas.ContaReceber.ListarResumo).
+ * Consulta títulos a receber diretamente na API Omie (Financas.ContaReceber.ListarContasReceber).
  * As credenciais são resolvidas server-side a partir das variáveis de ambiente da organização.
  *
  * Requer: role operator|admin|owner + módulo finance ativo.

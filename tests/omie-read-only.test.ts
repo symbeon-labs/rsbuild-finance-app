@@ -25,6 +25,7 @@ import {
   type RsbuildBankAccountView,
 } from "../lib/omie/read-only-report";
 import { fetchOmieConnection, fetchOmieMonthTitles, runOmieSmoke } from "../lib/omie/read-only-service";
+import { buildListReceivableTitlesParam } from "../lib/omie-client";
 import { isOmieApiSyncEnabledForSlug, isOmieProductionReadOnlySlug } from "../lib/workspace-module-access";
 
 const ROOT = process.cwd();
@@ -596,4 +597,17 @@ test("a rota exige finanças, não grava e o cliente não loga credencial", () =
   assert.doesNotMatch(route, /\.(insert|update|delete|upsert)\(/);
   assert.doesNotMatch(client, /console\.(log|info|debug|error|warn)/);
   assert.match(client, /assertOmieReadOnlyCall/);
+});
+
+test("validação de credencial usa ListarContasReceber, não o ListarResumo inexistente", () => {
+  const client = fs.readFileSync(path.join(ROOT, "lib/omie-client.ts"), "utf8");
+  assert.match(client, /"ListarContasReceber"/);
+  assert.doesNotMatch(client, /"ListarResumo"/);
+  assert.deepEqual(buildListReceivableTitlesParam({ nPagina: 1, nRegPorPagina: 1 }), {
+    pagina: 1,
+    registros_por_pagina: 1,
+    apenas_importado_api: "N",
+    filtrar_apenas_titulos_em_aberto: "S",
+  });
+  assert.equal(buildListReceivableTitlesParam({ nRegPorPagina: 500 }).registros_por_pagina, 100);
 });
