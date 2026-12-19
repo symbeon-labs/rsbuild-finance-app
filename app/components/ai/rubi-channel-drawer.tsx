@@ -24,7 +24,7 @@ interface ProposalCard {
   title: string;
   summary: string;
   previewLines: string[];
-  status: "pending" | "executed" | "rejected";
+  status: "pending" | "approved" | "executed" | "rejected";
 }
 
 interface ChannelMessage {
