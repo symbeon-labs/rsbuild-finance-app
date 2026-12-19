@@ -282,6 +282,7 @@ begin
     'rubi.tool.requested',
     'rubi.tool.proposed',
     'rubi.tool.confirmed',
+    'rubi.tool.read',
     'rubi.tool.rejected',
     'rubi.tool.failed'
   ) then
