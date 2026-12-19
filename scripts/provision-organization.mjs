@@ -8,7 +8,8 @@
  *   node scripts/provision-organization.mjs \
  *     --slug nova_empresa \
  *     --legal-name "Nova Empresa Ltda" \
- *     --display-name "Nova Empresa" \\\n *     --environment production|qa|sandbox
+ *     --display-name "Nova Empresa" \
+ *     --environment production|qa|sandbox
  *
  * Gravação manual, só depois de conferir o host:
  *   node scripts/provision-organization.mjs ... --apply --confirm-host <host-do-supabase>
