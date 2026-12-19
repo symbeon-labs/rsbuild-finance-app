@@ -1,6 +1,7 @@
 import type { MemberRole } from "../permissions";
 import { MONTH_PATTERN, UUID_PATTERN } from "./fingerprint";
 import type { ObjectSchema } from "./schema";
+import { CAPABILITY_REGISTRY } from "./capability-registry";
 
 export type RubiToolRisk = "read" | "write";
 
@@ -21,20 +22,9 @@ const monthField = { type: "string" as const, pattern: MONTH_PATTERN, minLength:
 const limitField = { type: "integer" as const, minimum: 1, maximum: 20 };
 
 export const RUBI_AGENT_SLUG = "rubi";
-export const RUBI_CAPABILITIES = [
-  "generate_executive_memo",
-  "listar_lancamentos_sem_classificacao",
-  "sugerir_classificacao_lancamentos",
-  "checar_importacao_ofx",
-  "reconcile_bank_statement",
-  "build_batch_settlement",
-  "evaluate_protest_risk",
-  "gerar_lista_cobranca_documentos",
-  "parse_whatsapp_order",
-  "compute_fleet_cubage",
-  "audit_sefaz_nfe_key",
-  "ler_acessos_auditoria"
-] as const;
+export const RUBI_CAPABILITIES = CAPABILITY_REGISTRY.map((capability) => capability.key) as readonly string[];
+
+
 
 export const RUBI_TOOLS: RubiToolDefinition[] = [
   {
