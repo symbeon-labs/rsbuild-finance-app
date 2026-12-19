@@ -375,7 +375,7 @@ test("aprovação de proposta sem efeito externo não é reportada como execuç�
       capability: "gerar_lista_cobranca_documentos",
       status: "pending",
       args: { limit: 10 },
-      payload: { items: [] },
+      payload: { items: [{ recordId: RECORD }] },
       inputFingerprint: "fp-lote",
       payloadHash: hashPayload({ items: [{ recordId: RECORD }] }),
       approvalRoles: ["owner", "admin", "operator"],
