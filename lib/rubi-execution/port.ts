@@ -14,6 +14,19 @@ export interface MatchExplanation {
   amountSign: "zero" | "positive" | "negative" | "none";
 }
 
+export interface ReconciliationAuditSummary {
+  titlesConsidered: number;
+  movementsAvailable: number;
+  exact: number;
+  grouped: number;
+  partial: number;
+  ambiguous: number;
+  probable: number;
+  transfersSuggested: number;
+  transfersAmbiguous: number;
+  truncated: boolean;
+}
+
 export interface WritePreview {
   fingerprint: string;
   summary: string;
@@ -43,6 +56,7 @@ export interface RubiExecutionPort {
   unclassified(month: string, limit: number): Promise<{ count: number; truncated: boolean }>;
   ofxDuplicates(month: string): Promise<{ duplicateKeys: number; duplicateRecords: number; truncated: boolean }>;
   reconciliationStatus(month: string): Promise<{ pending: number; reconciled: number; ignored: number }>;
+  reconciliationAudit(month: string): Promise<ReconciliationAuditSummary>;
   explainMatch(recordId: string): Promise<MatchExplanation>;
   titlesMissingProof(limit: number): Promise<{ count: number; risks: Record<string, number>; truncated: boolean }>;
   parseOrder(text: string): Promise<{ items: number; boxes: number; confidence: string; unrecognized: number }>;

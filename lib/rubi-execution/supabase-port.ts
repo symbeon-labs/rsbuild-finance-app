@@ -1,10 +1,12 @@
 import type { DeliveryProof } from "../delivery";
+import type { BankMovement, FinancialTitle as BankSuggestionTitle } from "../bank-title-reconciliation";
 import type { FinancialRecord } from "../finance";
 import { matchFinancialTitlesWithRecords, type FinancialTitle } from "../reconciliation-engine";
 import { isValidNfeKey } from "../delivery";
 import { monthBounds } from "./fingerprint";
 import { usageChunks } from "./policy";
 import {
+  auditBankReconciliation,
   countDuplicateKeys,
   explainRecordMatch,
   fleetOccupancy,
@@ -35,6 +37,7 @@ export interface RubiQuery extends PromiseLike<QueryResult<unknown>> {
   lt(column: string, value: unknown): RubiQuery;
   in(column: string, values: unknown[]): RubiQuery;
   neq(column: string, value: unknown): RubiQuery;
+  is(column: string, value: null | boolean): RubiQuery;
   order(column: string, options?: { ascending?: boolean }): RubiQuery;
   gt(column: string, value: unknown): RubiQuery;
   limit(count: number): RubiQuery;
@@ -48,6 +51,7 @@ export function createRubiPort(db: RubiUserDb, organizationId: string): RubiExec
     unclassified: (month) => countUnclassified(db, organizationId, month),
     ofxDuplicates: (month) => ofxDuplicates(db, organizationId, month),
     reconciliationStatus: (month) => reconciliationStatus(db, organizationId, month),
+    reconciliationAudit: (month) => reconciliationAudit(db, organizationId, month),
     explainMatch: (recordId) => explainMatch(db, organizationId, recordId),
     titlesMissingProof: async (limit) => {
       try {
@@ -228,6 +232,160 @@ async function reconciliationStatus(db: RubiUserDb, organizationId: string, mont
     scoped("ignorado")
   ]);
   return { pending, reconciled, ignored };
+}
+
+async function loadPagedRows(
+  errorCode: string,
+  buildQuery: (cursor: string | null) => RubiQuery
+): Promise<{ rows: Array<Record<string, unknown>>; truncated: boolean }> {
+  const rows: Array<Record<string, unknown>> = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const result = await buildQuery(cursor);
+    if (result.error) throw new Error(errorCode);
+    const pageRows = (result.data ?? []) as Array<Record<string, unknown>>;
+    rows.push(...pageRows);
+    if (pageRows.length < PAGE_SIZE) return { rows, truncated: false };
+    const next = String(pageRows[pageRows.length - 1]?.id ?? "");
+    if (!next || next === cursor) return { rows, truncated: true };
+    cursor = next;
+  }
+  return { rows, truncated: true };
+}
+
+async function reconciliationAudit(db: RubiUserDb, organizationId: string, month: string) {
+  const { start, end } = monthBounds(month);
+  const [recordsPage, payablesPage, receivablesPage, accountsRes] = await Promise.all([
+    loadPagedRows("leitura_conciliacao", (cursor) => {
+      let query = db
+        .from("financial_records")
+        .select("id, transaction_date, description, amount_minor, direction, category, status, source_record_id, account_id")
+        .eq("organization_id", organizationId)
+        .eq("status", "pendente")
+        .gte("transaction_date", start)
+        .lt("transaction_date", end)
+        .order("id", { ascending: true })
+        .limit(PAGE_SIZE);
+      return cursor ? query.gt("id", cursor) : query;
+    }),
+    loadPagedRows("leitura_titulos", (cursor) => {
+      let query = db
+        .from("payable_titles")
+        .select("id, supplier_name, document_number, due_date, amount_minor, paid_amount_minor, balance_minor, status")
+        .eq("organization_id", organizationId)
+        .in("status", ["open", "partially_paid"])
+        .order("id", { ascending: true })
+        .limit(PAGE_SIZE);
+      return cursor ? query.gt("id", cursor) : query;
+    }),
+    loadPagedRows("leitura_titulos", (cursor) => {
+      let query = db
+        .from("receivable_titles")
+        .select("id, customer_name, document_number, due_date, amount_minor, paid_amount_minor, balance_minor, status, category")
+        .eq("organization_id", organizationId)
+        .is("legacy_migrated_at", null)
+        .neq("category", "payable")
+        .in("status", ["pendente", "parcial"])
+        .order("id", { ascending: true })
+        .limit(PAGE_SIZE);
+      return cursor ? query.gt("id", cursor) : query;
+    }),
+    db.from("financial_accounts").select("id, bank_code, branch_id").eq("organization_id", organizationId).limit(500)
+  ]);
+  if (accountsRes.error) throw new Error("leitura_contas");
+
+  let truncated = recordsPage.truncated || payablesPage.truncated || receivablesPage.truncated;
+  const usedMinor = new Map<string, number>();
+
+  if (recordsPage.rows.length > 0) {
+    const [allocationsPage, settlementsPage] = await Promise.all([
+      loadPagedRows("leitura_alocacoes", (cursor) => {
+        const query = db
+          .from("payable_payment_allocations")
+          .select("id, financial_record_id, amount_minor")
+          .eq("organization_id", organizationId)
+          .eq("status", "confirmed")
+          .order("id", { ascending: true })
+          .limit(PAGE_SIZE);
+        return cursor ? query.gt("id", cursor) : query;
+      }),
+      loadPagedRows("leitura_baixas", (cursor) => {
+        const query = db
+          .from("settlements")
+          .select("id, financial_record_id, source_record_id, amount_minor")
+          .eq("organization_id", organizationId)
+          .in("status", ["confirmada", "exportada"])
+          .order("id", { ascending: true })
+          .limit(PAGE_SIZE);
+        return cursor ? query.gt("id", cursor) : query;
+      })
+    ]);
+    truncated = truncated || allocationsPage.truncated || settlementsPage.truncated;
+    for (const row of allocationsPage.rows) {
+      const recordId = stringOrNull(row.financial_record_id);
+      if (recordId) usedMinor.set(recordId, (usedMinor.get(recordId) ?? 0) + Number(row.amount_minor ?? 0));
+    }
+    for (const row of settlementsPage.rows) {
+      const recordId = stringOrNull(row.financial_record_id) ?? stringOrNull(row.source_record_id);
+      if (recordId) usedMinor.set(recordId, (usedMinor.get(recordId) ?? 0) + Number(row.amount_minor ?? 0));
+    }
+  }
+
+  const accountMeta = new Map<string, { bankCode?: string; branchId?: string }>();
+  for (const row of (accountsRes.data ?? []) as Array<Record<string, unknown>>) {
+    accountMeta.set(String(row.id), {
+      bankCode: stringOrUndefined(row.bank_code),
+      branchId: stringOrUndefined(row.branch_id)
+    });
+  }
+
+  const movements: BankMovement[] = [];
+  const records: FinancialRecord[] = [];
+  for (const row of recordsPage.rows) {
+    const id = String(row.id);
+    const amountMinor = Number(row.amount_minor ?? 0);
+    const availableMinor = Math.max(0, amountMinor - (usedMinor.get(id) ?? 0));
+    const direction = row.direction === "saída" ? "saída" : "entrada";
+    const accountId = stringOrUndefined(row.account_id);
+    const meta = accountId ? accountMeta.get(accountId) : undefined;
+    movements.push({
+      id,
+      transactionDate: String(row.transaction_date ?? "").slice(0, 10),
+      description: String(row.description ?? ""),
+      amountMinor,
+      direction,
+      sourceRecordId: stringOrNull(row.source_record_id),
+      availableMinor
+    });
+    records.push({
+      ...toFinancialRecord(row),
+      accountId,
+      bankCode: meta?.bankCode,
+      branchId: meta?.branchId
+    });
+  }
+
+  const toAuditTitle = (row: Record<string, unknown>, direction: "payable" | "receivable", nameKey: string): BankSuggestionTitle => {
+    const amountMinor = Number(row.amount_minor ?? 0);
+    const paidMinor = Number(row.paid_amount_minor ?? 0);
+    const remainingMinor = Math.max(0, Number(row.balance_minor ?? (amountMinor - paidMinor)));
+    return {
+      id: String(row.id),
+      direction,
+      counterparty: String(row[nameKey] ?? ""),
+      documentNumber: stringOrNull(row.document_number),
+      dueDate: String(row.due_date ?? ""),
+      amountMinor,
+      remainingMinor
+    };
+  };
+
+  const titles: BankSuggestionTitle[] = [
+    ...payablesPage.rows.map((row) => toAuditTitle(row, "payable", "supplier_name")),
+    ...receivablesPage.rows.map((row) => toAuditTitle(row, "receivable", "customer_name"))
+  ];
+
+  return auditBankReconciliation({ movements, titles, records, truncated });
 }
 
 async function explainMatch(db: RubiUserDb, organizationId: string, recordId: string) {

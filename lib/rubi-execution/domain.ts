@@ -1,10 +1,16 @@
 import { evaluateProtestoRisk, isValidNfeKey, type DeliveryProof } from "../delivery";
+import {
+  suggestBankTitleMatches,
+  type BankMovement,
+  type FinancialTitle as BankSuggestionTitle
+} from "../bank-title-reconciliation";
 import { runDreEngine } from "../dre-engine";
 import type { FinancialRecord } from "../finance";
+import { detectInternalTransfers } from "../internal-transfers";
 import { matchFinancialTitlesWithRecords, type FinancialTitle } from "../reconciliation-engine";
 import { parseWhatsAppOrderMessage } from "../orders";
 import { fingerprintParts } from "./fingerprint";
-import type { MatchExplanation, WritePreview } from "./port";
+import type { MatchExplanation, ReconciliationAuditSummary, WritePreview } from "./port";
 
 export const FLEET_CAPACITY_BOXES = 350;
 
@@ -151,5 +157,47 @@ export function summarizeParsedOrder(text: string): { items: number; boxes: numb
     boxes: parsed.totalBoxes,
     confidence: parsed.confidence,
     unrecognized: parsed.unrecognizedLines.length
+  };
+}
+
+/**
+ * Aggregates bank-to-title match tiers and internal transfer candidates using the workspace's
+ * deterministic reconciliation engines without exposing descriptions, counterparties, or raw amounts.
+ */
+export function auditBankReconciliation(input: {
+  movements: BankMovement[];
+  titles: BankSuggestionTitle[];
+  records: FinancialRecord[];
+  truncated?: boolean;
+}): ReconciliationAuditSummary {
+  const availableMovements = input.movements.filter((movement) => movement.availableMinor > 0);
+  const suggestions = suggestBankTitleMatches(input.titles, availableMovements);
+  const transfers = detectInternalTransfers(input.records);
+
+  const counts = {
+    exact: 0,
+    grouped: 0,
+    partial: 0,
+    ambiguous: 0,
+    probable: 0
+  };
+  for (const suggestion of suggestions) {
+    counts[suggestion.status] += 1;
+  }
+
+  let transfersSuggested = 0;
+  let transfersAmbiguous = 0;
+  for (const transfer of transfers) {
+    if (transfer.status === "suggested") transfersSuggested += 1;
+    else transfersAmbiguous += 1;
+  }
+
+  return {
+    titlesConsidered: input.titles.length,
+    movementsAvailable: availableMovements.length,
+    ...counts,
+    transfersSuggested,
+    transfersAmbiguous,
+    truncated: Boolean(input.truncated)
   };
 }
