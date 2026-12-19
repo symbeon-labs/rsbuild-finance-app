@@ -9,7 +9,7 @@ import { runRegisteredTool } from "./run-tool";
 import { parseToolInput } from "./schema";
 import { toolsVisibleForContext } from "./access";
 
-export type RubiAuditKind = "rubi.tool.requested" | "rubi.tool.rejected" | "rubi.tool.proposed" | "rubi.tool.confirmed" | "rubi.tool.executed" | "rubi.tool.failed";
+export type RubiAuditKind = "rubi.tool.requested" | "rubi.tool.rejected" | "rubi.tool.proposed" | "rubi.tool.confirmed" | "rubi.tool.read" | "rubi.tool.failed";
 
 export interface RubiAuditRecord {
   organizationId: string;
@@ -280,7 +280,7 @@ async function handleCall(input: {
   try {
     const result = await runRegisteredTool(tool.name, parsed.data, input.port);
     if (tool.risk === "read" || !result.preview) {
-      await emit(input, "rubi.tool.executed", tool.name, parsed.data, "leitura");
+      await emit(input, "rubi.tool.read", tool.name, parsed.data, "leitura");
       return { summary: result.summary, trace: { name: tool.name, status: "executada", summary: result.summary } };
     }
     if (!canProposeRubiWrite(input.session.role)) {
