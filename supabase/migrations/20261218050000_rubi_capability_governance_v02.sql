@@ -280,7 +280,6 @@ begin
   end if;
   if p_event_type is null or p_event_type not in (
     'rubi.tool.requested',
-    'rubi.tool.proposed',
     'rubi.tool.confirmed',
     'rubi.tool.read',
     'rubi.tool.rejected',
