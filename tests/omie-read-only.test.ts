@@ -446,6 +446,23 @@ test("cruzamento casa banco e conta, e separa o que existe só de um lado", () =
   assert.equal(JSON.stringify(result).includes(SECRET), false);
 });
 
+test("cruzamento casa agência+conta concatenados no cadastro RSBUILD", () => {
+  const omie = [
+    account({ code: 1, description: "Itaú", bankCode: "341", branch: "7421", accountNumber: "99656-7" }),
+    account({ code: 2, description: "Safra", bankCode: "422", branch: "00800", accountNumber: "588764-1" }),
+    account({ code: 3, description: "Omie.CASH", bankCode: "450", branch: "0001", accountNumber: "1695783509-8" }),
+  ];
+  const local = [
+    rsbuild({ id: "a", name: "Itaú 7421996567", bankCode: "0341", accountNumber: "7421996567" }),
+    rsbuild({ id: "b", name: "Safra 00085887641", bankCode: "422", accountNumber: "00085887641" }),
+    rsbuild({ id: "c", name: "Itaú outra conta", bankCode: "0341", accountNumber: "7421992053" }),
+  ];
+  const result = crosswalkBankAccounts(omie, local);
+  assert.equal(result.matched.length, 2);
+  assert.deepEqual(result.onlyOmie.map((item) => item.code), [3]);
+  assert.deepEqual(result.onlyRsbuild.map((item) => item.id), ["c"]);
+});
+
 test("resumo agrupa quantidade e total por status", () => {
   const summary = summarizeTitles([
     { status: "A VENCER", amount: 10.1 },
