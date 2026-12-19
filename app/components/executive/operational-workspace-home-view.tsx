@@ -281,27 +281,29 @@ export function OperationalWorkspaceHomeView({
       <header
         className="cockpit-hero"
         style={{
-          padding: "clamp(24px, 4vw, 38px)",
-          alignItems: "flex-start",
-          background: "linear-gradient(120deg, var(--surface-raised), var(--surface))",
+          padding: "20px 24px",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 16,
+          background: "var(--surface)",
           borderLeft: "4px solid var(--rsbuild-terracotta, #B5583C)"
         }}
       >
-        <div style={{ maxWidth: 760 }}>
+        <div style={{ maxWidth: 720 }}>
           <div className="eyebrow">{profile.eyebrow}</div>
           <h1
             id="workspace-launcher-title"
             style={{
-              margin: "10px 0 8px",
+              margin: "6px 0 4px",
               color: "var(--ink)",
-              fontSize: "clamp(25px, 3vw, 34px)",
-              lineHeight: 1.14
+              fontSize: "clamp(22px, 2.5vw, 28px)",
+              lineHeight: 1.18
             }}
           >
-            {profile.headline}
+            {organizationName}
           </h1>
-          <p style={{ margin: 0, color: "var(--muted)", fontSize: 14, lineHeight: 1.7 }}>
-            {profile.summary}
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: 13.5, lineHeight: 1.5 }}>
+            {profile.headline}
           </p>
         </div>
         <span className="status-pill" style={{ fontSize: 10, whiteSpace: "nowrap" }}>
@@ -309,59 +311,15 @@ export function OperationalWorkspaceHomeView({
         </span>
       </header>
 
-      <article
-        className="card cockpit-card"
-        style={{
-          padding: "18px 22px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 16,
-          flexWrap: "wrap"
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <div
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 12,
-              display: "grid",
-              placeItems: "center",
-              background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))"
-            }}
-          >
-            <RsbuildIcon name="control-tower" size={25} tone="accent" />
-          </div>
-          <div>
-            <div className="eyebrow">ORGANIZAÇÃO ATUAL</div>
-            <strong style={{ color: "var(--ink)", fontSize: 16 }}>{organizationName}</strong>
-            <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: 12 }}>
-              {profile.orgSubtitle}
-            </p>
-          </div>
-        </div>
-        <span
-          style={{
-            color: "var(--green, #059669)",
-            fontSize: 10,
-            fontWeight: 800,
-            letterSpacing: ".5px"
-          }}
-        >
-          {profile.statusLabel}
-        </span>
-      </article>
-
       {opsStats && (
         <section style={{ display: "grid", gap: 12 }}>
           <div>
             <div className="eyebrow">CENTRAL DE OPERAÇÕES</div>
-            <h2 style={{ color: "var(--ink)", margin: "5px 0", fontSize: 19 }}>
+            <h2 style={{ color: "var(--ink)", margin: "4px 0 2px", fontSize: 18 }}>
               Painel do dia
             </h2>
-            <p style={{ color: "var(--muted)", margin: 0, fontSize: 13, lineHeight: 1.6 }}>
-              Indicadores e atalhos das rotinas que pedem atenção agora. Toque em um cartão para abrir a frente correspondente.
+            <p style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>
+              Indicadores e atalhos das rotinas que pedem atenção agora.
             </p>
           </div>
 
@@ -372,15 +330,6 @@ export function OperationalWorkspaceHomeView({
               gap: 12
             }}
           >
-            {hasFinance && (
-              <GadgetCard
-                icon="finance"
-                label="movimentações no período"
-                value={String(opsStats.movementsCount)}
-                hint={`${opsStats.pendingReviewCount} pendentes de revisão · saldo ${brl.format(opsStats.periodBalance)}`}
-                onClick={() => onNavigateToSection("movimentacoes")}
-              />
-            )}
             {hasReconciliation && (
               <GadgetCard
                 icon="reconciliation"
@@ -399,6 +348,15 @@ export function OperationalWorkspaceHomeView({
                 hint="Títulos que precisam de revisão manual"
                 alert={opsStats.attentionCount > 0}
                 onClick={() => onNavigateToSection("conciliacao")}
+              />
+            )}
+            {hasFinance && (
+              <GadgetCard
+                icon="finance"
+                label="movimentações no período"
+                value={String(opsStats.movementsCount)}
+                hint={`${opsStats.pendingReviewCount} pendentes de revisão · saldo ${brl.format(opsStats.periodBalance)}`}
+                onClick={() => onNavigateToSection("movimentacoes")}
               />
             )}
             {hasFinance && (
@@ -432,86 +390,39 @@ export function OperationalWorkspaceHomeView({
           </div>
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {hasReconciliation && (
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => onNavigateToSection("conciliacao")}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+              >
+                <RsbuildIcon name="reconciliation" size={16} tone="primary" />
+                Abrir conciliação
+              </button>
+            )}
             {onImportFile && hasFinance && (
               <button
                 type="button"
+                className="secondary-button"
                 onClick={onImportFile}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "10px 18px",
-                  borderRadius: 9,
-                  border: "none",
-                  background: "var(--rsbuild-terracotta, #B5583C)",
-                  color: "#fff",
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  cursor: "pointer"
-                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
               >
-                <RsbuildIcon name="import" size={16} tone="secondary" />
+                <RsbuildIcon name="import" size={16} tone="accent" />
                 Importar extrato
               </button>
             )}
             {hasFinance && (
               <button
                 type="button"
+                className="secondary-button"
                 onClick={() => onNavigateToSection("importacoes")}
-                className="card cockpit-card"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "10px 18px",
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  color: "var(--ink)",
-                  cursor: "pointer"
-                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
               >
                 <RsbuildIcon name="document" size={16} tone="accent" />
                 Central de documentos
               </button>
             )}
-            {hasReconciliation && (
-              <button
-                type="button"
-                onClick={() => onNavigateToSection("conciliacao")}
-                className="card cockpit-card"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "10px 18px",
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  color: "var(--ink)",
-                  cursor: "pointer"
-                }}
-              >
-                <RsbuildIcon name="reconciliation" size={16} tone="accent" />
-                Iniciar conciliação
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onNavigateToSection("conciliacao")}
-              className="card cockpit-card"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "10px 18px",
-                fontSize: 12.5,
-                fontWeight: 700,
-                color: "var(--ink)",
-                cursor: "pointer"
-              }}
-            >
-              <RsbuildIcon name="reconciliation" size={16} tone="accent" />
-              Abrir Conciliação
-            </button>
           </div>
         </section>
       )}
@@ -577,76 +488,6 @@ export function OperationalWorkspaceHomeView({
           </div>
         </section>
       )}
-
-      <section style={{ display: "grid", gap: 12 }}>
-        <div>
-          <div className="eyebrow">{profile.sectionEyebrow}</div>
-          <h2 style={{ color: "var(--ink)", margin: "5px 0", fontSize: 19 }}>
-            {profile.sectionTitle}
-          </h2>
-          <p style={{ color: "var(--muted)", margin: 0, fontSize: 13, lineHeight: 1.6 }}>
-            {profile.sectionSubtitle}
-          </p>
-        </div>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 235px), 1fr))",
-            gap: 14
-          }}
-        >
-          {profile.pillars.map((item) => (
-            <article
-              key={item.number}
-              className="card cockpit-card"
-              style={{
-                padding: 21,
-                display: "flex",
-                flexDirection: "column",
-                gap: 12,
-                minHeight: 175
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <RsbuildIcon name={item.icon} size={23} tone="accent" />
-                <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1, color: "var(--muted)" }}>
-                  {item.number}
-                </span>
-              </div>
-              <div>
-                <h3 style={{ color: "var(--ink)", margin: "0 0 7px", fontSize: 15 }}>{item.title}</h3>
-                <p style={{ color: "var(--muted)", margin: 0, fontSize: 12.5, lineHeight: 1.65 }}>
-                  {item.description}
-                </p>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section
-        className="card cockpit-card"
-        style={{
-          padding: "20px 22px",
-          display: "grid",
-          gridTemplateColumns: "auto 1fr",
-          gap: 14,
-          alignItems: "start",
-          borderLeft: "3px solid var(--rsbuild-terracotta, #B5583C)"
-        }}
-      >
-        <span aria-hidden="true" style={{ fontSize: 20, color: "var(--rsbuild-terracotta, #B5583C)" }}>
-          ◈
-        </span>
-        <div>
-          <strong style={{ display: "block", color: "var(--ink)", fontSize: 13 }}>
-            {profile.footerTitle}
-          </strong>
-          <p style={{ color: "var(--muted)", margin: "5px 0 0", fontSize: 12, lineHeight: 1.65 }}>
-            {profile.footerBody}
-          </p>
-        </div>
-      </section>
     </section>
   );
 }
