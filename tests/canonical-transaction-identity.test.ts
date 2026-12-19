@@ -26,6 +26,20 @@ test("canonical identity is stable across artifact copies when a native id and a
   assert.equal(first.identity, second.identity);
 });
 
+test("corrected transaction attributes do not change a stable FITID identity", () => {
+  const original = buildCanonicalTransactionIdentity(base);
+  const corrected = buildCanonicalTransactionIdentity({
+    ...base,
+    date: "2026-12-19",
+    amountMinor: 12600,
+    direction: "entrada",
+    description: "Pagamento corrigido"
+  });
+  assert.equal(original.status, "strong");
+  assert.equal(corrected.status, "strong");
+  assert.equal(original.identity, corrected.identity);
+});
+
 test("same FITID in different accounts does not collide", () => {
   const first = buildCanonicalTransactionIdentity(base);
   const second = buildCanonicalTransactionIdentity({ ...base, accountNumber: "99999-0" });
@@ -57,6 +71,12 @@ test("rows without a source id remain ambiguous and only replay-dedupe within th
   assert.equal(first.reason, "source_record_id_missing");
 });
 
+test("CSV rows without an explicitly parsed provider id remain ambiguous", () => {
+  const result = buildCanonicalTransactionIdentity({ ...base, sourceKind: "csv", sourceRecordId: null });
+  assert.equal(result.status, "ambiguous");
+  assert.equal(result.reason, "source_record_id_missing");
+});
+
 test("a source id without a resolved account is not promoted to a global identity", () => {
   const result = buildCanonicalTransactionIdentity({
     ...base, accountNumber: null, accountScopeId: null
@@ -65,13 +85,20 @@ test("a source id without a resolved account is not promoted to a global identit
   assert.equal(result.reason, "account_scope_missing");
 });
 
+test("identity encoding is unambiguous when source identifiers contain separators", () => {
+  const first = buildCanonicalTransactionIdentity({ ...base, sourceRecordId: "FIT|123" });
+  const second = buildCanonicalTransactionIdentity({ ...base, sourceRecordId: "FIT" });
+  assert.notEqual(first.identity, second.identity);
+});
+
 test("identity keys can be hashed into the 64-character database contract", () => {
   const result = buildCanonicalTransactionIdentity(base);
   const key = createHash("sha256").update(result.identity).digest("hex");
   assert.match(key, /^[a-f0-9]{64}$/);
 });
 
-test("invalid amount and artifact references are rejected", () => {
+test("invalid amount, date and artifact references are rejected", () => {
   assert.throws(() => buildCanonicalTransactionIdentity({ ...base, amountMinor: -1 }), RangeError);
+  assert.throws(() => buildCanonicalTransactionIdentity({ ...base, date: "2026-02-30" }), RangeError);
   assert.throws(() => buildCanonicalTransactionIdentity({ ...base, artifactSha256: "invalid" }), RangeError);
 });
