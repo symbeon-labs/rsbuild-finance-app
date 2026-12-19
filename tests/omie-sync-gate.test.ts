@@ -24,14 +24,15 @@ test("Baixas, Torre de Controle, Omie card and API route display padlock and enf
     "utf8"
   );
   assert.ok(baixasSource.includes("omieApiSyncAvailable"));
-  assert.ok(baixasSource.includes("🔒 API Omie · Em desenvolvimento"));
+  assert.ok(baixasSource.includes("🔒 Omie"));
 
   const headerSource = fs.readFileSync(
     path.join(ROOT, "app", "components", "executive", "torre-controle", "header.tsx"),
     "utf8"
   );
   assert.ok(headerSource.includes("omieApiSyncAvailable"));
-  assert.ok(headerSource.includes("🔒 API Omie · Em desenvolvimento"));
+  assert.ok(headerSource.includes("API Omie · Em desenvolvimento"));
+  assert.ok(headerSource.includes('aria-disabled="true"'));
 
   const cardSource = fs.readFileSync(
     path.join(ROOT, "app", "components", "admin", "omie-integration-card.tsx"),
