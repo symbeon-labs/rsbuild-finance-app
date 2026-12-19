@@ -2,7 +2,9 @@ import type { EnabledModulesConfig } from "../../app/types/workspace";
 import type { Environment } from "../platform-authorization";
 import type { RubiWorkspaceContext } from "../rubi-context";
 import { resolveContextualSkills } from "../rubi-context";
-import { RUBI_TOOLS, type RubiToolDefinition } from "./catalog";
+import { hasCapability } from "./capability-registry";
+import { RUBI_TOOL_REGISTRY, type RubiToolDefinition } from "./tool-registry";
+import { findRubiSkill } from "./skill-registry";
 
 export interface LicenseRow {
   capability_key: string;
@@ -65,5 +67,5 @@ export function toolsVisibleForContext(
 ): RubiToolDefinition[] {
   const skills = new Set(resolveContextualSkills(context).map((skill) => skill.id));
   const granted = new Set(grantedCapabilities);
-  return RUBI_TOOLS.filter((tool) => tool.status === "implementada" && skills.has(tool.skillId) && granted.has(tool.capability));
+  return RUBI_TOOL_REGISTRY.filter((tool) => tool.status === "implementada" && skills.has(tool.skillId) && Boolean(findRubiSkill(tool.skillId)) && granted.has(tool.capability) && hasCapability(tool.capability, context?.environment));
 }
