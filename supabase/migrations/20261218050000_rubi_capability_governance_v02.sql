@@ -337,6 +337,19 @@ begin
           decision_reason = 'recusada',
           updated_at = now()
       where id = v_row.id;
+
+    -- Persist decision and evidence atomically. An audit failure rolls back
+    -- the status change together with this transaction.
+    insert into public.audit_events (
+      organization_id, actor_id, event_type, entity_type, entity_id,
+      metadata, actor_kind, agent_id
+    ) values (
+      v_row.organization_id, v_actor, 'rubi.tool.rejected', 'rubi_tool',
+      coalesce(v_row.tool_name, v_row.action_type),
+      jsonb_build_object('proposalId', v_row.id, 'decision', 'decline'),
+      'user', v_row.agent_id
+    );
+
     return jsonb_build_object('status', 'rejected', 'idempotent', false);
   end if;
 
