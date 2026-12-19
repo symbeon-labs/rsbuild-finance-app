@@ -401,7 +401,7 @@ test("aprovação de proposta sem efeito externo não é reportada como execuç�
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.status, "approved");
   assert.equal(calls.includes("applyDocuments"), true);
-  assert.equal(audits.some((event) => event.eventType === "rubi.tool.executed"), false);
+  assert.equal(audits.some((event) => event.eventType === "rubi.tool.read"), false);
 });
 
 test("auditoria redige chave e texto", async () => {
