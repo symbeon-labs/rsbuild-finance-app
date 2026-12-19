@@ -99,7 +99,7 @@ async function loadVerifiedContext(
     enabledModules: isHoldingWorkspace({ organizationSlug: slug })
       ? { finance: true, reconciliation: true, logistics: true, audit: true }
       : modulesFromLicenses(environment, rows),
-    companyName: organization?.display_name || requested.companyName,
+    companyName: organization?.display_name ?? undefined,
     currentSection: requested.currentSection
   });
 }
@@ -172,29 +172,12 @@ export async function POST(request: Request) {
 
   const requested = body.context && typeof body.context === "object" ? body.context : {};
   const verified = await loadVerifiedContext(access.supabase, access.user.id, access.user.email, requested);
-  const context = verified ?? { currentSection: requested.currentSection, companyName: requested.companyName };
+  const context = verified ?? {};
   const skills = resolveContextualSkills(verified ?? undefined);
   const localFallback = buildLocalRubiAssistReply(prompt, verified ?? undefined);
   const provider = resolveFreeLlmProvider(process.env);
 
-  if (requested.selectedReconciliation) {
-    return NextResponse.json({
-      ok: true,
-      mode: "local_context",
-      provider: "rubi-local",
-      model: null,
-      reply: localFallback.reply,
-      suggestedSection: localFallback.suggestedSection,
-      matchedSkill: localFallback.matchedSkill ?? null,
-      activeSkills: skills.slice(0, 6),
-      aiConfigured: provider !== null,
-      executionEnabled: false,
-      executionReason: "dados_financeiros_locais",
-      toolTrace: [],
-      proposals: [],
-      jevReady: false
-    }, { headers: { "Cache-Control": "private, no-store" } });
-  }
+
 
   const db = access.supabase as unknown as RubiUserDb;
   const grant = verified?.organizationId ? await readRubiGrant(db, verified.organizationId).catch(() => null) : null;
