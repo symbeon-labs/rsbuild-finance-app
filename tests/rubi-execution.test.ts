@@ -4,10 +4,13 @@ import path from "node:path";
 import test from "node:test";
 import type { RubiWorkspaceContext } from "../lib/rubi-context";
 import { RUBI_CAPABILITIES } from "../lib/rubi-execution/catalog";
+import { CAPABILITY_REGISTRY, findCapability } from "../lib/rubi-execution/capability-registry";
 import { auditBankReconciliation } from "../lib/rubi-execution/domain";
+import { RUBI_SKILL_REGISTRY, findRubiSkill } from "../lib/rubi-execution/skill-registry";
+import { RUBI_TOOL_REGISTRY } from "../lib/rubi-execution/tool-registry";
 import { confirmRubiProposal, runRubiTurn, type RubiAuditRecord } from "../lib/rubi-execution/engine";
 import { hashPayload } from "../lib/rubi-execution/fingerprint";
-import { acceptedUsageTokens, usageChunks, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
+import { acceptedUsageTokens, evaluateOrgExecution, usageChunks, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
 import type { RubiExecutionPort, StoredProposal, WritePreview } from "../lib/rubi-execution/port";
 import { consultJevDecisor, type ProviderSpec } from "../lib/rubi-execution/providers";
 
@@ -23,13 +26,14 @@ function env(overrides: Partial<RubiExecutionEnv> = {}): RubiExecutionEnv {
 }
 
 function grant(capabilities: readonly string[] = RUBI_CAPABILITIES): RubiOrgGrant {
-  return { status: "active", capabilities: [...capabilities], expiresAt: null, dailyTokenBudget: null };
+  return { status: "active", capabilities: [...capabilities], expiresAt: null, dailyTokenBudget: null, accessMode: "contractual", entitledEnvironments: ["qa", "production", "sandbox"] };
 }
 
 function context(overrides: Partial<RubiWorkspaceContext> = {}): RubiWorkspaceContext {
   return {
     organizationId: ORG,
     organizationSlug: "hub_acai",
+    environment: "qa",
     companyName: "Hub",
     currentSection: "workspace",
     enabledModules: ALL_MODULES,
@@ -162,6 +166,32 @@ async function turn(input: {
   return { result, audits, bodies, calls: fake.calls };
 }
 
+test("ambiente ausente ou sem entitlement bloqueia execução; QA e sandbox exigem concessão explícita", () => {
+  assert.equal(evaluateOrgExecution({ env: env(), grant: grant(), environment: null }).enabled, false);
+  assert.equal(evaluateOrgExecution({ env: env(), grant: grant(), environment: "qa" }).enabled, true);
+  assert.equal(evaluateOrgExecution({ env: env(), grant: grant(["reconcile_bank_statement"]), environment: "sandbox" }).enabled, true);
+  assert.equal(evaluateOrgExecution({
+    env: env(),
+    grant: { ...grant(), entitledEnvironments: [] },
+    environment: "qa"
+  }).enabled, false);
+  assert.equal(evaluateOrgExecution({
+    env: env(),
+    grant: { ...grant(), accessMode: "trial" },
+    environment: "production"
+  }).reason, "producao_exige_contrato");
+});
+
+test("Capability Registry possui chaves únicas e cobre o catálogo operacional", () => {
+  assert.equal(new Set(CAPABILITY_REGISTRY.map((item) => item.key)).size, CAPABILITY_REGISTRY.length);
+  for (const capability of RUBI_CAPABILITIES) assert.ok(findCapability(capability));
+  assert.equal(new Set(RUBI_SKILL_REGISTRY.map((skill) => skill.id)).size, RUBI_SKILL_REGISTRY.length);
+  for (const tool of RUBI_TOOL_REGISTRY) {
+    assert.ok(findRubiSkill(tool.skillId), `tool ${tool.name} references a registered skill`);
+    assert.ok(findCapability(tool.capability), `tool ${tool.name} references a registered capability`);
+  }
+});
+
 test("ferramenta desconhecida é recusada e auditada sem chamar o port de dados", async () => {
   const { result, audits, calls } = await turn({ call: { name: "apagar_tudo", args: {} } });
   assert.equal(result.toolTrace[0]?.status, "rejeitada");
@@ -224,7 +254,7 @@ test("operador não confirma lote de baixa", async () => {
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "papel_insuficiente");
@@ -242,7 +272,7 @@ test("lista documental incompleta falha sem parecer executada", async () => {
   });
   assert.equal(result.toolTrace[0]?.status, "falhou");
   assert.equal(result.proposals.length, 0);
-  assert.equal(audits.some((event) => event.eventType === "rubi.tool.executed"), false);
+  assert.equal(audits.some((event) => event.eventType === "rubi.tool.read"), false);
   assert.equal(audits.some((event) => event.eventType === "rubi.tool.failed" && event.result === "leitura_parcial"), true);
   assert.equal(calls.includes("createProposal"), false);
 });
@@ -275,7 +305,7 @@ test("confirmação de lista incompleta falha sem dizer que os dados mudaram", a
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "execucao_falhou");
@@ -308,7 +338,7 @@ test("confirmação recusa quando a impressão dos dados mudou", async () => {
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "dados_alterados");
@@ -339,11 +369,124 @@ test("segunda confirmação de proposta já executada não aplica de novo", asyn
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.idempotent, true);
   assert.equal(calls.includes("applySettlement"), false);
+});
+
+test("aprovação de proposta sem efeito externo não é reportada como execução", async () => {
+  const { port, calls } = fakePort();
+  const audits: RubiAuditRecord[] = [];
+  const result = await confirmRubiProposal({
+    proposal: {
+      id: "44444444-4444-4444-8444-444444444444",
+      organizationId: ORG,
+      toolName: "gerar_lista_cobranca_documentos",
+      capability: "gerar_lista_cobranca_documentos",
+      status: "pending",
+      args: { limit: 10 },
+      payload: { items: [{ recordId: RECORD }] },
+      inputFingerprint: "fp-lote",
+      payloadHash: hashPayload({ items: [{ recordId: RECORD }] }),
+      approvalRoles: ["owner", "admin", "operator"],
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      requestedBy: ORG,
+      executionResult: null
+    },
+    decision: "confirm",
+    session: { organizationId: ORG, userId: ORG, role: "owner" },
+    port,
+    audit: (event) => { audits.push(event); },
+    env: env(),
+    grant: grant(),
+    environment: "qa"
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.status, "approved");
+  assert.equal(calls.includes("applyDocuments"), true);
+  assert.equal(audits.some((event) => event.eventType === "rubi.tool.read"), false);
+});
+
+test("sessão sem organização verificada bloqueia tool calls sem tentar auditar", async () => {
+  const { port, calls } = fakePort();
+  const audits: RubiAuditRecord[] = [];
+  const result = await runRubiTurn({
+    prompt: "resuma os lançamentos",
+    context: undefined,
+    session: { organizationId: "", userId: "55555555-5555-4555-8555-555555555555", role: "viewer" },
+    grant: null,
+    env: env(),
+    provider: gemini(),
+    port,
+    audit: (event) => { audits.push(event); },
+    fetchImpl: geminiFetch([{ functionCall: { name: "resumo_pendencias_ciclo", args: { month: "2026-06" } } }]),
+    system: "teste"
+  });
+
+  assert.equal(result.toolTrace[0]?.status, "bloqueada");
+  assert.equal(result.mode, "llm");
+  assert.equal(audits.length, 0);
+  assert.equal(calls.some((name) => !["tokensUsedToday", "recordTokens"].includes(name)), false);
+});
+
+test("proposta de classificação aprovada sem aplicação não retorna sucesso idempotente", async () => {
+  const { port, calls } = fakePort();
+  const proposal: StoredProposal = {
+    id: "44444444-4444-4444-8444-444444444444",
+    organizationId: ORG,
+    toolName: "sugerir_classificacao_lancamentos",
+    capability: "sugerir_classificacao_lancamentos",
+    status: "approved",
+    args: { month: "2026-06" },
+    payload: { items: [{ recordId: RECORD }] },
+    inputFingerprint: "fp-1",
+    payloadHash: hashPayload({ items: [{ recordId: RECORD }] }),
+    approvalRoles: ["owner", "admin", "operator"],
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    requestedBy: ORG,
+    executionResult: { lifecycleState: "APPROVED", operationApplied: false }
+  };
+  const result = await confirmRubiProposal({
+    proposal,
+    decision: "confirm",
+    session: { organizationId: ORG, userId: ORG, role: "owner" },
+    port,
+    audit: () => undefined,
+    env: env(),
+    grant: grant(),
+    environment: "qa"
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.error, "proposta_aprovada_sem_aplicacao");
+  assert.equal(calls.includes("currentPreview"), false);
+  assert.equal(calls.includes("applyClassification"), false);
+});
+
+test("rota mantém conciliação selecionada no caminho local antes do motor de tools", () => {
+  const route = fs.readFileSync(path.join(ROOT, "app/api/rubi/assist/route.ts"), "utf8");
+  const selectedGuard = route.indexOf("if (requested.selectedReconciliation)");
+  const turnInvocation = route.indexOf("runRubiTurn({");
+  assert.ok(selectedGuard >= 0 && turnInvocation > selectedGuard);
+  assert.ok(route.slice(selectedGuard, turnInvocation).includes('executionEnabled: false'));
+  assert.ok(route.slice(selectedGuard, turnInvocation).includes('toolTrace: []'));
+});
+
+test("interface diferencia aprovação de execução", () => {
+  const channel = fs.readFileSync(path.join(ROOT, "app/components/ai/rubi-channel-drawer.tsx"), "utf8");
+  assert.ok(channel.includes('"pending" | "approved" | "executed" | "rejected"'));
+  assert.ok(channel.includes('data?.status === "approved" ? "approved" : "executed"'));
+  assert.ok(channel.includes("Aprovada · sem execução"));
+});
+
+test("migration restringe o guard à Rubi e registra rejeição na mesma transação", () => {
+  const migration = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261218050000_rubi_capability_governance_v02.sql"), "utf8");
+  const guard = migration.split("create or replace function public.rubi_validate_proposal_environment")[1]?.split("drop trigger if exists rubi_proposal_environment_guard")[0] ?? "";
+  assert.ok(guard.includes("new.agent_id is distinct from v_rubi_agent_id"));
+  const decline = migration.split("if p_decision = 'decline' then")[1]?.split("return jsonb_build_object('status', 'rejected'")[0] ?? "";
+  assert.ok(decline.includes("'rubi.tool.rejected'"));
+  assert.ok(decline.includes("insert into public.audit_events"));
 });
 
 test("auditoria redige chave e texto", async () => {
@@ -415,7 +558,7 @@ test("holding sem o e-mail autorizado não oferece ferramentas", async () => {
     context: context({ organizationSlug: "rsbuild", userEmail: "outra.pessoa@example.com" }),
     call: { name: "resumo_pendencias_ciclo", args: { month: "2026-06" } }
   });
-  assert.equal(result.toolTrace[0]?.status, "rejeitada");
+  assert.equal(result.toolTrace[0]?.status, "bloqueada");
   assert.equal(calls.includes("cycleSummary"), false);
 });
 
@@ -479,7 +622,7 @@ test("confirmação não aplica payload diferente do que a impressão revisou", 
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "dados_alterados");
@@ -518,7 +661,7 @@ test("confirmação aplica a prévia recalculada quando o hash coincide", async 
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, true);
   assert.deepEqual(applied, reviewed);
@@ -549,7 +692,7 @@ test("kill switch e grant suspenso impedem a confirmação", async () => {
     audit: () => undefined,
     env: env({ globalKillSwitch: true }),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(stopped.ok, false);
   if (!stopped.ok) assert.equal(stopped.error, "execucao_desligada");
@@ -561,7 +704,7 @@ test("kill switch e grant suspenso impedem a confirmação", async () => {
     audit: () => undefined,
     env: env({ globalKillSwitch: true }),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(declined.ok, true);
   assert.equal(calls.includes("applySettlement"), false);
