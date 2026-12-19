@@ -9,7 +9,7 @@ import { runRegisteredTool } from "./run-tool";
 import { parseToolInput } from "./schema";
 import { toolsVisibleForContext } from "./access";
 
-export type RubiAuditKind = "rubi.tool.requested" | "rubi.tool.rejected" | "rubi.tool.proposed" | "rubi.tool.confirmed" | "rubi.tool.executed" | "rubi.tool.failed";
+export type RubiAuditKind = "rubi.tool.requested" | "rubi.tool.rejected" | "rubi.tool.proposed" | "rubi.tool.confirmed" | "rubi.tool.approved" | "rubi.tool.executed" | "rubi.tool.failed";
 
 export interface RubiAuditRecord {
   organizationId: string;
