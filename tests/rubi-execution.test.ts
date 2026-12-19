@@ -31,7 +31,6 @@ function context(overrides: Partial<RubiWorkspaceContext> = {}): RubiWorkspaceCo
     organizationId: ORG,
     organizationSlug: "hub_acai",
     environment: "qa",
-    environment: "qa",
     companyName: "Hub",
     currentSection: "workspace",
     enabledModules: ALL_MODULES,
