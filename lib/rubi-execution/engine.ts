@@ -1,5 +1,6 @@
 import { buildLocalRubiAssistReply, type RubiWorkspaceContext } from "../rubi-context";
-import { findRubiTool, type RubiToolDefinition } from "./catalog";
+import type { RubiToolDefinition } from "./catalog";
+import { findRubiTool } from "./tool-registry";
 import { fingerprintParts, hashPayload, sha256 } from "./fingerprint";
 import { canConfirmRubiWrite, canProposeRubiWrite, evaluateOrgExecution, type RubiExecutionEnv, type RubiOrgGrant } from "./policy";
 import type { RubiExecutionPort, StoredProposal } from "./port";
@@ -9,7 +10,7 @@ import { runRegisteredTool } from "./run-tool";
 import { parseToolInput } from "./schema";
 import { toolsVisibleForContext } from "./access";
 
-export type RubiAuditKind = "rubi.tool.requested" | "rubi.tool.rejected" | "rubi.tool.proposed" | "rubi.tool.confirmed" | "rubi.tool.executed" | "rubi.tool.failed";
+export type RubiAuditKind = "rubi.tool.requested" | "rubi.tool.rejected" | "rubi.tool.confirmed" | "rubi.tool.read" | "rubi.tool.failed";
 
 export interface RubiAuditRecord {
   organizationId: string;
@@ -102,7 +103,7 @@ export async function runRubiTurn(input: {
     env: input.env,
     grant: input.grant,
     now,
-    organizationSlug: input.context?.organizationSlug
+    environment: input.context?.environment
   });
   const tools = gate.enabled ? toolsVisibleForContext(input.context, gate.capabilities) : [];
   const offerTools = gate.enabled && input.provider.supportsTools && tools.length > 0;
@@ -180,17 +181,15 @@ export async function runRubiTurn(input: {
       }
       reply = generated.text || reply;
       if (generated.calls.length && !offerTools) {
+        // A model can emit a tool call even when no verified workspace/grant is available.
+        // Never route that call through handleCall: it would attempt tenant audit with an
+        // empty organization id and could create misleading operational traces.
         for (const call of generated.calls) {
-          const handled = await handleCall({
-            call,
-            tools: [],
-            session: input.session,
-            port: input.port,
-            audit: input.audit,
-            now,
-            proposals
+          trace.push({
+            name: call.name,
+            status: "bloqueada",
+            summary: "Ferramenta bloqueada: não há autorização operacional verificada para esta sessão."
           });
-          trace.push(handled.trace);
         }
         break;
       }
@@ -238,7 +237,7 @@ export async function runRubiTurn(input: {
   }
 
   return {
-    mode: trace.length ? "tools" : "llm",
+    mode: trace.some((item) => item.status === "executada" || item.status === "proposta") ? "tools" : "llm",
     provider: input.provider.provider,
     model: input.provider.model,
     reply,
@@ -280,7 +279,7 @@ async function handleCall(input: {
   try {
     const result = await runRegisteredTool(tool.name, parsed.data, input.port);
     if (tool.risk === "read" || !result.preview) {
-      await emit(input, "rubi.tool.executed", tool.name, parsed.data, "leitura");
+      await emit(input, "rubi.tool.read", tool.name, parsed.data, "leitura");
       return { summary: result.summary, trace: { name: tool.name, status: "executada", summary: result.summary } };
     }
     if (!canProposeRubiWrite(input.session.role)) {
@@ -322,7 +321,6 @@ async function handleCall(input: {
       previewLines: previewLines(preview.preview),
       status: "pending"
     });
-    await emit(input, "rubi.tool.proposed", tool.name, parsed.data, created.id);
     return { summary: preview.summary, trace: { name: tool.name, status: "proposta", summary: preview.summary } };
   } catch (error) {
     const partial = error instanceof Error && error.message === "leitura_comprovantes_parcial";
@@ -342,7 +340,7 @@ export async function confirmRubiProposal(input: {
   audit: (event: RubiAuditRecord) => Promise<void> | void;
   env: RubiExecutionEnv;
   grant: RubiOrgGrant | null;
-  organizationSlug?: string | null;
+  environment?: "production" | "qa" | "sandbox" | null;
   now?: Date;
 }): Promise<{ ok: true; status: string; summary: string; idempotent: boolean } | { ok: false; error: string }> {
   const now = input.now ?? new Date();
@@ -359,9 +357,24 @@ export async function confirmRubiProposal(input: {
     await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "papel_insuficiente"));
     return { ok: false, error: "papel_insuficiente" };
   }
+  if (input.proposal.status === "approved") {
+    if (tool.name === "sugerir_classificacao_lancamentos") {
+      return { ok: false, error: "proposta_aprovada_sem_aplicacao" };
+    }
+    return {
+      ok: true,
+      status: "approved",
+      summary: "Esta proposta já foi aprovada; nenhum efeito externo foi confirmado.",
+      idempotent: true
+    };
+  }
   if (input.proposal.status === "executed") {
-    await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, "idempotente"));
-    return { ok: true, status: "executed", summary: "Esta proposta já foi executada.", idempotent: true };
+    return {
+      ok: true,
+      status: "executed",
+      summary: "Esta proposta já foi executada.",
+      idempotent: true
+    };
   }
   if (input.proposal.status !== "pending") {
     return { ok: false, error: "proposta_encerrada" };
@@ -375,7 +388,7 @@ export async function confirmRubiProposal(input: {
       env: input.env,
       grant: input.grant,
       now,
-      organizationSlug: input.organizationSlug
+      environment: input.environment
     });
     if (!gate.enabled || !gate.capabilities.includes(tool.capability)) {
       await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "execucao_desligada"));
@@ -391,7 +404,8 @@ export async function confirmRubiProposal(input: {
       result: { declined: true },
       actorId: input.session.userId
     });
-    await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "recusada"));
+    // The rejection event is written by complete_rubi_action_proposal in the same
+    // database transaction as the status change. Do not emit a second client event.
     return { ok: true, status: "rejected", summary: "Proposta recusada. Nada foi gravado.", idempotent: false };
   }
   let fresh: Awaited<ReturnType<RubiExecutionPort["currentPreview"]>>;
@@ -410,7 +424,6 @@ export async function confirmRubiProposal(input: {
   try {
     const applied = await applyConfirmed(tool.name, fresh, input.proposal, input.port);
     if (applied.completed) {
-      await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, "executada"));
       return { ok: true, status: "executed", summary: applied.summary, idempotent: false };
     }
     const completed = await input.port.completeProposal({
@@ -418,11 +431,15 @@ export async function confirmRubiProposal(input: {
       decision: "confirm",
       fingerprint: fresh.fingerprint,
       payloadHash: freshHash,
-      result: { summary: applied.summary, erpWrite: false },
+      result: { summary: applied.summary, erpWrite: false, lifecycleState: "APPROVED", operationApplied: false },
       actorId: input.session.userId
     });
-    await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, completed.idempotent ? "idempotente" : "executada"));
-    return { ok: true, status: completed.status, summary: applied.summary, idempotent: completed.idempotent };
+    return {
+      ok: true,
+      status: "approved",
+      summary: `${applied.summary} A proposta foi aprovada, mas nenhum efeito externo foi realizado.`,
+      idempotent: completed.idempotent
+    };
   } catch {
     await input.audit(eventOf(input.session, "rubi.tool.failed", tool.name, {}, "execucao_falhou"));
     return { ok: false, error: "execucao_falhou" };
