@@ -24,7 +24,7 @@ cross join (values
   ('e2222222-2222-4222-8222-222222222222'::uuid, 'internal'::text, array['sandbox']::text[]),
   ('e3333333-3333-4333-8333-333333333333'::uuid, 'contractual'::text, array['production']::text[]),
   ('e4444444-4444-4444-8444-444444444444'::uuid, 'contractual'::text, array['qa']::text[]),
-  ('e5555555-5555-4555-8555-555555555555'::uuid, 'internal'::text, '{}'::text[]),
+  ('e5555555-5555-4555-8555-555555555555'::uuid, 'internal'::text, null::text[]),
   ('e6666666-6666-4666-8666-666666666666'::uuid, 'internal'::text, array['production']::text[])
 ) as v(organization_id, access_mode, environments)
 where a.slug = 'rubi'
