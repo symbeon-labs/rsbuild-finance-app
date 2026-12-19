@@ -81,7 +81,7 @@ async function loadVerifiedContext(
     .eq("user_id", userId)
     .maybeSingle();
   if (membership.error || !membership.data) return null;
-  const relation = membership.data.organizations as unknown as { slug?: string; display_name?: string } | Array<{ slug?: string; display_name?: string }>;
+  const relation = membership.data.organizations as unknown as { slug?: string; display_name?: string; execution_environment?: string } | Array<{ slug?: string; display_name?: string; execution_environment?: string }>;
   const organization = Array.isArray(relation) ? relation[0] : relation;
   const licenses = await supabase
     .from("organization_capability_licenses")
@@ -119,7 +119,7 @@ function executionStatus(
 async function auditWithSession(supabase: RubiUserDb, event: RubiAuditRecord) {
   if (!RUBI_CLIENT_AUDIT_EVENTS.includes(event.eventType as typeof RUBI_CLIENT_AUDIT_EVENTS[number])) return;
   try {
-    await supabase.rpc("record_rubi_tool_audit", {
+    const result = await supabase.rpc("record_rubi_tool_audit", {
       p_organization_id: event.organizationId,
       p_event_type: event.eventType,
       p_tool_name: event.tool,
