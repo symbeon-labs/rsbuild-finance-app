@@ -83,7 +83,7 @@ As fontes oficiais dos tokens estão em `public/brand/tokens.json` e `app/global
 | **Informação / Neutro** | `#2F5F8A` / `#EAF1F8` | `#9ECAE8` / `rgba(158, 202, 232, 0.16)` | Escopo informacional, leitura, ambiente neutro |
 
 ### 3.4 Acento por Tenant & Contraste WCAG
-Definido em `ORGANIZATION_PRESETS` (`app/types/workspace.ts`) e `organization_branding`, ajustado dinamicamente por `deriveAccessibleAccent()` (`lib/color-contrast.ts`) para garantir **contraste mínimo de 4,5:1** tanto no `Sand` quanto no `Dark`:
+Definido em `ORGANIZATION_PRESETS` (`app/types/workspace.ts`) e `organization_branding`, ajustado dinamicamente por `deriveAccessibleAccent()` (`lib/color-contrast.ts`) para garantir **contraste mínimo de 4,5:1** no `Sand` e no `Dark` (**e `5,2:1` para o estado hover de botões com texto branco**):
 - **RSBUILD Holding (`rsbuild`):** `#B5583C` (hover `#9A4B33`, soft `#F9F3F1`)
 - **Mundo do Sabor (`mundo_sabor` / `mundo_sabor_qa`):** `#E56A2F` (hover `#C95420`, soft `#FFF1E9`)
 - **Hub Açaí (`hub_acai` / `hub_acai_qa`):** `#7C3AED` (hover `#6D28D9`, soft `#F5F3FF`)
@@ -172,8 +172,13 @@ H1 Título da Tela (1 linha curta opcional abaixo)
 - Sem feeds fictícios, sem contadores falsos, sem caixas explicativas longas abaixo do grid (conforme `docs/WORKSPACE_EXPERIENCE_V1.md`).
 
 ### Blueprint 3 — Torre de Controle & Holding
-- **Subtabs de decisão** (`Visão executiva`, `Fluxo 7/15/30/60d`, `Controladoria & Trilha`, `Integrações ERP`) logo abaixo do cabeçalho enxuto.
+- **Subtabs de decisão** (`Visão executiva`, `Fluxo de Caixa 7/15/30/60d`, `Controladoria & Trilha`, `Evidências & Integrações ERP`) logo abaixo do cabeçalho enxuto.
 - No **Cabeçalho Executivo**, manter no máximo **2 botões à direita** (`Equipe & Identidade` e ação principal/secundária); alertas e notas de metodologia ficam recolhidos em `?` ou nos cards da aba ativa.
+
+### Diretrizes do Shell Global (`Sidebar`, `Topbar` e Faixa de Contexto)
+- **Sidebar fixa:** superfície escura institucional (`#2B2C2E`) preservada para âncora visual; ícones seguem `<RsbuildIcon />` sem emojis.
+- **Botão `WORKSPACES` e controles na Topbar:** devem usar exclusivamente tokens adaptáveis ao tema ativo (`var(--ink)`, `var(--surface-raised)`, `var(--rs-icon-primary)`), sendo proibido fixar `--rsbuild-deep-brown` (`#614943`) com fundo translúcido claro que perde contraste no modo Dark.
+- **Faixa `.holding-context-band`:** não deve repetir `"Workspace operacional de {companyName}"` quando a Sidebar e o breadcrumb da Topbar já identificam o tenant; quando exibida para retorno rápido à Holding, deve limitar-se a um link/botão discreto de troca ou integrar-se ao seletor da Topbar.
 
 ---
 
@@ -188,7 +193,7 @@ Tons semânticos (`--rs-icon-*`): `primary`, `secondary`, `accent`, `muted`.
 
 ### 7.2 Rubi como Camada de Clareza Visual
 - A Rubi mantém presença discreta no canto inferior direito (`18 estados` OLED em `assistant-motion.css`), respeitando `prefers-reduced-motion`.
-- Quando uma tela ficar mais limpa após remoção de parágrafos explicativos, a dúvida do usuário é respondida pela skill correspondente na Rubi (`skill-reconciliation-audit`, `skill-reconciliation-match`, `skill-dre-review`, `skill-ofx-intake`, `skill-logistics-proof`, `skill-identity-audit`, `skill-torre-briefing`).
+- Quando uma tela ficar mais limpa após remoção de parágrafos explicativos, a dúvida do usuário é respondida pela skill correspondente na Rubi (`skill-reconciliation-match`, `skill-dre-review`, `skill-ofx-intake`, `skill-logistics-proof`, `skill-identity-audit`, `skill-torre-briefing`, além de `skill-reconciliation-audit` prevista na PR #258).
 - **Privacidade na UX:** ao inspecionar um movimento bancário específico na tela de conciliação, a explicação ocorre localmente (`local_context`), sem enviar descrição bancária, documento ou contraparte para LLM externo.
 
 ---
@@ -207,6 +212,6 @@ Antes de abrir ou aprovar qualquer PR que altere interface:
 
 ## 9. Plano de Aplicação Gradual (Pós-Brandbook)
 
-1. **Onda 1 — Despoluição de cabeçalhos e dobra inicial:** `Torre de controle`, `DRE gerencial`, `Conciliação bancária` e `Início do Workspace` (recolher `FinanceEvaluationGuide` em QA por padrão, transformar `dre-method-note` em `?`, retirar `PageHelpBanner` fixo onde a Rubi já cobre a tela).
+1. **Onda 1 — Despoluição de cabeçalhos, shell e dobra inicial:** `Topbar` / `.holding-context-band`, `Torre de controle`, `DRE gerencial`, `Conciliação bancária` e `Início do Workspace` (corrigir contraste Dark do botão `WORKSPACES`, evitar repetição do nome da empresa no topo, recolher `FinanceEvaluationGuide` em QA por padrão, transformar `dre-method-note` em `?`, retirar `PageHelpBanner` fixo onde a Rubi já cobre a tela).
 2. **Onda 2 — Padronização de ícones e estados:** remover emojis residuais em botões/presets usando `RsbuildIcon` e unificar pílulas por componente.
 3. **Onda 3 — Auditoria final Sand/Dark e 1366px:** validar todas as páginas em ambos os temas e registrar a conclusão na skill `rsbuild-ui-ux`.
