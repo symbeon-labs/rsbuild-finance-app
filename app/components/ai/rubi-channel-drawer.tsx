@@ -210,8 +210,10 @@ export function RubiChannelDrawer({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId, decision })
       });
-      const data = (await res.json().catch(() => null)) as { summary?: string; error?: string } | null;
-      const nextStatus = res.ok && decision === "confirm" ? "executed" : res.ok ? "rejected" : proposal.status;
+      const data = (await res.json().catch(() => null)) as { summary?: string; error?: string; status?: string } | null;
+      const nextStatus = res.ok && decision === "confirm"
+        ? data?.status === "approved" ? "approved" : "executed"
+        : res.ok ? "rejected" : proposal.status;
       const note = res.ok
         ? data?.summary || (decision === "confirm" ? "Proposta confirmada." : "Proposta recusada.")
         : data?.error === "dados_alterados"
