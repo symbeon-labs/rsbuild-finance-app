@@ -16,7 +16,7 @@ import { resolveStoredOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { OmieClientError } from "@/lib/omie/read-only-policy";
 import {
-  fetchCounterpartyNames,
+  fetchOmieEnrichment,
   fetchOpenOmieTitles,
   type OmieTitleSide,
   type SyncedTitleRow,
@@ -38,10 +38,10 @@ async function upsertSide(
 ) {
   const table = side === "payable" ? "payable_titles" : "receivable_titles";
   const payload = rows.map((row) => {
-    const { counterparty_code: _code, counterparty_name, ...rest } = row;
+    const { counterparty_code: _code, counterparty_name, counterparty_doc, installment, ...rest } = row;
     return side === "payable"
-      ? { ...rest, supplier_name: counterparty_name, currency: "BRL" }
-      : { ...rest, customer_name: counterparty_name };
+      ? { ...rest, supplier_name: counterparty_name, supplier_document: counterparty_doc, currency: "BRL" }
+      : { ...rest, customer_name: counterparty_name, customer_doc: counterparty_doc };
   });
 
   for (let i = 0; i < payload.length; i += 500) {
@@ -101,9 +101,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const names = await fetchCounterpartyNames(credentials);
-    const payables = await fetchOpenOmieTitles(credentials, organizationId, "payable", names);
-    const receivables = await fetchOpenOmieTitles(credentials, organizationId, "receivable", names);
+    const enrichment = await fetchOmieEnrichment(credentials);
+    const payables = await fetchOpenOmieTitles(credentials, organizationId, "payable", enrichment.counterpartyNames, undefined, enrichment);
+    const receivables = await fetchOpenOmieTitles(credentials, organizationId, "receivable", enrichment.counterpartyNames, undefined, enrichment);
     const admin = createAdminClient();
     const payableResult = await upsertSide(admin, organizationId, "payable", payables.rows, payables.complete);
     const receivableResult = await upsertSide(admin, organizationId, "receivable", receivables.rows, receivables.complete);
