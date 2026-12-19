@@ -421,6 +421,7 @@ test("sessão sem organização verificada bloqueia tool calls sem tentar audita
   });
 
   assert.equal(result.toolTrace[0]?.status, "bloqueada");
+  assert.equal(result.mode, "llm");
   assert.equal(audits.length, 0);
   assert.equal(calls.some((name) => !["tokensUsedToday", "recordTokens"].includes(name)), false);
 });
