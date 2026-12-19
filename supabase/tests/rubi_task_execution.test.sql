@@ -19,6 +19,7 @@ select is(
   0,
   'migration does not grant rubi to any organization'
 );
+select has_column('public', 'organizations', 'execution_environment', 'organizations carry a provisioned execution environment');
 select has_column('public', 'agent_action_proposals', 'idempotency_key', 'proposals keep an idempotency key');
 select has_column('public', 'agent_action_proposals', 'payload_hash', 'proposals keep a payload hash');
 select has_column('public', 'agent_action_proposals', 'expires_at', 'proposals expire');
@@ -110,10 +111,10 @@ values
   ('f1313131-1313-4313-8313-131313131313', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rubi-viewer@test.invalid', '', now(), now(), now())
 on conflict (id) do nothing;
 
-insert into public.organizations (id, legal_name, display_name, slug)
+insert into public.organizations (id, legal_name, display_name, slug, execution_environment)
 values
-  ('f3333333-3333-4333-8333-333333333333', 'Rubi Exec QA Ltda', 'Rubi Exec QA', 'rubi_exec_qa'),
-  ('f3434343-3434-4343-8343-343434343434', 'Rubi Sem Grant QA Ltda', 'Rubi Sem Grant', 'rubi_sem_grant_qa')
+  ('f3333333-3333-4333-8333-333333333333', 'Rubi Exec QA Ltda', 'Rubi Exec QA', 'rubi_exec_qa', 'qa'),
+  ('f3434343-3434-4343-8343-343434343434', 'Rubi Sem Grant QA Ltda', 'Rubi Sem Grant', 'rubi_sem_grant_qa', 'qa')
 on conflict (id) do nothing;
 
 insert into public.organization_memberships (organization_id, user_id, role)
