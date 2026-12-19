@@ -3,7 +3,7 @@
 -- alvo de ON CONFLICT via PostgREST; NULLs continuam distintos.
 drop index if exists public.payable_titles_org_dedup_uidx;
 drop index if exists public.payable_titles_org_dedup_key_uidx;
-create unique index if not exists payable_titles_org_dedup_key_uidx
+create unique index if not exists payable_titles_org_dedup_uidx
   on public.payable_titles (organization_id, deduplication_key);
 
 drop index if exists public.receivable_titles_org_dedup_key_uidx;
