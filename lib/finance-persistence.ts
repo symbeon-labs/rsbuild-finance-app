@@ -56,3 +56,80 @@ export function buildOfxDeduplicationIdentity(params: {
   const scope = [institution, branch, accountScope].join("|");
   return `ofx:${scope}:${params.sourceRecordId.trim()}:${params.date}:${params.amountMinor}:${params.direction}`;
 }
+
+export type TransactionIdentityResult =
+  | { status: "strong"; strategy: "native_id" | "provider_id"; identity: string; evidence: string[] }
+  | { status: "ambiguous"; strategy: "artifact_replay"; identity: string; reason: string; evidence: string[] };
+
+export type TransactionIdentityInput = {
+  sourceRecordId?: string | null;
+  sourceKind: "ofx" | "csv";
+  institutionCode?: string | null;
+  institutionName?: string | null;
+  branchId?: string | null;
+  accountNumber?: string | null;
+  accountScopeId?: string | null;
+  date: string;
+  amountMinor: number;
+  direction: string;
+  description: string;
+  /** File SHA-256 and row index are used only to make replay of the same artifact idempotent. */
+  artifactSha256: string;
+  rowIndex: number;
+};
+
+/**
+ * Canonical transaction identity v2.
+ * Native/provider identifiers are only trusted when scoped to a known institution
+ * and a concrete account. Rows without that evidence remain distinct across files:
+ * their artifact-replay key prevents duplicate processing of the same uploaded file
+ * without claiming that two semantically similar rows are the same transaction.
+ */
+export function buildCanonicalTransactionIdentity(input: TransactionIdentityInput): TransactionIdentityResult {
+  if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor < 0) {
+    throw new RangeError("Valor da movimentação inválido para identidade canônica.");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !input.description.trim()) {
+    throw new RangeError("Dados insuficientes para identidade da movimentação.");
+  }
+  if (!/^[a-f0-9]{64}$/i.test(input.artifactSha256) || !Number.isSafeInteger(input.rowIndex) || input.rowIndex < 0) {
+    throw new RangeError("Referência do artefato inválida.");
+  }
+
+  const rawCode = input.institutionCode?.trim() ?? "";
+  const institutionCode = /^\d+$/.test(rawCode)
+    ? rawCode.replace(/^0+(?=\d)/, "")
+    : rawCode.toUpperCase();
+  const institutionName = input.institutionName?.trim().normalize("NFKC").toLocaleLowerCase("pt-BR") ?? "";
+  const institution = institutionCode || institutionName;
+  const branch = input.branchId?.trim().replace(/[^a-zA-Z0-9]/g, "").toUpperCase() ?? "";
+  const accountNumber = input.accountNumber?.trim().replace(/[^a-zA-Z0-9]/g, "").toUpperCase() ?? "";
+  const accountScope = accountNumber || input.accountScopeId?.trim() || "";
+  const sourceRecordId = input.sourceRecordId?.trim() ?? "";
+
+  if (sourceRecordId && institution && accountScope) {
+    const strategy = input.sourceKind === "ofx" ? "native_id" : "provider_id";
+    const identity = [
+      "identity:v2", strategy, institution, branch, accountScope,
+      sourceRecordId.normalize("NFKC"), input.date, input.amountMinor, input.direction
+    ].join("|");
+    return {
+      status: "strong",
+      strategy,
+      identity,
+      evidence: [strategy === "native_id" ? "source_record_id" : "provider_record_id", "institution_scope", "account_scope"]
+    };
+  }
+
+  return {
+    status: "ambiguous",
+    strategy: "artifact_replay",
+    identity: `identity:v2:artifact:${input.artifactSha256.toLowerCase()}:${input.rowIndex}`,
+    reason: !sourceRecordId
+      ? "source_record_id_missing"
+      : !institution
+        ? "institution_scope_missing"
+        : "account_scope_missing",
+    evidence: ["artifact_sha256", "source_row_index"]
+  };
+}
