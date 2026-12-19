@@ -101,7 +101,7 @@ create or replace function public.create_rubi_action_proposal(
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $
+as $fn$
 declare
   v_actor uuid := auth.uid();
   v_role text;
@@ -378,8 +378,7 @@ grant execute on function public.record_rubi_tool_audit(uuid, text, text, jsonb)
 
   return v_id;
 end;
-$;
-
+$fn$;
 -- Enforce the same gate for proposals created through the RPC, including direct RPC callers.
 create or replace function public.rubi_validate_proposal_environment()
 returns trigger
