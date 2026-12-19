@@ -260,6 +260,100 @@ create trigger rubi_proposal_lifecycle_guard
 before update of status, execution_result on public.agent_action_proposals
 for each row execute function public.rubi_preserve_approval_state();
 
+-- Generic confirmation is approval only. Actual application has its own trusted RPC.
+create or replace function public.complete_rubi_action_proposal(
+  p_proposal_id uuid,
+  p_decision text,
+  p_expected_fingerprint text,
+  p_expected_payload_hash text,
+  p_result jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $fn$
+declare
+  v_actor uuid := auth.uid();
+  v_row public.agent_action_proposals%rowtype;
+  v_role text;
+begin
+  if v_actor is null then
+    raise exception 'unauthenticated' using errcode = '42501';
+  end if;
+  if p_decision not in ('confirm', 'decline') then
+    raise exception 'decisao_invalida' using errcode = '22023';
+  end if;
+
+  select * into v_row
+  from public.agent_action_proposals
+  where id = p_proposal_id
+  for update;
+  if not found then
+    raise exception 'proposta_inexistente' using errcode = 'P0002';
+  end if;
+
+  select m.role::text into v_role
+  from public.organization_memberships m
+  where m.organization_id = v_row.organization_id and m.user_id = v_actor;
+  if v_role is null and not public.is_platform_administrator() then
+    raise exception 'organization_access_denied' using errcode = '42501';
+  end if;
+  if v_row.capability = 'build_batch_settlement' and v_role = 'operator' then
+    raise exception 'insufficient_role' using errcode = '42501';
+  end if;
+
+  if p_decision = 'confirm' and v_row.status in ('approved', 'executed') then
+    return jsonb_build_object('status', v_row.status, 'idempotent', true);
+  end if;
+  if v_row.status <> 'pending' then
+    raise exception 'proposta_encerrada' using errcode = '22023';
+  end if;
+  if v_row.expires_at is not null and v_row.expires_at <= now() then
+    raise exception 'proposta_expirada' using errcode = '22023';
+  end if;
+  if v_role is not null
+     and not (v_role = any(coalesce(v_row.approval_roles, '{}'::text[])))
+     and not public.is_platform_administrator() then
+    raise exception 'insufficient_role' using errcode = '42501';
+  end if;
+
+  if p_decision = 'decline' then
+    update public.agent_action_proposals
+      set status = 'rejected',
+          decided_by = v_actor,
+          decided_at = now(),
+          decision_reason = 'recusada',
+          updated_at = now()
+      where id = v_row.id;
+    return jsonb_build_object('status', 'rejected', 'idempotent', false);
+  end if;
+
+  if p_expected_fingerprint is distinct from v_row.input_fingerprint
+     or p_expected_payload_hash is distinct from v_row.payload_hash then
+    raise exception 'fingerprint_mismatch' using errcode = '22023';
+  end if;
+
+  perform public.rubi_assert_active_grant(v_row.organization_id, coalesce(v_row.capability, ''));
+
+  update public.agent_action_proposals
+    set status = 'approved',
+        execution_result = coalesce(p_result, '{}'::jsonb)
+          || jsonb_build_object('lifecycleState', 'APPROVED', 'operationApplied', false),
+        decided_by = v_actor,
+        decided_at = now(),
+        updated_at = now()
+    where id = v_row.id;
+
+  insert into public.audit_events (
+    organization_id, actor_id, event_type, entity_type, entity_id, metadata, actor_kind, agent_id
+  ) values (
+    v_row.organization_id, v_actor, 'rubi.tool.approved', 'rubi_tool', coalesce(v_row.tool_name, v_row.action_type),
+    jsonb_build_object('proposalId', v_row.id, 'operationApplied', false), 'user', v_row.agent_id
+  );
+
+  return jsonb_build_object('status', 'approved', 'idempotent', false);
+end;
+$fn$;
 -- Complete audit lifecycle. Membership remains mandatory and metadata stays bounded.
 create or replace function public.record_rubi_tool_audit(
   p_organization_id uuid,
