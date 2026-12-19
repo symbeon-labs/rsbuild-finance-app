@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import type { RubiWorkspaceContext } from "../lib/rubi-context";
 import { RUBI_CAPABILITIES } from "../lib/rubi-execution/catalog";
+import { CAPABILITY_REGISTRY, findCapability } from "../lib/rubi-execution/capability-registry";
 import { confirmRubiProposal, runRubiTurn, type RubiAuditRecord } from "../lib/rubi-execution/engine";
 import { hashPayload } from "../lib/rubi-execution/fingerprint";
 import { acceptedUsageTokens, usageChunks, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
@@ -159,6 +160,11 @@ async function turn(input: {
   return { result, audits, bodies, calls: fake.calls };
 }
 
+test("Capability Registry possui chaves únicas e cobre o catálogo operacional", () => {
+  assert.equal(new Set(CAPABILITY_REGISTRY.map((item) => item.key)).size, CAPABILITY_REGISTRY.length);
+  for (const capability of RUBI_CAPABILITIES) assert.ok(findCapability(capability));
+});
+
 test("ferramenta desconhecida é recusada e auditada sem chamar o port de dados", async () => {
   const { result, audits, calls } = await turn({ call: { name: "apagar_tudo", args: {} } });
   assert.equal(result.toolTrace[0]?.status, "rejeitada");
@@ -272,7 +278,7 @@ test("confirmação de lista incompleta falha sem dizer que os dados mudaram", a
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "execucao_falhou");
@@ -305,7 +311,7 @@ test("confirmação recusa quando a impressão dos dados mudou", async () => {
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "dados_alterados");
@@ -336,7 +342,7 @@ test("segunda confirmação de proposta já executada não aplica de novo", asyn
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.idempotent, true);
@@ -476,7 +482,7 @@ test("confirmação não aplica payload diferente do que a impressão revisou", 
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "dados_alterados");
@@ -515,7 +521,7 @@ test("confirmação aplica a prévia recalculada quando o hash coincide", async 
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, true);
   assert.deepEqual(applied, reviewed);
@@ -546,7 +552,7 @@ test("kill switch e grant suspenso impedem a confirmação", async () => {
     audit: () => undefined,
     env: env({ globalKillSwitch: true }),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(stopped.ok, false);
   if (!stopped.ok) assert.equal(stopped.error, "execucao_desligada");
@@ -558,7 +564,7 @@ test("kill switch e grant suspenso impedem a confirmação", async () => {
     audit: () => undefined,
     env: env({ globalKillSwitch: true }),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(declined.ok, true);
   assert.equal(calls.includes("applySettlement"), false);
