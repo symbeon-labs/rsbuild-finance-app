@@ -121,7 +121,7 @@ export function FinanceEvaluationGuide({
     <section className="qa-evaluation-guide" aria-labelledby="qa-guide-title">
       <div className={`qa-guide-header${expanded ? " is-expanded" : " is-compact"}`}>
         <div className="qa-guide-heading">
-          <div className="qa-guide-kicker"><span className="qa-guide-kicker-dot" /> AMBIENTE QA · {item.title.toUpperCase()}</div>
+          <div className="qa-guide-kicker"><span className="qa-guide-kicker-dot" /> QA</div>
           {expanded && <>
             <h2 id="qa-guide-title">{item.title}</h2>
             <p>Registre evidências observáveis da operação comparando com os critérios abaixo.</p>
@@ -134,7 +134,7 @@ export function FinanceEvaluationGuide({
           </div>
           {expanded && latestSectionDate && <span className="qa-guide-last-activity">Último registro · {latestSectionDate}</span>}
           <button type="button" className="qa-guide-toggle" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} aria-controls="qa-guide-content">
-            <span>{expanded ? "Recolher" : "Abrir roteiro QA"}</span>
+            <span>{expanded ? "Recolher" : "Roteiro"}</span>
             <span className={`qa-guide-toggle-icon${expanded ? " is-open" : ""}`} aria-hidden="true">⌄</span>
           </button>
         </div>

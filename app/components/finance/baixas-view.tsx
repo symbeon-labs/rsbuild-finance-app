@@ -180,11 +180,7 @@ export function BaixasView({
 
       <div className="page-heading">
         <div>
-          <div className="eyebrow">INTEGRAÇÃO ERP · RECONCILIAÇÃO DE TÍTULOS</div>
           <h1>Títulos e baixas</h1>
-          <p>
-            Cruzamento automatizado entre títulos a receber e a pagar do ERP, extratos bancários (Itaú / Safra) e comprovantes de entrega (Canhotos).
-          </p>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
           {onLoadOperationalData && (
@@ -194,7 +190,7 @@ export function BaixasView({
               title="Carrega os títulos e extratos operacionais deste ambiente"
               style={{ fontWeight: 600 }}
             >
-              Carregar insumos operacionais
+              Insumos
             </button>
           )}
 
@@ -206,7 +202,7 @@ export function BaixasView({
                 disabled={isSyncingOmie}
                 title="Sincroniza títulos em aberto diretamente da API do Omie ERP"
               >
-                {isSyncingOmie ? "🔄 Sincronizando Omie..." : "🔄 Sincronizar API Omie"}
+                {isSyncingOmie ? "🔄 Sincronizando..." : "🔄 Omie"}
               </button>
             ) : (
               <button
@@ -217,7 +213,7 @@ export function BaixasView({
                 title="Sincronização direta com a API do Omie em desenvolvimento — aguardando validação em QA. Use 'Importar Títulos (.xlsx/.csv)'."
                 style={{ opacity: 0.72, cursor: "not-allowed" }}
               >
-                🔒 API Omie · Em desenvolvimento
+                🔒 Omie
               </button>
             )
           )}
@@ -228,7 +224,7 @@ export function BaixasView({
             title="Importa planilha de títulos do Omie ou ERP (.xlsx ou .csv) — suporta contas a receber e contas a pagar"
             style={{ fontWeight: 600 }}
           >
-            ＋ Importar Títulos (Receber/Pagar)
+            ＋ Importar
           </button>
         </div>
       </div>
@@ -236,7 +232,7 @@ export function BaixasView({
       {/* Grid de KPIs Executivos */}
       <section className="dashboard-grid">
         <Metric
-          label="Carteira Total (Receber & Pagar)"
+          label="Carteira"
           value={formatCurrency(summary.totalValue)}
           tone="neutral"
           detail={
@@ -247,31 +243,31 @@ export function BaixasView({
           icon="💼"
         />
         <Metric
-          label="Prontos para Baixa (Casados)"
+          label="Prontos"
           value={`${summary.readyCount} títulos`}
           tone="positive"
-          detail={`Total liquidável: ${formatCurrency(summary.readyValue)}`}
+          detail={formatCurrency(summary.readyValue)}
           icon="✓"
         />
         <Metric
-          label="Divergentes / Juros / Desconto"
+          label="Revisar"
           value={`${summary.divergentCount} títulos`}
           tone={summary.divergentCount > 0 ? "warning" : "neutral"}
-          detail="Requer validação de alçada de Diretoria"
+          detail="Validação da Diretoria"
           icon="!"
         />
         <Metric
-          label="Inadimplência / Em Atraso"
+          label="Em atraso"
           value={`${summary.overdueCount} títulos`}
           tone={summary.overdueCount > 0 ? "critical" : "neutral"}
-          detail={`Exposição vencida: ${formatCurrency(summary.overdueValue)}`}
+          detail={formatCurrency(summary.overdueValue)}
           icon="⏱"
         />
         <Metric
-          label="A Vencer (Projeção)"
+          label="A vencer"
           value={`${summary.futureCount} títulos`}
           tone="neutral"
-          detail={`A receber futuro: ${formatCurrency(summary.futureValue)}`}
+          detail={formatCurrency(summary.futureValue)}
           icon="📅"
         />
       </section>
@@ -280,13 +276,7 @@ export function BaixasView({
       <section className="panel" style={{ marginTop: "24px" }}>
         <div className="panel-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
           <div>
-            <h2>Painel de Baixa de Títulos</h2>
-            <p>
-              {matchStats.ready.length > 0
-                ? `${matchStats.ready.length} títulos casados com extratos bancários prontos para baixa.`
-                : "Importe extratos bancários e use a tela de Conciliação Bancária para casar títulos com movimentos."
-              }
-            </p>
+            <h2>Títulos</h2>
           </div>
 
           {matchStats.ready.length > 0 && (
@@ -302,7 +292,7 @@ export function BaixasView({
                 disabled={!hasSettlementAuth || settlingBatch}
                 title={!hasSettlementAuth ? "Ação restrita à Diretoria (Owner ou Admin)." : "Marcar títulos conciliados em aberto como baixados."}
               >
-                {settlingBatch ? "Baixando lote..." : `✓ Marcar ${matchStats.ready.length} como Baixados`}
+                {settlingBatch ? "Baixando..." : `✓ Baixar ${matchStats.ready.length}`}
               </button>
               <button
                 className="secondary-button"
@@ -310,13 +300,8 @@ export function BaixasView({
                 disabled={!hasSettlementAuth}
                 title={!hasSettlementAuth ? "Ação restrita à Diretoria (Owner ou Admin)." : "Exportar lote para importação no ERP Omie."}
               >
-                📥 Exportar Lote Omie (.csv)
+                📥 CSV Omie
               </button>
-            </div>
-          )}
-          {matchStats.ready.length === 0 && (
-            <div style={{ padding: "8px 12px", background: "var(--surface-muted, rgba(0,0,0,.04))", borderRadius: 6, fontSize: "12px", color: "var(--muted)" }}>
-              💡 <strong>Dica:</strong> Vá em <em>Conciliação bancária</em> para casar títulos com extratos. Títulos casados aparecerão aqui prontos para baixa.
             </div>
           )}
         </div>
@@ -324,10 +309,7 @@ export function BaixasView({
         {/* Filtros organizados por natureza e situação */}
         <div className="settlement-filter-panel" aria-label="Filtros de títulos">
           <div className="settlement-filter-group">
-            <div className="settlement-filter-heading">
-              <strong>Tipo</strong>
-              <span>Receber ou pagar</span>
-            </div>
+
             <div className="settlement-filter-options" role="group" aria-label="Filtrar por natureza">
               <button type="button" className={natureFilter === "todos" ? "tab-button active" : "tab-button"} aria-pressed={natureFilter === "todos"} onClick={() => setNatureFilter("todos")}>Todos ({titles.length})</button>
               <button type="button" className={natureFilter === "a_receber" ? "tab-button active" : "tab-button"} aria-pressed={natureFilter === "a_receber"} onClick={() => setNatureFilter("a_receber")}>📥 A Receber</button>
@@ -335,10 +317,7 @@ export function BaixasView({
             </div>
           </div>
           <div className="settlement-filter-group">
-            <div className="settlement-filter-heading">
-              <strong>Status</strong>
-              <span>Situação do título</span>
-            </div>
+
             <div className="settlement-filter-options" role="group" aria-label="Filtrar por situação">
               <button type="button" className={statusFilter === "todos" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "todos"} onClick={() => setStatusFilter("todos")}>Todas</button>
               <button type="button" className={statusFilter === "prontos" ? "tab-button active" : "tab-button"} aria-pressed={statusFilter === "prontos"} onClick={() => setStatusFilter("prontos")}>✓ Prontos</button>
@@ -348,11 +327,11 @@ export function BaixasView({
             </div>
           </div>
           <div className="settlement-search">
-            <input type="text" placeholder="Buscar NF, cliente, banco..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="search-input" />
+            <input type="text" placeholder="Buscar..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="search-input" />
             <label className="settlement-date-filter">
-              <span>Vencimento</span>
+              
               <input aria-label="Filtrar títulos por data de vencimento" type="date" value={selectedDueDate} onChange={(e) => setSelectedDueDate(e.target.value)} />
-              {selectedDueDate && <button type="button" className="text-button" onClick={() => setSelectedDueDate("")}>Limpar data</button>}
+              {selectedDueDate && <button type="button" className="text-button" onClick={() => setSelectedDueDate("")} aria-label="Limpar data">×</button>}
             </label>
             <span className="settlement-result-count" aria-live="polite">{filteredMatches.length} de {matches.length}</span>
           </div>
