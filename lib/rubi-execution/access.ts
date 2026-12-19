@@ -1,5 +1,5 @@
 import type { EnabledModulesConfig } from "../../app/types/workspace";
-import { resolveOrganizationEnvironment } from "../platform-authorization";
+import type { Environment } from "../platform-authorization";
 import type { RubiWorkspaceContext } from "../rubi-context";
 import { resolveContextualSkills } from "../rubi-context";
 import { RUBI_TOOLS, type RubiToolDefinition } from "./catalog";
@@ -12,14 +12,14 @@ export interface LicenseRow {
   expires_at: string | null;
 }
 
-export function modulesFromLicenses(slug: string, rows: LicenseRow[], now = new Date()): EnabledModulesConfig {
-  const environment = resolveOrganizationEnvironment(slug);
+export function modulesFromLicenses(environment: Environment | null, rows: LicenseRow[], now = new Date()): EnabledModulesConfig {
   const enabled = new Set<string>();
   for (const row of rows) {
     const expiry = row.expires_at ? Date.parse(row.expires_at) : null;
     const validUntil = expiry === null || (Number.isFinite(expiry) && expiry > now.getTime());
     const environments = row.entitled_environments ?? [];
     if (
+      environment !== null &&
       row.license_status === "granted" &&
       row.operational_status === "active" &&
       environments.includes(environment) &&
