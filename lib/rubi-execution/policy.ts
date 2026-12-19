@@ -23,6 +23,10 @@ export type ExecutionGate =
   | { enabled: false; capabilities: string[]; dailyTokenBudget: number; reason: string };
 
 const TRUE_VALUES = new Set(["1", "true", "on", "yes"]);
+export function parseExecutionEnvironment(value: unknown): Environment | null {
+  return value === "production" || value === "qa" || value === "sandbox" ? value : null;
+}
+
 export const RUBI_USAGE_TOKEN_MAX = 8192;
 export const RUBI_CLIENT_AUDIT_EVENTS = ["rubi.tool.requested", "rubi.tool.proposed", "rubi.tool.confirmed", "rubi.tool.executed", "rubi.tool.rejected", "rubi.tool.failed"] as const;
 
