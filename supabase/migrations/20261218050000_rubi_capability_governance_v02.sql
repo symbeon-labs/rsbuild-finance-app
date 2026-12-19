@@ -1,10 +1,11 @@
--- RUBI capability governance V0.2
--- Review in isolated Supabase before applying. No remote database is modified by this migration file.
+-- RUBI capability governance V0.2.
+-- Review and apply only through the isolated Supabase migration pipeline.
 
--- Workspace environment is provisioned data, not inferred by runtime slug heuristics.
 alter table public.organizations
   add column if not exists execution_environment text;
 
+-- One-time compatibility backfill for existing tenants. Runtime authorization
+-- reads this provisioned column and never infers environment from the slug.
 update public.organizations
 set execution_environment = case
   when slug ~* '_qa(_|$)' then 'qa'
@@ -16,7 +17,7 @@ alter table public.organizations
   alter column execution_environment set default 'production',
   alter column execution_environment set not null;
 
-do $$
+do $block$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -28,12 +29,12 @@ begin
       check (execution_environment in ('production', 'qa', 'sandbox'));
   end if;
 end;
-$$;
+$block$;
 
 comment on column public.organizations.execution_environment is
-  'Provisioned execution environment for workspace authorization: production, qa, or sandbox.';
+  'Provisioned execution environment: production, qa, or sandbox.';
 
--- Re-check the authoritative organization environment and require an explicit entitlement.
+-- Authoritative server-side gate shared by proposal confirmation and application RPCs.
 create or replace function public.rubi_assert_active_grant(
   p_organization_id uuid,
   p_capability text
@@ -41,7 +42,7 @@ create or replace function public.rubi_assert_active_grant(
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $$
+as $fn$
 declare
   v_environment text;
   v_status text;
@@ -62,8 +63,7 @@ begin
     into v_status, v_capabilities, v_expires, v_access_mode, v_environments
   from public.agent_organization_grants g
   join public.agents a on a.id = g.agent_id
-  where g.organization_id = p_organization_id
-    and a.slug = 'rubi';
+  where g.organization_id = p_organization_id and a.slug = 'rubi';
 
   if v_status is distinct from 'active' then
     raise exception 'sem_grant' using errcode = '42501';
@@ -81,9 +81,9 @@ begin
     raise exception 'producao_exige_contrato' using errcode = '42501';
   end if;
 end;
-$$;
+$fn$;
 
--- Proposal creation uses the provisioned organization environment, never the organization slug.
+-- Replaces the slug-based environment check in the original proposal RPC.
 create or replace function public.create_rubi_action_proposal(
   p_organization_id uuid,
   p_tool_name text,
@@ -123,7 +123,6 @@ begin
   select m.role::text into v_role
   from public.organization_memberships m
   where m.organization_id = p_organization_id and m.user_id = v_actor;
-
   if v_role is null or v_role not in ('owner', 'admin', 'operator') then
     raise exception 'insufficient_role' using errcode = '42501';
   end if;
@@ -143,7 +142,6 @@ begin
     into v_status, v_capabilities, v_expires, v_access_mode, v_environments
   from public.agent_organization_grants g
   where g.agent_id = v_agent and g.organization_id = p_organization_id;
-
   if v_status is distinct from 'active' then
     raise exception 'sem_grant' using errcode = '42501';
   end if;
@@ -163,170 +161,14 @@ begin
   if p_capability = 'build_batch_settlement' then
     v_roles := array['owner', 'admin']::text[];
   else
-    select coalesce(array_agg(role), '{}'::text[])
-      into v_roles
+    select coalesce(array_agg(role), '{}'::text[]) into v_roles
     from unnest(coalesce(p_approval_roles, '{}'::text[])) as role
     where role in ('owner', 'admin', 'operator');
   end if;
   if cardinality(v_roles) = 0 then
     raise exception 'insufficient_role' using errcode = '42501';
   end if;
-  if p_payload_hash !~ '^[a-f0-9]{64}
-create or replace function public.rubi_validate_proposal_environment()
-returns trigger
-language plpgsql
-security definer
-set search_path = pg_catalog, public
-as $$
-begin
-  perform public.rubi_assert_active_grant(new.organization_id, coalesce(new.capability, ''));
-  return new;
-end;
-$$;
-
-drop trigger if exists rubi_proposal_environment_guard on public.agent_action_proposals;
-create trigger rubi_proposal_environment_guard
-before insert on public.agent_action_proposals
-for each row execute function public.rubi_validate_proposal_environment();
-
--- "approved" is distinct from "executed": no external effect has been applied or confirmed.
-create or replace function public.rubi_preserve_approval_state()
-returns trigger
-language plpgsql
-set search_path = pg_catalog, public
-as $$
-begin
-  if new.status = 'executed'
-     and coalesce(new.execution_result->>'lifecycleState', '') = 'APPROVED'
-     and coalesce((new.execution_result->>'operationApplied')::boolean, false) = false then
-    new.status := 'approved';
-  end if;
-  return new;
-end;
-$$;
-
-drop trigger if exists rubi_proposal_lifecycle_guard on public.agent_action_proposals;
-create trigger rubi_proposal_lifecycle_guard
-before update of status, execution_result on public.agent_action_proposals
-for each row execute function public.rubi_preserve_approval_state();
-
--- Complete audit lifecycle. Membership remains mandatory and metadata stays bounded.
-create or replace function public.record_rubi_tool_audit(
-  p_organization_id uuid,
-  p_event_type text,
-  p_tool_name text,
-  p_metadata jsonb
-) returns void
-language plpgsql
-security definer
-set search_path = pg_catalog, public
-as $$
-declare
-  v_actor uuid := auth.uid();
-  v_agent uuid;
-begin
-  if v_actor is null then
-    raise exception 'unauthenticated' using errcode = '42501';
-  end if;
-  if p_event_type not in (
-    'rubi.tool.requested',
-    'rubi.tool.proposed',
-    'rubi.tool.confirmed',
-    'rubi.tool.approved',
-    'rubi.tool.executed',
-    'rubi.tool.rejected',
-    'rubi.tool.failed'
-  ) then
-    raise exception 'evento_invalido' using errcode = '22023';
-  end if;
-  if octet_length(coalesce(p_metadata, '{}'::jsonb)::text) > 4000 then
-    raise exception 'metadata_grande' using errcode = '22023';
-  end if;
-  if not exists (
-    select 1 from public.organization_memberships m
-    where m.organization_id = p_organization_id
-      and m.user_id = v_actor
-  ) then
-    raise exception 'organization_access_denied' using errcode = '42501';
-  end if;
-
-  select id into v_agent from public.agents where slug = 'rubi';
-  insert into public.audit_events (
-    organization_id, actor_id, event_type, entity_type, entity_id, metadata, actor_kind, agent_id
-  ) values (
-    p_organization_id, v_actor, p_event_type, 'rubi_tool',
-    left(coalesce(p_tool_name, 'rubi'), 120),
-    coalesce(p_metadata, '{}'::jsonb), 'user', v_agent
-  );
-end;
-$$;
-
--- Re-label the generic RPC completion event when the operation was only approved.
--- Re-label the generic RPC completion event when the operation was only approved.
-create or replace function public.rubi_normalize_approval_audit_event()
-returns trigger
-language plpgsql
-set search_path = pg_catalog, public
-as $fn$
-declare
-  v_proposal_id uuid;
-begin
-  if new.entity_type = 'rubi_tool' and new.event_type = 'rubi.tool.executed' then
-    begin
-      v_proposal_id := (new.metadata->>'proposalId')::uuid;
-    exception when invalid_text_representation then
-      return new;
-    end;
-    if exists (
-      select 1 from public.agent_action_proposals p
-      where p.id = v_proposal_id
-        and p.status = 'approved'
-        and coalesce(p.execution_result->>'lifecycleState', '') = 'APPROVED'
-    ) then
-      new.event_type := 'rubi.tool.approved';
-      new.metadata := coalesce(new.metadata, '{}'::jsonb)
-        || jsonb_build_object('lifecycleState', 'APPROVED', 'operationApplied', false);
-    end if;
-  end if;
-  return new;
-end;
-$fn$;
-
-drop trigger if exists rubi_audit_approval_semantics on public.audit_events;
-create trigger rubi_audit_approval_semantics
-before insert on public.audit_events
-for each row execute function public.rubi_normalize_approval_audit_event();
-revoke all on function public.rubi_validate_proposal_environment() from public, anon, authenticated;
-revoke all on function public.rubi_preserve_approval_state() from public, anon, authenticated;
-revoke all on function public.record_rubi_tool_audit(uuid, text, text, jsonb) from public, anon;
-grant execute on function public.record_rubi_tool_audit(uuid, text, text, jsonb) to authenticated;
- then
-    v_proposal_id := (new.metadata->>'proposalId')::uuid;
-    if exists (
-      select 1 from public.agent_action_proposals p
-      where p.id = v_proposal_id
-        and p.status = 'approved'
-        and coalesce(p.execution_result->>'lifecycleState', '') = 'APPROVED'
-    ) then
-      new.event_type := 'rubi.tool.confirmed';
-      new.metadata := coalesce(new.metadata, '{}'::jsonb)
-        || jsonb_build_object('lifecycleState', 'APPROVED', 'operationApplied', false);
-    end if;
-  end if;
-  return new;
-end;
-$;
-
-drop trigger if exists rubi_audit_approval_semantics on public.audit_events;
-create trigger rubi_audit_approval_semantics
-before insert on public.audit_events
-for each row execute function public.rubi_normalize_approval_audit_event();
-
-revoke all on function public.rubi_validate_proposal_environment() from public, anon, authenticated;
-revoke all on function public.rubi_preserve_approval_state() from public, anon, authenticated;
-revoke all on function public.record_rubi_tool_audit(uuid, text, text, jsonb) from public, anon;
-grant execute on function public.record_rubi_tool_audit(uuid, text, text, jsonb) to authenticated;
- then
+  if p_payload_hash !~ '^[a-f0-9]{64}$' then
     raise exception 'payload_hash_invalido' using errcode = '22023';
   end if;
 
@@ -375,34 +217,34 @@ grant execute on function public.record_rubi_tool_audit(uuid, text, text, jsonb)
     p_organization_id, v_actor, 'rubi.tool.proposed', 'rubi_tool', p_tool_name,
     jsonb_build_object('proposalId', v_id, 'capability', p_capability), 'user', v_agent
   );
-
   return v_id;
 end;
 $fn$;
--- Enforce the same gate for proposals created through the RPC, including direct RPC callers.
+
+-- Enforce the environment gate for direct proposal RPC callers as well.
 create or replace function public.rubi_validate_proposal_environment()
 returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $$
+as $fn$
 begin
   perform public.rubi_assert_active_grant(new.organization_id, coalesce(new.capability, ''));
   return new;
 end;
-$$;
+$fn$;
 
 drop trigger if exists rubi_proposal_environment_guard on public.agent_action_proposals;
 create trigger rubi_proposal_environment_guard
 before insert on public.agent_action_proposals
 for each row execute function public.rubi_validate_proposal_environment();
 
--- "approved" is distinct from "executed": no external effect has been applied or confirmed.
+-- An approval-only proposal must not be persisted as an executed business operation.
 create or replace function public.rubi_preserve_approval_state()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $$
+as $fn$
 begin
   if new.status = 'executed'
      and coalesce(new.execution_result->>'lifecycleState', '') = 'APPROVED'
@@ -411,7 +253,7 @@ begin
   end if;
   return new;
 end;
-$$;
+$fn$;
 
 drop trigger if exists rubi_proposal_lifecycle_guard on public.agent_action_proposals;
 create trigger rubi_proposal_lifecycle_guard
@@ -428,7 +270,7 @@ create or replace function public.record_rubi_tool_audit(
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $$
+as $fn$
 declare
   v_actor uuid := auth.uid();
   v_agent uuid;
@@ -436,10 +278,11 @@ begin
   if v_actor is null then
     raise exception 'unauthenticated' using errcode = '42501';
   end if;
-  if p_event_type not in (
+  if p_event_type is null or p_event_type not in (
     'rubi.tool.requested',
     'rubi.tool.proposed',
     'rubi.tool.confirmed',
+    'rubi.tool.approved',
     'rubi.tool.executed',
     'rubi.tool.rejected',
     'rubi.tool.failed'
@@ -451,8 +294,7 @@ begin
   end if;
   if not exists (
     select 1 from public.organization_memberships m
-    where m.organization_id = p_organization_id
-      and m.user_id = v_actor
+    where m.organization_id = p_organization_id and m.user_id = v_actor
   ) then
     raise exception 'organization_access_denied' using errcode = '42501';
   end if;
@@ -462,13 +304,51 @@ begin
     organization_id, actor_id, event_type, entity_type, entity_id, metadata, actor_kind, agent_id
   ) values (
     p_organization_id, v_actor, p_event_type, 'rubi_tool',
-    left(coalesce(p_tool_name, 'rubi'), 120),
-    coalesce(p_metadata, '{}'::jsonb), 'user', v_agent
+    left(coalesce(p_tool_name, 'rubi'), 120), coalesce(p_metadata, '{}'::jsonb), 'user', v_agent
   );
 end;
-$$;
+$fn$;
 
+-- The original completion RPC emits a generic executed event. Re-label it when the
+-- proposal row was converted to approved by the lifecycle trigger above.
+create or replace function public.rubi_normalize_approval_audit_event()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $fn$
+declare
+  v_proposal_id uuid;
+begin
+  if new.entity_type = 'rubi_tool' and new.event_type = 'rubi.tool.executed' then
+    begin
+      v_proposal_id := (new.metadata->>'proposalId')::uuid;
+    exception when invalid_text_representation then
+      return new;
+    end;
+    if exists (
+      select 1 from public.agent_action_proposals p
+      where p.id = v_proposal_id
+        and p.status = 'approved'
+        and coalesce(p.execution_result->>'lifecycleState', '') = 'APPROVED'
+    ) then
+      new.event_type := 'rubi.tool.approved';
+      new.metadata := coalesce(new.metadata, '{}'::jsonb)
+        || jsonb_build_object('lifecycleState', 'APPROVED', 'operationApplied', false);
+    end if;
+  end if;
+  return new;
+end;
+$fn$;
+
+drop trigger if exists rubi_audit_approval_semantics on public.audit_events;
+create trigger rubi_audit_approval_semantics
+before insert on public.audit_events
+for each row execute function public.rubi_normalize_approval_audit_event();
+
+revoke all on function public.rubi_assert_active_grant(uuid, text) from public, anon, authenticated;
 revoke all on function public.rubi_validate_proposal_environment() from public, anon, authenticated;
 revoke all on function public.rubi_preserve_approval_state() from public, anon, authenticated;
+revoke all on function public.rubi_normalize_approval_audit_event() from public, anon, authenticated;
 revoke all on function public.record_rubi_tool_audit(uuid, text, text, jsonb) from public, anon;
+grant execute on function public.create_rubi_action_proposal(uuid, text, text, text, text, jsonb, jsonb, text, text, text, text[], timestamptz) to authenticated;
 grant execute on function public.record_rubi_tool_audit(uuid, text, text, jsonb) to authenticated;
