@@ -431,7 +431,7 @@ test("proposta de classificação aprovada sem aplicação não retorna sucesso 
     id: "44444444-4444-4444-8444-444444444444",
     organizationId: ORG,
     toolName: "sugerir_classificacao_lancamentos",
-    capability: "suggest_transaction_classification",
+    capability: "sugerir_classificacao_lancamentos",
     status: "approved",
     args: { month: "2026-06" },
     payload: { items: [{ recordId: RECORD }] },
