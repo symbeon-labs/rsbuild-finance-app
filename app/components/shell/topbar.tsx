@@ -167,37 +167,24 @@ export function Topbar({
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: "9px",
-            minHeight: "38px",
-            padding: "0 13px",
-            marginLeft: "10px",
-            borderRadius: "9px",
-            border: "1px solid rgba(97, 73, 67, 0.18)",
-            background: "linear-gradient(135deg, rgba(97, 73, 67, 0.08) 0%, rgba(97, 73, 67, 0.12) 100%)",
-            color: "var(--rsbuild-deep-brown, #614943)",
+            gap: "8px",
+            minHeight: "36px",
+            padding: "0 12px",
+            marginLeft: "8px",
+            borderRadius: "8px",
+            border: "1px solid var(--line)",
+            background: "var(--surface-raised)",
+            color: "var(--ink)",
             cursor: "pointer",
             fontSize: "12px",
-            fontWeight: 750,
+            fontWeight: 700,
             letterSpacing: "0.02em",
-            transition: "all 160ms ease",
-            boxShadow: "0 1px 2px rgba(97, 73, 67, 0.10)"
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = "var(--rsbuild-deep-brown, #614943)";
-            e.currentTarget.style.background = "linear-gradient(135deg, rgba(97, 73, 67, 0.12) 0%, rgba(97, 73, 67, 0.16) 100%)";
-            e.currentTarget.style.transform = "translateY(-1px)";
-            e.currentTarget.style.boxShadow = "0 2px 4px rgba(97, 73, 67, 0.14)";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = "rgba(97, 73, 67, 0.18)";
-            e.currentTarget.style.background = "linear-gradient(135deg, rgba(97, 73, 67, 0.08) 0%, rgba(97, 73, 67, 0.12) 100%)";
-            e.currentTarget.style.transform = "translateY(0)";
-            e.currentTarget.style.boxShadow = "0 1px 2px rgba(97, 73, 67, 0.10)";
+            transition: "border-color 160ms ease, background 160ms ease"
           }}
         >
-          <RsbuildIcon name="integration" size={17} tone="primary" aria-hidden="true" />
+          <RsbuildIcon name="integration" size={16} tone="accent" aria-hidden="true" />
           <span>WORKSPACES</span>
-          <span aria-hidden="true" style={{ fontSize: "13px", lineHeight: 1 }}>⌄</span>
+          <span aria-hidden="true" style={{ fontSize: "12px", lineHeight: 1, color: "var(--muted)" }}>⌄</span>
         </button>
       </div>
     </header>

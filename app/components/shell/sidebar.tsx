@@ -50,20 +50,20 @@ export const MODULE_CONFIGS: {
   menuLabel: string;
 }[] = [
   {
-    id: "finance",
-    label: "Finanças",
-    shortLabel: "Finanças",
-    title: "Módulo Financeiro & Livro Caixa",
-    menuLabel: "MENU FINANCEIRO",
-    icon: "finance"
-  },
-  {
     id: "reconciliation",
     label: "Reconciliação",
     shortLabel: "Conciliação",
     title: "Conciliação e revisão de títulos",
     menuLabel: "CONCILIAÇÃO",
     icon: "reconciliation"
+  },
+  {
+    id: "finance",
+    label: "Finanças",
+    shortLabel: "Finanças",
+    title: "Módulo Financeiro & Livro Caixa",
+    menuLabel: "MENU FINANCEIRO",
+    icon: "finance"
   },
   {
     id: "logistics",

@@ -44,25 +44,28 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
 
   return (
     <section className="panel">
-      {/* Progresso e Stats no topo */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, padding: "12px", background: "var(--surface-muted, rgba(0,0,0,.04))", borderRadius: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      {/* Guia rápido em 1 linha */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12, padding: "10px 12px", background: "var(--surface-raised)", border: "1px solid var(--line)", borderRadius: 8 }}>
+        <div style={{ fontSize: "12.5px", color: "var(--ink)" }}>
+          <strong>1.</strong> Clique em <strong>Baixar agora</strong> nos itens prontos em verde · <strong>2.</strong> Toque na linha para revisar outros casos.
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ fontSize: "12px", color: "var(--muted)" }}>
             <strong>{totalItems}</strong> pendentes · <strong>{withSuggestions}</strong> com sugestão ({progress}%)
           </div>
-          <div style={{ width: 120, height: 6, background: "var(--border)", borderRadius: 3, overflow: "hidden" }}>
+          <div style={{ width: 96, height: 6, background: "var(--line)", borderRadius: 3, overflow: "hidden" }}>
             <div style={{ width: `${progress}%`, height: "100%", background: "var(--success)", borderRadius: 3 }} />
           </div>
+          {batchQueue.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setExpandedBankId(expandedBankId === "batch" ? null : "batch")}
+              style={{ fontSize: "12px", padding: "4px 8px", background: "var(--accent-soft)", border: "1px solid var(--accent-action)", borderRadius: 4, cursor: "pointer" }}
+            >
+              {expandedBankId === "batch" ? "▼ Ocultar fila" : "▶ Fila (" + batchQueue.length + ")"}
+            </button>
+          )}
         </div>
-        {batchQueue.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setExpandedBankId(expandedBankId === "batch" ? null : "batch")}
-            style={{ fontSize: "12px", padding: "4px 8px", background: "var(--accent-soft)", border: "1px solid var(--accent-action)", borderRadius: 4, cursor: "pointer" }}
-          >
-            {expandedBankId === "batch" ? "▼ Ocultar fila" : "▶ Fila de lote (" + batchQueue.length + ")"}
-          </button>
-        )}
       </div>
 
       {/* Batch Queue Colapsável */}
@@ -144,6 +147,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
             const candidates = suggestionsByBankId.get(record.id) ?? [];
             const titleCandidates = titleCandidatesByBankId?.get(record.id) ?? [];
             const hasMatch = candidates.length > 0 || titleCandidates.length > 0;
+            const quickTitle = titleCandidates.length === 1 ? titleCandidates[0] : null;
+            const canQuickSettle = Boolean(
+              quickTitle &&
+              onConfirmSingleTitleSettlement &&
+              canConfirmBankLinkedSettlement(role) &&
+              canUseTransactionalBankAllocation(quickTitle.title, record)
+            );
             const isSelected = selectedBankId === record.id;
             const isExpanded = expandedBankId === record.id;
 
@@ -157,27 +167,47 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                     setExpandedBankId(isSelected ? null : record.id);
                   }}
                   style={{
-                    padding: "10px 12px", border: isSelected ? "2px solid var(--accent-action)" : "1px solid var(--border)",
+                    padding: "10px 12px", border: isSelected ? "2px solid var(--accent-action)" : canQuickSettle ? "1px solid var(--success)" : "1px solid var(--border)",
                     borderRadius: 8, background: isSelected ? "var(--accent-soft)" : "var(--surface)", cursor: "pointer",
                     transition: "all 0.16s ease"
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
                         <span style={{ fontSize: "13px", fontWeight: 600 }}>{formatDatePtBr(record.date)}</span>
                         <span style={{ fontSize: "12px", color: "var(--muted)" }}>{record.bankName || record.source}</span>
                         {hasMatch && (
                           <span className="badge badge-green" style={{ fontSize: "11px", padding: "2px 6px" }}>
-                            {candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
+                            {quickTitle ? `Pronto · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
                           </span>
                         )}
                       </div>
                       <div style={{ fontSize: "12px", color: "var(--ink)" }}>{record.description}</div>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <strong style={{ fontSize: "14px", fontWeight: 700 }}>{formatCurrency(record.amount)}</strong>
-                      <span style={{ fontSize: "20px", color: "var(--muted)" }}>{isExpanded ? "▼" : "▶"}</span>
+                      {canQuickSettle && quickTitle && (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          style={{ fontSize: "12px", padding: "6px 12px" }}
+                          disabled={settlingTitleId === quickTitle.title.id}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (settlingTitleId) return;
+                            setSettlingTitleId(quickTitle.title.id);
+                            try {
+                              await onConfirmSingleTitleSettlement!(quickTitle.title.id, record.id);
+                            } finally {
+                              setSettlingTitleId(null);
+                            }
+                          }}
+                        >
+                          {settlingTitleId === quickTitle.title.id ? "Baixando..." : "✓ Baixar agora"}
+                        </button>
+                      )}
+                      <span style={{ fontSize: "16px", color: "var(--muted)" }}>{isExpanded ? "▼" : "▶"}</span>
                     </div>
                   </div>
                 </div>

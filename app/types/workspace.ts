@@ -244,7 +244,7 @@ export const ALL_NAV_ITEMS: NavItem[] = [
 
   // 5. Módulo de governança
   { id: "torre-controle", label: "Torre de controle", icon: "control-tower", module: "audit", group: "governanca" },
-  { id: "relatorios", label: "DRE gerencial", icon: "analytics", module: "audit", group: "governanca" },
+  { id: "relatorios", label: "Resultado de Caixa", icon: "analytics", module: "audit", group: "governanca" },
   { id: "acessos", label: "Equipe & Identidades", icon: "users", module: "audit", group: "governanca" },
   { id: "auditoria", label: "Trilha de auditoria", icon: "audit", module: "audit", group: "governanca" },
   { id: "agentes", label: "Agentes & IA", icon: "integration", module: "audit", group: "governanca" },

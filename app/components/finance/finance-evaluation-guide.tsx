@@ -121,21 +121,20 @@ export function FinanceEvaluationGuide({
     <section className="qa-evaluation-guide" aria-labelledby="qa-guide-title">
       <div className={`qa-guide-header${expanded ? " is-expanded" : " is-compact"}`}>
         <div className="qa-guide-heading">
-          <div className="qa-guide-kicker"><span className="qa-guide-kicker-dot" /> HOMOLOGAÇÃO · AMBIENTE QA</div>
-          <h2 id="qa-guide-title">{item.title}</h2>
+          <div className="qa-guide-kicker"><span className="qa-guide-kicker-dot" /> AMBIENTE QA · {item.title.toUpperCase()}</div>
           {expanded && <>
-            <p>Verifique o comportamento apresentado, compare com os critérios e registre evidências observáveis da operação.</p>
-            <div className="qa-guide-context"><span>ROTEIRO v0.2</span><span>REGISTRO AUDITÁVEL</span></div>
+            <h2 id="qa-guide-title">{item.title}</h2>
+            <p>Registre evidências observáveis da operação comparando com os critérios abaixo.</p>
           </>}
         </div>
         <div className="qa-guide-header-meta">
           <div className="qa-guide-count" aria-live="polite">
             <strong>{loading ? "…" : sectionEntries.length}</strong>
-            <span>{sectionEntries.length === 1 ? "avaliação registrada" : "avaliações registradas"}</span>
+            <span>{sectionEntries.length === 1 ? "avaliação" : "avaliações"}</span>
           </div>
-          {latestSectionDate && <span className="qa-guide-last-activity">Último registro · {latestSectionDate}</span>}
+          {expanded && latestSectionDate && <span className="qa-guide-last-activity">Último registro · {latestSectionDate}</span>}
           <button type="button" className="qa-guide-toggle" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} aria-controls="qa-guide-content">
-            <span>{expanded ? "Recolher" : "Abrir roteiro"}</span>
+            <span>{expanded ? "Recolher" : "Abrir roteiro QA"}</span>
             <span className={`qa-guide-toggle-icon${expanded ? " is-open" : ""}`} aria-hidden="true">⌄</span>
           </button>
         </div>
