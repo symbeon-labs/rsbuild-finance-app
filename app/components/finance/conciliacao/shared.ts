@@ -12,7 +12,22 @@ export interface TitleCandidateMatch {
   evidence?: string[];
 }
 
+export interface ReconciliationDecisionHistoryItem {
+  id: string;
+  financialRecordId: string;
+  erpMovementId: string | null;
+  erpEvidenceType?: import("@/lib/finance").OmieEvidenceType | null;
+  decisionType: "manual_match" | "unmatch" | "erp_match";
+  counterpartLabel: string | null;
+  justification: string | null;
+  actorId: string | null;
+  createdAt: string;
+  sequence: string;
+  erpMovement: OmieRecord | null;
+}
+
 export interface ConciliacaoViewProps {
+  organizationId?: string;
   bankRecords: FinancialRecord[];
   omieRecords: OmieRecord[];
   author: string;
@@ -21,7 +36,7 @@ export interface ConciliacaoViewProps {
   onImportOmieRecords?: (records: OmieRecord[]) => void;
   onImportOmieRecordsPersist?: (records: OmieRecord[]) => Promise<void>;
   onImportTitlesFile?: (file: File) => void;
-  onReconciliationDecision?: (recordId: string, decisionType: "manual_match" | "unmatch", counterpartLabel?: string, justification?: string) => Promise<void>;
+  onReconciliationDecision?: (recordId: string, decisionType: "manual_match" | "unmatch", counterpartLabel?: string, justification?: string, erpMovementId?: string, evidenceType?: import("@/lib/finance").OmieEvidenceType) => Promise<void>;
   initialSelectedBankIds?: string[];
   isLoadingBankRecords?: boolean;
   // Deep Integration de Títulos Omie (Receber & Pagar)

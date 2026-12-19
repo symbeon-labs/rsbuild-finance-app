@@ -162,8 +162,6 @@ const SECTION_META: Record<string, RubiSectionMeta> = {
   }
 };
 
-
-
 export function isHoldingWorkspace(ctx?: RubiWorkspaceContext): boolean {
   return ctx?.organizationSlug === "rsbuild";
 }

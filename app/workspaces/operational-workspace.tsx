@@ -277,6 +277,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           )}
           {section === "conciliacao" && (
             <ConciliacaoView
+              organizationId={organizationId}
               bankRecords={records}
               isLoadingBankRecords={isLoadingRecords}
               omieRecords={omieRecords}

@@ -62,6 +62,17 @@ export const RUBI_TOOL_REGISTRY: RubiToolDefinition[] = [
     status: "implementada"
   },
   {
+    name: "diagnosticar_conciliacao_bancaria",
+    skillId: "skill-reconciliation-audit",
+    capability: "reconcile_bank_statement",
+    risk: "read",
+    description: "Audita títulos em aberto, saldo disponível dos extratos após alocações, sugestões de conciliação (exatas, agrupadas, parciais, ambíguas e prováveis) e transferências entre contas, devolvendo apenas contagens.",
+    schema: { type: "object", properties: { month: monthField }, required: ["month"], additionalProperties: false },
+    approvalRoles: [],
+    blocksOperator: false,
+    status: "implementada"
+  },
+  {
     name: "explicar_match_conciliacao",
     skillId: "skill-reconciliation-match",
     capability: "reconcile_bank_statement",

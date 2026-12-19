@@ -157,7 +157,7 @@ from public.agents a
 where a.slug = 'rubi';
 
 select lives_ok(
-  $insert into public.agent_action_proposals (
+  $$insert into public.agent_action_proposals (
       id, agent_id, organization_id, action_type, title, summary, payload, status,
     tool_name, capability, approval_roles, idempotency_key, payload_hash,
     input_fingerprint, preview, expires_at, requested_by
@@ -181,7 +181,7 @@ select lives_ok(
       now() + interval '1 day',
       'f1111111-1111-4111-8111-111111111111'
     from public.agents a
-    where a.slug = 'rs-guardiao'$,
+    where a.slug = 'rs-guardiao'$$,
   'proposal inserts for rs-guardiao do not require a Rubi grant'
 );
 

@@ -15,10 +15,7 @@ insert into public.organization_memberships (organization_id,user_id,role)
 values ('88888888-8888-4888-8888-888888888888','77777777-7777-4777-8777-777777777777','operator')
 on conflict do nothing;
 
-set local role service_role;
-select set_config('request.jwt.claim.role','service_role',true);
-select set_config('request.jwt.claim.sub','77777777-7777-4777-8777-777777777777',true);
-
+-- Seed as the migration owner; service_role is intentionally denied direct INSERT.
 insert into public.financial_records (
   id, organization_id, transaction_date, description, amount_minor, currency, direction, category, status, created_by
 ) values (
@@ -26,6 +23,11 @@ insert into public.financial_records (
   '2026-11-18','Audit test record',12500,'BRL','entrada','Recebimentos','pendente',
   '77777777-7777-4777-8777-777777777777'
 );
+
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+select set_config('request.jwt.claim.sub','77777777-7777-4777-8777-777777777777',true);
+
 update public.financial_records set status='conciliado', updated_at=now()
 where id='99999999-9999-4999-8999-999999999991';
 

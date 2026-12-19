@@ -224,3 +224,22 @@ test("Client project access read model hides platform identity and fails closed 
   assert.ok(source.includes("members: visibleMembers"));
   assert.ok(source.includes("project_access_unavailable"));
 });
+
+test("Conciliation audit skill is prioritized on conciliacao screen and gated by reconciliation module", () => {
+  const onConciliacao = resolveContextualSkills({
+    organizationSlug: "mundo_sabor_qa",
+    companyName: "Mundo do Sabor QA",
+    currentSection: "conciliacao",
+    enabledModules: { finance: true, reconciliation: true, logistics: false, audit: true }
+  });
+  assert.equal(onConciliacao[0]?.id, "skill-reconciliation-audit");
+  assert.equal(onConciliacao[0]?.targetSection, "conciliacao");
+
+  const disabled = resolveContextualSkills({
+    organizationSlug: "mundo_sabor_qa",
+    companyName: "Mundo do Sabor QA",
+    currentSection: "conciliacao",
+    enabledModules: { finance: true, reconciliation: false, logistics: false, audit: true }
+  });
+  assert.equal(disabled.some((skill) => skill.id === "skill-reconciliation-audit"), false);
+});
