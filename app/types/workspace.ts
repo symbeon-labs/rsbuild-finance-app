@@ -226,14 +226,15 @@ export const ALL_NAV_ITEMS: NavItem[] = [
 
   // 1. Módulo Financeiro
   { id: "movimentacoes", label: "Lançamentos", icon: "finance", module: "finance" },
-  { id: "operacoes-lote", label: "Operações em lote", icon: "matching", module: "finance" },
-  { id: "importacoes", label: "Importações", icon: "import", module: "finance" },
-  { id: "ciclo-mensal", label: "Ciclo Mensal", icon: "import", module: "finance" },
-  { id: "integracao-omie", label: "Integração Omie", icon: "integration", module: "finance" },
 
   // 2. Módulo Reconciliação ERP (Independente)
+  // Ordem do processo: títulos (Omie) → extrato (importação) → conciliação → baixas → lote → fechamento
+  { id: "integracao-omie", label: "Integração Omie", icon: "integration", module: "reconciliation" },
+  { id: "importacoes", label: "Importações", icon: "import", module: "reconciliation" },
   { id: "conciliacao", label: "Conciliação bancária", icon: "reconciliation", module: "reconciliation" },
   { id: "baixas", label: "Títulos e baixas", icon: "matching", module: "reconciliation" },
+  { id: "operacoes-lote", label: "Operações em lote", icon: "matching", module: "reconciliation" },
+  { id: "ciclo-mensal", label: "Ciclo Mensal", icon: "import", module: "reconciliation" },
 
   // 3. Módulo Logística & Expedição
   { id: "pedidos-ha", label: "Pedidos", icon: "integration", module: "logistics" },
@@ -244,7 +245,7 @@ export const ALL_NAV_ITEMS: NavItem[] = [
 
   // 5. Módulo de governança
   { id: "torre-controle", label: "Torre de controle", icon: "control-tower", module: "audit", group: "governanca" },
-  { id: "relatorios", label: "DRE gerencial", icon: "analytics", module: "audit", group: "governanca" },
+  { id: "relatorios", label: "Resultado de Caixa", icon: "analytics", module: "audit", group: "governanca" },
   { id: "acessos", label: "Equipe & Identidades", icon: "users", module: "audit", group: "governanca" },
   { id: "auditoria", label: "Trilha de auditoria", icon: "audit", module: "audit", group: "governanca" },
   { id: "agentes", label: "Agentes & IA", icon: "integration", module: "audit", group: "governanca" },

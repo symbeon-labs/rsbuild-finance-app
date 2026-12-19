@@ -49,7 +49,8 @@ function scoreMovement(title: FinancialTitle, movement: BankMovement): number {
 }
 
 export function suggestBankTitleMatches(
-  titles: FinancialTitle[], movements: BankMovement[]
+  titles: FinancialTitle[], movements: BankMovement[],
+  options: { allowValueDateProbable?: boolean } = {}
 ): BankTitleSuggestion[] {
   const available = new Map(movements.filter(m => m.availableMinor > 0).map(m => [m.id, m]));
   const suggestions: BankTitleSuggestion[] = [];
@@ -116,6 +117,34 @@ export function suggestBankTitleMatches(
         remainingAfterMinor: Math.max(0, title.remainingMinor - ranked[0].movement.availableMinor),
         reasons: ["Correspondência aproximada por contraparte, valor e data; requer conferência"] });
       // Probable suggestions do not reserve the movement.
+    }
+  }
+  if (options.allowValueDateProbable) {
+    // Extratos reais trazem descrições genéricas (cartão, tarifa, DDA) sem
+    // contraparte nem documento. Quando valor exato + direção + janela de
+    // 14 dias apontam para um único movimento e um único título, a sugestão
+    // é provável e exige revisão humana; nunca baixa automática.
+    const suggestedTitleIds = new Set(suggestions.map(s => s.titleId));
+    for (const title of orderedTitles) {
+      if (suggestedTitleIds.has(title.id)) continue;
+      const candidates = [...available.values()].filter(m =>
+        m.direction === expectedDirection(title) &&
+        m.availableMinor === title.remainingMinor &&
+        daysBetween(title.dueDate, m.transactionDate) <= 14);
+      if (candidates.length !== 1) continue;
+      const movement = candidates[0];
+      const competingTitles = orderedTitles.filter(other =>
+        other.id !== title.id && !suggestedTitleIds.has(other.id) &&
+        expectedDirection(other) === movement.direction &&
+        other.remainingMinor === movement.availableMinor &&
+        daysBetween(other.dueDate, movement.transactionDate) <= 14);
+      if (competingTitles.length) continue;
+      suggestions.push({ titleId: title.id, direction: title.direction, status: "probable",
+        confidence: 0.45, movementIds: [movement.id],
+        matchedMinor: title.remainingMinor, remainingAfterMinor: 0,
+        reasons: ["Valor exato e data dentro de 14 dias", "Descrição do extrato sem contraparte identificável; requer conferência"] });
+      available.delete(movement.id);
+      suggestedTitleIds.add(title.id);
     }
   }
   return suggestions.sort((a, b) => b.confidence - a.confidence);

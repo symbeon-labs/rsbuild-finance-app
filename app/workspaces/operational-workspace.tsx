@@ -136,11 +136,8 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           onOpenConfig={() => setIsConfigOpen(true)}
           onOpenTour={() => setIsTourOpen(true)}
         />
-        <div className="holding-context-band">
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--muted)" }}>
-            <span>Workspace operacional de <strong style={{ color: "var(--ink)" }}>{companyName}</strong></span>
-          </div>
-          {holdingOrganizationId ? (
+        {holdingOrganizationId ? (
+          <div className="holding-context-band" style={{ justifyContent: "flex-end" }}>
             <button
               type="button"
               className="text-button"
@@ -151,8 +148,8 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
             >
               Voltar à Central de Controle RSBUILD
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
         <div className="content">
           {!modulesResolved ? <div className="inline-note" role="status">Validando as permissões dos módulos deste ambiente...</div> : <>
           {section === "workspace" ? (
@@ -220,7 +217,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {section === "auditoria" && (
             <AuditTrailView organizationId={organizationId} organizationName={companyName} />
           )}
-          {section === "operacoes-lote" && enabledModules.finance && (
+          {section === "operacoes-lote" && enabledModules.reconciliation && (
             <OperacoesLoteView
               records={filteredRecords}
               ledgerRecords={records}
