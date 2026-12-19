@@ -28,7 +28,7 @@ export function parseExecutionEnvironment(value: unknown): Environment | null {
 }
 
 export const RUBI_USAGE_TOKEN_MAX = 8192;
-export const RUBI_CLIENT_AUDIT_EVENTS = ["rubi.tool.requested", "rubi.tool.proposed", "rubi.tool.confirmed", "rubi.tool.rejected", "rubi.tool.failed"] as const;
+export const RUBI_CLIENT_AUDIT_EVENTS = ["rubi.tool.requested", "rubi.tool.proposed", "rubi.tool.confirmed", "rubi.tool.read", "rubi.tool.rejected", "rubi.tool.failed"] as const;
 
 export function acceptedUsageTokens(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > RUBI_USAGE_TOKEN_MAX) return 0;
