@@ -359,8 +359,6 @@ export async function confirmRubiProposal(input: {
     return { ok: false, error: "papel_insuficiente" };
   }
   if (input.proposal.status === "executed" || input.proposal.status === "approved") {
-    if (input.proposal.status === "executed") {
-    }
     return {
       ok: true,
       status: input.proposal.status,
