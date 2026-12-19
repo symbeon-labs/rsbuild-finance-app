@@ -6,7 +6,10 @@ A plataforma **RSBUILD OS** é o sistema nervoso executivo de governança, audit
 **Regra Fundamental de Maestria Visual:**
 > *"Nenhuma página, modal, aba ou componente interno do RSBUILD OS pode parecer um rascunho ou protótipo funcional não estilizado. Toda e qualquer tela deve manter exatamente o mesmo nível de acabamento, elegância e autoridade visual da página inicial e da área de comando executivo."*
 
-Esta skill é a **fonte da verdade viva** do Design System RSBUILD, evoluída continuamente pela Liderança Técnica (João) para garantir consistência estética, usabilidade sem fricção e distinção de produto de alto valor agregado.
+Esta skill é a **fonte operacional** do Design System RSBUILD, sincronizada com o documento canônico [docs/BRANDBOOK_UI_UX_RSBUILD_OS.md](../BRANDBOOK_UI_UX_RSBUILD_OS.md), garantindo consistência estética, baixa poluição textual, usabilidade sem fricção e distinção clara entre **Governança RSBUILD**, **Workspaces Operacionais** e **Ambientes QA**.
+
+**Regra de Ouro de Ergonomia Textual:**
+> *"Dado e ação na tela; metodologia e explicação na Rubi (ou em popover `?` sob demanda)."*
 
 ---
 
@@ -25,10 +28,11 @@ Esta skill é a **fonte da verdade viva** do Design System RSBUILD, evoluída co
 | :--- | :--- | :--- | :--- |
 | `--bg` | `#F8F6F2` | `#141517` | Fundo geral da página e shell |
 | `--surface` | `#FFFFFF` | `#1E2024` | Painéis, cards, modais e containers |
-| `--surface-raised`| `#FDFCFA` | `#26292E` | Caixas internas, subcards e áreas de métrica |
-| `--ink` / `--foreground` | `#2B2C2E` / `#1F2937` | `#FFFFFF` | Textos principais, títulos e números |
-| `--muted` / `--rsbuild-muted` | `#7E7873` | `#A8A298` | Subtítulos, labels secundárias e timestamps |
-| `--line` / `--rsbuild-border` | `#E5E1D8` | `#2E3036` | Bordas e divisores estruturais |
+| `--surface-raised`| `#FFFFFF` | `#26292E` | Caixas internas, subcards e áreas de métrica |
+| `--surface-hover` | `#F3EFE8` | `#26292E` | Hover de linhas de tabela e itens clicáveis |
+| `--ink` / `--foreground` | `#2B2C2E` | `#FFFFFF` | Textos principais, títulos e números |
+| `--muted` / `--rsbuild-muted` | `#6B655F` | `#C4BDB3` | Subtítulos, labels secundárias e timestamps |
+| `--line` / `--rsbuild-border` | `#E5E1D8` | `#3C4048` | Bordas e divisores estruturais |
 | `--shadow` | `0 8px 30px rgba(43,44,46,0.04)` | `0 8px 32px rgba(0,0,0,0.5)` | Sombreamento de cards e menus flutuantes |
 
 > [!CAUTION]
@@ -84,19 +88,33 @@ Esta skill é a **fonte da verdade viva** do Design System RSBUILD, evoluída co
 
 ---
 
-## 5. Checklist de Auditoria de UI/UX (Antes de Todo Deploy)
+## 5. Orçamento de Texto (*Copy Budget*) & Ambientes
 
-Toda nova página ou componente alterado deve ser submetido ao checklist:
-1. [ ] **Verificação de Tema Duplo:** O componente foi testado alternando para Sand e para Dark? O texto ficou visível e nítido em ambos?
-2. [ ] **Zero Unstyled Chrome:** Há algum `<input type="file">`, `<input type="range">`, `<select>` ou scrollbar cru do navegador sem estilo aplicado?
-3. [ ] **Feedback de Ação:** O botão exibe estado de loading (`busy`), desabilitado quando inválido e feedback de sucesso/erro claro em caso de resposta de API?
-4. [ ] **Hierarquia Visual:** O título principal, subtítulo explicativo e tags de papel estão harmonizados com a identidade da marca?
-5. [ ] **Responsividade:** O container se ajusta confortavelmente em telas de 1920px (Desktop), 1366px (Notebook) e menores sem quebras ou rolagem horizontal involuntária?
+- **Cabeçalho (`.page-heading`):** máximo `1 eyebrow` (≤ 32 chars) + `H1` (≤ 4 palavras) + `1 frase` (≤ 95 chars). Sem pill duplicada ao lado do eyebrow.
+- **Primeira dobra:** zero banners didáticos empilhados antes de KPIs ou tabelas. Listas numeradas (`PageHelpBanner`) e notas metodológicas longas devem ir para a **Rubi** ou popover `?`.
+- **Diferenciação dos 3 ambientes:**
+  - **Governança RSBUILD (`rsbuild`):** paleta institucional pura; acento de cliente apenas em friso de portfólio.
+  - **Operacional (`mundo_sabor`, `hub_acai`):** neutro RSBUILD + acento do tenant (WCAG ≥ 4,5:1 via `deriveAccessibleAccent`), zero jargão de engenharia.
+  - **QA (`*_qa`):** paridade total de layout com produção, 1 marcador único de QA e roteiro de avaliação (`FinanceEvaluationGuide`) recolhido por padrão.
+- **Ícones:** usar `<RsbuildIcon />` (`app/components/rsbuild-icons`), nunca emojis como ícone de UI.
 
 ---
 
-## 6. Procedimento de Aperfeiçoamento Contínuo
+## 6. Checklist de Auditoria de UI/UX (Antes de Todo Deploy)
+
+Toda nova página ou componente alterado deve ser submetido ao checklist:
+1. [ ] **Copy Budget:** A tela vai direto para os dados/ação sem banners ou textos repetitivos acima da dobra?
+2. [ ] **Verificação de Tema Duplo:** O componente foi testado alternando para Sand e para Dark? O texto ficou visível e nítido em ambos?
+3. [ ] **Zero Unstyled Chrome:** Há algum `<input type="file">`, `<input type="range">`, `<select>` ou scrollbar cru do navegador sem estilo aplicado?
+4. [ ] **Iconografia Oficial:** Emojis foram substituídos por `<RsbuildIcon />`?
+5. [ ] **Feedback de Ação:** O botão exibe estado de loading (`busy`), desabilitado quando inválido e feedback de sucesso/erro claro em caso de resposta de API?
+6. [ ] **Hierarquia Visual & Ambiente:** O título principal, subtítulo objetivo e o marcador do ambiente (`Holding`, `Produção`, `QA`) seguem `docs/BRANDBOOK_UI_UX_RSBUILD_OS.md`?
+7. [ ] **Responsividade:** O container se ajusta confortavelmente em telas de 1920px (Desktop), 1366px (Notebook) e menores sem quebras ou rolagem horizontal involuntária?
+
+---
+
+## 7. Procedimento de Aperfeiçoamento Contínuo
 Sempre que um novo componente ou refinamento visual for criado:
-1. Registre o novo padrão em `app/globals.css`.
-2. Adicione a especificação e o caso de uso neste documento (`rsbuild-ui-ux`).
+1. Registre o novo padrão em `app/globals.css` e no Brandbook (`docs/BRANDBOOK_UI_UX_RSBUILD_OS.md`).
+2. Atualize esta especificação (`docs/skills/rsbuild-ui-ux.md`) e a skill global `rsbuild-ui-ux`.
 3. Mantenha os testes automatizados (`npm test`) e o typecheck (`tsc --noEmit`) 100% íntegros.
