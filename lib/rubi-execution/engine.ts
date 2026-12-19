@@ -237,7 +237,7 @@ export async function runRubiTurn(input: {
   }
 
   return {
-    mode: trace.length ? "tools" : "llm",
+    mode: trace.some((item) => item.status === "executada" || item.status === "proposta") ? "tools" : "llm",
     provider: input.provider.provider,
     model: input.provider.model,
     reply,
