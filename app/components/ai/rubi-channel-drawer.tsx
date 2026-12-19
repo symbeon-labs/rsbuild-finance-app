@@ -495,7 +495,11 @@ export function RubiChannelDrawer({
                       </div>
                     ) : (
                       <span style={{ fontSize: "11.5px", fontWeight: 700 }}>
-                        {proposal.status === "executed" ? "Confirmada" : "Recusada"}
+                        {proposal.status === "approved"
+                          ? "Aprovada · sem execução"
+                          : proposal.status === "executed"
+                            ? "Executada"
+                            : "Recusada"}
                       </span>
                     )}
                   </div>
