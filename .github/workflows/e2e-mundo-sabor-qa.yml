@@ -1,0 +1,54 @@
+name: E2E Mundo do Sabor QA (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_qa:
+        description: "Digite MUNDO-SABOR-QA para autorizar o smoke test"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mundo-sabor-qa-readonly-e2e
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: ${{ inputs.confirm_qa == 'MUNDO-SABOR-QA' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      E2E_BASE_URL: ${{ secrets.E2E_QA_BASE_URL }}
+      E2E_QA_EMAIL: ${{ secrets.E2E_QA_EMAIL }}
+      E2E_QA_PASSWORD: ${{ secrets.E2E_QA_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+          cache: npm
+      - name: Validate QA target and credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$E2E_BASE_URL" || { echo "E2E_QA_BASE_URL ausente"; exit 1; }
+          test -n "$E2E_QA_EMAIL" || { echo "E2E_QA_EMAIL ausente"; exit 1; }
+          test -n "$E2E_QA_PASSWORD" || { echo "E2E_QA_PASSWORD ausente"; exit 1; }
+          node -e 'const u = new URL(process.env.E2E_BASE_URL); if (u.protocol !== "https:" || u.hostname !== "rsbuild-os.vercel.app") process.exit(1)'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run read-only smoke
+        run: npx playwright test e2e/mundo-sabor-qa.readonly.spec.ts --project=chromium
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mundo-sabor-qa-playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
