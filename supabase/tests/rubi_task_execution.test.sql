@@ -388,6 +388,8 @@ select ok(
   not has_function_privilege('anon', 'public.rubi_assert_active_grant(uuid,text)', 'EXECUTE'),
   'anon cannot call the grant check directly'
 );
+reset role;
+
 create or replace function public.test_fail_rubi_rejection_audit()
 returns trigger
 language plpgsql
@@ -424,6 +426,9 @@ select is(
 
 drop trigger test_fail_rubi_rejection_audit on public.audit_events;
 drop function public.test_fail_rubi_rejection_audit();
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'f1111111-1111-4111-8111-111111111111', true);
 
 select lives_ok(
   $select public.complete_rubi_action_proposal(
