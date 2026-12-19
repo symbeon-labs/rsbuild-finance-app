@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decodeImportText, identifyBank, parseCsv, parseOfx } from "@/lib/finance";
 import { resolveImportSourceIdentity } from "@/lib/bank-identification";
-import { buildOfxDeduplicationIdentity, majorToMinor, normalizeImportCounts } from "@/lib/finance-persistence";
+import { buildCanonicalTransactionIdentity, majorToMinor, normalizeImportCounts } from "@/lib/finance-persistence";
 import { MAX_IMPORT_FILE_BYTES, validateImportFile } from "@/lib/import-validation";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { requireOrgContext } from "@/lib/api/org-guard";
@@ -150,20 +150,22 @@ export async function POST(request: Request) {
     if (!Number.isSafeInteger(amountMinor) || amountMinor < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !row.description.trim()) {
       return NextResponse.json({ error: "server_parser_invalid_record" }, { status: 422 });
     }
-    const identity = row.sourceRecordId
-      ? buildOfxDeduplicationIdentity({
-          institutionCode: sourceIdentity.institutionCode,
-          institutionName: sourceIdentity.institutionName,
-          branchId: sourceIdentity.branchId,
-          accountNumber: sourceIdentity.accountNumber,
-          accountScopeId: sourceIdentity.accountNumber ? null : requestedAccountId,
-          sourceRecordId: row.sourceRecordId,
-          date: row.date,
-          amountMinor,
-          direction: row.direction
-        })
-      : `csv:${fileHash}:${index}:${row.date}|${row.description.trim().toLocaleLowerCase("pt-BR")}|${amountMinor}|${row.direction}`;
-    const deduplicationKey = createHash("sha256").update(identity).digest("hex");
+    const identity = buildCanonicalTransactionIdentity({
+      sourceRecordId: row.sourceRecordId,
+      sourceKind: file.name.toLowerCase().endsWith(".ofx") ? "ofx" : "csv",
+      institutionCode: sourceIdentity.institutionCode,
+      institutionName: sourceIdentity.institutionName,
+      branchId: sourceIdentity.branchId,
+      accountNumber: sourceIdentity.accountNumber,
+      accountScopeId: requestedAccountId,
+      date: row.date,
+      amountMinor,
+      direction: row.direction,
+      description: row.description,
+      artifactSha256: fileHash,
+      rowIndex: index
+    });
+    const deduplicationKey = createHash("sha256").update(identity.identity).digest("hex");
     normalized.push({
       transaction_date: row.date,
       description: row.description.trim().slice(0, 500),
@@ -172,7 +174,7 @@ export async function POST(request: Request) {
       category: (row.category || "Não classificado").slice(0, 120),
       currency: "BRL",
       deduplication_key: deduplicationKey,
-      raw_payload: { source_record_id: row.sourceRecordId ?? null, source_row_index: index, parser_version: "main-finance-parser/2", bank_identity: bankIdentity, selected_account_id: requestedAccountId, import_origin: { source_type: file.name.toLowerCase().endsWith(".ofx") ? "ofx" : "csv", provider: sourceIdentity.institutionName, identification_status: sourceIdentity.identificationStatus } }
+      raw_payload: { source_record_id: row.sourceRecordId ?? null, source_row_index: index, parser_version: "main-finance-parser/2", transaction_identity: { version: 2, status: identity.status, strategy: identity.strategy, evidence: identity.evidence, ...(identity.status === "ambiguous" ? { reason: identity.reason } : {}) }, bank_identity: bankIdentity, selected_account_id: requestedAccountId, import_origin: { source_type: file.name.toLowerCase().endsWith(".ofx") ? "ofx" : "csv", provider: sourceIdentity.institutionName, identification_status: sourceIdentity.identificationStatus } }
     });
   }
 
