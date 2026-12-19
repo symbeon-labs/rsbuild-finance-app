@@ -73,7 +73,9 @@ export function AIPetButton({
   const [unreadCount, setUnreadCount] = useState(0);
   const [mounted, setMounted] = useState(false);
 
-  const canUseAdvancedChannel = canAccessRubiAdvancedChannel(userEmail);
+  const canUseAdvancedChannel = organizationSlug === "rsbuild"
+    ? canAccessRubiAdvancedChannel(userEmail)
+    : Boolean(organizationId && userRole);
 
   const workspaceContext: RubiWorkspaceContext = useMemo(
     () => ({
@@ -666,7 +668,7 @@ export function AIPetButton({
         )}
       </div>
 
-      {/* Canal Contextual Operacional (restrito a neo.sh1w4@gmail.com) */}
+      {/* Canal contextual: workspace operacional por membership; governança da Holding permanece restrita. */}
       {canUseAdvancedChannel && (
         <RubiChannelDrawer
           isOpen={isChannelOpen}

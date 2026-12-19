@@ -8,7 +8,8 @@
  *   node scripts/provision-organization.mjs \
  *     --slug nova_empresa \
  *     --legal-name "Nova Empresa Ltda" \
- *     --display-name "Nova Empresa"
+ *     --display-name "Nova Empresa" \
+ *     --environment production|qa|sandbox
  *
  * Gravação manual, só depois de conferir o host:
  *   node scripts/provision-organization.mjs ... --apply --confirm-host <host-do-supabase>
@@ -43,10 +44,12 @@ function planFrom(input) {
   const slug = String(input.slug ?? "").trim().toLowerCase();
   const legalName = String(input["legal-name"] ?? "").trim().replace(/\s+/g, " ");
   const displayName = String(input["display-name"] ?? "").trim().replace(/\s+/g, " ");
+  const environment = String(input.environment ?? "production").trim().toLowerCase();
+  if (!["production", "qa", "sandbox"].includes(environment)) throw new Error("Ambiente precisa ser production, qa ou sandbox.");
   if (!SLUG.test(slug)) throw new Error("Slug fora do formato ^[a-z][a-z0-9_]{1,62}$.");
   if (RESERVED.has(slug)) throw new Error(`O slug ${slug} é reservado. Este script não altera um workspace existente.`);
   if (legalName.length < 2 || displayName.length < 2) throw new Error("Informe --legal-name e --display-name.");
-  return { slug, legalName, displayName };
+  return { slug, legalName, displayName, environment };
 }
 
 function loadEnv() {
@@ -69,7 +72,7 @@ const plan = planFrom(input);
 if (!input.apply) {
   console.log(JSON.stringify({
     mode: "dry-run",
-    organization: { slug: plan.slug, legal_name: plan.legalName, display_name: plan.displayName, status: "active" },
+    organization: { slug: plan.slug, legal_name: plan.legalName, display_name: plan.displayName, execution_environment: plan.environment, status: "active" },
     writes: false,
     next: [
       "scripts/provision-users.mjs <email> " + plan.slug + " owner",
@@ -106,6 +109,7 @@ const inserted = await admin.from("organizations").insert({
   legal_name: plan.legalName,
   display_name: plan.displayName,
   slug: plan.slug,
+  execution_environment: plan.environment,
   status: "active"
 }).select("id,slug,status").single();
 if (inserted.error) {

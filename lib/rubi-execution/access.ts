@@ -1,8 +1,10 @@
 import type { EnabledModulesConfig } from "../../app/types/workspace";
-import { resolveOrganizationEnvironment } from "../platform-authorization";
+import type { Environment } from "../platform-authorization";
 import type { RubiWorkspaceContext } from "../rubi-context";
 import { resolveContextualSkills } from "../rubi-context";
-import { RUBI_TOOLS, type RubiToolDefinition } from "./catalog";
+import { hasCapability } from "./capability-registry";
+import { RUBI_TOOL_REGISTRY, type RubiToolDefinition } from "./tool-registry";
+import { findRubiSkill } from "./skill-registry";
 
 export interface LicenseRow {
   capability_key: string;
@@ -12,14 +14,14 @@ export interface LicenseRow {
   expires_at: string | null;
 }
 
-export function modulesFromLicenses(slug: string, rows: LicenseRow[], now = new Date()): EnabledModulesConfig {
-  const environment = resolveOrganizationEnvironment(slug);
+export function modulesFromLicenses(environment: Environment | null, rows: LicenseRow[], now = new Date()): EnabledModulesConfig {
   const enabled = new Set<string>();
   for (const row of rows) {
     const expiry = row.expires_at ? Date.parse(row.expires_at) : null;
     const validUntil = expiry === null || (Number.isFinite(expiry) && expiry > now.getTime());
     const environments = row.entitled_environments ?? [];
     if (
+      environment !== null &&
       row.license_status === "granted" &&
       row.operational_status === "active" &&
       environments.includes(environment) &&
@@ -40,6 +42,7 @@ export function modulesFromLicenses(slug: string, rows: LicenseRow[], now = new 
 export function workspaceForTools(input: {
   organizationId: string;
   organizationSlug: string;
+  environment?: Environment | null;
   userRole: string;
   userEmail?: string | null;
   enabledModules: EnabledModulesConfig;
@@ -49,6 +52,7 @@ export function workspaceForTools(input: {
   return {
     organizationId: input.organizationId,
     organizationSlug: input.organizationSlug,
+    environment: input.environment ?? undefined,
     companyName: input.companyName,
     currentSection: input.currentSection,
     enabledModules: input.enabledModules,
@@ -63,5 +67,5 @@ export function toolsVisibleForContext(
 ): RubiToolDefinition[] {
   const skills = new Set(resolveContextualSkills(context).map((skill) => skill.id));
   const granted = new Set(grantedCapabilities);
-  return RUBI_TOOLS.filter((tool) => tool.status === "implementada" && skills.has(tool.skillId) && granted.has(tool.capability));
+  return RUBI_TOOL_REGISTRY.filter((tool) => tool.status === "implementada" && skills.has(tool.skillId) && Boolean(findRubiSkill(tool.skillId)) && granted.has(tool.capability) && hasCapability(tool.capability, context?.environment));
 }
