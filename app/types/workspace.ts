@@ -229,11 +229,11 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { id: "operacoes-lote", label: "Operações em lote", icon: "matching", module: "finance" },
   { id: "importacoes", label: "Importações", icon: "import", module: "finance" },
   { id: "ciclo-mensal", label: "Ciclo Mensal", icon: "import", module: "finance" },
-  { id: "integracao-omie", label: "Integração Omie", icon: "integration", module: "finance" },
 
   // 2. Módulo Reconciliação ERP (Independente)
   { id: "conciliacao", label: "Conciliação bancária", icon: "reconciliation", module: "reconciliation" },
   { id: "baixas", label: "Títulos e baixas", icon: "matching", module: "reconciliation" },
+  { id: "integracao-omie", label: "Integração Omie", icon: "integration", module: "reconciliation" },
 
   // 3. Módulo Logística & Expedição
   { id: "pedidos-ha", label: "Pedidos", icon: "integration", module: "logistics" },

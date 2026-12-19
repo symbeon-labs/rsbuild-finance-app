@@ -157,7 +157,7 @@ export function OmieReadOnlyView({
       <section className="panel">
         <div className="page-heading">
           <div>
-            <div className="eyebrow">FINANÇAS · SOMENTE LEITURA</div>
+            <div className="eyebrow">CONCILIAÇÃO · INTEGRAÇÃO OMIE</div>
             <h1>Integração Omie</h1>
           </div>
         </div>
@@ -176,7 +176,7 @@ export function OmieReadOnlyView({
     <div style={{ display: "grid", gap: 16 }}>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">FINANÇAS · SOMENTE LEITURA</div>
+          <div className="eyebrow">CONCILIAÇÃO · INTEGRAÇÃO OMIE</div>
           <h1>Integração Omie</h1>
           <p>
             {legacyMundo

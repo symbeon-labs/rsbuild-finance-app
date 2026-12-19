@@ -102,10 +102,8 @@ export async function POST(request: Request) {
 
   try {
     const names = await fetchCounterpartyNames(credentials);
-    const [payables, receivables] = await Promise.all([
-      fetchOpenOmieTitles(credentials, organizationId, "payable", names),
-      fetchOpenOmieTitles(credentials, organizationId, "receivable", names),
-    ]);
+    const payables = await fetchOpenOmieTitles(credentials, organizationId, "payable", names);
+    const receivables = await fetchOpenOmieTitles(credentials, organizationId, "receivable", names);
     const admin = createAdminClient();
     const payableResult = await upsertSide(admin, organizationId, "payable", payables.rows, payables.complete);
     const receivableResult = await upsertSide(admin, organizationId, "receivable", receivables.rows, receivables.complete);
@@ -136,7 +134,11 @@ export async function POST(request: Request) {
   } catch (error) {
     const code = error instanceof OmieClientError ? error.code : "unknown";
     console.error(JSON.stringify({ event: "omie_title_sync_failed", organizationId, code }));
-    const detail = error instanceof OmieClientError ? error.message : "Não foi possível sincronizar os títulos do Omie agora.";
+    const detail = error instanceof OmieClientError
+      ? error.message
+      : error instanceof Error && error.message.startsWith("sync_")
+        ? `Falha ao gravar títulos sincronizados (${error.message}).`
+        : "Não foi possível sincronizar os títulos do Omie agora.";
     return jsonError(code === "omie_rate_limited" ? 429 : 502, code === "unknown" ? "omie_title_sync_failed" : code, detail);
   }
 }

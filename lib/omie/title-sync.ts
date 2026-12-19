@@ -35,6 +35,7 @@ type RawTitle = Record<string, unknown>;
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 60;
+const CLIENT_MAX_PAGES = 20;
 const PAUSE_MS = 300;
 
 function text(value: unknown): string {
@@ -110,13 +111,14 @@ async function fetchPages(
   call: string,
   paramForPage: (page: number) => Record<string, unknown>,
   listKey: string,
-  fetchImpl?: OmieFetch
+  fetchImpl?: OmieFetch,
+  maxPages: number = MAX_PAGES
 ): Promise<{ records: RawTitle[]; reportedTotal: number; pagesFetched: number; complete: boolean }> {
   const records: RawTitle[] = [];
   let reportedTotal = 0;
   let totalPages = 1;
   let page = 0;
-  while (page < Math.min(totalPages, MAX_PAGES)) {
+  while (page < Math.min(totalPages, maxPages)) {
     page += 1;
     if (page > 1) await new Promise((r) => setTimeout(r, PAUSE_MS));
     const payload = await executeOmieCall<Record<string, unknown>>({
@@ -149,7 +151,8 @@ export async function fetchCounterpartyNames(
       OMIE_READ_ENDPOINTS.clients.call,
       (page) => ({ pagina: page, registros_por_pagina: PAGE_SIZE, apenas_importado_api: "N" }),
       "clientes_cadastro",
-      fetchImpl
+      fetchImpl,
+      CLIENT_MAX_PAGES
     );
     for (const row of records) {
       const code = Math.trunc(num(row.codigo_cliente_omie));
