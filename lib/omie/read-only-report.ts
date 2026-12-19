@@ -261,6 +261,25 @@ function matchKey(bankCode: string | null | undefined, accountNumber: string | n
   return `${bank}:${account}`;
 }
 
+/**
+ * O cadastro RSBUILD grava agência+conta concatenados (ex.: 7421996567 =
+ * agência 7421 + conta 99656-7) enquanto a Omie separa os campos. Casa quando
+ * o banco é o mesmo e um número termina com o outro, com o prefixo conferindo
+ * com a agência quando ela é conhecida.
+ */
+function accountsMatch(omie: OmieAccountView, rsbuild: RsbuildBankAccountView): boolean {
+  if (canonicalBankCode(omie.bankCode) !== canonicalBankCode(rsbuild.bankCode)) return false;
+  const a = canonicalAccountNumber(omie.accountNumber);
+  const b = canonicalAccountNumber(rsbuild.accountNumber);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  if (shorter.length < 6 || !longer.endsWith(shorter)) return false;
+  const prefix = longer.slice(0, longer.length - shorter.length);
+  const branch = canonicalBankCode(omie.branch) || canonicalBankCode(rsbuild.branchId);
+  return !branch || prefix === branch || prefix.endsWith(branch) || prefix === branch.replace(/0+$/, "");
+}
+
 function branchesDiffer(left: string | null | undefined, right: string | null | undefined): boolean {
   const a = canonicalBankCode(left);
   const b = canonicalBankCode(right);
@@ -274,10 +293,7 @@ export function crosswalkBankAccounts(omieAccounts: OmieAccountView[], rsbuildAc
   const onlyOmie: OmieAccountView[] = [];
 
   for (const omie of omieAccounts.filter((account) => !account.inactive)) {
-    const key = matchKey(omie.bankCode, omie.accountNumber);
-    const found = key
-      ? pool.find((item) => !item.used && matchKey(item.account.bankCode, item.account.accountNumber) === key)
-      : undefined;
+    const found = pool.find((item) => !item.used && accountsMatch(omie, item.account));
     if (!found) {
       onlyOmie.push(omie);
       continue;
