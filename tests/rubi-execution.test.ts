@@ -7,7 +7,7 @@ import { RUBI_CAPABILITIES } from "../lib/rubi-execution/catalog";
 import { CAPABILITY_REGISTRY, findCapability } from "../lib/rubi-execution/capability-registry";
 import { confirmRubiProposal, runRubiTurn, type RubiAuditRecord } from "../lib/rubi-execution/engine";
 import { hashPayload } from "../lib/rubi-execution/fingerprint";
-import { acceptedUsageTokens, usageChunks, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
+import { acceptedUsageTokens, evaluateOrgExecution, usageChunks, type RubiExecutionEnv, type RubiOrgGrant } from "../lib/rubi-execution/policy";
 import type { RubiExecutionPort, StoredProposal, WritePreview } from "../lib/rubi-execution/port";
 import { consultJevDecisor, type ProviderSpec } from "../lib/rubi-execution/providers";
 
@@ -158,6 +158,22 @@ async function turn(input: {
   });
   return { result, audits, bodies, calls: fake.calls };
 }
+
+test("ambiente ausente ou sem entitlement bloqueia execução; QA e sandbox exigem concessão explícita", () => {
+  assert.equal(evaluateOrgExecution({ env: env(), grant: grant(), environment: null }).enabled, false);
+  assert.equal(evaluateOrgExecution({ env: env(), grant: grant(), environment: "qa" }).enabled, true);
+  assert.equal(evaluateOrgExecution({ env: env(), grant: grant(["reconcile_bank_statement"]), environment: "sandbox" }).enabled, true);
+  assert.equal(evaluateOrgExecution({
+    env: env(),
+    grant: { ...grant(), entitledEnvironments: [] },
+    environment: "qa"
+  }).enabled, false);
+  assert.equal(evaluateOrgExecution({
+    env: env(),
+    grant: { ...grant(), accessMode: "trial" },
+    environment: "production"
+  }).reason, "producao_exige_contrato");
+});
 
 test("Capability Registry possui chaves únicas e cobre o catálogo operacional", () => {
   assert.equal(new Set(CAPABILITY_REGISTRY.map((item) => item.key)).size, CAPABILITY_REGISTRY.length);
@@ -346,6 +362,39 @@ test("segunda confirmação de proposta já executada não aplica de novo", asyn
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.idempotent, true);
   assert.equal(calls.includes("applySettlement"), false);
+});
+
+test("aprovação de proposta sem efeito externo não é reportada como execução", async () => {
+  const { port, calls } = fakePort();
+  const audits: RubiAuditRecord[] = [];
+  const result = await confirmRubiProposal({
+    proposal: {
+      id: "44444444-4444-4444-8444-444444444444",
+      organizationId: ORG,
+      toolName: "gerar_lista_cobranca_documentos",
+      capability: "gerar_lista_cobranca_documentos",
+      status: "pending",
+      args: { limit: 10 },
+      payload: { items: [] },
+      inputFingerprint: "fp-1",
+      payloadHash: hashPayload({ items: [{ recordId: RECORD }] }),
+      approvalRoles: ["owner", "admin", "operator"],
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      requestedBy: ORG,
+      executionResult: null
+    },
+    decision: "confirm",
+    session: { organizationId: ORG, userId: ORG, role: "owner" },
+    port,
+    audit: (event) => { audits.push(event); },
+    env: env(),
+    grant: grant(),
+    environment: "qa"
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.status, "approved");
+  assert.equal(calls.includes("applyDocuments"), true);
+  assert.equal(audits.some((event) => event.eventType === "rubi.tool.executed"), false);
 });
 
 test("auditoria redige chave e texto", async () => {
