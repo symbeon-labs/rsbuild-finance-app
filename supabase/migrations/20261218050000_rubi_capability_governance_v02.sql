@@ -228,7 +228,19 @@ language plpgsql
 security definer
 set search_path = pg_catalog, public
 as $fn$
+declare
+  v_rubi_agent_id uuid;
 begin
+  select id into v_rubi_agent_id
+  from public.agents
+  where slug = 'rubi';
+
+  -- This guard applies only to Rubi-owned proposals. Other agents retain
+  -- their own authorization contracts and must not require a Rubi grant.
+  if v_rubi_agent_id is null or new.agent_id is distinct from v_rubi_agent_id then
+    return new;
+  end if;
+
   perform public.rubi_assert_active_grant(new.organization_id, coalesce(new.capability, ''));
   return new;
 end;
