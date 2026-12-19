@@ -22,13 +22,15 @@ function env(overrides: Partial<RubiExecutionEnv> = {}): RubiExecutionEnv {
 }
 
 function grant(capabilities: readonly string[] = RUBI_CAPABILITIES): RubiOrgGrant {
-  return { status: "active", capabilities: [...capabilities], expiresAt: null, dailyTokenBudget: null };
+  return { status: "active", capabilities: [...capabilities], expiresAt: null, dailyTokenBudget: null, accessMode: "contractual", entitledEnvironments: ["qa", "production", "sandbox"] };
 }
 
 function context(overrides: Partial<RubiWorkspaceContext> = {}): RubiWorkspaceContext {
   return {
     organizationId: ORG,
     organizationSlug: "hub_acai",
+    environment: "qa",
+    environment: "qa",
     companyName: "Hub",
     currentSection: "workspace",
     enabledModules: ALL_MODULES,
@@ -219,7 +221,7 @@ test("operador não confirma lote de baixa", async () => {
     audit: () => undefined,
     env: env(),
     grant: grant(),
-    organizationSlug: "hub_acai"
+    environment: "qa"
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "papel_insuficiente");
