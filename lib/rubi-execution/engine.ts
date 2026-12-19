@@ -322,7 +322,6 @@ async function handleCall(input: {
       previewLines: previewLines(preview.preview),
       status: "pending"
     });
-    await emit(input, "rubi.tool.proposed", tool.name, parsed.data, created.id);
     return { summary: preview.summary, trace: { name: tool.name, status: "proposta", summary: preview.summary } };
   } catch (error) {
     const partial = error instanceof Error && error.message === "leitura_comprovantes_parcial";
@@ -361,7 +360,6 @@ export async function confirmRubiProposal(input: {
   }
   if (input.proposal.status === "executed" || input.proposal.status === "approved") {
     if (input.proposal.status === "executed") {
-      await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, "idempotente"));
     }
     return {
       ok: true,
@@ -419,7 +417,6 @@ export async function confirmRubiProposal(input: {
   try {
     const applied = await applyConfirmed(tool.name, fresh, input.proposal, input.port);
     if (applied.completed) {
-      await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, "executada"));
       return { ok: true, status: "executed", summary: applied.summary, idempotent: false };
     }
     const completed = await input.port.completeProposal({
