@@ -24,7 +24,7 @@ interface ProposalCard {
   title: string;
   summary: string;
   previewLines: string[];
-  status: "pending" | "executed" | "rejected";
+  status: "pending" | "approved" | "executed" | "rejected";
 }
 
 interface ChannelMessage {
@@ -210,15 +210,19 @@ export function RubiChannelDrawer({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId, decision })
       });
-      const data = (await res.json().catch(() => null)) as { summary?: string; error?: string } | null;
-      const nextStatus = res.ok && decision === "confirm" ? "executed" : res.ok ? "rejected" : proposal.status;
+      const data = (await res.json().catch(() => null)) as { summary?: string; error?: string; status?: string } | null;
+      const nextStatus = res.ok && decision === "confirm"
+        ? data?.status === "approved" ? "approved" : "executed"
+        : res.ok ? "rejected" : proposal.status;
       const note = res.ok
         ? data?.summary || (decision === "confirm" ? "Proposta confirmada." : "Proposta recusada.")
         : data?.error === "dados_alterados"
           ? "Os dados mudaram desde a proposta. Ela não foi aplicada."
           : data?.error === "papel_insuficiente"
             ? "Seu papel não confirma esta proposta."
-            : "Não foi possível concluir a proposta.";
+            : data?.error === "proposta_aprovada_sem_aplicacao"
+              ? "A proposta foi aprovada anteriormente, mas a classificação não foi aplicada. É necessária uma nova proposta."
+              : "Não foi possível concluir a proposta.";
       setMessages((prev) => prev.map((message) => message.id === messageId
         ? {
             ...message,
@@ -493,7 +497,11 @@ export function RubiChannelDrawer({
                       </div>
                     ) : (
                       <span style={{ fontSize: "11.5px", fontWeight: 700 }}>
-                        {proposal.status === "executed" ? "Confirmada" : "Recusada"}
+                        {proposal.status === "approved"
+                          ? "Aprovada · sem execução"
+                          : proposal.status === "executed"
+                            ? "Executada"
+                            : "Recusada"}
                       </span>
                     )}
                   </div>
