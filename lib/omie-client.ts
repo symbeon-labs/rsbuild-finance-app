@@ -4,8 +4,8 @@
  * Credenciais resolvidas no servidor. Toda chamada passa pela allowlist
  * de somente leitura em lib/omie/read-only-policy.ts antes do fetch.
  *
- * Leitura já usada pelo fluxo de QA:
- *   - Financas.ContaReceber.ListarResumo
+ * Leitura de títulos:
+ *   - Financas.ContaReceber.ListarContasReceber
  */
 
 import { executeOmieCall } from "./omie/read-only-client";
@@ -70,52 +70,61 @@ async function callOmie<T>(
   return executeOmieCall<T>({ credentials, path: service, call, param: params });
 }
 
+export function buildListReceivableTitlesParam(params: OmieListTitlesParams = {}): Record<string, unknown> {
+  const page = params.nPagina ?? 1;
+  // ListarContasReceber aplica no máximo 100 registros por página.
+  const perPage = Math.min(params.nRegPorPagina ?? 100, 100);
+  const filter: Record<string, unknown> = {
+    pagina: page,
+    registros_por_pagina: perPage,
+    apenas_importado_api: "N",
+  };
+  const status = params.cStatus ?? "ABERTO";
+  if (status === "ABERTO") filter["filtrar_apenas_titulos_em_aberto"] = "S";
+  if (status === "RECEBIDO") filter["filtrar_por_status"] = "LIQUIDADO";
+  if (status === "CANCELADO") filter["filtrar_por_status"] = "CANCELADO";
+  return filter;
+}
+
 /**
- * Lista títulos a receber no Omie com paginação automática (até 2000 registros).
- * Sempre filtra por status=ABERTO por padrão para evitar retrabalho.
+ * Lista títulos a receber no Omie via ListarContasReceber.
+ * (O método legado ListarResumo não existe neste serviço e a Omie
+ * responde HTTP 500 sem faultstring — era a causa do erro ao validar
+ * credenciais no cadastro da integração.)
  */
 export async function listReceivableTitles(
   credentials: OmieCredentials,
   params: OmieListTitlesParams = {}
 ): Promise<OmieListTitlesResponse> {
   const page = params.nPagina ?? 1;
-  const perPage = Math.min(params.nRegPorPagina ?? 500, 500);
-
-  const filter: Record<string, unknown> = {
-    nPagina: page,
-    nRegPorPagina: perPage,
-    cStatus: params.cStatus ?? "ABERTO",
-  };
-  if (params.dDtVencIni) filter["dDtVencIni"] = params.dDtVencIni;
-  if (params.dDtVencFim) filter["dDtVencFim"] = params.dDtVencFim;
-
   const raw = await callOmie<{
-    nTotPaginas: number;
-    nTotRegistros: number;
-    nPagina: number;
+    total_de_paginas?: number;
+    total_de_registros?: number;
+    pagina?: number;
     conta_receber_cadastro?: RawOmieTitle[];
-  }>(credentials, "financas/contareceber", "ListarResumo", [filter]);
+  }>(credentials, "financas/contareceber", "ListarContasReceber", [
+    buildListReceivableTitlesParam(params),
+  ]);
 
   const rawList = raw.conta_receber_cadastro ?? [];
-
   const titles: OmieTitleSummary[] = rawList.map((r) => ({
-    nCodTitulo: r.cabecTitulo?.nCodTitulo ?? 0,
-    cCodIntTitulo: r.cabecTitulo?.cCodIntTitulo ?? "",
-    cNumDoc: r.cabecTitulo?.cNumDoc ?? "",
-    cNomCliente: r.cabecTitulo?.cNomCliente ?? "",
-    dDtVenc: r.cabecTitulo?.dDtVenc ?? "",
-    nValorTitulo: r.cabecTitulo?.nValorTitulo ?? 0,
-    nValorSaldo: r.cabecTitulo?.nValorSaldo ?? r.cabecTitulo?.nValorTitulo ?? 0,
-    cStatus: r.cabecTitulo?.cStatus ?? "ABERTO",
-    cCodCC: r.cabecTitulo?.cCodCC,
-    cCodCateg: r.cabecTitulo?.cCodCateg,
+    nCodTitulo: r.codigo_lancamento_omie ?? 0,
+    cCodIntTitulo: r.codigo_lancamento_integracao ?? "",
+    cNumDoc: r.numero_documento ?? "",
+    cNomCliente: r.nome_cliente ?? "",
+    dDtVenc: r.data_vencimento ?? "",
+    nValorTitulo: r.valor_documento ?? 0,
+    nValorSaldo: r.valor_documento ?? 0,
+    cStatus: r.status_titulo ?? "ABERTO",
+    cCodCC: r.id_conta_corrente != null ? String(r.id_conta_corrente) : undefined,
+    cCodCateg: r.codigo_categoria,
   }));
 
   return {
     titles,
-    totalPages: raw.nTotPaginas ?? 1,
-    totalRecords: raw.nTotRegistros ?? titles.length,
-    currentPage: raw.nPagina ?? page,
+    totalPages: raw.total_de_paginas ?? 1,
+    totalRecords: raw.total_de_registros ?? titles.length,
+    currentPage: raw.pagina ?? page,
   };
 }
 
@@ -129,7 +138,7 @@ export async function listAllReceivableTitles(
   let page = 1;
 
   while (page <= maxPages) {
-    const res = await listReceivableTitles(credentials, { ...params, nPagina: page, nRegPorPagina: 500 });
+    const res = await listReceivableTitles(credentials, { ...params, nPagina: page, nRegPorPagina: 100 });
     all.push(...res.titles);
     if (page >= res.totalPages) break;
     page++;
@@ -159,16 +168,13 @@ export function isoToOmieDate(iso: string): string {
 // --- Tipos internos para mapeamento da resposta bruta da API ---
 
 interface RawOmieTitle {
-  cabecTitulo?: {
-    nCodTitulo?: number;
-    cCodIntTitulo?: string;
-    cNumDoc?: string;
-    cNomCliente?: string;
-    dDtVenc?: string;
-    nValorTitulo?: number;
-    nValorSaldo?: number;
-    cStatus?: string;
-    cCodCC?: string;
-    cCodCateg?: string;
-  };
+  codigo_lancamento_omie?: number;
+  codigo_lancamento_integracao?: string;
+  numero_documento?: string;
+  nome_cliente?: string;
+  data_vencimento?: string;
+  valor_documento?: number;
+  status_titulo?: string;
+  id_conta_corrente?: number;
+  codigo_categoria?: string;
 }
