@@ -65,6 +65,29 @@ export function OmieReadOnlyView({
   const [titlesError, setTitlesError] = useState<LoadError | null>(null);
   const [titlesLoading, setTitlesLoading] = useState(false);
   const [direction, setDirection] = useState<"pagar" | "receber">("pagar");
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
+  async function syncTitles() {
+    setSyncing(true);
+    setSyncMessage(null);
+    try {
+      const response = await fetch("/api/omie/sync-titles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.detail || "Não foi possível sincronizar os títulos.");
+      setSyncMessage(
+        `Títulos sincronizados do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber. A conciliação já usa esses títulos; só o extrato bancário precisa ser importado.`
+      );
+    } catch (error) {
+      setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os títulos.");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   useEffect(() => {
     if (!enabled) return;
@@ -158,8 +181,14 @@ export function OmieReadOnlyView({
           <p>
             {legacyMundo
               ? "Consulta de demonstração ao Omie do Mundo do Sabor. Nada é gravado no Omie nem no RSBUILD."
-              : "Consulta somente leitura ao Omie desta organização. Nada é gravado no Omie nem no RSBUILD."}
+              : "Consulta somente leitura ao Omie desta organização. Nada é gravado no Omie; os títulos abertos podem ser sincronizados para a conciliação."}
           </p>
+        </div>
+        <div>
+          <button type="button" className="primary-button" onClick={syncTitles} disabled={syncing || !connection}>
+            {syncing ? "Sincronizando títulos..." : "Sincronizar títulos do Omie"}
+          </button>
+          {syncMessage && <p role="status" style={{ marginTop: 8 }}>{syncMessage}</p>}
         </div>
       </div>
 

@@ -47,6 +47,7 @@ export const OMIE_READ_ENDPOINTS = {
   accounts: { path: "geral/contacorrente", call: "ListarContasCorrentes" },
   receivables: { path: "financas/contareceber", call: "ListarContasReceber" },
   payables: { path: "financas/contapagar", call: "ListarContasPagar" },
+  clients: { path: "geral/clientes", call: "ListarClientes" },
 } as const;
 
 /**
@@ -58,6 +59,7 @@ export const OMIE_READ_ONLY_ALLOWLIST = [
   OMIE_READ_ENDPOINTS.accounts,
   OMIE_READ_ENDPOINTS.receivables,
   OMIE_READ_ENDPOINTS.payables,
+  OMIE_READ_ENDPOINTS.clients,
   { path: "financas/contareceber", call: "ListarResumo" },
 ] as const;
 
