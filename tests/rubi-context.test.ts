@@ -152,6 +152,13 @@ test("Rubi advanced governance stays allowlisted while operational API is tenant
   assert.ok(assistRoute.includes('from("organization_memberships")'));
   assert.ok(assistRoute.includes("loadVerifiedContext"));
   assert.ok(assistRoute.includes("verified ?? undefined"));
+
+  const petButton = fs.readFileSync(
+    path.join(ROOT, "app", "components", "ai", "ai-pet-button.tsx"),
+    "utf8"
+  );
+  assert.ok(petButton.includes('organizationSlug === "rsbuild"'));
+  assert.ok(petButton.includes("Boolean(organizationId && userRole)"));
 });
 
 test("Holding AI governance map and skills are hidden from non-allowlisted users", () => {
