@@ -40,6 +40,7 @@ export function modulesFromLicenses(environment: Environment | null, rows: Licen
 export function workspaceForTools(input: {
   organizationId: string;
   organizationSlug: string;
+  environment?: Environment | null;
   userRole: string;
   userEmail?: string | null;
   enabledModules: EnabledModulesConfig;
@@ -49,6 +50,7 @@ export function workspaceForTools(input: {
   return {
     organizationId: input.organizationId,
     organizationSlug: input.organizationSlug,
+    environment: input.environment ?? undefined,
     companyName: input.companyName,
     currentSection: input.currentSection,
     enabledModules: input.enabledModules,
