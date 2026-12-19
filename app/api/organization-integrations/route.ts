@@ -105,9 +105,10 @@ export async function PUT(request: Request) {
       organizationId,
       error: err instanceof Error ? err.message : "unknown",
     }));
+    const cause = err instanceof Error ? err.message : "";
     return NextResponse.json({
       error: "encryption_unavailable",
-      detail: "O cofre criptográfico não está provisionado. Nenhuma credencial foi armazenada.",
+      detail: `O cofre criptográfico não está provisionado. Nenhuma credencial foi armazenada.${cause ? ` Causa: ${cause}` : ""}`,
     }, { status: 503 });
   }
 

@@ -1,0 +1,192 @@
+/**
+ * Sincronização de títulos abertos do Omie para as tabelas internas que o
+ * motor de conciliação consome. Somente leitura no Omie; a escrita é local
+ * e idempotente pela chave `omie:<lado>:<codigo_lancamento_omie>`.
+ */
+import { executeOmieCall, type OmieFetch } from "./read-only-client";
+import {
+  OMIE_READ_ENDPOINTS,
+  OmieClientError,
+  type OmieEnvCredentials,
+} from "./read-only-policy";
+
+export type OmieTitleSide = "payable" | "receivable";
+
+export type SyncedTitleRow = {
+  organization_id: string;
+  document_number: string;
+  due_date: string;
+  issue_date: string | null;
+  amount_minor: number;
+  paid_amount_minor: number;
+  balance_minor: number;
+  category: string;
+  bank_account: string | null;
+  source_system: "omie_api";
+  source_reference: string;
+  deduplication_key: string;
+  status: string;
+  notes: string;
+  counterparty_code: number | null;
+  counterparty_name: string;
+};
+
+type RawTitle = Record<string, unknown>;
+
+const PAGE_SIZE = 100;
+const MAX_PAGES = 60;
+const PAUSE_MS = 300;
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+function num(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+export function omieDateToIso(value: string): string | null {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
+export function mapOmieTitle(
+  organizationId: string,
+  side: OmieTitleSide,
+  raw: RawTitle,
+  counterpartyNames: Map<number, string>
+): SyncedTitleRow | null {
+  const omieId = Math.trunc(num(raw.codigo_lancamento_omie));
+  const dueDate = omieDateToIso(text(raw.data_vencimento));
+  const amountMinor = Math.round(num(raw.valor_documento) * 100);
+  if (!omieId || !dueDate || amountMinor <= 0) return null;
+
+  const statusText = text(raw.status_titulo).toUpperCase();
+  const partial = statusText.includes("PARCIAL");
+  const code = Math.trunc(num(raw.codigo_cliente_fornecedor)) || null;
+  const name =
+    (code ? counterpartyNames.get(code) : undefined) ||
+    text(raw.nome_cliente) ||
+    text(raw.nome_fornecedor) ||
+    (code ? `Omie ${code}` : "Omie");
+
+  return {
+    organization_id: organizationId,
+    document_number:
+      text(raw.numero_documento) || text(raw.numero_documento_fiscal) || String(omieId),
+    due_date: dueDate,
+    issue_date: omieDateToIso(text(raw.data_emissao)),
+    amount_minor: amountMinor,
+    paid_amount_minor: 0,
+    balance_minor: amountMinor,
+    category: text(raw.codigo_categoria) || side,
+    bank_account: raw.id_conta_corrente != null ? String(raw.id_conta_corrente) : null,
+    source_system: "omie_api",
+    source_reference: String(omieId),
+    deduplication_key: `omie:${side}:${omieId}`,
+    status:
+      side === "payable"
+        ? partial
+          ? "partially_paid"
+          : "open"
+        : partial
+          ? "parcial"
+          : "pendente",
+    notes: `Sincronizado do Omie (${statusText || "EM ABERTO"})`,
+    counterparty_code: code,
+    counterparty_name: name.slice(0, 200),
+  };
+}
+
+export type FetchOpenTitlesResult = {
+  rows: SyncedTitleRow[];
+  reportedTotal: number;
+  pagesFetched: number;
+  complete: boolean;
+};
+
+async function fetchPages(
+  credentials: OmieEnvCredentials,
+  path: string,
+  call: string,
+  paramForPage: (page: number) => Record<string, unknown>,
+  listKey: string,
+  fetchImpl?: OmieFetch
+): Promise<{ records: RawTitle[]; reportedTotal: number; pagesFetched: number; complete: boolean }> {
+  const records: RawTitle[] = [];
+  let reportedTotal = 0;
+  let totalPages = 1;
+  let page = 0;
+  while (page < Math.min(totalPages, MAX_PAGES)) {
+    page += 1;
+    if (page > 1) await new Promise((r) => setTimeout(r, PAUSE_MS));
+    const payload = await executeOmieCall<Record<string, unknown>>({
+      credentials,
+      path,
+      call,
+      param: [paramForPage(page)],
+      fetchImpl,
+    });
+    const list = Array.isArray(payload[listKey]) ? (payload[listKey] as RawTitle[]) : [];
+    records.push(...list);
+    if (page === 1) {
+      reportedTotal = Math.trunc(num(payload.total_de_registros)) || list.length;
+      totalPages = Math.trunc(num(payload.total_de_paginas)) || 1;
+    }
+    if (list.length === 0) break;
+  }
+  return { records, reportedTotal, pagesFetched: page, complete: page >= totalPages };
+}
+
+export async function fetchCounterpartyNames(
+  credentials: OmieEnvCredentials,
+  fetchImpl?: OmieFetch
+): Promise<Map<number, string>> {
+  const names = new Map<number, string>();
+  try {
+    const { records } = await fetchPages(
+      credentials,
+      OMIE_READ_ENDPOINTS.clients.path,
+      OMIE_READ_ENDPOINTS.clients.call,
+      (page) => ({ pagina: page, registros_por_pagina: PAGE_SIZE, apenas_importado_api: "N" }),
+      "clientes_cadastro",
+      fetchImpl
+    );
+    for (const row of records) {
+      const code = Math.trunc(num(row.codigo_cliente_omie));
+      const name = text(row.razao_social) || text(row.nome_fantasia);
+      if (code && name) names.set(code, name);
+    }
+  } catch (error) {
+    if (!(error instanceof OmieClientError)) throw error;
+    // Nome é enriquecimento; a sincronização segue com o código Omie.
+  }
+  return names;
+}
+
+export async function fetchOpenOmieTitles(
+  credentials: OmieEnvCredentials,
+  organizationId: string,
+  side: OmieTitleSide,
+  counterpartyNames: Map<number, string>,
+  fetchImpl?: OmieFetch
+): Promise<FetchOpenTitlesResult> {
+  const endpoint = side === "payable" ? OMIE_READ_ENDPOINTS.payables : OMIE_READ_ENDPOINTS.receivables;
+  const { records, reportedTotal, pagesFetched, complete } = await fetchPages(
+    credentials,
+    endpoint.path,
+    endpoint.call,
+    (page) => ({
+      pagina: page,
+      registros_por_pagina: PAGE_SIZE,
+      apenas_importado_api: "N",
+      filtrar_apenas_titulos_em_aberto: "S",
+      ordenar_por: "DATA_VENCIMENTO",
+    }),
+    side === "payable" ? "conta_pagar_cadastro" : "conta_receber_cadastro",
+    fetchImpl
+  );
+  const rows = records
+    .map((raw) => mapOmieTitle(organizationId, side, raw, counterpartyNames))
+    .filter((row): row is SyncedTitleRow => row !== null);
+  return { rows, reportedTotal, pagesFetched, complete };
+}
