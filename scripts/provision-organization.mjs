@@ -43,6 +43,7 @@ function planFrom(input) {
   const slug = String(input.slug ?? "").trim().toLowerCase();
   const legalName = String(input["legal-name"] ?? "").trim().replace(/\s+/g, " ");
   const displayName = String(input["display-name"] ?? "").trim().replace(/\s+/g, " ");
+  const environment = String(input.environment ?? "production").trim().toLowerCase();
   if (!["production", "qa", "sandbox"].includes(environment)) throw new Error("Ambiente precisa ser production, qa ou sandbox.");
   if (!SLUG.test(slug)) throw new Error("Slug fora do formato ^[a-z][a-z0-9_]{1,62}$.");
   if (RESERVED.has(slug)) throw new Error(`O slug ${slug} é reservado. Este script não altera um workspace existente.`);
