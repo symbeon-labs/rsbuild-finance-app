@@ -12,7 +12,8 @@ values
   ('e2222222-2222-4222-8222-222222222222', 'Rubi Sandbox Ltda', 'Rubi Sandbox', 'rubi_sandbox_fixture', 'sandbox'),
   ('e3333333-3333-4333-8333-333333333333', 'Rubi Production Ltda', 'Rubi Production', 'rubi_production_fixture', 'production'),
   ('e4444444-4444-4444-8444-444444444444', 'Rubi Mismatch Ltda', 'Rubi Mismatch', 'rubi_mismatch_fixture', 'production'),
-  ('e5555555-5555-4555-8555-555555555555', 'Rubi No Entitlement Ltda', 'Rubi No Entitlement', 'rubi_no_entitlement_fixture', 'qa')
+  ('e5555555-5555-4555-8555-555555555555', 'Rubi No Entitlement Ltda', 'Rubi No Entitlement', 'rubi_no_entitlement_fixture', 'qa'),
+  ('e6666666-6666-4666-8666-666666666666', 'Rubi Noncontractual Ltda', 'Rubi Noncontractual', 'rubi_noncontractual_fixture', 'production')
 on conflict (id) do nothing;
 
 insert into public.agent_organization_grants (agent_id, organization_id, capabilities, status, access_mode, entitled_environments)
@@ -23,7 +24,8 @@ cross join (values
   ('e2222222-2222-4222-8222-222222222222'::uuid, 'internal'::text, array['sandbox']::text[]),
   ('e3333333-3333-4333-8333-333333333333'::uuid, 'contractual'::text, array['production']::text[]),
   ('e4444444-4444-4444-8444-444444444444'::uuid, 'contractual'::text, array['qa']::text[]),
-  ('e5555555-5555-4555-8555-555555555555'::uuid, 'internal'::text, '{}'::text[])
+  ('e5555555-5555-4555-8555-555555555555'::uuid, 'internal'::text, '{}'::text[]),
+  ('e6666666-6666-4666-8666-666666666666'::uuid, 'internal'::text, array['production']::text[])
 ) as v(organization_id, access_mode, environments)
 where a.slug = 'rubi'
 on conflict (agent_id, organization_id) do update set
@@ -53,6 +55,12 @@ select throws_ok(
   $$select public.rubi_assert_active_grant('e5555555-5555-4555-8555-555555555555', 'build_batch_settlement')$$,
   '42501', null,
   'workspace without an environment entitlement is blocked'
+);
+
+select throws_ok(
+  $select public.rubi_assert_active_grant('e6666666-6666-4666-8666-666666666666', 'build_batch_settlement')$,
+  '42501', null,
+  'production workspace rejects a non-contractual grant'
 );
 
 select * from finish();
