@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import {
   buildLocalRubiAssistReply,
-  canAccessRubiAdvancedChannel,
   formatEnabledModulesList,
   getRubiSectionMeta,
   isHoldingWorkspace,
@@ -13,9 +12,9 @@ import {
   type RubiWorkspaceContext
 } from "@/lib/rubi-context";
 import { modulesFromLicenses, toolsVisibleForContext, workspaceForTools, type LicenseRow } from "@/lib/rubi-execution/access";
-import { RUBI_TOOLS } from "@/lib/rubi-execution/catalog";
+import { RUBI_TOOL_REGISTRY } from "@/lib/rubi-execution/tool-registry";
 import { runRubiTurn, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
-import { evaluateOrgExecution, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
+import { evaluateOrgExecution, parseExecutionEnvironment, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
 import { JEV_DECISOR, resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
 import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
 
@@ -61,9 +60,6 @@ async function authorizeRequest(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return { user: null, supabase: null, error: "unauthenticated" as const };
-  if (!canAccessRubiAdvancedChannel(user.email)) {
-    return { user: null, supabase: null, error: "rubi_channel_restricted" as const };
-  }
   if (!consumeRateLimit(`${user.id}:/api/rubi/assist`, 30)) {
     return { user: null, supabase: null, error: "rate_limited" as const };
   }
@@ -80,12 +76,12 @@ async function loadVerifiedContext(
   if (!UUID.test(organizationId)) return null;
   const membership = await supabase
     .from("organization_memberships")
-    .select("role, organizations!inner(slug, display_name)")
+    .select("role, organizations!inner(slug, display_name, execution_environment)")
     .eq("organization_id", organizationId)
     .eq("user_id", userId)
     .maybeSingle();
   if (membership.error || !membership.data) return null;
-  const relation = membership.data.organizations as unknown as { slug?: string; display_name?: string } | Array<{ slug?: string; display_name?: string }>;
+  const relation = membership.data.organizations as unknown as { slug?: string; display_name?: string; execution_environment?: string } | Array<{ slug?: string; display_name?: string; execution_environment?: string }>;
   const organization = Array.isArray(relation) ? relation[0] : relation;
   const licenses = await supabase
     .from("organization_capability_licenses")
@@ -93,15 +89,17 @@ async function loadVerifiedContext(
     .eq("organization_id", organizationId);
   const rows = licenses.error ? [] : (licenses.data ?? []) as LicenseRow[];
   const slug = organization?.slug ?? "";
+  const environment = parseExecutionEnvironment(organization?.execution_environment);
   return workspaceForTools({
     organizationId,
     organizationSlug: slug,
+    environment,
     userRole: String(membership.data.role),
     userEmail,
     enabledModules: isHoldingWorkspace({ organizationSlug: slug })
       ? { finance: true, reconciliation: true, logistics: true, audit: true }
-      : modulesFromLicenses(slug, rows),
-    companyName: organization?.display_name || requested.companyName,
+      : modulesFromLicenses(environment, rows),
+    companyName: organization?.display_name ?? undefined,
     currentSection: requested.currentSection
   });
 }
@@ -109,10 +107,10 @@ async function loadVerifiedContext(
 function executionStatus(
   grant: Awaited<ReturnType<typeof readRubiGrant>>,
   provider: ReturnType<typeof resolveFreeLlmProvider>,
-  organizationSlug?: string | null
+  environment?: "production" | "qa" | "sandbox" | null
 ) {
   const env = resolveExecutionEnv(process.env);
-  const gate = evaluateOrgExecution({ env, grant, organizationSlug });
+  const gate = evaluateOrgExecution({ env, grant, environment });
   if (!provider) return { executionEnabled: false, executionReason: "ia_nao_configurada" };
   if (!provider.supportsTools) return { executionEnabled: false, executionReason: "provedor_somente_texto" };
   return { executionEnabled: gate.enabled, executionReason: gate.reason };
@@ -121,14 +119,16 @@ function executionStatus(
 async function auditWithSession(supabase: RubiUserDb, event: RubiAuditRecord) {
   if (!RUBI_CLIENT_AUDIT_EVENTS.includes(event.eventType as typeof RUBI_CLIENT_AUDIT_EVENTS[number])) return;
   try {
-    await supabase.rpc("record_rubi_tool_audit", {
+    const result = await supabase.rpc("record_rubi_tool_audit", {
       p_organization_id: event.organizationId,
       p_event_type: event.eventType,
       p_tool_name: event.tool,
       p_metadata: { params: event.params, result: event.result }
     });
-  } catch {
+    if (result.error) throw new Error(result.error.message);
+  } catch (error) {
     console.error(JSON.stringify({ event: "rubi_audit_failed", tool: event.tool }));
+    throw error;
   }
 }
 
@@ -145,7 +145,7 @@ export async function GET(request: Request) {
     : null;
   const db = access.supabase as unknown as RubiUserDb;
   const grant = verified?.organizationId ? await readRubiGrant(db, verified.organizationId).catch(() => null) : null;
-  const execution = executionStatus(grant, provider, verified?.organizationSlug);
+  const execution = executionStatus(grant, provider, verified?.environment);
   return NextResponse.json({
     ok: true,
     freeLlmConnected: provider !== null,
@@ -172,29 +172,38 @@ export async function POST(request: Request) {
 
   const requested = body.context && typeof body.context === "object" ? body.context : {};
   const verified = await loadVerifiedContext(access.supabase, access.user.id, access.user.email, requested);
-  const context = verified ?? { currentSection: requested.currentSection, companyName: requested.companyName };
-  const skills = resolveContextualSkills(verified ?? requested);
-  const localFallback = buildLocalRubiAssistReply(prompt, requested);
-  const provider = resolveFreeLlmProvider(process.env);
+  const context = verified ?? {};
+  const skills = resolveContextualSkills(verified ?? undefined);
+  const localFallback = buildLocalRubiAssistReply(prompt, verified ?? undefined);
 
+  // Selected reconciliation data is client-provided context. Keep it in the
+  // deterministic local explanation path only; never pass it to the LLM/tool loop.
   if (requested.selectedReconciliation) {
+    const selectedContext = {
+      ...(verified ?? {}),
+      selectedReconciliation: requested.selectedReconciliation
+    };
+    const selectedFallback = buildLocalRubiAssistReply(prompt, selectedContext);
     return NextResponse.json({
       ok: true,
       mode: "local_context",
       provider: "rubi-local",
       model: null,
-      reply: localFallback.reply,
-      suggestedSection: localFallback.suggestedSection,
-      matchedSkill: localFallback.matchedSkill ?? null,
+      reply: selectedFallback.reply,
+      suggestedSection: selectedFallback.suggestedSection,
       activeSkills: skills.slice(0, 6),
-      aiConfigured: provider !== null,
+      aiConfigured: resolveFreeLlmProvider(process.env) !== null,
       executionEnabled: false,
       executionReason: "dados_financeiros_locais",
       toolTrace: [],
       proposals: [],
-      jevReady: false
+      jevReady: false,
+      knownTools: RUBI_TOOL_REGISTRY.map((tool) => tool.name)
     }, { headers: { "Cache-Control": "private, no-store" } });
   }
+  const provider = resolveFreeLlmProvider(process.env);
+
+
 
   const db = access.supabase as unknown as RubiUserDb;
   const grant = verified?.organizationId ? await readRubiGrant(db, verified.organizationId).catch(() => null) : null;
@@ -231,6 +240,6 @@ export async function POST(request: Request) {
     toolTrace: turn.toolTrace,
     proposals: turn.proposals,
     jevReady: false,
-    knownTools: RUBI_TOOLS.map((tool) => tool.name)
+    knownTools: RUBI_TOOL_REGISTRY.map((tool) => tool.name)
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

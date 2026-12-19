@@ -1,4 +1,4 @@
-import { findRubiTool } from "./catalog";
+import { findRubiTool } from "./tool-registry";
 import type { RubiExecutionPort, WritePreview } from "./port";
 
 export interface ToolRunResult {
