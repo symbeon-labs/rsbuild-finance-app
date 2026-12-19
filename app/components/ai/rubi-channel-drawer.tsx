@@ -220,7 +220,9 @@ export function RubiChannelDrawer({
           ? "Os dados mudaram desde a proposta. Ela não foi aplicada."
           : data?.error === "papel_insuficiente"
             ? "Seu papel não confirma esta proposta."
-            : "Não foi possível concluir a proposta.";
+            : data?.error === "proposta_aprovada_sem_aplicacao"
+              ? "A proposta foi aprovada anteriormente, mas a classificação não foi aplicada. É necessária uma nova proposta."
+              : "Não foi possível concluir a proposta.";
       setMessages((prev) => prev.map((message) => message.id === messageId
         ? {
             ...message,
