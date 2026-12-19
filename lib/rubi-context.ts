@@ -15,6 +15,8 @@ export function canAccessRubiAdvancedChannel(userEmail?: string | null): boolean
 
 export interface RubiWorkspaceContext {
   organizationId?: string;
+  /** Server-verified provisioned environment; never inferred from a client slug. */
+  environment?: "production" | "qa" | "sandbox";
   organizationSlug?: string;
   companyName?: string;
   activeModule?: ModuleType;
@@ -159,7 +161,7 @@ const SECTION_META: Record<string, RubiSectionMeta> = {
   }
 };
 
-const SKILL_CATALOG: RubiSkill[] = [
+export const SKILL_CATALOG: RubiSkill[] = [
   {
     id: "skill-dre-review",
     title: "Auditar DRE gerencial",
