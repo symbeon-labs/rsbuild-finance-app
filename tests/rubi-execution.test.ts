@@ -260,7 +260,7 @@ test("lista documental incompleta falha sem parecer executada", async () => {
   });
   assert.equal(result.toolTrace[0]?.status, "falhou");
   assert.equal(result.proposals.length, 0);
-  assert.equal(audits.some((event) => event.eventType === "rubi.tool.executed"), false);
+  assert.equal(audits.some((event) => event.eventType === "rubi.tool.read"), false);
   assert.equal(audits.some((event) => event.eventType === "rubi.tool.failed" && event.result === "leitura_parcial"), true);
   assert.equal(calls.includes("createProposal"), false);
 });
