@@ -494,24 +494,6 @@ export function OperationalWorkspaceHomeView({
                 Iniciar conciliação
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onNavigateToSection("conciliacao")}
-              className="card cockpit-card"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "10px 18px",
-                fontSize: 12.5,
-                fontWeight: 700,
-                color: "var(--ink)",
-                cursor: "pointer"
-              }}
-            >
-              <RsbuildIcon name="reconciliation" size={16} tone="accent" />
-              Abrir Conciliação
-            </button>
           </div>
         </section>
       )}
@@ -621,30 +603,6 @@ export function OperationalWorkspaceHomeView({
               </div>
             </article>
           ))}
-        </div>
-      </section>
-
-      <section
-        className="card cockpit-card"
-        style={{
-          padding: "20px 22px",
-          display: "grid",
-          gridTemplateColumns: "auto 1fr",
-          gap: 14,
-          alignItems: "start",
-          borderLeft: "3px solid var(--rsbuild-terracotta, #B5583C)"
-        }}
-      >
-        <span aria-hidden="true" style={{ fontSize: 20, color: "var(--rsbuild-terracotta, #B5583C)" }}>
-          ◈
-        </span>
-        <div>
-          <strong style={{ display: "block", color: "var(--ink)", fontSize: 13 }}>
-            {profile.footerTitle}
-          </strong>
-          <p style={{ color: "var(--muted)", margin: "5px 0 0", fontSize: 12, lineHeight: 1.65 }}>
-            {profile.footerBody}
-          </p>
         </div>
       </section>
     </section>

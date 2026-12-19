@@ -48,6 +48,7 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
   return result;
  },[saved]);
  const [year,setYear]=useState("all");
+ const [showCriteria,setShowCriteria]=useState(false);
  const [exportNotice,setExportNotice]=useState("");
  // OFX saldo snapshots are informational balances, not financial movements.
  const recordPartition=useMemo(()=>partitionDreRecords(records),[records]);
@@ -81,9 +82,9 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
   }
  };
  return <>
- <div className="page-heading dre-page-heading"><div><div className="eyebrow">DESEMPENHO FINANCEIRO</div><h1>DRE gerencial</h1><p>Visão executiva do resultado de caixa e da qualidade da classificação financeira.</p></div><ExportMenu target="dre" onExport={onExportFormat} disabled={!dreEngine.classifications.length} organizationId={organizationId}/></div>
+ <div className="page-heading dre-page-heading"><div><div className="eyebrow">DESEMPENHO FINANCEIRO</div><h1>DRE gerencial</h1><p>Resultado de caixa e qualidade da classificação.</p></div><ExportMenu target="dre" onExport={onExportFormat} disabled={!dreEngine.classifications.length} organizationId={organizationId}/></div>
  {recordPartition.invalidCount>0&&<div className="quality-footnote" role="alert" style={{marginBottom:14}}>Atenção: {recordPartition.invalidCount} registro(s) com data, valor, natureza ou identificador inválido foram isolados e não entraram nos cálculos da DRE. Revise a origem desses lançamentos antes de utilizá-los no fechamento.</div>}
- <section className="panel dre-criteria"><div className="panel-heading"><div><span className="dre-section-kicker">ESCOPO DO RELATÓRIO</span><h2>Critérios do demonstrativo</h2><p>Base de caixa <span className="dre-dot"/> {periodLabel}</p></div><label className="dre-period-control">Exercício<select className="filter-select" value={year} onChange={e=>setYear(e.target.value)}><option value="all">Todo o período</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label></div><p className="dre-method-note">Este demonstrativo consolida movimentações pela data bancária. Não substitui a DRE contábil por competência nem a apuração fiscal. Transferências, empréstimos, aportes e estornos exigem identificação e tratamento próprio antes de serem considerados receita ou despesa.</p></section>
+ <section className="panel dre-criteria"><div className="panel-heading"><div><span className="dre-section-kicker">ESCOPO DO RELATÓRIO</span><p style={{margin:"4px 0 0",display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}><span>Base de caixa <span className="dre-dot"/> {periodLabel}</span><button type="button" className="text-button" onClick={()=>setShowCriteria(v=>!v)} aria-expanded={showCriteria} style={{fontSize:12}}>{showCriteria?"Ocultar critérios":"? Critérios"}</button></p></div><label className="dre-period-control">Exercício<select className="filter-select" value={year} onChange={e=>setYear(e.target.value)}><option value="all">Todo o período</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label></div>{showCriteria&&<p className="dre-method-note">Este demonstrativo consolida movimentações pela data bancária. Não substitui a DRE contábil por competência nem a apuração fiscal. Transferências, empréstimos, aportes e estornos exigem identificação e tratamento próprio antes de serem considerados receita ou despesa.</p>}</section>
  <DreDataStudioImport />
  {isLoading?<section className="panel"><div className="table-empty">Carregando movimentações financeiras…</div></section>:!rows.length?<section className="panel"><div className="table-empty"><strong>Sem movimentações financeiras para consolidar.</strong><p>Importe e valide extratos neste ambiente QA. Nenhum valor será inventado ou preenchido por dados sintéticos.</p></div></section>:<>
  <section className="dre-kpi-grid" aria-label="Indicadores financeiros">
