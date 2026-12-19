@@ -360,8 +360,17 @@ export async function confirmRubiProposal(input: {
     return { ok: false, error: "papel_insuficiente" };
   }
   if (input.proposal.status === "executed" || input.proposal.status === "approved") {
-    await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, "idempotente"));
-    return { ok: true, status: "executed", summary: "Esta proposta já foi executada.", idempotent: true };
+    if (input.proposal.status === "executed") {
+      await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, "idempotente"));
+    }
+    return {
+      ok: true,
+      status: input.proposal.status,
+      summary: input.proposal.status === "approved"
+        ? "Esta proposta já foi aprovada; nenhum efeito externo foi confirmado."
+        : "Esta proposta já foi executada.",
+      idempotent: true
+    };
   }
   if (input.proposal.status !== "pending") {
     return { ok: false, error: "proposta_encerrada" };
@@ -421,10 +430,13 @@ export async function confirmRubiProposal(input: {
       result: { summary: applied.summary, erpWrite: false, lifecycleState: "APPROVED", operationApplied: false },
       actorId: input.session.userId
     });
-    if (completed.status !== "approved") {
-      await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, completed.idempotent ? "idempotente" : "executada"));
-    }
-    return { ok: true, status: completed.status, summary: completed.status === "approved" ? `${applied.summary} A proposta foi aprovada, mas nenhum efeito externo foi realizado.` : applied.summary, idempotent: completed.idempotent };
+    await input.audit(eventOf(input.session, "rubi.tool.confirmed", tool.name, {}, "aprovacao_sem_efeito_externo"));
+    return {
+      ok: true,
+      status: "approved",
+      summary: `${applied.summary} A proposta foi aprovada, mas nenhum efeito externo foi realizado.`,
+      idempotent: completed.idempotent
+    };
   } catch {
     await input.audit(eventOf(input.session, "rubi.tool.failed", tool.name, {}, "execucao_falhou"));
     return { ok: false, error: "execucao_falhou" };
