@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { FinancialRecord, formatCurrency, formatDate } from "./finance";
+import { suggestBankTitleMatches } from "./bank-title-reconciliation";
 
 export type ReceivableTitle = {
   id: string;
@@ -172,8 +173,6 @@ export function matchTitlesWithRecords(
       }
     }
 
-    // Valor e data sozinhos não identificam o título: não atribuímos um
-    // movimento a outro cliente/fornecedor só porque os números coincidem.
 
     if (bestMatch) {
       matchedRecordIds.add(bestMatch.id);
@@ -198,6 +197,45 @@ export function matchTitlesWithRecords(
         suggestedStatus: "nao_identificado",
         notes: ["Nenhuma entrada bancária compatível localizada no extrato importado"]
       });
+    }
+  }
+
+  // Segunda passada: motor de sugestões banco↔título para os títulos que a
+  // regra documental não casou, incluindo provável por valor+data único.
+  const unmatched = results.filter(r => r.confidence === "sem_correspondencia");
+  if (unmatched.length) {
+    const suggestions = suggestBankTitleMatches(
+      unmatched.map(r => ({
+        id: r.title.id,
+        direction: r.title.category === "payable" ? "payable" as const : "receivable" as const,
+        counterparty: r.title.customerName,
+        documentNumber: r.title.documentNumber,
+        dueDate: r.title.dueDate,
+        amountMinor: Math.round(r.title.amount * 100),
+        remainingMinor: Math.round((r.title.balance ?? r.title.amount) * 100),
+      })),
+      statementRecords
+        .filter(r => !matchedRecordIds.has(r.id))
+        .map(r => ({
+          id: r.id, transactionDate: r.date, description: r.description,
+          amountMinor: Math.round(r.amount * 100), direction: r.direction,
+          sourceRecordId: r.sourceRecordId ?? null,
+          availableMinor: Math.round(r.amount * 100),
+        })),
+      { allowValueDateProbable: true }
+    );
+    const recordById = new Map(statementRecords.map(r => [r.id, r]));
+    const suggestionByTitle = new Map(suggestions.map(s => [s.titleId, s]));
+    for (const result of results) {
+      const suggestion = suggestionByTitle.get(result.title.id);
+      if (!suggestion) continue;
+      const record = recordById.get(suggestion.movementIds[0]);
+      if (!record) continue;
+      result.statementRecord = record;
+      result.confidence = suggestion.status === "exact" ? "exato" : "aproximado";
+      result.amountDifference = Math.round((record.amount - result.title.amount) * 100) / 100;
+      result.suggestedStatus = suggestion.status === "exact" ? "pronto_para_baixa" : "divergente";
+      result.notes = suggestion.reasons;
     }
   }
 
