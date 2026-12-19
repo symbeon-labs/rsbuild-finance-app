@@ -57,9 +57,7 @@ export function Topbar({
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <div className="breadcrumb" title={`${greeting}${firstName ? `, ${firstName}` : ""} · ${companyName}`}>
-          <strong>{currentLabel}</strong>
-        </div>
+        <div className="topbar-greeting">{greeting}{firstName ? `, ${firstName}` : ""}!</div>
       </div>
       <div className="topbar-right" style={{ position: "relative" }}>
         {/* Badge de Nível de Alçada do Integrante */}
