@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import {
   buildLocalRubiAssistReply,
-  canAccessRubiAdvancedChannel,
   formatEnabledModulesList,
   getRubiSectionMeta,
   isHoldingWorkspace,
@@ -15,7 +14,7 @@ import {
 import { modulesFromLicenses, toolsVisibleForContext, workspaceForTools, type LicenseRow } from "@/lib/rubi-execution/access";
 import { RUBI_TOOLS } from "@/lib/rubi-execution/catalog";
 import { runRubiTurn, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
-import { evaluateOrgExecution, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
+import { evaluateOrgExecution, parseExecutionEnvironment, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
 import { JEV_DECISOR, resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
 import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
 
@@ -61,9 +60,6 @@ async function authorizeRequest(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return { user: null, supabase: null, error: "unauthenticated" as const };
-  if (!canAccessRubiAdvancedChannel(user.email)) {
-    return { user: null, supabase: null, error: "rubi_channel_restricted" as const };
-  }
   if (!consumeRateLimit(`${user.id}:/api/rubi/assist`, 30)) {
     return { user: null, supabase: null, error: "rate_limited" as const };
   }
@@ -80,7 +76,7 @@ async function loadVerifiedContext(
   if (!UUID.test(organizationId)) return null;
   const membership = await supabase
     .from("organization_memberships")
-    .select("role, organizations!inner(slug, display_name)")
+    .select("role, organizations!inner(slug, display_name, execution_environment)")
     .eq("organization_id", organizationId)
     .eq("user_id", userId)
     .maybeSingle();
@@ -93,14 +89,16 @@ async function loadVerifiedContext(
     .eq("organization_id", organizationId);
   const rows = licenses.error ? [] : (licenses.data ?? []) as LicenseRow[];
   const slug = organization?.slug ?? "";
+  const environment = parseExecutionEnvironment(organization?.execution_environment);
   return workspaceForTools({
     organizationId,
     organizationSlug: slug,
+    environment,
     userRole: String(membership.data.role),
     userEmail,
     enabledModules: isHoldingWorkspace({ organizationSlug: slug })
       ? { finance: true, reconciliation: true, logistics: true, audit: true }
-      : modulesFromLicenses(slug, rows),
+      : modulesFromLicenses(environment, rows),
     companyName: organization?.display_name || requested.companyName,
     currentSection: requested.currentSection
   });
@@ -109,10 +107,10 @@ async function loadVerifiedContext(
 function executionStatus(
   grant: Awaited<ReturnType<typeof readRubiGrant>>,
   provider: ReturnType<typeof resolveFreeLlmProvider>,
-  organizationSlug?: string | null
+  environment?: "production" | "qa" | "sandbox" | null
 ) {
   const env = resolveExecutionEnv(process.env);
-  const gate = evaluateOrgExecution({ env, grant, organizationSlug });
+  const gate = evaluateOrgExecution({ env, grant, environment });
   if (!provider) return { executionEnabled: false, executionReason: "ia_nao_configurada" };
   if (!provider.supportsTools) return { executionEnabled: false, executionReason: "provedor_somente_texto" };
   return { executionEnabled: gate.enabled, executionReason: gate.reason };
@@ -127,6 +125,7 @@ async function auditWithSession(supabase: RubiUserDb, event: RubiAuditRecord) {
       p_tool_name: event.tool,
       p_metadata: { params: event.params, result: event.result }
     });
+    if (result.error) throw new Error(result.error.message);
   } catch {
     console.error(JSON.stringify({ event: "rubi_audit_failed", tool: event.tool }));
   }
@@ -145,7 +144,7 @@ export async function GET(request: Request) {
     : null;
   const db = access.supabase as unknown as RubiUserDb;
   const grant = verified?.organizationId ? await readRubiGrant(db, verified.organizationId).catch(() => null) : null;
-  const execution = executionStatus(grant, provider, verified?.organizationSlug);
+  const execution = executionStatus(grant, provider, verified?.environment);
   return NextResponse.json({
     ok: true,
     freeLlmConnected: provider !== null,
@@ -173,8 +172,8 @@ export async function POST(request: Request) {
   const requested = body.context && typeof body.context === "object" ? body.context : {};
   const verified = await loadVerifiedContext(access.supabase, access.user.id, access.user.email, requested);
   const context = verified ?? { currentSection: requested.currentSection, companyName: requested.companyName };
-  const skills = resolveContextualSkills(verified ?? requested);
-  const localFallback = buildLocalRubiAssistReply(prompt, requested);
+  const skills = resolveContextualSkills(verified ?? undefined);
+  const localFallback = buildLocalRubiAssistReply(prompt, verified ?? undefined);
   const provider = resolveFreeLlmProvider(process.env);
 
   if (requested.selectedReconciliation) {
