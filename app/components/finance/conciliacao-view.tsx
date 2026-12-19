@@ -5,7 +5,6 @@ import { formatCurrency } from "@/lib/finance";
 import { formatDatePtBr } from "@/lib/date-format";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
-import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { useConciliacao } from "./conciliacao/use-conciliacao";
 import { UnmatchedTab } from "./conciliacao/tab-unmatched";
@@ -74,7 +73,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         <div>
           <div className="eyebrow">CONCILIAÇÃO ERP & EXTRATOS</div>
           <h1>Conciliação bancária</h1>
-          <p>Motor autônomo de conferência de extratos bancários contra lançamentos e títulos do Omie ERP com trilha de auditoria imutável.</p>
+          <p>Conferência entre extratos bancários, lançamentos e títulos ERP.</p>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "flex-start", flexWrap: "wrap" }}>
           {onImportTitlesFile && (
@@ -129,17 +128,6 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         </div>
       </div>
 
-      <PageHelpBanner
-        storageKey="conciliacao"
-        title="Guia Operacional: Mesa de Conciliação Bancária Multicontas"
-        tips={[
-          "Selecione um banco nos cards de contas bancárias para isolar e focar na conta em conferência.",
-          "O sistema calcula a compatibilidade automática por valor, data e documento bancário.",
-          "Selecione uma movimentação bancária à esquerda e o lançamento correspondente à direita para ativar o dock de conciliação.",
-          "Utilize os chips de justificativa rápida para registrar a decisão com trilha de auditoria pericial imutável."
-        ]}
-      />
-
       {batchSelectionFeedback && <div className="panel" role="status" aria-live="polite" style={{ padding: 12, marginBottom: 12 }}>{batchSelectionFeedback}{batchQueue.length > 0 && <strong style={{ display: "block", marginTop: 4 }}>Fila ativa: {batchQueue.length} movimentação(ões).</strong>}</div>}
       {isLoadingDecisionHistory && <div className="panel" role="status" style={{ padding: 12, marginBottom: 12 }}>Carregando histórico de decisões financeiras…</div>}
       {decisionHistoryError && (
@@ -149,7 +137,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           <button type="button" className="secondary-button" onClick={() => void loadDecisionHistory().catch(() => undefined)}>Tentar novamente</button>
         </div>
       )}
-      {omieRecords.length === 0 && <div className="panel" role="status" style={{ padding: 14, marginBottom: 12 }}><strong>Arquivo de movimentações Omie ainda não carregado.</strong><p style={{ margin: "6px 0 0" }}>Na V1, importe manualmente o CSV de movimentos exportado do Omie para comparar com o extrato bancário. A integração por API fica fora deste fluxo.</p></div>}
+      {omieRecords.length === 0 && <div className="panel" role="status" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 13, color: "var(--muted)" }}>Nenhum CSV de lançamentos Omie carregado neste período — importe acima para cruzar com o extrato.</div>}
       <div className="reconciliation-kpi-grid" aria-label="Indicadores de conciliação">
         <button
           type="button"

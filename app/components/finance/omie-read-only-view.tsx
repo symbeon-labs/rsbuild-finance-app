@@ -65,6 +65,29 @@ export function OmieReadOnlyView({
   const [titlesError, setTitlesError] = useState<LoadError | null>(null);
   const [titlesLoading, setTitlesLoading] = useState(false);
   const [direction, setDirection] = useState<"pagar" | "receber">("pagar");
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
+  async function syncTitles() {
+    setSyncing(true);
+    setSyncMessage(null);
+    try {
+      const response = await fetch("/api/omie/sync-titles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.detail || "Não foi possível sincronizar os títulos.");
+      setSyncMessage(
+        `Títulos sincronizados do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber. A conciliação já usa esses títulos; só o extrato bancário precisa ser importado.`
+      );
+    } catch (error) {
+      setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os títulos.");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   useEffect(() => {
     if (!enabled) return;
@@ -134,7 +157,7 @@ export function OmieReadOnlyView({
       <section className="panel">
         <div className="page-heading">
           <div>
-            <div className="eyebrow">FINANÇAS · SOMENTE LEITURA</div>
+            <div className="eyebrow">CONCILIAÇÃO · INTEGRAÇÃO OMIE</div>
             <h1>Integração Omie</h1>
           </div>
         </div>
@@ -153,13 +176,19 @@ export function OmieReadOnlyView({
     <div style={{ display: "grid", gap: 16 }}>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">FINANÇAS · SOMENTE LEITURA</div>
+          <div className="eyebrow">CONCILIAÇÃO · INTEGRAÇÃO OMIE</div>
           <h1>Integração Omie</h1>
           <p>
             {legacyMundo
               ? "Consulta de demonstração ao Omie do Mundo do Sabor. Nada é gravado no Omie nem no RSBUILD."
-              : "Consulta somente leitura ao Omie desta organização. Nada é gravado no Omie nem no RSBUILD."}
+              : "Consulta somente leitura ao Omie desta organização. Nada é gravado no Omie; os títulos abertos podem ser sincronizados para a conciliação."}
           </p>
+        </div>
+        <div>
+          <button type="button" className="primary-button" onClick={syncTitles} disabled={syncing || !connection}>
+            {syncing ? "Sincronizando títulos..." : "Sincronizar títulos do Omie"}
+          </button>
+          {syncMessage && <p role="status" style={{ marginTop: 8 }}>{syncMessage}</p>}
         </div>
       </div>
 
@@ -222,7 +251,7 @@ export function OmieReadOnlyView({
             <div className="panel-heading">
               <div>
                 <h2>Contas correntes</h2>
-                <p>Ativas e inativas, com banco e código interno do Omie. Somente exibição.</p>
+                
               </div>
             </div>
             <DataTable
@@ -233,10 +262,10 @@ export function OmieReadOnlyView({
               columns={[
                 { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
                 { id: "bank", header: "Banco", sortValue: (row) => row.bankName, cell: (row) => `${row.bankName} (${row.bankCode || "—"})` },
-                { id: "branch", header: "Agência", sortValue: (row) => row.branch, cell: (row) => row.branch || "—" },
-                { id: "account", header: "Conta", sortValue: (row) => row.accountNumber, cell: (row) => row.accountNumber || "—" },
+                ...(connection.accounts.some((row) => row.branch) ? [{ id: "branch", header: "Agência", sortValue: (row: typeof connection.accounts[number]) => row.branch, cell: (row: typeof connection.accounts[number]) => row.branch || "—" }] : []),
+                ...(connection.accounts.some((row) => row.accountNumber) ? [{ id: "account", header: "Conta", sortValue: (row: typeof connection.accounts[number]) => row.accountNumber, cell: (row: typeof connection.accounts[number]) => row.accountNumber || "—" }] : []),
                 { id: "type", header: "Tipo", sortValue: (row) => row.typeLabel, cell: (row) => row.typeLabel },
-                { id: "code", header: "Código", sortValue: (row) => row.code, numeric: true, align: "end", cell: (row) => row.code },
+                { id: "code", header: "Código", sortValue: (row) => row.code, numeric: true, align: "end" as const, cell: (row) => row.code },
                 { id: "status", header: "Situação", sortValue: (row) => (row.inactive ? 1 : 0), cell: (row) => row.inactive ? "Inativa" : "Ativa" },
               ]}
             />
