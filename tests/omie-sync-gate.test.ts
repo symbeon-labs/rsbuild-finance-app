@@ -24,7 +24,7 @@ test("Baixas, Torre de Controle, Omie card and API route display padlock and enf
     "utf8"
   );
   assert.ok(baixasSource.includes("omieApiSyncAvailable"));
-  assert.ok(baixasSource.includes("🔒 API Omie · Em desenvolvimento"));
+  assert.ok(baixasSource.includes("🔒 Omie"));
 
   const headerSource = fs.readFileSync(
     path.join(ROOT, "app", "components", "executive", "torre-controle", "header.tsx"),

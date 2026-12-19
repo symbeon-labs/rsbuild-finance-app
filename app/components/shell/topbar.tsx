@@ -57,11 +57,8 @@ export function Topbar({
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <div className="topbar-greeting">
-          {greeting}{firstName ? `, ${firstName}` : ""}
-        </div>
-        <div className="breadcrumb">
-          <strong>{companyName}</strong> <span>/</span> {currentLabel}
+        <div className="breadcrumb" title={`${greeting}${firstName ? `, ${firstName}` : ""} · ${companyName}`}>
+          <strong>{currentLabel}</strong>
         </div>
       </div>
       <div className="topbar-right" style={{ position: "relative" }}>
@@ -83,16 +80,12 @@ export function Topbar({
             <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta)" }}>
               {roleMeta.badge}
             </span>
-            {displayUserText && (
-              <span style={{ color: "var(--muted)", maxWidth: "160px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {displayUserText}
-              </span>
-            )}
+
           </div>
         )}
         {showPeriodSelector && (
           <>
-            <span className="period-label">PERÍODO</span>
+            
             <select
               value={period}
               onChange={(e) => onPeriodChange(e.target.value, startDate, endDate)}
@@ -139,7 +132,7 @@ export function Topbar({
           aria-label={theme === "dark" ? "Tema escuro" : "Tema claro"}
         >
           <Icon name={theme === "dark" ? "moon" : "sun"} />
-          <span>{theme === "dark" ? "Escuro" : "Claro"}</span>
+          
         </button>
 
         {/* Botão para Reset de Dados da Sessão */}
@@ -147,13 +140,13 @@ export function Topbar({
           type="button"
           className="reset-session-btn"
           onClick={onResetSession}
-          title="Limpar os dados temporários desta sessão; os registros financeiros persistidos não serão alterados"
+          aria-label="Limpar sessão" title="Limpar os dados temporários desta sessão; os registros financeiros persistidos não serão alterados"
         >
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="1 4 1 10 7 10" />
             <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
           </svg>
-          <span>Limpar sessão</span>
+          
         </button>
 
         <button
@@ -183,7 +176,6 @@ export function Topbar({
           }}
         >
           <RsbuildIcon name="integration" size={16} tone="accent" aria-hidden="true" />
-          <span>WORKSPACES</span>
           <span aria-hidden="true" style={{ fontSize: "12px", lineHeight: 1, color: "var(--muted)" }}>⌄</span>
         </button>
       </div>
