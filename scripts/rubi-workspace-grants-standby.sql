@@ -1,7 +1,7 @@
--- Standby grants para a Rubi nos ambientes de QA e operacionais (produção).
+-- Provisionamento manual em standby para a Rubi nos ambientes de QA e produção.
+-- Mantido fora de supabase/migrations para preservar a regra de 0 grants automáticos nas migrations.
 -- Todos os registros nascem em status = 'suspended' (execução desligada por padrão).
--- Para ativar em qualquer ambiente depois de configurar GEMINI_API_KEY, basta alterar
--- status = 'active' no grant da organização desejada.
+-- Para ativar em qualquer ambiente depois de configurar GEMINI_API_KEY, altere status = 'active'.
 
 with target_orgs(slug, access_mode, entitled_environments) as (
   values

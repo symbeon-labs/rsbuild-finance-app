@@ -670,9 +670,13 @@ test("auditBankReconciliation agrega exatos, agrupados, transferências e descar
   assert.equal(/Alfa|Beta|Gama|12345678000199|PROPRIAS|TITULARIDADE/i.test(serialized), false);
 });
 
-test("migration de grants standby pré-provisiona QA e produção em status suspended com todas as capacidades", () => {
+test("script de grants standby pré-provisiona QA e produção em status suspended sem criar migration automática", () => {
+  assert.equal(
+    fs.existsSync(path.join(ROOT, "supabase/migrations/20261218000000_rubi_workspace_grants_standby.sql")),
+    false
+  );
   const standby = fs.readFileSync(
-    path.join(ROOT, "supabase/migrations/20261218000000_rubi_workspace_grants_standby.sql"),
+    path.join(ROOT, "scripts/rubi-workspace-grants-standby.sql"),
     "utf8"
   );
   const sqlBody = standby.replace(/^--.*$/gm, "");
