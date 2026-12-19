@@ -102,7 +102,7 @@ export async function runRubiTurn(input: {
     env: input.env,
     grant: input.grant,
     now,
-    organizationSlug: input.context?.organizationSlug
+    environment: input.context?.environment
   });
   const tools = gate.enabled ? toolsVisibleForContext(input.context, gate.capabilities) : [];
   const offerTools = gate.enabled && input.provider.supportsTools && tools.length > 0;
@@ -342,7 +342,7 @@ export async function confirmRubiProposal(input: {
   audit: (event: RubiAuditRecord) => Promise<void> | void;
   env: RubiExecutionEnv;
   grant: RubiOrgGrant | null;
-  organizationSlug?: string | null;
+  environment?: "production" | "qa" | "sandbox" | null;
   now?: Date;
 }): Promise<{ ok: true; status: string; summary: string; idempotent: boolean } | { ok: false; error: string }> {
   const now = input.now ?? new Date();
@@ -359,7 +359,7 @@ export async function confirmRubiProposal(input: {
     await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "papel_insuficiente"));
     return { ok: false, error: "papel_insuficiente" };
   }
-  if (input.proposal.status === "executed") {
+  if (input.proposal.status === "executed" || input.proposal.status === "approved") {
     await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, "idempotente"));
     return { ok: true, status: "executed", summary: "Esta proposta já foi executada.", idempotent: true };
   }
@@ -375,7 +375,7 @@ export async function confirmRubiProposal(input: {
       env: input.env,
       grant: input.grant,
       now,
-      organizationSlug: input.organizationSlug
+      environment: input.environment
     });
     if (!gate.enabled || !gate.capabilities.includes(tool.capability)) {
       await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "execucao_desligada"));
@@ -418,11 +418,13 @@ export async function confirmRubiProposal(input: {
       decision: "confirm",
       fingerprint: fresh.fingerprint,
       payloadHash: freshHash,
-      result: { summary: applied.summary, erpWrite: false },
+      result: { summary: applied.summary, erpWrite: false, lifecycleState: "APPROVED", operationApplied: false },
       actorId: input.session.userId
     });
-    await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, completed.idempotent ? "idempotente" : "executada"));
-    return { ok: true, status: completed.status, summary: applied.summary, idempotent: completed.idempotent };
+    if (completed.status !== "approved") {
+      await input.audit(eventOf(input.session, "rubi.tool.executed", tool.name, {}, completed.idempotent ? "idempotente" : "executada"));
+    }
+    return { ok: true, status: completed.status, summary: completed.status === "approved" ? `${applied.summary} A proposta foi aprovada, mas nenhum efeito externo foi realizado.` : applied.summary, idempotent: completed.idempotent };
   } catch {
     await input.audit(eventOf(input.session, "rubi.tool.failed", tool.name, {}, "execucao_falhou"));
     return { ok: false, error: "execucao_falhou" };
