@@ -1,83 +1,73 @@
 # F01 — Contrato de identidade canônica de movimentações
 
 ## Status
-Proposta técnica para implementação e homologação. Esta entrega não altera dados existentes nem aplica migrations.
+Implementação da identidade v2 na PR #268. Sem migrations, reescrita de chaves históricas ou reprocessamento de dados. A validação do boundary trusted foi feita por inspeção read-only da função atualmente implantada; os testes de integração de importação em QA permanecem como etapa de homologação operacional.
 
-## Problema confirmado
-A rota `app/api/imports/route.ts` gera a chave de linhas CSV sem identificador de origem como:
-
-`csv:<fileHash>:<index>:<date>|<description>|<amountMinor>|<direction>`
-
-Como o hash e o índice pertencem ao arquivo, a mesma movimentação importada em outro arquivo pode gerar outra chave. A tabela `financial_records` possui índice único por `(organization_id, deduplication_key)`, portanto a qualidade da identidade produzida pela aplicação é determinante para a idempotência.
+## Problema resolvido
+A chave anterior de CSV sem identificador de origem dependia do hash do arquivo e da posição da linha. Isso impedia reconhecer a mesma movimentação em arquivos diferentes e, ao mesmo tempo, não oferecia uma base segura para deduplicar semanticamente linhas sem ID.
 
 ## Princípio
-Uma identidade de movimentação deve representar a evidência da transação, e não o artefato que a transportou. O hash do arquivo permanece como identidade do artefato/lote, nunca como identidade primária da movimentação.
+A identidade de uma movimentação representa a evidência estável da transação, não o artefato que a transportou. O hash do arquivo permanece como identidade do artefato/lote e só participa da chave de replay ambíguo, nunca de uma identidade forte de movimentação.
 
-## Hierarquia de evidências
+## Hierarquia de evidências implementada
+1. **Identificador nativo confiável (OFX/FITID)**, escopado por instituição, agência e conta.
+2. **Identificador estável de provedor**, escopado por instituição e conta. O contrato suporta essa estratégia, mas o parser CSV atual não extrai nem promove campos genéricos de documento como ID de transação; CSV sem ID confiável permanece ambíguo.
+3. **Identidade semântica composta**: ainda não promovida automaticamente nesta versão. Não há evidência suficiente para garantir unicidade sem falso positivo.
+4. **Evidência insuficiente/ambígua**: classificada explicitamente como `ambiguous/artifact_replay`; a chave só torna idempotente o replay do mesmo artefato/linha. Não afirma que linhas equivalentes em arquivos diferentes sejam a mesma transação.
 
-1. **Identificador nativo confiável**: FITID/ID da instituição, com escopo da instituição e da conta.
-2. **Identificador estável do provedor**: identificador documentado do exportador, com escopo da fonte e conta.
-3. **Identidade semântica composta**: conta resolvida + data + valor em centavos + direção + descrição normalizada + referência complementar estável, quando disponível.
-4. **Evidência insuficiente/ambígua**: não deduplicar automaticamente. Preservar a linha como pendente de revisão ou exigir chave de conta/identificador adicional.
-
-## Regras invariantes
-
-- Toda chave persistida é escopada pela organização no banco.
-- Identidade de conta não pode ser substituída por nome de banco isolado.
-- PF e PJ não são fundidas.
-- FITID igual em contas diferentes não representa duplicidade.
-- Arquivo original e lote continuam registrados mesmo quando todas as linhas são duplicadas.
-- Duplicidade nunca pode apagar a evidência de uma nova importação.
-- Não usar posição da linha nem hash do arquivo como parte da identidade canônica de uma movimentação.
-- Normalização de descrição deve preservar distinções relevantes; normalizar espaços e caixa não autoriza remover referências, números ou identificadores.
-- Registros semanticamente indistinguíveis sem identificador estável não devem ser colapsados automaticamente: falso positivo é tão grave quanto duplicação.
-
-## Contrato sugerido
-
-A camada de domínio deve retornar um resultado explícito, em vez de somente uma string:
+## Contrato implementado
 
 ```ts
-type TransactionIdentity =
-  | { status: "strong"; strategy: "native_id"; key: string; evidence: string[] }
-  | { status: "strong"; strategy: "provider_id"; key: string; evidence: string[] }
-  | { status: "provisional"; strategy: "semantic"; key: string; evidence: string[] }
-  | { status: "ambiguous"; strategy: "insufficient_evidence"; reason: string; evidence: string[] };
+type TransactionIdentityResult =
+  | { status: "strong"; strategy: "native_id" | "provider_id"; identity: string; evidence: string[] }
+  | { status: "ambiguous"; strategy: "artifact_replay"; identity: string; reason: string; evidence: string[] };
 ```
 
-A persistência deve aceitar automaticamente apenas identidades fortes. Identidades semânticas só podem ser promovidas após comprovação de unicidade/escopo no contrato de origem. Casos ambíguos devem seguir fluxo de revisão, sem descarte silencioso.
+Para identidade forte, a chave é composta por versão, estratégia, instituição, agência, escopo da conta e identificador estável da origem. Data, valor, direção e descrição são atributos mutáveis e ficam fora da chave: correções do banco não devem transformar o mesmo FITID em uma nova movimentação. Esses atributos continuam persistidos no registro financeiro e podem ser usados em verificações de consistência.
 
-## Requisitos da próxima implementação
+A codificação da tupla usa JSON para evitar colisões por delimitadores contidos em IDs. A aplicação calcula SHA-256 da identidade para manter compatibilidade com o contrato SQL de `deduplication_key` (64 caracteres).
 
-- Extrair a construção da identidade da rota para módulo de domínio testável.
-- Versionar a estratégia (`identity:v2`) para não misturar semânticas antigas e novas.
-- Manter compatibilidade de leitura com chaves legadas.
-- Validar a conta solicitada no backend e a pertença à organização antes da persistência.
-- Confirmar no RPC trusted que `account_id`, `data_source_id` e metadados de instituição são gravados de forma atômica.
-- Garantir que falhas após upload removam o artefato temporário ou deixem estado de limpeza auditável.
-- Não reescrever chaves históricas nem reprocessar movimentações como parte da migração inicial.
+## Regras invariantes
+- A unicidade persistida continua escopada pela organização no banco.
+- A identidade forte exige instituição e conta; agência integra o escopo quando disponível.
+- Identidade de conta não pode ser substituída por nome de banco isolado.
+- PF e PJ não são fundidas; a conta selecionada é validada no boundary trusted.
+- FITID igual em contas ou instituições diferentes não representa duplicidade.
+- Arquivo original e lote continuam registrados mesmo quando todas as linhas são duplicadas.
+- A chave de replay usa hash/índice apenas para a mesma linha do mesmo artefato ambíguo; não é identidade canônica e não deduplica entre arquivos.
+- Campos genéricos como “documento” ou “número” não são tratados como ID de provedor sem contrato explícito da origem.
+- Registros sem ID estável não são colapsados por semelhança de data, valor e descrição.
 
-## Matriz mínima de homologação
+## Validação do boundary trusted
+Inspeção read-only da função implantada `public.commit_financial_import_trusted(uuid,uuid,text,text,bigint,text,jsonb,jsonb,uuid)` confirmou:
+- exige execução pelo papel trusted backend e ator verificado;
+- valida membership do ator na organização com papel owner/admin/operator;
+- rejeita `p_account_id` que não pertença a `p_organization_id`;
+- quando há identidade bancária e conta selecionada, compara código bancário, agência e número da conta antes de associar;
+- resolve/cria `data_sources`, executa a rotina de importação e associa lote e registros a `data_source_id`/ `account_id` dentro da mesma transação da função;
+- a função trusted encapsula a rotina interna; falhas revertem as alterações transacionais. A rota remove o artefato do Storage em erro e registra falha de limpeza.
 
+Não foi necessária alteração do RPC nem migration para F01. A verificação acima é estrutural; a homologação de comportamento com tentativas reais de importação em ambiente QA ainda deve ser executada.
+
+## Matriz de testes
 | Cenário | Resultado esperado |
 |---|---|
-| Mesmo arquivo importado duas vezes | Segundo lote registra duplicatas; nenhuma movimentação duplicada |
-| Mesmo movimento em arquivos diferentes, mesmo identificador nativo | Duplicata |
-| FITID igual em contas diferentes | Dois registros |
-| Mesmo identificador em organizações diferentes | Dois registros isolados por tenant |
-| Linhas idênticas sem ID estável e sem evidência adicional | Ambíguo; não descartar automaticamente |
-| Duas transações legítimas com mesmo dia/valor/descrição | Preservar ambas quando não houver evidência forte de identidade comum |
-| Conta informada pertence a outra organização | Rejeitar antes de persistir |
-| Conta PF e PJ distintas | Escopos independentes |
-| Arquivo sobrepõe período já importado | Deduplicar apenas transações com identidade comprovável |
-| Todas as linhas duplicadas | Preservar lote e artefato de origem |
+| Mesmo arquivo/linha ambígua importado novamente | Mesma chave de replay |
+| Mesmo movimento em arquivos diferentes, mesmo FITID e escopo | Mesma identidade forte |
+| Mesmo FITID com data/valor/direção corrigidos | Mesma identidade forte |
+| FITID igual em contas diferentes | Identidades distintas |
+| FITID igual em instituições diferentes | Identidades distintas |
+| Código bancário com/sem zeros à esquerda | Identidade equivalente |
+| CSV sem ID de provedor explicitamente confiável | Ambíguo |
+| ID sem instituição ou conta | Ambíguo |
+| ID com caracteres separadores | Codificação sem colisão estrutural |
+| Conta selecionada de outra organização | RPC rejeita antes da persistência |
+| Todas as linhas duplicadas | Lote/artefato continuam registrados |
 
-## Dependências e bloqueios
-A implementação do algoritmo deve aguardar a inspeção integral da versão atual da função `commit_financial_import_trusted` e de suas migrations mais recentes. A rota atual envia `p_bank_identity` e `p_account_id`; a migration inicial do boundary trusted não contém esses parâmetros, indicando evolução posterior do contrato que precisa ser identificada antes de alterar o RPC.
-
-## Critérios de aceite
-- Nenhuma deduplicação baseada exclusivamente em hash/índice do arquivo.
-- Nenhum falso vínculo entre contas ou organizações.
-- Casos sem evidência suficiente explicitamente classificados como ambíguos.
-- Testes unitários cobrindo todos os cenários da matriz.
-- Testes de integração cobrindo unicidade no banco e atomicidade do RPC.
-- Nenhuma migration aplicada em QA ou produção sem revisão e autorização específica.
+## Escopo e segurança
+- Sem migrations.
+- Sem escrita, limpeza ou reprocessamento de dados financeiros no Supabase.
+- Sem alteração de permissões/RLS.
+- Compatibilidade preservada com SHA-256 de 64 caracteres.
+- Nenhuma chave histórica é reescrita.
+- F02 permanece independente desta fundação.
