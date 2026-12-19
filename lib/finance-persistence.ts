@@ -42,8 +42,8 @@ export function buildOfxDeduplicationIdentity(params: {
   direction: string;
 }): string {
   const rawInstitutionCode = params.institutionCode?.trim() || "";
-  const canonicalInstitutionCode = /^\\d+$/.test(rawInstitutionCode)
-    ? rawInstitutionCode.replace(/^0+(?=\\d)/, "")
+  const canonicalInstitutionCode = /^\d+$/.test(rawInstitutionCode)
+    ? rawInstitutionCode.replace(/^0+(?=\d)/, "")
     : rawInstitutionCode.toUpperCase();
   const institution = canonicalInstitutionCode
     || params.institutionName?.trim().toLocaleLowerCase("pt-BR")
@@ -77,7 +77,7 @@ export type TransactionIdentityInput = {
 };
 
 function isValidIsoDate(value: string): boolean {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year
@@ -108,8 +108,8 @@ export function buildCanonicalTransactionIdentity(input: TransactionIdentityInpu
   }
 
   const rawCode = input.institutionCode?.trim() ?? "";
-  const institutionCode = /^\\d+$/.test(rawCode)
-    ? rawCode.replace(/^0+(?=\\d)/, "")
+  const institutionCode = /^\d+$/.test(rawCode)
+    ? rawCode.replace(/^0+(?=\d)/, "")
     : rawCode.toUpperCase();
   const institutionName = input.institutionName?.trim().normalize("NFKC").toLocaleLowerCase("pt-BR") ?? "";
   const institution = institutionCode || institutionName;
