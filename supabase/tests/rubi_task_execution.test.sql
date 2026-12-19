@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(58);
+select plan(59);
 
 select ok(
   exists (select 1 from public.agents where slug = 'rubi'),
