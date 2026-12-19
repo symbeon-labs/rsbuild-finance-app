@@ -1,6 +1,4 @@
-import type { MemberRole } from "../permissions";
 import { MONTH_PATTERN, UUID_PATTERN } from "./fingerprint";
-import type { ObjectSchema } from "./schema";
 import type { RubiToolDefinition } from "./catalog";
 
 const monthField = { type: "string" as const, pattern: MONTH_PATTERN, minLength: 7, maxLength: 7 };
