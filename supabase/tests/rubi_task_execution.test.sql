@@ -158,7 +158,9 @@ where a.slug = 'rubi';
 
 select lives_ok(
   $insert into public.agent_action_proposals (
-      id, agent_id, organization_id, action_type, title, summary, payload, status, requested_by
+      id, agent_id, organization_id, action_type, title, summary, payload, status,
+    tool_name, capability, approval_roles, idempotency_key, payload_hash,
+    input_fingerprint, preview, expires_at, requested_by
     )
     select
       'f5656565-5656-4565-8565-656565656565',
@@ -169,6 +171,14 @@ select lives_ok(
       'Proposta de outro agente sem grant Rubi',
       '{}'::jsonb,
       'pending',
+      'guardiao_action',
+      'guardiao_capability',
+      array['owner']::text[],
+      'guardiao-idempotency-key',
+      repeat('cd', 32),
+      'guardiao-fingerprint',
+      '{}'::jsonb,
+      now() + interval '1 day',
       'f1111111-1111-4111-8111-111111111111'
     from public.agents a
     where a.slug = 'rs-guardiao'$,
