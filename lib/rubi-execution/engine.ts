@@ -181,17 +181,15 @@ export async function runRubiTurn(input: {
       }
       reply = generated.text || reply;
       if (generated.calls.length && !offerTools) {
+        // A model can emit a tool call even when no verified workspace/grant is available.
+        // Never route that call through handleCall: it would attempt tenant audit with an
+        // empty organization id and could create misleading operational traces.
         for (const call of generated.calls) {
-          const handled = await handleCall({
-            call,
-            tools: [],
-            session: input.session,
-            port: input.port,
-            audit: input.audit,
-            now,
-            proposals
+          trace.push({
+            name: call.name,
+            status: "bloqueada",
+            summary: "Ferramenta bloqueada: não há autorização operacional verificada para esta sessão."
           });
-          trace.push(handled.trace);
         }
         break;
       }
@@ -359,13 +357,22 @@ export async function confirmRubiProposal(input: {
     await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "papel_insuficiente"));
     return { ok: false, error: "papel_insuficiente" };
   }
-  if (input.proposal.status === "executed" || input.proposal.status === "approved") {
+  if (input.proposal.status === "approved") {
+    if (tool.name === "sugerir_classificacao_lancamentos") {
+      return { ok: false, error: "proposta_aprovada_sem_aplicacao" };
+    }
     return {
       ok: true,
-      status: input.proposal.status,
-      summary: input.proposal.status === "approved"
-        ? "Esta proposta já foi aprovada; nenhum efeito externo foi confirmado."
-        : "Esta proposta já foi executada.",
+      status: "approved",
+      summary: "Esta proposta já foi aprovada; nenhum efeito externo foi confirmado.",
+      idempotent: true
+    };
+  }
+  if (input.proposal.status === "executed") {
+    return {
+      ok: true,
+      status: "executed",
+      summary: "Esta proposta já foi executada.",
       idempotent: true
     };
   }
@@ -397,7 +404,8 @@ export async function confirmRubiProposal(input: {
       result: { declined: true },
       actorId: input.session.userId
     });
-    await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "recusada"));
+    // The rejection event is written by complete_rubi_action_proposal in the same
+    // database transaction as the status change. Do not emit a second client event.
     return { ok: true, status: "rejected", summary: "Proposta recusada. Nada foi gravado.", idempotent: false };
   }
   let fresh: Awaited<ReturnType<RubiExecutionPort["currentPreview"]>>;
