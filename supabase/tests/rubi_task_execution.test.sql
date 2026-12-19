@@ -403,26 +403,26 @@ reset role;
 create or replace function public.test_fail_rubi_rejection_audit()
 returns trigger
 language plpgsql
-as $
+as $$
 begin
   if new.event_type = 'rubi.tool.rejected' then
     raise exception 'forced_audit_failure';
   end if;
   return new;
 end;
-$;
+$$;
 create trigger test_fail_rubi_rejection_audit
 before insert on public.audit_events
 for each row execute function public.test_fail_rubi_rejection_audit();
 
 select throws_ok(
-  $select public.complete_rubi_action_proposal(
+  $$select public.complete_rubi_action_proposal(
       (select id from public.agent_action_proposals where idempotency_key = 'chave-idem-rubi' and status = 'pending'),
       'decline',
       'fp-1',
       repeat('ab', 32),
       '{}'::jsonb
-    )$,
+    )$$,
   'P0001',
   null,
   'audit failure aborts the rejection transaction'
@@ -441,13 +441,13 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', 'f1111111-1111-4111-8111-111111111111', true);
 
 select lives_ok(
-  $select public.complete_rubi_action_proposal(
+  $$select public.complete_rubi_action_proposal(
       (select id from public.agent_action_proposals where idempotency_key = 'chave-idem-rubi' and status = 'pending'),
       'decline',
       'fp-1',
       repeat('ab', 32),
       '{}'::jsonb
-    )$,
+    )$$,
   'owner declines the pending proposal'
 );
 
