@@ -404,6 +404,85 @@ test("aprovação de proposta sem efeito externo não é reportada como execuç�
   assert.equal(audits.some((event) => event.eventType === "rubi.tool.read"), false);
 });
 
+test("sessão sem organização verificada bloqueia tool calls sem tentar auditar", async () => {
+  const { port, calls } = fakePort();
+  const audits: RubiAuditRecord[] = [];
+  const result = await runRubiTurn({
+    prompt: "resuma os lançamentos",
+    context: undefined,
+    session: { organizationId: "", userId: "55555555-5555-4555-8555-555555555555", role: "viewer" },
+    grant: null,
+    env: env(),
+    provider: gemini(),
+    port,
+    audit: (event) => { audits.push(event); },
+    fetchImpl: geminiFetch([{ functionCall: { name: "resumo_pendencias_ciclo", args: { month: "2026-06" } } }]),
+    system: "teste"
+  });
+
+  assert.equal(result.toolTrace[0]?.status, "bloqueada");
+  assert.equal(audits.length, 0);
+  assert.equal(calls.some((name) => !["tokensUsedToday", "recordTokens"].includes(name)), false);
+});
+
+test("proposta de classificação aprovada sem aplicação não retorna sucesso idempotente", async () => {
+  const { port, calls } = fakePort();
+  const proposal: StoredProposal = {
+    id: "44444444-4444-4444-8444-444444444444",
+    organizationId: ORG,
+    toolName: "sugerir_classificacao_lancamentos",
+    capability: "suggest_transaction_classification",
+    status: "approved",
+    args: { month: "2026-06" },
+    payload: { items: [{ recordId: RECORD }] },
+    inputFingerprint: "fp-1",
+    payloadHash: hashPayload({ items: [{ recordId: RECORD }] }),
+    approvalRoles: ["owner", "admin", "operator"],
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    requestedBy: ORG,
+    executionResult: { lifecycleState: "APPROVED", operationApplied: false }
+  };
+  const result = await confirmRubiProposal({
+    proposal,
+    decision: "confirm",
+    session: { organizationId: ORG, userId: ORG, role: "owner" },
+    port,
+    audit: () => undefined,
+    env: env(),
+    grant: grant(),
+    environment: "qa"
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.error, "proposta_aprovada_sem_aplicacao");
+  assert.equal(calls.includes("currentPreview"), false);
+  assert.equal(calls.includes("applyClassification"), false);
+});
+
+test("rota mantém conciliação selecionada no caminho local antes do motor de tools", () => {
+  const route = fs.readFileSync(path.join(ROOT, "app/api/rubi/assist/route.ts"), "utf8");
+  const selectedGuard = route.indexOf("if (requested.selectedReconciliation)");
+  const turnInvocation = route.indexOf("runRubiTurn({");
+  assert.ok(selectedGuard >= 0 && turnInvocation > selectedGuard);
+  assert.ok(route.slice(selectedGuard, turnInvocation).includes('executionEnabled: false'));
+  assert.ok(route.slice(selectedGuard, turnInvocation).includes('toolTrace: []'));
+});
+
+test("interface diferencia aprovação de execução", () => {
+  const channel = fs.readFileSync(path.join(ROOT, "app/components/ai/rubi-channel-drawer.tsx"), "utf8");
+  assert.ok(channel.includes('"pending" | "approved" | "executed" | "rejected"'));
+  assert.ok(channel.includes('data?.status === "approved" ? "approved" : "executed"'));
+  assert.ok(channel.includes("Aprovada · sem execução"));
+});
+
+test("migration restringe o guard à Rubi e registra rejeição na mesma transação", () => {
+  const migration = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261218050000_rubi_capability_governance_v02.sql"), "utf8");
+  const guard = migration.split("create or replace function public.rubi_validate_proposal_environment")[1]?.split("drop trigger if exists rubi_proposal_environment_guard")[0] ?? "";
+  assert.ok(guard.includes("new.agent_id is distinct from v_rubi_agent_id"));
+  const decline = migration.split("if p_decision = 'decline' then")[1]?.split("return jsonb_build_object('status', 'rejected'")[0] ?? "";
+  assert.ok(decline.includes("'rubi.tool.rejected'"));
+  assert.ok(decline.includes("insert into public.audit_events"));
+});
+
 test("auditoria redige chave e texto", async () => {
   const { audits } = await turn({
     call: { name: "auditar_chave_nfe", args: { chave: "1".repeat(44) } }
