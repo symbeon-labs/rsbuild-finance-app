@@ -330,15 +330,6 @@ export function OperationalWorkspaceHomeView({
               gap: 12
             }}
           >
-            {hasFinance && (
-              <GadgetCard
-                icon="finance"
-                label="movimentações no período"
-                value={String(opsStats.movementsCount)}
-                hint={`${opsStats.pendingReviewCount} pendentes de revisão · saldo ${brl.format(opsStats.periodBalance)}`}
-                onClick={() => onNavigateToSection("movimentacoes")}
-              />
-            )}
             {hasReconciliation && (
               <GadgetCard
                 icon="reconciliation"
@@ -357,6 +348,15 @@ export function OperationalWorkspaceHomeView({
                 hint="Títulos que precisam de revisão manual"
                 alert={opsStats.attentionCount > 0}
                 onClick={() => onNavigateToSection("conciliacao")}
+              />
+            )}
+            {hasFinance && (
+              <GadgetCard
+                icon="finance"
+                label="movimentações no período"
+                value={String(opsStats.movementsCount)}
+                hint={`${opsStats.pendingReviewCount} pendentes de revisão · saldo ${brl.format(opsStats.periodBalance)}`}
+                onClick={() => onNavigateToSection("movimentacoes")}
               />
             )}
             {hasFinance && (
@@ -390,66 +390,37 @@ export function OperationalWorkspaceHomeView({
           </div>
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {hasReconciliation && (
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => onNavigateToSection("conciliacao")}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+              >
+                <RsbuildIcon name="reconciliation" size={16} tone="primary" />
+                Abrir conciliação
+              </button>
+            )}
             {onImportFile && hasFinance && (
               <button
                 type="button"
+                className="secondary-button"
                 onClick={onImportFile}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "10px 18px",
-                  borderRadius: 9,
-                  border: "none",
-                  background: "var(--rsbuild-terracotta, #B5583C)",
-                  color: "#fff",
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  cursor: "pointer"
-                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
               >
-                <RsbuildIcon name="import" size={16} tone="secondary" />
+                <RsbuildIcon name="import" size={16} tone="accent" />
                 Importar extrato
               </button>
             )}
             {hasFinance && (
               <button
                 type="button"
+                className="secondary-button"
                 onClick={() => onNavigateToSection("importacoes")}
-                className="card cockpit-card"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "10px 18px",
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  color: "var(--ink)",
-                  cursor: "pointer"
-                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
               >
                 <RsbuildIcon name="document" size={16} tone="accent" />
                 Central de documentos
-              </button>
-            )}
-            {hasReconciliation && (
-              <button
-                type="button"
-                onClick={() => onNavigateToSection("conciliacao")}
-                className="card cockpit-card"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "10px 18px",
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  color: "var(--ink)",
-                  cursor: "pointer"
-                }}
-              >
-                <RsbuildIcon name="reconciliation" size={16} tone="accent" />
-                Iniciar conciliação
               </button>
             )}
           </div>
