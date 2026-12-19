@@ -84,7 +84,8 @@ async function audit(db: RubiUserDb, event: RubiAuditRecord) {
       p_metadata: { params: event.params, result: event.result }
     });
     if (result.error) throw new Error(result.error.message);
-  } catch {
+  } catch (error) {
     console.error(JSON.stringify({ event: "rubi_audit_failed", tool: event.tool }));
+    throw error;
   }
 }
