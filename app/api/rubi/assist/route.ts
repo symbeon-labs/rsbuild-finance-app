@@ -12,7 +12,7 @@ import {
   type RubiWorkspaceContext
 } from "@/lib/rubi-context";
 import { modulesFromLicenses, toolsVisibleForContext, workspaceForTools, type LicenseRow } from "@/lib/rubi-execution/access";
-import { RUBI_TOOLS } from "@/lib/rubi-execution/catalog";
+import { RUBI_TOOL_REGISTRY } from "@/lib/rubi-execution/tool-registry";
 import { runRubiTurn, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
 import { evaluateOrgExecution, parseExecutionEnvironment, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
 import { JEV_DECISOR, resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
@@ -214,6 +214,6 @@ export async function POST(request: Request) {
     toolTrace: turn.toolTrace,
     proposals: turn.proposals,
     jevReady: false,
-    knownTools: RUBI_TOOLS.map((tool) => tool.name)
+    knownTools: RUBI_TOOL_REGISTRY.map((tool) => tool.name)
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
