@@ -1,5 +1,6 @@
 import { buildLocalRubiAssistReply, type RubiWorkspaceContext } from "../rubi-context";
-import { findRubiTool, type RubiToolDefinition } from "./catalog";
+import type { RubiToolDefinition } from "./catalog";
+import { findRubiTool } from "./tool-registry";
 import { fingerprintParts, hashPayload, sha256 } from "./fingerprint";
 import { canConfirmRubiWrite, canProposeRubiWrite, evaluateOrgExecution, type RubiExecutionEnv, type RubiOrgGrant } from "./policy";
 import type { RubiExecutionPort, StoredProposal } from "./port";
