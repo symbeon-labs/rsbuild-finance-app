@@ -217,7 +217,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {section === "auditoria" && (
             <AuditTrailView organizationId={organizationId} organizationName={companyName} />
           )}
-          {section === "operacoes-lote" && enabledModules.finance && (
+          {section === "operacoes-lote" && enabledModules.reconciliation && (
             <OperacoesLoteView
               records={filteredRecords}
               ledgerRecords={records}
