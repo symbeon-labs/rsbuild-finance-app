@@ -58,8 +58,7 @@ export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation
     <div className="bulk-operations-page">
       <header className="page-heading">
         <div>
-          <div className="eyebrow">GOVERNANÇA FINANCEIRA · OPERAÇÕES</div>
-          <h1>Operações em lote</h1>
+          <h2>Lote</h2>
           <p>Selecione movimentações, confira os valores e encaminhe o conjunto para conciliação.</p>
         </div>
       </header>

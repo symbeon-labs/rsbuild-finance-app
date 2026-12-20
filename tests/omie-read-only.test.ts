@@ -671,7 +671,7 @@ test("a rota exige finanças, não grava e o cliente não loga credencial", () =
   assert.doesNotMatch(store, /process\.env\["OMIE_APP_KEY"\]|process\.env\["OMIE_APP_SECRET"\]/);
   const view = fs.readFileSync(path.join(ROOT, "app/components/finance/omie-read-only-view.tsx"), "utf8");
   assert.match(view, /legacyMundo/);
-  assert.match(view, /Títulos do Omie no registro local/);
+  assert.match(view, /Primeiro os dois lados: títulos do Omie e extrato bancário/);
   assert.match(view, /Fluxo da conciliação/);
   assert.match(view, /Contas e cruzamento/);
   assert.match(view, /setTitles\(null\)/);

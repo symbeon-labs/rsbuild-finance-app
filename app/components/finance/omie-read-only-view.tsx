@@ -330,8 +330,8 @@ export function OmieReadOnlyView({
     <div style={{ display: "grid", gap: 16 }}>
       <div className="page-heading">
         <div>
-          <h1>Integração Omie</h1>
-          <p>Títulos do Omie no registro local. Só o extrato bancário é importado.</p>
+          <h1>Entradas</h1>
+          <p>Primeiro os dois lados: títulos do Omie e extrato bancário.</p>
         </div>
         <div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -357,9 +357,9 @@ export function OmieReadOnlyView({
         <span aria-hidden="true">→</span>
         <span><strong>2 · Títulos</strong> sincronizar alterações</span>
         <span aria-hidden="true">→</span>
-        <a href={`?organizationId=${encodeURIComponent(organizationId)}&tab=importacoes`}><strong>3 · Extrato</strong> importar</a>
+        <a href="#extrato-bancario"><strong>3 · Extrato</strong> importar abaixo</a>
         <span aria-hidden="true">→</span>
-        <a href={`?organizationId=${encodeURIComponent(organizationId)}&tab=baixas`}><strong>4 · Conciliar</strong> títulos e baixas</a>
+        <a href={`?organizationId=${encodeURIComponent(organizationId)}&tab=conciliacao`}><strong>4 · Conciliar</strong> mesa única</a>
       </nav>
 
       <section
