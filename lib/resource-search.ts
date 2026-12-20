@@ -1,5 +1,5 @@
 import type { EnabledModulesConfig, ModuleType, NavSection, WorkspaceIconName } from "@/app/types/workspace";
-import { PLATFORM_NAMES } from "./platform-names.js";
+import { PLATFORM_NAMES } from "./platform-names";
 
 export type PlatformResource = {
   section: NavSection;
