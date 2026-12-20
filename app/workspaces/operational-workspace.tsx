@@ -75,7 +75,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
     matches, matchStats, opsStats,
     cancelImport, handleExportOmie, persistImportedTitles,
     pendingMapperFile, setPendingMapperFile, reverseImportResult, setReverseImportResult,
-    handleLoadOperationalMdsData, handleExportBatchSettlement,
+    handleExportBatchSettlement,
     handleExportBlindageReport, handleParseWhatsApp, handleExportOmieSalesOrders,
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
     handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,
@@ -297,7 +297,6 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onConfirmSingleTitleSettlement={handleConfirmSingleTitleSettlement}
               onAssistantMatchContextChange={setRubiSelectedReconciliation}
               onExportBatchSettlement={handleExportBatchSettlement}
-              onLoadOperationalData={organizationSlug.endsWith("_qa") ? handleLoadOperationalMdsData : undefined}
               onSyncOmieTitles={handleSyncOmieTitles}
               isSyncingOmie={isSyncingOmie}
               omieApiSyncAvailable={isOmieApiSyncEnabledForSlug(organizationSlug)}

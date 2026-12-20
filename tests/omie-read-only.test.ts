@@ -656,11 +656,12 @@ test("leitura de produção e sincronização promovida só no Mundo do Sabor op
   assert.equal(isOmieApiSyncEnabledForSlug("mundo_sabor_qa"), true);
 });
 
-test("a rota exige finanças, não grava e o cliente não loga credencial", () => {
+test("a rota exige conciliação e gate de homologação, não grava e o cliente não loga credencial", () => {
   const route = fs.readFileSync(path.join(ROOT, "app/api/omie/read-only/route.ts"), "utf8");
   const client = fs.readFileSync(path.join(ROOT, "lib/omie/read-only-client.ts"), "utf8");
   assert.match(route, /requireOrgContext\(/);
-  assert.match(route, /"finance"/);
+  assert.match(route, /"reconciliation"/);
+  assert.match(route, /requireOmieGate/);
   assert.match(route, /resolveStoredOrgOmieCredentials/);
   assert.doesNotMatch(route, /readOmieEnvCredentials|OMIE_APP_KEY|OMIE_APP_SECRET/);
   assert.match(route, /omieRouteBudget/);

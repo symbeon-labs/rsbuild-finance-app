@@ -27,7 +27,6 @@ import {
 } from "@/lib/reconciliation";
 import { generateSettlementErpCsv } from "@/lib/settlement-export";
 import { processReverseImport, type ReverseImportResult } from "@/lib/reverse-import";
-import { MUNDO_DO_SABOR_TITLES, MUNDO_DO_SABOR_BANK_RECORDS } from "@/lib/operational-dataset";
 import {
   DeliveryProof,
   computeDeliveryMetrics,
@@ -742,16 +741,6 @@ export function useOperationalWorkspace({
     });
   }
 
-  function handleLoadOperationalMdsData() {
-    setTitles(MUNDO_DO_SABOR_TITLES);
-    setRecords((curr) => {
-      const existingIds = new Set(curr.map((r) => r.sourceRecordId || r.id));
-      const toAdd = MUNDO_DO_SABOR_BANK_RECORDS.filter((r) => !existingIds.has(r.sourceRecordId || r.id));
-      return [...curr, ...toAdd];
-    });
-    setNotice(`Insumos operacionais carregados: ${MUNDO_DO_SABOR_TITLES.length} títulos Omie e ${MUNDO_DO_SABOR_BANK_RECORDS.length} extratos Itaú/Safra.`);
-  }
-
   async function handleSyncOmieTitles() {
     if (!isOmieApiSyncEnabledForSlug(organizationSlug)) {
       setNotice("Sincronização direta com a API do Omie está em desenvolvimento e será liberada após validação em QA.");
@@ -1114,7 +1103,7 @@ export function useOperationalWorkspace({
     matches, matchStats, opsStats,
     cancelImport, handleExportOmie, persistImportedTitles,
     pendingMapperFile, setPendingMapperFile, reverseImportResult, setReverseImportResult,
-    handleLoadOperationalMdsData, handleExportBatchSettlement,
+    handleExportBatchSettlement,
     handleExportBlindageReport, handleParseWhatsApp, handleExportOmieSalesOrders,
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
     handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,

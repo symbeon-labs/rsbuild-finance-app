@@ -14,6 +14,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
+import { requireOmieGate } from "@/lib/api/omie-gate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveStoredOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { recordAuditEvent } from "@/lib/api/audit";
@@ -181,8 +182,10 @@ export async function POST(request: Request) {
   }
   const body = await request.json().catch(() => null);
   const organizationId = String(body?.organizationId ?? "");
-  const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator"], "finance");
+  const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator"], "reconciliation");
   if (!guard.ok) return guard.response;
+  const gate = await requireOmieGate(guard.ctx, organizationId);
+  if (gate) return gate;
 
   let credentials: Awaited<ReturnType<typeof resolveStoredOrgOmieCredentials>>;
   try {

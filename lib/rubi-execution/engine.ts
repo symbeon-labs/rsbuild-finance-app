@@ -357,6 +357,10 @@ export async function confirmRubiProposal(input: {
     await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "papel_insuficiente"));
     return { ok: false, error: "papel_insuficiente" };
   }
+  if (input.decision === "confirm" && input.proposal.requestedBy && input.proposal.requestedBy === input.session.userId) {
+    await input.audit(eventOf(input.session, "rubi.tool.rejected", tool.name, {}, "auto_confirmacao"));
+    return { ok: false, error: "auto_confirmacao_nao_permitida" };
+  }
   if (input.proposal.status === "approved") {
     if (tool.name === "sugerir_classificacao_lancamentos") {
       return { ok: false, error: "proposta_aprovada_sem_aplicacao" };

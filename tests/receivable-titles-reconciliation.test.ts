@@ -10,24 +10,6 @@ import {
   parseTitlesWithMapping
 } from "../lib/reconciliation";
 import { FinancialRecord } from "../lib/finance";
-import {
-  MUNDO_DO_SABOR_TITLES,
-  MUNDO_DO_SABOR_BANK_RECORDS,
-  MUNDO_DO_SABOR_DATASET
-} from "../lib/operational-dataset";
-
-test("Reconciliação de Títulos: MUNDO_DO_SABOR_DATASET contém insumos operacionais reais", () => {
-  assert.ok(MUNDO_DO_SABOR_TITLES.length >= 400, "Deve carregar mais de 400 títulos operacionais");
-  assert.ok(MUNDO_DO_SABOR_BANK_RECORDS.length >= 300, "Deve carregar mais de 300 lançamentos bancários");
-  assert.equal(MUNDO_DO_SABOR_DATASET.organization.includes("ALS COMERCIO"), true);
-
-  // Valida que títulos possuem campos críticos
-  const first = MUNDO_DO_SABOR_TITLES[0];
-  assert.ok(first.documentNumber, "Título deve conter número de documento");
-  assert.ok(first.customerName, "Título deve conter razão social ou nome do cliente");
-  assert.ok(first.amount > 0, "Valor do título deve ser positivo");
-  assert.ok(first.dueDate, "Data de vencimento deve existir");
-});
 
 test("Reconciliação de Títulos: parseReceivablesExcel processa planilha padrão Omie Contas a Receber", () => {
   // Cria uma planilha sintética no formato padrão exportado pelo Omie
