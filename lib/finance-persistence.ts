@@ -32,6 +32,7 @@ export function normalizeImportCounts(result: unknown): { insertedCount: number;
 export function buildOfxDeduplicationIdentity(params: {
   institutionCode?: string | null;
   institutionName?: string | null;
+  institutionIdentificationStatus?: "identified" | "unrecognized" | "missing";
   branchId?: string | null;
   accountNumber?: string | null;
   /** Stable internal account UUID, used only when the source omits its account number. */
@@ -112,7 +113,9 @@ export function buildCanonicalTransactionIdentity(input: TransactionIdentityInpu
     ? rawCode.replace(/^0+(?=\d)/, "")
     : rawCode.toUpperCase();
   const institutionName = input.institutionName?.trim().normalize("NFKC").toLocaleLowerCase("pt-BR") ?? "";
-  const institution = institutionCode || institutionName;
+  const institution = input.institutionIdentificationStatus === "identified"
+    ? (institutionCode || institutionName)
+    : "";
   const branch = input.branchId?.trim().replace(/[^a-zA-Z0-9]/g, "").toUpperCase() ?? "";
   const accountNumber = input.accountNumber?.trim().replace(/[^a-zA-Z0-9]/g, "").toUpperCase() ?? "";
   const accountScope = accountNumber || input.accountScopeId?.trim() || "";
@@ -142,8 +145,10 @@ export function buildCanonicalTransactionIdentity(input: TransactionIdentityInpu
     identity: JSON.stringify(["identity:v2:artifact", input.artifactSha256.toLowerCase(), input.rowIndex]),
     reason: !sourceRecordId
       ? "source_record_id_missing"
-      : !institution
-        ? "institution_scope_missing"
+      : input.institutionIdentificationStatus !== "identified"
+        ? "institution_scope_unverified"
+        : !institution
+          ? "institution_scope_missing"
         : "account_scope_missing",
     evidence: ["artifact_sha256", "source_row_index"]
   };
