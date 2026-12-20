@@ -561,7 +561,7 @@ export function WorkspaceModal({
                 {selectedOrg === "rsbuild" ? (
                   <section style={{ display: "grid", gap: 10 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: "var(--rsbuild-terracotta)", letterSpacing: "1px", fontFamily: "var(--font-brand)" }}>
+                      <span style={{ fontSize: 12.5, fontWeight: 800, color: "var(--rsbuild-terracotta)", letterSpacing: "1px", fontFamily: "var(--font-brand)" }}>
                         Núcleos RSBUILD
                       </span>
                       <span style={{ fontSize: 9, background: "var(--rsbuild-terracotta-soft)", color: "var(--rsbuild-terracotta)", padding: "3px 7px", borderRadius: 5, fontWeight: 700 }}>
@@ -580,8 +580,8 @@ export function WorkspaceModal({
                             <RsbuildIcon name={item.icon} size={17} tone="secondary" />
                           </span>
                           <div style={{ minWidth: 0 }}>
-                            <strong style={{ color: "var(--ink)", fontSize: 11.5, lineHeight: 1.35 }}>{item.title}</strong>
-                            <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10, lineHeight: 1.4 }}>{item.description}</span>
+                            <strong style={{ color: "var(--ink)", fontSize: 12.5, lineHeight: 1.35 }}>{item.title}</strong>
+                            <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 12, lineHeight: 1.4 }}>{item.description}</span>
                           </div>
                         </article>
                       ))}
@@ -600,8 +600,8 @@ export function WorkspaceModal({
                   </div>
                   {canManageModules && (
                     <div style={{ display: "grid", gap: 7, padding: "10px 12px", border: "1px solid var(--rsbuild-terracotta)", borderRadius: 8, background: "var(--rsbuild-terracotta-soft)" }}>
-                      <strong style={{ color: "var(--ink)", fontSize: 10, letterSpacing: ".04em" }}>Licenças · {selectedEnvironment}</strong>
-                      <p style={{ margin: 0, color: "var(--muted)", fontSize: 10, lineHeight: 1.45 }}>Alterações registradas e aplicadas só a este ambiente.</p>
+                      <strong style={{ color: "var(--ink)", fontSize: 12, letterSpacing: ".04em" }}>Licenças · {selectedEnvironment}</strong>
+                      <p style={{ margin: 0, color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>Alterações registradas e aplicadas só a este ambiente.</p>
                       <input value={capabilityReason} onChange={(event) => setCapabilityReason(event.target.value)} aria-label="Justificativa da alteração de licença" placeholder="Justificativa obrigatória para auditoria" style={{ width: "100%", minHeight: 34, border: "1px solid var(--line)", borderRadius: 6, padding: "6px 9px", background: "var(--bg)", color: "var(--ink)", fontSize: 10 }} />
                       {capabilityActionError && <div role="alert" style={{ color: "var(--red, #B91C1C)", fontSize: 10 }}>{capabilityActionError}</div>}
                       {capabilityActionNotice && <div role="status" style={{ color: "var(--green-text, #047857)", fontSize: 10 }}>{capabilityActionNotice}</div>}
@@ -644,12 +644,12 @@ export function WorkspaceModal({
                             </span>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-                                <strong style={{ color: "var(--ink)", fontSize: 11.5, lineHeight: 1.35 }}>{module.title}</strong>
+                                <strong style={{ color: "var(--ink)", fontSize: 12.5, lineHeight: 1.35 }}>{module.title}</strong>
                                 <span className={`capability-status-badge ${status === "blocked" || status === "pending_activation" ? "is-awaiting" : ""} ${module.key === "reconciliation" && (status === "blocked" || status === "pending_activation") ? "is-processing" : ""}`}>
                                   {label}
                                 </span>
                               </div>
-                              <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10, lineHeight: 1.4 }}>
+                              <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 12, lineHeight: 1.4 }}>
                                 {module.description}
                               </span>
                               {available && <span style={{ display: "inline-flex", marginTop: 7, padding: "3px 7px", borderRadius: 999, background: "rgba(5,150,105,.12)", color: "#047857", fontSize: 8, fontWeight: 800, letterSpacing: ".04em" }}>

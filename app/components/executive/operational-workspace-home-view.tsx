@@ -255,7 +255,7 @@ function GadgetCard({
       <span style={{ display: "grid", gap: 3 }}>
         <strong style={{ fontSize: 24, fontWeight: 750, letterSpacing: "-0.02em" }}>{value}</strong>
         <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 600 }}>{label}</span>
-        {hint && <span style={{ color: "var(--muted)", fontSize: 11.5, lineHeight: 1.5 }}>{hint}</span>}
+        {hint && <span style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.5 }}>{hint}</span>}
       </span>
     </button>
   );
@@ -314,7 +314,7 @@ export function OperationalWorkspaceHomeView({
             {profile.headline}
           </p>
         </div>
-        <span className="status-pill" style={{ fontSize: 10, whiteSpace: "nowrap" }}>
+        <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
           {profile.environmentBadge}
         </span>
       </header>
@@ -347,7 +347,7 @@ export function OperationalWorkspaceHomeView({
                 <span style={{ display: "grid", placeItems: "center", width: 42, height: 42, borderRadius: 10, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
                   <RsbuildIcon name={resource.icon} size={22} tone="accent" />
                 </span>
-                <span style={{ color: "var(--muted)", fontSize: 10, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
+                <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
               </span>
               <span style={{ display: "grid", gap: 4 }}>
                 <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>

@@ -117,7 +117,7 @@ export function ProductTourModal({
             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "6px" }}>
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "12px",
                   fontWeight: 700,
                   letterSpacing: "0.08em",
                   textTransform: "uppercase",
@@ -132,7 +132,7 @@ export function ProductTourModal({
               </span>
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "12px",
                   fontWeight: 600,
                   color: "var(--muted)",
                   background: "var(--bg)",
@@ -145,7 +145,7 @@ export function ProductTourModal({
               </span>
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "12px",
                   fontWeight: 600,
                   color: "#15803d",
                   background: "rgba(22, 163, 74, 0.12)",
@@ -215,7 +215,7 @@ export function ProductTourModal({
                   type="button"
                   onClick={() => setStepIndex(idx)}
                   style={{
-                    fontSize: "11px",
+                    fontSize: "12.5px",
                     fontWeight: active ? 700 : 500,
                     padding: "4px 10px",
                     borderRadius: "999px",
@@ -256,7 +256,7 @@ export function ProductTourModal({
           >
             <div
               style={{
-                fontSize: "11px",
+                fontSize: "12.5px",
                 fontWeight: 700,
                 textTransform: "uppercase",
                 letterSpacing: "0.06em",

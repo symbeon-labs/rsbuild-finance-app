@@ -100,7 +100,7 @@ export function CapabilityLicensingPanel() {
       {message && <div className="notice" role="status">{message}</div>}
       {loading ? <p style={{ color: "var(--muted)", fontSize: 13 }}>Carregando licenças…</p> : !data ? null : (
         <>
-          <label style={{ display: "grid", gap: 6, maxWidth: 460, color: "var(--muted)", fontSize: 11, fontWeight: 700 }}>
+          <label style={{ display: "grid", gap: 6, maxWidth: 460, color: "var(--muted)", fontSize: 12.5, fontWeight: 700 }}>
             ORGANIZAÇÃO
             <select value={selectedOrg} onChange={(event) => setSelectedOrg(event.target.value)} style={{ height: 40, border: "1px solid var(--line)", borderRadius: 7, padding: "0 10px", background: "var(--bg)", color: "var(--ink)" }}>
               {data.organizations.map((org) => <option key={org.id} value={org.id}>{org.display_name} · {org.slug}</option>)}
@@ -121,13 +121,13 @@ export function CapabilityLicensingPanel() {
                     </div>
                     <p style={{ margin: 0, color: "var(--muted)", fontSize: 11 }}>{capability.description}</p>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 9 }}>
-                      <label style={{ display: "grid", gap: 5, color: "var(--muted)", fontSize: 10, fontWeight: 700 }}>
+                      <label style={{ display: "grid", gap: 5, color: "var(--muted)", fontSize: 12, fontWeight: 700 }}>
                         LICENÇA
                         <select value={draft.licenseStatus} onChange={(e) => updateDraft(capability.capability_key, { licenseStatus: e.target.value })} style={{ height: 36, border: "1px solid var(--line)", borderRadius: 6, padding: "0 8px", background: "var(--bg)", color: "var(--ink)" }}>
                           {Object.entries(LICENSE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                         </select>
                       </label>
-                      <label style={{ display: "grid", gap: 5, color: "var(--muted)", fontSize: 10, fontWeight: 700 }}>
+                      <label style={{ display: "grid", gap: 5, color: "var(--muted)", fontSize: 12, fontWeight: 700 }}>
                         ESTADO OPERACIONAL
                         <select value={draft.operationalStatus} onChange={(e) => updateDraft(capability.capability_key, { operationalStatus: e.target.value })} style={{ height: 36, border: "1px solid var(--line)", borderRadius: 6, padding: "0 8px", background: "var(--bg)", color: "var(--ink)" }}>
                           {Object.entries(OPERATIONAL_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -135,7 +135,7 @@ export function CapabilityLicensingPanel() {
                       </label>
                     </div>
                     <div style={{ display: "grid", gap: 8 }}>
-                      <span style={{ color: "var(--muted)", fontSize: 10, fontWeight: 700 }}>AMBIENTES AUTORIZADOS</span>
+                      <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 700 }}>AMBIENTES AUTORIZADOS</span>
                       <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
                         {(["qa", "sandbox", "production"] as const).map((environment) => (
                           <label key={environment} style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--muted)", fontSize: 11 }}>
@@ -152,7 +152,7 @@ export function CapabilityLicensingPanel() {
                           </label>
                         ))}
                       </div>
-                      <label style={{ display: "grid", gap: 5, maxWidth: 240, color: "var(--muted)", fontSize: 10, fontWeight: 700 }}>
+                      <label style={{ display: "grid", gap: 5, maxWidth: 240, color: "var(--muted)", fontSize: 12, fontWeight: 700 }}>
                         VALIDADE ATÉ (OPCIONAL)
                         <DateField label="Validade da licença" value={draft.expiresAt} onChange={(iso) => updateDraft(capability.capability_key, { expiresAt: iso })} />
                       </label>

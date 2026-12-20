@@ -186,7 +186,7 @@ export function SandboxView({ organizationId, qaOrganizations = [], sandboxOrgan
           <strong style={{ color: "var(--ink)", fontSize: 13 }}>Homologação</strong>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10 }}>
             {qaOrganizations.map((org) => <article key={org.id} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 14, display: "grid", gap: 8 }}>
-              <span style={{ color: "#B7791F", fontSize: 10, fontWeight: 800 }}>QA · HOMOLOGAÇÃO</span>
+              <span style={{ color: "#B7791F", fontSize: 12, fontWeight: 800 }}>QA · HOMOLOGAÇÃO</span>
               <strong style={{ color: "var(--ink)", fontSize: 14 }}>{org.name}</strong>
               <button type="button" className="secondary-button" style={{ justifySelf: "start" }} onClick={() => router.push("/?organizationId=" + encodeURIComponent(org.id) + "&tab=visao-geral")}>Abrir ambiente →</button>
             </article>)}
@@ -196,7 +196,7 @@ export function SandboxView({ organizationId, qaOrganizations = [], sandboxOrgan
           <strong style={{ color: "var(--ink)", fontSize: 13 }}>Laboratórios isolados</strong>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10 }}>
             {sandboxOrganizations.map((org) => <article key={org.id} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 14, display: "grid", gap: 8 }}>
-              <span style={{ color: "#7C3AED", fontSize: 10, fontWeight: 800 }}>SANDBOX</span>
+              <span style={{ color: "#7C3AED", fontSize: 12, fontWeight: 800 }}>SANDBOX</span>
               <strong style={{ color: "var(--ink)", fontSize: 14 }}>{org.name}</strong>
               <button type="button" className="secondary-button" style={{ justifySelf: "start" }} onClick={() => router.push("/?organizationId=" + encodeURIComponent(organizationId) + "&tab=sandbox&sandboxOrganizationId=" + encodeURIComponent(org.id))}>Abrir laboratório →</button>
             </article>)}
@@ -211,7 +211,7 @@ export function SandboxView({ organizationId, qaOrganizations = [], sandboxOrgan
             <h2 style={{ margin: "5px 0", color: "var(--ink)", fontSize: 22 }}>Laboratório · {sandboxDisplayName}</h2>
             <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>Validação funcional manual em dados sintéticos. Execuções não alteram o workspace operacional do cliente.</p>
           </div>
-          <span style={{ borderRadius: 20, padding: "6px 11px", background: "rgba(16,185,129,.12)", color: "#059669", fontSize: 11, fontWeight: 800 }}>● SANDBOX ISOLADO</span>
+          <span style={{ borderRadius: 20, padding: "6px 11px", background: "rgba(16,185,129,.12)", color: "#059669", fontSize: 12.5, fontWeight: 800 }}>● SANDBOX ISOLADO</span>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {(["overview", "cases", ...(isMundoSaborSandbox ? ["sprints" as const] : []), "history"] as const).map((tab) => {
@@ -230,7 +230,7 @@ export function SandboxView({ organizationId, qaOrganizations = [], sandboxOrgan
             ["Aprovados", counts.passed],
             ["Reprovados", counts.failed],
             ["Pendentes / bloqueados", counts.blocked]
-          ].map(([label, value]) => <div key={label} className="card cockpit-card" style={{ padding: 16 }}><div style={{ color: "var(--muted)", fontSize: 10, fontWeight: 800, textTransform: "uppercase" }}>{label}</div><div style={{ color: "var(--ink)", fontSize: 27, fontWeight: 800 }}>{value}</div></div>)}
+          ].map(([label, value]) => <div key={label} className="card cockpit-card" style={{ padding: 16 }}><div style={{ color: "var(--muted)", fontSize: 12, fontWeight: 800, textTransform: "uppercase" }}>{label}</div><div style={{ color: "var(--ink)", fontSize: 27, fontWeight: 800 }}>{value}</div></div>)}
         </div>
         <div className="card cockpit-card" style={{ ...panel, display: "grid", gap: 12 }}>
           <div><div className="eyebrow">AMBIENTE SELECIONADO</div><h3 style={{ margin: "4px 0", color: "var(--ink)" }}>{sandboxDisplayName}</h3><span style={{ color: "var(--muted)", fontSize: 12 }}>{activeSandbox?.slug ?? "sandbox"} · dados sintéticos · ambiente isolado</span></div>
@@ -253,7 +253,7 @@ export function SandboxView({ organizationId, qaOrganizations = [], sandboxOrgan
           const latest = latestByCase.get(item.case_code);
           return <article key={item.case_code} style={{ ...panel, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <div style={{ minWidth: 220, flex: 1 }}>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><strong style={{ color: "var(--ink)", fontSize: 13 }}>{item.task_code} · {item.title}</strong><span style={{ color: statusColor[latest?.status ?? "pending"], fontSize: 10, fontWeight: 800 }}>{statusLabel[latest?.status ?? "pending"]}</span></div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><strong style={{ color: "var(--ink)", fontSize: 13 }}>{item.task_code} · {item.title}</strong><span style={{ color: statusColor[latest?.status ?? "pending"], fontSize: 12, fontWeight: 800 }}>{statusLabel[latest?.status ?? "pending"]}</span></div>
               <p style={{ color: "var(--muted)", fontSize: 12, margin: "5px 0" }}>{item.acceptance_criteria}</p>
               <span style={{ color: "var(--muted)", fontSize: 10 }}>Sprint {item.sprint_number} · {item.case_code}</span>
             </div>
@@ -274,7 +274,7 @@ export function SandboxView({ organizationId, qaOrganizations = [], sandboxOrgan
           const blocked = sprintRuns.filter((run: any) => run?.status === "blocked").length;
           const pending = sprintCases.length - passed - failed - blocked;
           return <div key={sprint.id} style={{ ...panel, display: "grid", gap: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}><strong style={{ color: "var(--ink)" }}>Sprint {sprint.sprint_number} · {sprint.title}</strong><span style={{ fontSize: 10, color: "var(--muted)", fontWeight: 800 }}>DESENVOLVIMENTO: {sprint.status.toUpperCase()}</span></div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}><strong style={{ color: "var(--ink)" }}>Sprint {sprint.sprint_number} · {sprint.title}</strong><span style={{ fontSize: 12, color: "var(--muted)", fontWeight: 800 }}>DESENVOLVIMENTO: {sprint.status.toUpperCase()}</span></div>
             <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>{sprint.objective}</p>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11 }}>
               <span style={{ color: statusColor.passed }}>{passed} aprovados</span>

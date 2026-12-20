@@ -281,7 +281,7 @@ export function EngineeringLinksPanel({ projectId, canEdit }: { projectId: strin
                   </a>
                   <span
                     style={{
-                      fontSize: "11px",
+                      fontSize: "12.5px",
                       fontWeight: 600,
                       padding: "2px 8px",
                       borderRadius: "4px",
@@ -303,7 +303,7 @@ export function EngineeringLinksPanel({ projectId, canEdit }: { projectId: strin
                       <span
                         key={tag}
                         style={{
-                          fontSize: "11px",
+                          fontSize: "12.5px",
                           padding: "2px 6px",
                           borderRadius: "4px",
                           background: "var(--surface-raised, rgba(0,0,0,0.04))",

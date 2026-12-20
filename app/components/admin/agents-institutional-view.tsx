@@ -37,10 +37,10 @@ export function AgentsInstitutionalView() {
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18 }}>
           <span aria-hidden="true" style={{ fontSize: 26 }}>✳</span>
-          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: "1.5px", color: "#7C3AED", textTransform: "uppercase" }}>
+          <span style={{ fontSize: 12.5, fontWeight: 800, letterSpacing: "1.5px", color: "#7C3AED", textTransform: "uppercase" }}>
             Capacidade institucional
           </span>
-          <span style={{ marginLeft: "auto", fontSize: 10, fontWeight: 700, padding: "5px 9px", borderRadius: 20, color: "#7C3AED", background: "rgba(124,58,237,.10)" }}>
+          <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 700, padding: "5px 9px", borderRadius: 20, color: "#7C3AED", background: "rgba(124,58,237,.10)" }}>
             EM EVOLUÇÃO
           </span>
         </div>
@@ -55,12 +55,12 @@ export function AgentsInstitutionalView() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 230px), 1fr))", gap: 14 }}>
         {pillars.map((pillar) => (
           <article key={pillar.number} className="card cockpit-card" style={{ padding: 22, display: "flex", flexDirection: "column", minHeight: 218 }}>
-            <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: "1px", color: "#7C3AED" }}>{pillar.number}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 800, letterSpacing: "1px", color: "#7C3AED" }}>{pillar.number}</span>
             <h3 style={{ margin: "13px 0 8px", fontSize: 16, color: "var(--ink)" }}>{pillar.title}</h3>
             <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.7, color: "var(--muted)", flex: 1 }}>{pillar.description}</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 16 }}>
               {pillar.tags.map((tag) => (
-                <span key={tag} style={{ fontSize: 10, padding: "4px 7px", borderRadius: 5, border: "1px solid var(--line)", color: "var(--muted)" }}>{tag}</span>
+                <span key={tag} style={{ fontSize: 12, padding: "4px 7px", borderRadius: 5, border: "1px solid var(--line)", color: "var(--muted)" }}>{tag}</span>
               ))}
             </div>
           </article>
