@@ -8,6 +8,7 @@ const base = {
   sourceRecordId: "FIT123",
   institutionCode: "0341",
   institutionName: "Itaú Unibanco",
+  institutionIdentificationStatus: "identified" as const,
   branchId: "0001",
   accountNumber: "12345-6",
   date: "2026-12-18",
