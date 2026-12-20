@@ -55,7 +55,7 @@ jobs:
           config.write_text("\n".join(lines) + "\n")
           print(f"Using Supabase db_port={db_port}, shadow_port={shadow_port}")
           PY
-      - run: supabase start -x studio,edge-runtime,logflare,vector,inbucket
+      - run: supabase start -x studio,edge-runtime,logflare,vector,mailpit
       - run: supabase test db
       - if: always()
         run: supabase stop --no-backup
