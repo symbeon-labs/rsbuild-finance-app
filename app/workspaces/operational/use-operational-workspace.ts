@@ -761,7 +761,7 @@ export function useOperationalWorkspace({
       const response = await fetch("/api/omie/sync-titles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizationId }),
+        body: JSON.stringify({ organizationId, mode: "incremental" }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail || payload.error || "Não foi possível sincronizar títulos do Omie.");
@@ -770,7 +770,7 @@ export function useOperationalWorkspace({
         side?.coverage
           ? ` Contraparte ${side.coverage.counterpartyNamesResolved}/${side.coverage.counterpartyCodes}, documento ${side.coverage.counterpartyDocsResolved}/${side.coverage.counterpartyCodes}, parciais com saldo ${side.coverage.partialBalancesResolved}/${side.coverage.partialTitles}.`
           : "";
-      setNotice(`Sincronização Omie concluída: ${payload.payables?.synced ?? 0} títulos a pagar e ${payload.receivables?.synced ?? 0} a receber atualizados.${coverage(payload.payables)}${coverage(payload.receivables)}`);
+      setNotice(`${payload.mode === "incremental" ? "Registro local atualizado com alterações do Omie" : "Sincronização completa do Omie"}: ${payload.payables?.synced ?? 0} títulos a pagar e ${payload.receivables?.synced ?? 0} a receber atualizados.${coverage(payload.payables)}${coverage(payload.receivables)}`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Falha na sincronização com API Omie.");
     } finally {
