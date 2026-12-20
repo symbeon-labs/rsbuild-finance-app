@@ -170,3 +170,29 @@ test("saldo parcial sem resumo autoritativo falha em vez de persistir saldo chei
     }
   );
 });
+
+import { preserveLocalTitleState } from "../lib/omie/title-sync";
+
+test("sincronização preserva baixa local e contraparte já resolvida", () => {
+  const row = mapOmieTitle("org-1", "receivable", {
+    codigo_lancamento_omie: 9755367437,
+    codigo_cliente_fornecedor: 123,
+    numero_documento: "00056932",
+    data_vencimento: "18/12/2026",
+    valor_documento: 329.22,
+    status_titulo: "ATRASADO",
+  }, new Map());
+  assert.ok(row);
+  const [preserved] = preserveLocalTitleState("receivable", [row], [{
+    deduplication_key: row.deduplication_key,
+    paid_amount_minor: 27756,
+    balance_minor: 5166,
+    counterparty_name: "MASION DAS TORTAS COMERCIO DE ALIMENTOS LTDA",
+    counterparty_doc: "12.345.678/0001-90",
+  }]);
+  assert.equal(preserved.counterparty_name, "MASION DAS TORTAS COMERCIO DE ALIMENTOS LTDA");
+  assert.equal(preserved.counterparty_doc, "12.345.678/0001-90");
+  assert.equal(preserved.paid_amount_minor, 27756);
+  assert.equal(preserved.balance_minor, 5166);
+  assert.equal(preserved.status, "parcial");
+});
