@@ -39,7 +39,7 @@ export async function GET(request: Request) {
         .select("*")
         .order("requested_at", { ascending: false })
         .limit(200),
-      supabase.from("organizations").select("id, slug, display_name").limit(500)
+      supabase.from("organizations").select("id, slug, display_name, execution_environment").order("display_name").limit(500)
     ]);
 
     const firstError = [agentsRes, grantsRes, proposalsRes, orgsRes].find((r) => r.error);
@@ -90,6 +90,12 @@ export async function GET(request: Request) {
         decidedAt: p.decided_at,
         decisionReason: p.decision_reason,
         executedAt: p.executed_at
+      })),
+      organizations: (orgsRes.data ?? []).map((o: any) => ({
+        id: o.id,
+        slug: o.slug,
+        displayName: o.display_name,
+        environment: o.execution_environment ?? null
       })),
       role: "platform_admin"
     }, {
