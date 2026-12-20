@@ -56,7 +56,10 @@ values
 select is(
  (select count(*)::int from public.financial_records
   where organization_id='a0f00000-0000-4000-8000-000000000101'
-    and source_record_id='FITID-REUSED-1' and identity_review_required=true),
+    and source_record_id='FITID-REUSED-1'
+    and transaction_date='2026-11-05'
+    and identity_review_required=true
+    and raw_payload->'transaction_identity'->'review'->>'reason'='native_id_account_scope_incomplete'),
  1,
  'missing branch is persisted in quarantine without aborting the insert'
 );
