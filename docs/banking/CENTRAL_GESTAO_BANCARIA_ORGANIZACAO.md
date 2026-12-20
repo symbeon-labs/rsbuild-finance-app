@@ -1,7 +1,8 @@
 # Central de Gestão Bancária — Organização da Frente
 
-**Status:** proposta arquitetural para revisão  
-**Escopo desta PR:** organização e definição da frente. Não implementa mudanças de runtime, schema ou dados.
+**Status:** decisão arquitetural aceita; documentação de referência em atualização contínua.  
+**Data de atualização:** 20/12/2026.  
+**Escopo desta PR:** consolidação documental. Não implementa mudanças de runtime, schema ou dados.
 
 ## 1. Decisão de produto
 
@@ -51,7 +52,7 @@ CENTRAL DE GESTÃO BANCÁRIA
 └── 06. HISTÓRICO E AUDITORIA
 ```
 
-Os nomes e agrupamentos acima são a organização-alvo para avaliação. A implementação deve ser confrontada com os componentes, permissões e rotas já existentes antes de qualquer mudança.
+Esta é a organização-alvo aprovada. A navegação já foi parcialmente alinhada pela sequência operacional de Conciliação; a Central deve consolidar os pontos de entrada existentes sem duplicar telas ou motores. Toda evolução deve ser confrontada com componentes, permissões e rotas reais antes de qualquer mudança.
 
 ## 4. Ciclo Mensal como dimensão transversal
 
@@ -118,7 +119,41 @@ Requisitos:
 
 A interface deve orquestrar os serviços existentes por seus contratos. Não deve reimplementar matching, deduplicação, autorização ou transações financeiras no cliente.
 
-## 8. Escopo desta frente
+## 8. Estado de implementação conhecido em 20/12/2026
+
+Esta seção separa decisões arquiteturais de evidências de implementação. Não representa homologação integral da Central.
+
+### Implementações já incorporadas à main
+
+- A navegação de Conciliação foi reorganizada para refletir a sequência operacional: **Integração Omie → Importações → Conciliação bancária → Títulos e baixas → Operações em lote → Ciclo Mensal**.
+- Operações em lote, Importações e Ciclo Mensal passaram a exigir o módulo/licença de reconciliação, em vez do módulo financeiro.
+- A integração Omie enriquece títulos com dados de clientes, categorias, contas correntes e informações complementares disponibilizadas pela API.
+- O gate de sincronização Omie foi promovido para o tenant operacional **Mundo do Sabor** após homologação FIN-001..008 no respectivo QA. Outros tenants operacionais não são promovidos automaticamente.
+
+### Fluxos e responsabilidades da Central
+
+- **Integração Omie:** origem de títulos a pagar e a receber, por sincronização autorizada.
+- **Importações:** entrada de extratos bancários, incluindo arquivos OFX/CSV, sujeita aos contratos de identidade, idempotência e auditoria.
+- **Conciliação bancária:** cruzamento entre movimentos bancários e registros financeiros, com tratamento de correspondências e divergências.
+- **Títulos e baixas:** acompanhamento dos títulos de contas a pagar/receber e suas operações de baixa.
+- **Operações em lote:** operações de conciliação/baixa sob o módulo de reconciliação.
+- **Ciclo Mensal:** recorte transversal por competência e acompanhamento do fechamento.
+
+### Capacidades que exigem validação ou evolução específica
+
+- Cruzamento explícito de contas e taxas bancárias.
+- Tratamento de taxas e recebíveis de administradoras/adquirentes, incluindo SafraPay.
+- Histórico completo de importações e proveniência por execução.
+- Conciliação entre títulos Omie e extratos importados, incluindo parciais, agrupamentos e exceções.
+- Indicadores consolidados da Central, respeitando escopo de organização e custo das consultas.
+
+A existência de uma tela, menu ou dado enriquecido não comprova, por si só, a homologação de todo o fluxo correspondente.
+
+### Governança da Rubi
+
+A Rubi é uma camada de inteligência governada que pode apoiar análise, explicação, classificação e preparação de ações. Não substitui autorização, regras determinísticas, motores financeiros, transações, alçadas ou trilhas de auditoria. Proposta, aprovação humana e execução devem permanecer estados distintos e verificáveis.
+
+## 9. Escopo desta frente
 
 ### Incluído nesta etapa de organização
 - Consolidar nomenclatura e arquitetura de navegação.
@@ -135,7 +170,7 @@ A interface deve orquestrar os serviços existentes por seus contratos. Não dev
 - Reprocessamento, importação ou alteração de dados financeiros.
 - Mudanças nos motores de conciliação ou liquidação.
 
-## 9. Fases sugeridas
+## 10. Fases sugeridas
 
 1. **Auditoria de aderência:** inventariar componentes, navegação, APIs, schema, RLS, RPCs, testes e fluxos existentes.
 2. **Contrato funcional:** fechar hierarquia de telas, filtros, estados, permissões e comportamento de importações.
@@ -147,19 +182,19 @@ A interface deve orquestrar os serviços existentes por seus contratos. Não dev
 
 Cada fase deve ter PRs e critérios próprios quando envolver mudanças de comportamento ou persistência.
 
-## 10. Critérios de aceite desta organização
+## 11. Critérios de aceite desta organização
 
-- [ ] Central de Gestão Bancária está definida como módulo principal.
-- [ ] Ciclo Mensal está definido como filtro/visão transversal, não como módulo-raiz.
-- [ ] Instituições, contas e extratos estão conceitualmente separados.
-- [ ] Bancos e provedores financeiros não tradicionais são contemplados.
-- [ ] Importações recorrentes e períodos sobrepostos são requisitos explícitos.
-- [ ] Importação, conciliação, decisão e liquidação permanecem estados/processos distintos.
-- [ ] A arquitetura preserva isolamento multi-tenant, autorização por workspace e auditoria.
-- [ ] A implementação existente será auditada antes de migrations ou refatorações.
-- [ ] Nenhuma escrita remota ou alteração financeira faz parte desta PR.
+- [x] Central de Gestão Bancária está definida como módulo principal.
+- [x] Ciclo Mensal está definido como filtro/visão transversal, não como módulo-raiz.
+- [x] Instituições, contas e extratos estão conceitualmente separados.
+- [x] Bancos e provedores financeiros não tradicionais são contemplados.
+- [x] Importações recorrentes e períodos sobrepostos são requisitos explícitos.
+- [x] Importação, conciliação, decisão e liquidação permanecem estados/processos distintos.
+- [x] A arquitetura define isolamento multi-tenant, autorização por workspace e auditoria como requisitos; a homologação técnica permanece contínua.
+- [x] A implementação existente foi parcialmente auditada; lacunas remanescentes permanecem registradas.
+- [x] Nenhuma escrita remota ou alteração financeira faz parte desta PR.
 
-## 11. Riscos e decisões em aberto para a auditoria
+## 12. Riscos e decisões em aberto para a auditoria
 
 - Como o schema atual representa instituições, contas, extratos, lotes e movimentações?
 - Qual é a chave de identidade/deduplicação disponível por origem e formato?
