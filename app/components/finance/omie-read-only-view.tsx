@@ -357,45 +357,6 @@ export function OmieReadOnlyView({
         </div>
       </div>
 
-        <section className="panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Títulos do mês</h2>
-              <p>Contas a pagar e a receber. O padrão da demonstração é novembro de 2026.</p>
-            </div>
-            <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
-              Mês
-              <input
-                type="month"
-                value={monthValue}
-                min="2000-01"
-                max="2100-12"
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setMonthValue(next);
-                  setTitles(null);
-                  setTitlesError(null);
-                  setTitlesLoading(/^\d{4}-\d{2}$/.test(next));
-                }}
-                aria-label="Mês dos títulos"
-                style={{ height: 36, border: "1px solid var(--line)", borderRadius: 6, padding: "0 10px", background: "var(--bg)", color: "var(--ink)" }}
-              />
-            </label>
-          </div>
-          <p style={{ color: "var(--muted)", fontSize: 13 }}>{OMIE_PERIOD_FILTER_NOTE}</p>
-          {titlesLoading && <p role="status">Carregando os títulos de {monthValue || "o mês escolhido"}. A paginação é sequencial para respeitar o limite do Omie.</p>}
-          {titlesError && !titlesLoading && <p role="alert">{titlesError.detail}</p>}
-          {titles && !titlesLoading && (
-            <>
-              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-                <button type="button" className={direction === "pagar" ? "primary-button" : "secondary-button"} aria-pressed={direction === "pagar"} onClick={() => setDirection("pagar")}>A pagar</button>
-                <button type="button" className={direction === "receber" ? "primary-button" : "secondary-button"} aria-pressed={direction === "receber"} onClick={() => setDirection("receber")}>A receber</button>
-              </div>
-              <TitleSide report={direction === "pagar" ? titles.payables : titles.receivables} />
-            </>
-          )}
-        </section>
-
       <section
         className="panel"
         aria-live="polite"
@@ -446,6 +407,45 @@ export function OmieReadOnlyView({
           <p role="alert">
             {incompleteListNote("contas correntes", connection.accountsStop)} O cruzamento usa só as contas já lidas.
           </p>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Títulos do mês</h2>
+            <p>Contas a pagar e a receber. O padrão da demonstração é novembro de 2026.</p>
+          </div>
+          <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+            Mês
+            <input
+              type="month"
+              value={monthValue}
+              min="2000-01"
+              max="2100-12"
+              onChange={(event) => {
+                const next = event.target.value;
+                setMonthValue(next);
+                setTitles(null);
+                setTitlesError(null);
+                setTitlesLoading(/^\d{4}-\d{2}$/.test(next));
+              }}
+              aria-label="Mês dos títulos"
+              style={{ height: 36, border: "1px solid var(--line)", borderRadius: 6, padding: "0 10px", background: "var(--bg)", color: "var(--ink)" }}
+            />
+          </label>
+        </div>
+        <p style={{ color: "var(--muted)", fontSize: 13 }}>{OMIE_PERIOD_FILTER_NOTE}</p>
+        {titlesLoading && <p role="status">Carregando os títulos de {monthValue || "o mês escolhido"}. A paginação é sequencial para respeitar o limite do Omie.</p>}
+        {titlesError && !titlesLoading && <p role="alert">{titlesError.detail}</p>}
+        {titles && !titlesLoading && (
+          <>
+            <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+              <button type="button" className={direction === "pagar" ? "primary-button" : "secondary-button"} aria-pressed={direction === "pagar"} onClick={() => setDirection("pagar")}>A pagar</button>
+              <button type="button" className={direction === "receber" ? "primary-button" : "secondary-button"} aria-pressed={direction === "receber"} onClick={() => setDirection("receber")}>A receber</button>
+            </div>
+            <TitleSide report={direction === "pagar" ? titles.payables : titles.receivables} />
+          </>
         )}
       </section>
 

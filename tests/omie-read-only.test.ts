@@ -674,6 +674,7 @@ test("a rota exige finanças, não grava e o cliente não loga credencial", () =
   assert.match(view, /Registro permanente local dos títulos do Omie/);
   assert.match(view, /setTitles\(null\)/);
   assert.match(view, /titles && !titlesLoading/);
+  assert.ok(view.indexOf("Verificando conexão") < view.indexOf("Títulos do mês"));
   assert.ok(view.indexOf("Títulos do mês") < view.indexOf("Contas Omie por natureza"));
   assert.ok(view.indexOf("Títulos do mês") < view.indexOf("Cruzamento com as contas do RSBUILD"));
   assert.doesNotMatch(route, /\.(insert|update|delete|upsert)\(/);
