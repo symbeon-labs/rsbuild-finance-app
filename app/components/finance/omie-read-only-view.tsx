@@ -11,7 +11,7 @@ import type {
   TitleReport,
   TitlesView,
 } from "@/lib/omie/read-only-report";
-import { DEFAULT_OMIE_READ_MONTH, OMIE_PERIOD_FILTER_NOTE } from "@/lib/omie/read-only-policy";
+import { DEFAULT_OMIE_READ_MONTH } from "@/lib/omie/read-only-policy";
 import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 
 type LoadError = { detail: string; code: string };
@@ -330,13 +330,8 @@ export function OmieReadOnlyView({
     <div style={{ display: "grid", gap: 16 }}>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">CONCILIAÇÃO · INTEGRAÇÃO OMIE</div>
           <h1>Integração Omie</h1>
-          <p>
-            {legacyMundo
-              ? "Registro permanente local dos títulos do Omie. A tela reutiliza a última leitura por 30 minutos e a sincronização busca só o que mudou."
-              : "Registro permanente local dos títulos do Omie. Nada é gravado no Omie; a sincronização busca só incluídos e alterados."}
-          </p>
+          <p>Títulos do Omie no registro local. Só o extrato bancário é importado.</p>
         </div>
         <div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -357,6 +352,16 @@ export function OmieReadOnlyView({
         </div>
       </div>
 
+      <nav aria-label="Fluxo da conciliação" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 13 }}>
+        <span><strong>1 · Percepção</strong> {connection ? "conectado" : connectionError ? "sem conexão" : "verificando"}</span>
+        <span aria-hidden="true">→</span>
+        <span><strong>2 · Títulos</strong> sincronizar alterações</span>
+        <span aria-hidden="true">→</span>
+        <a href={`?organizationId=${encodeURIComponent(organizationId)}&tab=importacoes`}><strong>3 · Extrato</strong> importar</a>
+        <span aria-hidden="true">→</span>
+        <a href={`?organizationId=${encodeURIComponent(organizationId)}&tab=baixas`}><strong>4 · Conciliar</strong> títulos e baixas</a>
+      </nav>
+
       <section
         className="panel"
         aria-live="polite"
@@ -369,38 +374,22 @@ export function OmieReadOnlyView({
         <div className="panel-heading">
           <div>
             <h2>{connection ? "Conectado" : connectionError ? "Sem conexão" : "Verificando conexão"}</h2>
-            <p>{connection ? "A API respondeu à consulta de empresas." : "Status da última checagem no servidor."}</p>
+            <p>{connection ? "Percepção: o que o Omie enxerga agora." : "Percepção indisponível nesta leitura."}</p>
           </div>
         </div>
-        {connectionLoading && <p role="status">Consultando ListarEmpresas e as contas correntes...</p>}
+        {connectionLoading && <p role="status">Verificando…</p>}
         {connectionError && (
           <p role="alert" style={{ margin: 0, color: missingEnv ? "#9a3412" : "#991b1b" }}>
             {connectionError.detail}
           </p>
         )}
         {connection && (
-          <div className="metric-grid">
-            <article className="metric-card">
-              <span>Empresa</span>
-              <strong className="metric-value" style={{ fontSize: 18 }}>{connection.company?.tradeName || connection.company?.legalName || "Não informada"}</strong>
-              <span className="metric-detail">{connection.company?.legalName || "Sem razão social"} · CNPJ {connection.company?.cnpjFormatted || "não informado"}</span>
-            </article>
-            <article className="metric-card">
-              <span>Latência</span>
-              <strong className="metric-value">{connection.latencyMs} ms</strong>
-              <span className="metric-detail">Checagem em {formatCheckedAt(connection.checkedAt)}</span>
-            </article>
-            <article className="metric-card">
-              <span>Contas Omie</span>
-              <strong className="metric-value">{connection.activeCount} ativas</strong>
-              <span className="metric-detail">{statementReconciliableCount} conciliáveis por extrato · {connection.inactiveCount} inativas · {connection.accounts.length} no total</span>
-            </article>
-            <article className="metric-card">
-              <span>Cruzamento</span>
-              <strong className="metric-value">{connection.crosswalk.matched.length} casadas</strong>
-              <span className="metric-detail">{connection.crosswalk.onlyOmie.length} bancárias só no Omie · {connection.crosswalk.onlyRsbuild.length} só no RSBUILD</span>
-            </article>
-          </div>
+          <p style={{ margin: 0, fontSize: 14 }}>
+            <strong>{connection.company?.tradeName || connection.company?.legalName || "Empresa não informada"}</strong>
+            {" · "}{connection.crosswalk.matched.length} contas casadas
+            {" · "}{statementReconciliableCount} conciliáveis por extrato
+            {" · "}checagem em {formatCheckedAt(connection.checkedAt)}
+          </p>
         )}
         {connection?.companiesStop && <p role="alert">{incompleteListNote("empresas", connection.companiesStop)}</p>}
         {connection?.accountsStop && (
@@ -414,7 +403,7 @@ export function OmieReadOnlyView({
         <div className="panel-heading">
           <div>
             <h2>Títulos do mês</h2>
-            <p>Contas a pagar e a receber. O padrão da demonstração é novembro de 2026.</p>
+            <p>Do registro local, por vencimento.</p>
           </div>
           <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
             Mês
@@ -435,8 +424,7 @@ export function OmieReadOnlyView({
             />
           </label>
         </div>
-        <p style={{ color: "var(--muted)", fontSize: 13 }}>{OMIE_PERIOD_FILTER_NOTE}</p>
-        {titlesLoading && <p role="status">Carregando os títulos de {monthValue || "o mês escolhido"}. A paginação é sequencial para respeitar o limite do Omie.</p>}
+        {titlesLoading && <p role="status">Carregando títulos…</p>}
         {titlesError && !titlesLoading && <p role="alert">{titlesError.detail}</p>}
         {titles && !titlesLoading && (
           <>
@@ -450,12 +438,14 @@ export function OmieReadOnlyView({
       </section>
 
       {connection && (
-        <>
-          <section className="panel">
+        <details className="panel">
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Contas e cruzamento</summary>
+          <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
+          <section>
             <div className="panel-heading">
               <div>
                 <h2>Contas Omie por natureza</h2>
-                <p>Contas bancárias primeiro. Caixinhas, adiantamentos e administradoras não são divergência de agência/conta.</p>
+                <p>Caixinhas, adiantamentos e administradoras não têm agência/conta.</p>
               </div>
             </div>
             <div style={{ display: "grid", gap: 22 }}>
@@ -490,11 +480,11 @@ export function OmieReadOnlyView({
             </div>
           </section>
 
-          <section className="panel">
+          <section>
             <div className="panel-heading">
               <div>
                 <h2>Cruzamento com as contas do RSBUILD</h2>
-                <p>Somente contas bancárias/de pagamento e outras contas financeiras com número de conta entram neste cruzamento. Nenhuma conta é criada ou alterada.</p>
+                <p>Só contas bancárias entram. Nada é criado ou alterado.</p>
               </div>
             </div>
             <div style={{ display: "grid", gap: 18 }}>
@@ -555,8 +545,8 @@ export function OmieReadOnlyView({
               )}
             </div>
           </section>
-
-        </>
+          </div>
+        </details>
       )}
     </div>
   );
@@ -578,14 +568,14 @@ function TitleSide({ report }: { report: TitleReport }) {
     <div style={{ display: "grid", gap: 12 }}>
       <div className="metric-grid">
         <article className="metric-card">
-          <span>Quantidade carregada</span>
+          <span>Títulos</span>
           <strong className="metric-value">{report.count}</strong>
-          <span className="metric-detail">O Omie informa {report.reportedTotal} títulos no período</span>
+          <span className="metric-detail">de {report.reportedTotal} no mês</span>
         </article>
         <article className="metric-card">
-          <span>Total carregado</span>
+          <span>Total</span>
           <strong className="metric-value">{formatCurrency(report.total)}</strong>
-          <span className="metric-detail">{report.pagesFetched} de {report.pagesReported || report.pagesFetched} páginas</span>
+          <span className="metric-detail">a {label}</span>
         </article>
       </div>
       {(report.truncated || report.listLimited) && (
@@ -595,17 +585,11 @@ function TitleSide({ report }: { report: TitleReport }) {
             : `A tabela mostra os primeiros ${report.titles.length} títulos. O resumo usa os ${report.count} carregados.`}
         </p>
       )}
-      <DataTable
-        caption={`Totais por status dos títulos ${label}`}
-        rows={report.byStatus}
-        rowKey={(row) => row.status}
-        emptyLabel="Nenhum título neste mês."
-        columns={[
-          { id: "status", header: "Status", sortValue: (row) => row.status, cell: (row) => <span className={statusClass(row.status)}>{row.status}</span> },
-          { id: "count", header: "Quantidade", sortValue: (row) => row.count, numeric: true, align: "end", cell: (row) => row.count },
-          { id: "total", header: "Total", sortValue: (row) => row.total, numeric: true, align: "end", cell: (row) => formatCurrency(row.total) },
-        ]}
-      />
+      {report.byStatus.length > 0 && (
+        <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+          {report.byStatus.map((row) => `${row.status} ${row.count}`).join(" · ")}
+        </p>
+      )}
       <DataTable
         caption={`Títulos ${label} do mês`}
         rows={report.titles}
@@ -616,7 +600,6 @@ function TitleSide({ report }: { report: TitleReport }) {
           { id: "due", header: "Vencimento", sortValue: (row) => row.dueDate, cell: (row) => row.dueDate || "—" },
           { id: "status", header: "Status", sortValue: (row) => row.status, cell: (row) => <span className={statusClass(row.status)}>{row.status}</span> },
           { id: "amount", header: "Valor", sortValue: (row) => row.amount, numeric: true, align: "end", cell: (row) => formatCurrency(row.amount) },
-          { id: "account", header: "Conta corrente", sortValue: (row) => row.accountId ?? 0, cell: (row) => row.accountId ?? "—" },
         ]}
       />
     </div>
