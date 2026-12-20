@@ -7,10 +7,10 @@ select has_function('private','preserve_legacy_ofx_deduplication','legacy OFX tr
 select has_trigger('public','financial_records','financial_records_preserve_legacy_ofx_deduplication','legacy OFX compatibility runs before insert');
 select ok(
   (select pg_get_functiondef(p.oid) like '%pg_advisory_xact_lock%'
-          and pg_get_functiondef(p.oid) like '%legacy_ofx_identity_ambiguous%'
+          and pg_get_functiondef(p.oid) not like '%legacy_ofx_identity_ambiguous%'
    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    where n.nspname='private' and p.proname='preserve_legacy_ofx_deduplication'),
-  'legacy lookup is serialized and ambiguous identities fail closed'
+  'legacy lookup is serialized and ambiguous identities are delegated to quarantine'
 );
 
 insert into public.organizations (id,legal_name,display_name,slug)
