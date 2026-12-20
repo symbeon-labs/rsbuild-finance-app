@@ -383,6 +383,48 @@ function coverageOf(rows: SyncedTitleRow[], enrichment: OmieEnrichment): OmieSyn
   };
 }
 
+export type ExistingSyncedTitle = {
+  deduplication_key: string;
+  paid_amount_minor: number | null;
+  balance_minor: number | null;
+  counterparty_name: string | null;
+  counterparty_doc: string | null;
+};
+
+/**
+ * A sincronização não apaga baixa local ainda não refletida no Omie nem
+ * regride contraparte já resolvida para fallback/sem documento.
+ */
+export function preserveLocalTitleState(
+  side: OmieTitleSide,
+  rows: SyncedTitleRow[],
+  existing: ExistingSyncedTitle[]
+): SyncedTitleRow[] {
+  const byKey = new Map(existing.map((row) => [row.deduplication_key, row]));
+  return rows.map((row) => {
+    const current = byKey.get(row.deduplication_key);
+    if (!current) return row;
+    const next = { ...row };
+    const fallback = row.counterparty_code ? `Omie ${row.counterparty_code}` : "Omie";
+    if ((next.counterparty_name === fallback || next.counterparty_name === "Omie") &&
+        current.counterparty_name && current.counterparty_name !== fallback && current.counterparty_name !== "Omie") {
+      next.counterparty_name = current.counterparty_name;
+    }
+    if (!next.counterparty_doc && current.counterparty_doc) {
+      next.counterparty_doc = current.counterparty_doc;
+    }
+    const localPaid = Math.max(0, Math.trunc(num(current.paid_amount_minor)));
+    if (localPaid > next.paid_amount_minor) {
+      next.paid_amount_minor = Math.min(localPaid, next.amount_minor);
+      next.balance_minor = next.amount_minor - next.paid_amount_minor;
+      next.status = next.balance_minor === 0
+        ? (side === "payable" ? "paid" : "baixado")
+        : (side === "payable" ? "partially_paid" : "parcial");
+    }
+    return next;
+  });
+}
+
 export async function fetchOpenOmieTitles(
   credentials: OmieEnvCredentials,
   organizationId: string,

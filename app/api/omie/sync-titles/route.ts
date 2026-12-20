@@ -18,6 +18,7 @@ import { OmieClientError } from "@/lib/omie/read-only-policy";
 import {
   fetchOmieEnrichment,
   fetchOpenOmieTitles,
+  preserveLocalTitleState,
   type OmieTitleSide,
   type SyncedTitleRow,
 } from "@/lib/omie/title-sync";
@@ -37,7 +38,35 @@ async function upsertSide(
   complete: boolean
 ) {
   const table = side === "payable" ? "payable_titles" : "receivable_titles";
-  const payload = rows.map((row) => {
+  const nameColumn = side === "payable" ? "supplier_name" : "customer_name";
+  const docColumn = side === "payable" ? "supplier_document" : "customer_doc";
+  const existingRows: Array<Record<string, unknown>> = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await admin
+      .from(table)
+      .select(`deduplication_key, paid_amount_minor, balance_minor, ${nameColumn}, ${docColumn}`)
+      .eq("organization_id", organizationId)
+      .eq("source_system", "omie_api")
+      .range(from, from + 999);
+    if (error) throw new Error(`sync_existing_read_failed:${side}`);
+    existingRows.push(...((data ?? []) as unknown as Array<Record<string, unknown>>));
+    if (!data || data.length < 1000) break;
+  }
+  const preservedRows = preserveLocalTitleState(
+    side,
+    rows,
+    existingRows.map((row) => {
+      const record = row as unknown as Record<string, unknown>;
+      return {
+        deduplication_key: String(record.deduplication_key),
+        paid_amount_minor: typeof record.paid_amount_minor === "number" ? record.paid_amount_minor : null,
+        balance_minor: typeof record.balance_minor === "number" ? record.balance_minor : null,
+        counterparty_name: typeof record[nameColumn] === "string" ? record[nameColumn] : null,
+        counterparty_doc: typeof record[docColumn] === "string" ? record[docColumn] : null,
+      };
+    })
+  );
+  const payload = preservedRows.map((row) => {
     const { counterparty_code: _code, counterparty_name, counterparty_doc, installment, ...rest } = row;
     return side === "payable"
       ? { ...rest, supplier_name: counterparty_name, supplier_document: counterparty_doc, currency: "BRL" }
@@ -54,14 +83,20 @@ async function upsertSide(
   let closed = 0;
   if (complete) {
     const seen = new Set(rows.map((r) => r.deduplication_key));
-    const { data: existing, error } = await admin
-      .from(table)
-      .select("id, deduplication_key")
-      .eq("organization_id", organizationId)
-      .eq("source_system", "omie_api")
-      .in("status", side === "payable" ? ["open", "partially_paid"] : ["pendente", "parcial"]);
-    if (error) throw new Error(`sync_stale_read_failed:${side}`);
-    const staleIds = (existing ?? [])
+    const existing: Array<{ id: string; deduplication_key: string }> = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await admin
+        .from(table)
+        .select("id, deduplication_key")
+        .eq("organization_id", organizationId)
+        .eq("source_system", "omie_api")
+        .in("status", side === "payable" ? ["open", "partially_paid"] : ["pendente", "parcial"])
+        .range(from, from + 999);
+      if (error) throw new Error(`sync_stale_read_failed:${side}`);
+      existing.push(...((data ?? []) as Array<{ id: string; deduplication_key: string }>));
+      if (!data || data.length < 1000) break;
+    }
+    const staleIds = existing
       .filter((row) => !seen.has(String(row.deduplication_key)))
       .map((row) => row.id);
     for (let i = 0; i < staleIds.length; i += 500) {
