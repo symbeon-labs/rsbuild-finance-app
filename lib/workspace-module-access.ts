@@ -2,7 +2,7 @@ import type { EnabledModulesConfig, ModuleType, NavSection } from "../app/types/
 
 /** Returns the licensed capability required by a tenant route; null means shared workspace navigation. */
 export function getRequiredModuleForSection(section: NavSection): ModuleType | null {
-  if (section === "visao-geral" || section === "movimentacoes") return "finance";
+  if (section === "visao-geral" || section === "movimentacoes" || section === "precificacao") return "finance";
   if (section === "relatorios") return "audit";
   if (section === "conciliacao" || section === "baixas" || section === "integracao-omie" || section === "operacoes-lote" || section === "importacoes" || section === "ciclo-mensal") return "reconciliation";
   if (section === "pedidos-ha" || section === "canhotos") return "logistics";

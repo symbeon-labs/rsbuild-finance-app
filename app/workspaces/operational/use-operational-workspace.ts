@@ -87,6 +87,7 @@ export function useOperationalWorkspace({
   const canViewProjectPortfolio = false;
 
   const urlTab = searchParams.get("tab") as NavSection | null;
+  // Abrir o workspace cai sempre na Central; só um link direto com ?tab= abre outra tela.
   const initialSection: NavSection = urlTab && OPERATIONAL_NAV_SECTIONS.includes(urlTab) ? urlTab : "workspace";
 
   const [section, setSection] = useState<NavSection>(initialSection);
