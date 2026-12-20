@@ -141,9 +141,9 @@ select ok(
    where n.nspname='public' and c.relname='payable_titles')
   and exists (select 1 from pg_policies where schemaname='public'
     and tablename='payable_titles' and policyname='members read payable titles')
-  and exists (select 1 from pg_policies where schemaname='public'
+  and not exists (select 1 from pg_policies where schemaname='public'
     and tablename='payable_titles' and policyname='operators insert payable titles'),
-  'payable ledger keeps RLS enabled with member-read and operator-insert policies'
+  'payable ledger keeps RLS enabled, member-read, and no direct operator insert'
 );
 
 select * from finish();
