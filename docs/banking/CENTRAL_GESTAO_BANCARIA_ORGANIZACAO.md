@@ -2,6 +2,7 @@
 
 **Status:** decisão arquitetural aceita; documentação de referência em atualização contínua.  
 **Data de atualização:** 20/12/2026.  
+**Reconciliação:** revisado contra `main` em `16e320e2476ff9da8634e64d3d3e7c3e1755df09`; este documento permanece arquitetural e não declara homologação funcional das capacidades ainda pendentes.  
 **Escopo desta PR:** consolidação documental. Não implementa mudanças de runtime, schema ou dados.
 
 ## 1. Decisão de produto
