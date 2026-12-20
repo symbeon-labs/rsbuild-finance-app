@@ -102,3 +102,34 @@ test("invalid amount, date and artifact references are rejected", () => {
   assert.throws(() => buildCanonicalTransactionIdentity({ ...base, date: "2026-02-30" }), RangeError);
   assert.throws(() => buildCanonicalTransactionIdentity({ ...base, artifactSha256: "invalid" }), RangeError);
 });
+
+
+test("unrecognized institution metadata cannot produce a strong identity", () => {
+  const result = buildCanonicalTransactionIdentity({
+    ...base,
+    institutionCode: "9999",
+    institutionName: "Instituição não catalogada (código 9999)",
+    institutionIdentificationStatus: "unrecognized"
+  });
+  assert.equal(result.status, "ambiguous");
+  assert.equal(result.reason, "institution_scope_unverified");
+});
+
+test("missing institution metadata cannot produce a strong identity", () => {
+  const result = buildCanonicalTransactionIdentity({
+    ...base,
+    institutionCode: null,
+    institutionName: "Instituição não identificada",
+    institutionIdentificationStatus: "missing"
+  });
+  assert.equal(result.status, "ambiguous");
+  assert.equal(result.reason, "institution_scope_unverified");
+});
+
+test("identified institution metadata still permits a strong identity", () => {
+  const result = buildCanonicalTransactionIdentity({
+    ...base,
+    institutionIdentificationStatus: "identified"
+  });
+  assert.equal(result.status, "strong");
+});
