@@ -71,9 +71,8 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
     <div className="reconciliation-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">CONCILIAÇÃO ERP & EXTRATOS</div>
-          <h1>Conciliação bancária</h1>
-          <p>Conferência entre extratos bancários, lançamentos e títulos ERP.</p>
+          <h1>Conciliar</h1>
+          <p>Extrato × título, numa mesa só. Lote é seleção dentro da mesa.</p>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "flex-start", flexWrap: "wrap" }}>
           {onImportTitlesFile && (

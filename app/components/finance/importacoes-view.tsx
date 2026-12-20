@@ -89,8 +89,7 @@ export function ImportacoesView({
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">ENTRADA DE DADOS</div>
-          <h1>Importações</h1>
+          <h1 id="extrato-bancario">Extrato bancário</h1>
           <p>Carregue extratos e revise os registros antes de adicioná-los.</p>
         </div>
       </div>
