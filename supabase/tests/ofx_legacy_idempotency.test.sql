@@ -105,14 +105,18 @@ values
   encode(extensions.digest('ofx:FITID-LEGACY-C','sha256'),'hex'),
   '{"bank_identity":{"institutionCode":"341","branchId":"0001","accountNumber":"11111"},"import_origin":{"source_type":"ofx"}}');
 
-select throws_ok(
- $$insert into public.financial_records
-   (organization_id,source_record_id,transaction_date,description,amount_minor,direction,category,deduplication_key,raw_payload)
-   values ('a0f00000-0000-4000-8000-000000000001','FITID-LEGACY-C','2026-11-03','Ambiguous C',3000,'entrada','Teste',repeat('e',64),
-    '{"bank_identity":{"institutionCode":"341"},"import_origin":{"source_type":"ofx"}}')$$,
- '23514',
- 'legacy_ofx_identity_ambiguous',
- 'ambiguous historical account identity fails closed instead of duplicating or suppressing'
+insert into public.financial_records
+ (organization_id,source_record_id,transaction_date,description,amount_minor,direction,category,deduplication_key,raw_payload)
+values
+ ('a0f00000-0000-4000-8000-000000000001','FITID-LEGACY-C','2026-11-03','Ambiguous C',3000,'entrada','Teste',repeat('e',64),
+  '{"bank_identity":{"institutionCode":"341"},"import_origin":{"source_type":"ofx"}}');
+
+select is(
+ (select count(*)::int from public.financial_records
+  where organization_id='a0f00000-0000-4000-8000-000000000001'
+    and source_record_id='FITID-LEGACY-C' and identity_review_required=true),
+ 1,
+ 'incomplete legacy identity is quarantined instead of aborting the import'
 );
 
 select * from finish();
