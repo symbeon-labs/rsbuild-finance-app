@@ -88,7 +88,7 @@ test("GOV-04: Filtragem de menu respeita estritamente o módulo ativo e os produ
   };
 
   const finItems = getItems("finance", allActive);
-  assert.ok(finItems.some((i) => i.id === "visao-geral" && i.label === "Visão financeira"));
+  assert.ok(finItems.some((i) => i.id === "visao-geral" && i.label === "Caixa"));
   assert.ok(finItems.some((i) => i.id === "movimentacoes"));
   assert.ok(!finItems.some((i) => i.id === "importacoes"), "Importações pertence à conciliação");
   assert.ok(!finItems.some((i) => i.id === "relatorios"), "DRE pertence à governança, não a finanças");

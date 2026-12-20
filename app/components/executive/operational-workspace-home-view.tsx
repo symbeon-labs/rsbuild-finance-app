@@ -277,7 +277,7 @@ export function OperationalWorkspaceHomeView({
   const hasLogistics = enabledModules.logistics;
   const [resourceQuery, setResourceQuery] = useState("");
   const resourceResults = useMemo(
-    () => searchPlatformResources(resourceQuery, enabledModules),
+    () => searchPlatformResources(resourceQuery, enabledModules, 8),
     [resourceQuery, enabledModules]
   );
 
@@ -334,20 +334,25 @@ export function OperationalWorkspaceHomeView({
             style={{ padding: "14px 16px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 15 }}
           />
         </label>
-        <div style={{ display: "grid", gap: 6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 168px), 1fr))", gap: 12 }}>
           {resourceResults.map((resource) => (
             <button
               key={`${resource.section}-${resource.title}`}
               type="button"
               onClick={() => onNavigateToSection(resource.section)}
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
+              className="card cockpit-card"
+              style={{ display: "grid", alignContent: "space-between", gap: 14, aspectRatio: "1 / 1", minHeight: 168, padding: 16, borderRadius: 14, color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
             >
-              <RsbuildIcon name={resource.icon} size={20} tone="accent" />
-              <span style={{ flex: 1, display: "grid", gap: 1 }}>
-                <strong style={{ fontSize: 14 }}>{resource.title}</strong>
-                <span style={{ color: "var(--muted)", fontSize: 12 }}>{resource.description}</span>
+              <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ display: "grid", placeItems: "center", width: 42, height: 42, borderRadius: 10, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
+                  <RsbuildIcon name={resource.icon} size={22} tone="accent" />
+                </span>
+                <span style={{ color: "var(--muted)", fontSize: 10, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
               </span>
-              <span style={{ color: "var(--muted)", fontSize: 11, fontWeight: 700, letterSpacing: ".4px" }}>{resource.moduleLabel.toUpperCase()}</span>
+              <span style={{ display: "grid", gap: 4 }}>
+                <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>
+                <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>
+              </span>
             </button>
           ))}
           {resourceQuery && resourceResults.length === 0 && (

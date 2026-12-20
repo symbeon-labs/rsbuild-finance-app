@@ -15,6 +15,7 @@ import { MovimentacoesView } from "@/app/components/finance/movimentacoes-view";
 import { OperacoesLoteView } from "@/app/components/finance/operacoes-lote-view";
 import { ImportacoesView } from "@/app/components/finance/importacoes-view";
 import { CicloMensalView } from "@/app/components/finance/ciclo-mensal-view";
+import { PrecificacaoView } from "@/app/components/finance/precificacao-view";
 import { OmieReadOnlyView } from "@/app/components/finance/omie-read-only-view";
 import { ConciliacaoView } from "@/app/components/finance/conciliacao-view";
 import { TitlesColumnMapperModal } from "@/app/components/finance/titles-column-mapper-modal";
@@ -245,6 +246,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               />
             </>
           )}
+          {section === "precificacao" && <PrecificacaoView />}
           {section === "ciclo-mensal" && (
             <CicloMensalView
               organizationId={organizationId}

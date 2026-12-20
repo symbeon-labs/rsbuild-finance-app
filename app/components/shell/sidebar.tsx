@@ -263,12 +263,12 @@ export function Sidebar({
         className={section === "workspace" ? "nav-item active" : "nav-item"}
         aria-current={section === "workspace" ? "page" : undefined}
         onClick={() => onSelectSection("workspace")}
-        title="Início — buscar recurso"
-        aria-label="Início"
+        title="Central — buscar recurso"
+        aria-label="Central"
         style={{ marginBottom: 12 }}
       >
         <span className="nav-icon"><RsbuildIcon name="control-tower" size={19} tone={section === "workspace" ? "accent" : "secondary"} /></span>
-        <span className="sidebar-label-text" style={{ flex: 1 }}>Início</span>
+        <span className="sidebar-label-text" style={{ flex: 1 }}>Central</span>
       </button>
 
       {/* Seletor Dinâmico de Módulos (Finanças · Reconciliação · Logística · Auditoria) —
