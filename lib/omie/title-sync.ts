@@ -497,14 +497,19 @@ export async function fetchOpenOmieTitles(
     side === "payable" ? "conta_pagar_cadastro" : "conta_receber_cadastro",
     fetchImpl
   );
+  // A listagem por alteração pode repetir o mesmo título entre páginas;
+  // o upsert não pode receber a mesma chave duas vezes no mesmo lote.
+  const uniqueRecords = [...new Map(
+    records.map((raw) => [Math.trunc(num(raw.codigo_lancamento_omie)), raw])
+  ).values()];
   await fetchCounterpartiesByCode(
     credentials,
-    records.map((raw) => Math.trunc(num(raw.codigo_cliente_fornecedor))),
+    uniqueRecords.map((raw) => Math.trunc(num(raw.codigo_cliente_fornecedor))),
     enrichment,
     fetchImpl
   );
-  await fetchPartialTitleBalances(credentials, side, records, enrichment, fetchImpl);
-  const rows = records
+  await fetchPartialTitleBalances(credentials, side, uniqueRecords, enrichment, fetchImpl);
+  const rows = uniqueRecords
     .map((raw) => mapOmieTitle(organizationId, side, raw, counterpartyNames, enrichment))
     .filter((row): row is SyncedTitleRow => row !== null);
   return {

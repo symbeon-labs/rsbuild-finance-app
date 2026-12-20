@@ -50,7 +50,7 @@ test("consulta contraparte pelos códigos dos títulos e saldo parcial em Listar
     calls.push(body);
     if (body.call === "ListarContasReceber") {
       return jsonResponse({
-        total_de_registros: 2,
+        total_de_registros: 3,
         total_de_paginas: 1,
         conta_receber_cadastro: [
           {
@@ -205,9 +205,17 @@ test("sincronização incremental lê só incluídos/alterados e fecha pagos/can
     let payload: Record<string, unknown> = {};
     if (body.call === "ListarContasReceber") {
       payload = {
-        total_de_registros: 2,
+        total_de_registros: 3,
         total_de_paginas: 1,
         conta_receber_cadastro: [
+          {
+            codigo_lancamento_omie: 111,
+            codigo_cliente_fornecedor: 222,
+            numero_documento: "0001",
+            data_vencimento: "20/12/2026",
+            valor_documento: 100,
+            status_titulo: "RECEBIDO",
+          },
           {
             codigo_lancamento_omie: 111,
             codigo_cliente_fornecedor: 222,
@@ -254,6 +262,7 @@ test("sincronização incremental lê só incluídos/alterados e fecha pagos/can
   assert.equal(titleCall?.param.filtrar_apenas_titulos_em_aberto, undefined);
   assert.equal(result.mode, "incremental");
   assert.equal(result.complete, false);
+  assert.equal(result.rows.length, 2);
   assert.deepEqual(result.rows.map((row) => row.status), ["baixado", "cancelado"]);
   assert.equal(result.rows[0].paid_amount_minor, 10000);
   assert.equal(result.rows[0].balance_minor, 0);
