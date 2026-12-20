@@ -766,7 +766,11 @@ export function useOperationalWorkspace({
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail || payload.error || "Não foi possível sincronizar títulos do Omie.");
       await refreshTitlesAndRecordsFromServer();
-      setNotice(`Sincronização Omie concluída: ${payload.payables ?? 0} títulos a pagar e ${payload.receivables ?? 0} a receber atualizados.`);
+      const coverage = (side: { coverage?: { counterpartyCodes: number; counterpartyNamesResolved: number; counterpartyDocsResolved: number; partialTitles: number; partialBalancesResolved: number } }) =>
+        side?.coverage
+          ? ` Contraparte ${side.coverage.counterpartyNamesResolved}/${side.coverage.counterpartyCodes}, documento ${side.coverage.counterpartyDocsResolved}/${side.coverage.counterpartyCodes}, parciais com saldo ${side.coverage.partialBalancesResolved}/${side.coverage.partialTitles}.`
+          : "";
+      setNotice(`Sincronização Omie concluída: ${payload.payables?.synced ?? 0} títulos a pagar e ${payload.receivables?.synced ?? 0} a receber atualizados.${coverage(payload.payables)}${coverage(payload.receivables)}`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Falha na sincronização com API Omie.");
     } finally {

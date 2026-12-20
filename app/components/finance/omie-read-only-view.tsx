@@ -163,8 +163,12 @@ export function OmieReadOnlyView({
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.detail || "Não foi possível sincronizar os títulos.");
+      const coverage = (side: { coverage?: { counterpartyCodes: number; counterpartyNamesResolved: number; counterpartyDocsResolved: number; partialTitles: number; partialBalancesResolved: number } }) =>
+        side.coverage
+          ? ` Contraparte ${side.coverage.counterpartyNamesResolved}/${side.coverage.counterpartyCodes}, documento ${side.coverage.counterpartyDocsResolved}/${side.coverage.counterpartyCodes}, parciais com saldo ${side.coverage.partialBalancesResolved}/${side.coverage.partialTitles}.`
+          : "";
       setSyncMessage(
-        `Títulos sincronizados do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber. A conciliação já usa esses títulos; só o extrato bancário precisa ser importado.`
+        `Títulos sincronizados do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber.${coverage(data.payables)}${coverage(data.receivables)} A conciliação já usa esses títulos; só o extrato bancário precisa ser importado.`
       );
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os títulos.");

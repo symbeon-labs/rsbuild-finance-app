@@ -33,18 +33,37 @@ export type SyncedTitleRow = {
   installment: string | null;
 };
 
+export type OmieTitleBalance = {
+  paidMinor: number;
+  balanceMinor: number;
+};
+
 export type OmieEnrichment = {
   counterpartyNames: Map<number, string>;
   counterpartyDocs: Map<number, string>;
   categoryNames: Map<string, string>;
   accountNames: Map<number, string>;
+  /** Códigos já consultados em ListarClientes nesta sincronização. */
+  counterpartyLookupAttempted?: Set<number>;
+  /** Saldo autoritativo de títulos parciais, por codigo_lancamento_omie. */
+  titleBalances?: Map<number, OmieTitleBalance>;
+};
+
+export type OmieSyncCoverage = {
+  counterpartyCodes: number;
+  counterpartyNamesResolved: number;
+  counterpartyDocsResolved: number;
+  counterpartyNamesUnresolved: number;
+  partialTitles: number;
+  partialBalancesResolved: number;
 };
 
 type RawTitle = Record<string, unknown>;
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 60;
-const CLIENT_MAX_PAGES = 20;
+const ENRICHMENT_MAX_PAGES = 20;
+const COUNTERPARTY_BATCH_SIZE = 100;
 const PAUSE_MS = 300;
 
 function text(value: unknown): string {
@@ -79,6 +98,11 @@ export function mapOmieTitle(
     text(raw.nome_cliente) ||
     text(raw.nome_fornecedor) ||
     (code ? `Omie ${code}` : "Omie");
+  const partialBalance = partial ? enrichment?.titleBalances?.get(omieId) : undefined;
+  const balanceMinor = partialBalance
+    ? Math.min(amountMinor, Math.max(0, partialBalance.balanceMinor))
+    : amountMinor;
+  const paidMinor = partialBalance ? amountMinor - balanceMinor : 0;
 
   return {
     organization_id: organizationId,
@@ -87,8 +111,8 @@ export function mapOmieTitle(
     due_date: dueDate,
     issue_date: omieDateToIso(text(raw.data_emissao)),
     amount_minor: amountMinor,
-    paid_amount_minor: 0,
-    balance_minor: amountMinor,
+    paid_amount_minor: paidMinor,
+    balance_minor: balanceMinor,
     category:
       enrichment?.categoryNames?.get(text(raw.codigo_categoria)) ||
       text(raw.codigo_categoria) ||
@@ -125,6 +149,7 @@ export type FetchOpenTitlesResult = {
   reportedTotal: number;
   pagesFetched: number;
   complete: boolean;
+  coverage: OmieSyncCoverage;
 };
 
 async function fetchPages(
@@ -165,31 +190,11 @@ export async function fetchOmieEnrichment(
   credentials: OmieEnvCredentials,
   fetchImpl?: OmieFetch
 ): Promise<OmieEnrichment> {
-  const names = new Map<number, string>();
-  const docs = new Map<number, string>();
   const categoryNames = new Map<string, string>();
   const accountNames = new Map<number, string>();
-  try {
-    const { records } = await fetchPages(
-      credentials,
-      OMIE_READ_ENDPOINTS.clients.path,
-      OMIE_READ_ENDPOINTS.clients.call,
-      (page) => ({ pagina: page, registros_por_pagina: PAGE_SIZE, apenas_importado_api: "N" }),
-      "clientes_cadastro",
-      fetchImpl,
-      CLIENT_MAX_PAGES
-    );
-    for (const row of records) {
-      const code = Math.trunc(num(row.codigo_cliente_omie));
-      const name = text(row.razao_social) || text(row.nome_fantasia);
-      if (code && name) names.set(code, name);
-      const doc = text(row.cnpj_cpf);
-      if (code && doc) docs.set(code, doc);
-    }
-  } catch (error) {
-    if (!(error instanceof OmieClientError)) throw error;
-    // Nome é enriquecimento; a sincronização segue com o código Omie.
-  }
+  // Contraparte não é mais lida varrendo as primeiras páginas do cadastro:
+  // isso deixava de fora todo código além do teto. Os códigos reais dos
+  // títulos são consultados em lote em fetchOpenOmieTitles.
   try {
     const { records } = await fetchPages(
       credentials,
@@ -198,7 +203,7 @@ export async function fetchOmieEnrichment(
       (page) => ({ pagina: page, registros_por_pagina: PAGE_SIZE }),
       "categoria_cadastro",
       fetchImpl,
-      CLIENT_MAX_PAGES
+      ENRICHMENT_MAX_PAGES
     );
     for (const row of records) {
       const code = text(row.codigo);
@@ -216,7 +221,7 @@ export async function fetchOmieEnrichment(
       (page) => ({ pagina: page, registros_por_pagina: PAGE_SIZE, apenas_importado_api: "N" }),
       "ListarContasCorrentes",
       fetchImpl,
-      CLIENT_MAX_PAGES
+      ENRICHMENT_MAX_PAGES
     );
     for (const row of records) {
       const code = Math.trunc(num(row.nCodCC));
@@ -226,14 +231,156 @@ export async function fetchOmieEnrichment(
   } catch (error) {
     if (!(error instanceof OmieClientError)) throw error;
   }
-  return { counterpartyNames: names, counterpartyDocs: docs, categoryNames, accountNames };
+  return {
+    counterpartyNames: new Map(),
+    counterpartyDocs: new Map(),
+    categoryNames,
+    accountNames,
+    counterpartyLookupAttempted: new Set(),
+    titleBalances: new Map(),
+  };
 }
 
-export async function fetchCounterpartyNames(
+async function fetchCounterpartiesByCode(
   credentials: OmieEnvCredentials,
+  codes: number[],
+  enrichment: OmieEnrichment,
   fetchImpl?: OmieFetch
-): Promise<Map<number, string>> {
-  return (await fetchOmieEnrichment(credentials, fetchImpl)).counterpartyNames;
+): Promise<void> {
+  const attempted = enrichment.counterpartyLookupAttempted ?? new Set<number>();
+  enrichment.counterpartyLookupAttempted = attempted;
+  const missing = [...new Set(codes)].filter(
+    (code) => code > 0 && !attempted.has(code) &&
+      (!enrichment.counterpartyNames.has(code) || !enrichment.counterpartyDocs.has(code))
+  );
+  for (let i = 0; i < missing.length; i += COUNTERPARTY_BATCH_SIZE) {
+    const batch = missing.slice(i, i + COUNTERPARTY_BATCH_SIZE);
+    if (i > 0) await new Promise((r) => setTimeout(r, PAUSE_MS));
+    // Falha aqui não pode virar fallback silencioso: o upsert sobrescreveria
+    // nomes/documentos já bons no banco. A sincronização falha visível.
+    const payload = await executeOmieCall<Record<string, unknown>>({
+      credentials,
+      path: OMIE_READ_ENDPOINTS.clients.path,
+      call: OMIE_READ_ENDPOINTS.clients.call,
+      param: [{
+        pagina: 1,
+        registros_por_pagina: COUNTERPARTY_BATCH_SIZE,
+        apenas_importado_api: "N",
+        clientesPorCodigo: batch.map((code) => ({ codigo_cliente_omie: code })),
+      }],
+      fetchImpl,
+    });
+    for (const code of batch) attempted.add(code);
+    const records = Array.isArray(payload.clientes_cadastro)
+      ? (payload.clientes_cadastro as RawTitle[])
+      : [];
+    for (const row of records) {
+      const code = Math.trunc(num(row.codigo_cliente_omie));
+      if (!code) continue;
+      const name = text(row.razao_social) || text(row.nome_fantasia);
+      if (name) enrichment.counterpartyNames.set(code, name);
+      const doc = text(row.cnpj_cpf) || text(row.documento_exterior);
+      if (doc) enrichment.counterpartyDocs.set(code, doc);
+    }
+  }
+}
+
+function balanceFromMovement(payload: Record<string, unknown>, omieId: number, side: OmieTitleSide, amountMinor: number): OmieTitleBalance | null {
+  const movements = Array.isArray(payload.movimentos) ? payload.movimentos : [];
+  const nature = side === "payable" ? "P" : "R";
+  const candidates: OmieTitleBalance[] = [];
+  for (const movement of movements) {
+    if (!movement || typeof movement !== "object") continue;
+    const record = movement as Record<string, unknown>;
+    const details = (record.detalhes && typeof record.detalhes === "object"
+      ? record.detalhes
+      : {}) as Record<string, unknown>;
+    const summary = (record.resumo && typeof record.resumo === "object"
+      ? record.resumo
+      : {}) as Record<string, unknown>;
+    if (Math.trunc(num(details.nCodTitulo)) !== omieId) continue;
+    const movementNature = text(details.cNatureza).toUpperCase();
+    if (movementNature && movementNature !== nature) continue;
+    const hasOpen = summary.nValAberto != null && text(String(summary.nValAberto)) !== "";
+    const hasPaid = summary.nValPago != null && text(String(summary.nValPago)) !== "";
+    if (!hasOpen && !hasPaid) continue;
+    const balanceMinor = hasOpen
+      ? Math.round(num(summary.nValAberto) * 100)
+      : amountMinor - Math.round(num(summary.nValPago) * 100);
+    if (balanceMinor < 0 || balanceMinor > amountMinor) continue;
+    candidates.push({ paidMinor: amountMinor - balanceMinor, balanceMinor });
+  }
+  if (candidates.length === 0) return null;
+  // Baixas do mesmo título repetem o resumo; divergência resolve pelo maior
+  // valor já baixado, nunca pelo saldo cheio.
+  return candidates.sort((a, b) => b.paidMinor - a.paidMinor)[0];
+}
+
+async function fetchPartialTitleBalances(
+  credentials: OmieEnvCredentials,
+  side: OmieTitleSide,
+  records: RawTitle[],
+  enrichment: OmieEnrichment,
+  fetchImpl?: OmieFetch
+): Promise<void> {
+  const balances = enrichment.titleBalances ?? new Map<number, OmieTitleBalance>();
+  enrichment.titleBalances = balances;
+  const partials = records.filter((raw) => text(raw.status_titulo).toUpperCase().includes("PARCIAL"));
+  const unresolved: number[] = [];
+  for (const raw of partials) {
+    const omieId = Math.trunc(num(raw.codigo_lancamento_omie));
+    const amountMinor = Math.round(num(raw.valor_documento) * 100);
+    if (!omieId || amountMinor <= 0 || balances.has(omieId)) continue;
+    const payload = await executeOmieCall<Record<string, unknown>>({
+      credentials,
+      path: OMIE_READ_ENDPOINTS.movements.path,
+      call: OMIE_READ_ENDPOINTS.movements.call,
+      param: [{
+        nPagina: 1,
+        nRegPorPagina: 50,
+        nCodTitulo: omieId,
+        cNatureza: side === "payable" ? "P" : "R",
+        cTpLancamento: side === "payable" ? "CP" : "CR",
+      }],
+      fetchImpl,
+    });
+    const balance = balanceFromMovement(payload, omieId, side, amountMinor);
+    if (balance) balances.set(omieId, balance);
+    else unresolved.push(omieId);
+  }
+  if (unresolved.length > 0) {
+    // Persistir saldo cheio num título parcial é erro financeiro silencioso.
+    throw new OmieClientError(
+      `Não foi possível confirmar o saldo de ${unresolved.length} título(s) parcial(is) no Omie. Nenhum título foi sincronizado.`,
+      "omie_partial_balance_unresolved"
+    );
+  }
+}
+
+function coverageOf(rows: SyncedTitleRow[], enrichment: OmieEnrichment): OmieSyncCoverage {
+  const byCode = new Map<number, SyncedTitleRow>();
+  for (const row of rows) {
+    if (row.counterparty_code && !byCode.has(row.counterparty_code)) {
+      byCode.set(row.counterparty_code, row);
+    }
+  }
+  let namesResolved = 0;
+  let docsResolved = 0;
+  for (const [code, row] of byCode) {
+    if (row.counterparty_name !== `Omie ${code}` && row.counterparty_name !== "Omie") namesResolved += 1;
+    if (row.counterparty_doc) docsResolved += 1;
+  }
+  const partialRows = rows.filter((row) => row.status === "partially_paid" || row.status === "parcial");
+  return {
+    counterpartyCodes: byCode.size,
+    counterpartyNamesResolved: namesResolved,
+    counterpartyDocsResolved: docsResolved,
+    counterpartyNamesUnresolved: byCode.size - namesResolved,
+    partialTitles: partialRows.length,
+    partialBalancesResolved: partialRows.filter(
+      (row) => enrichment.titleBalances?.has(Math.trunc(num(row.source_reference)))
+    ).length,
+  };
 }
 
 export async function fetchOpenOmieTitles(
@@ -242,8 +389,23 @@ export async function fetchOpenOmieTitles(
   side: OmieTitleSide,
   counterpartyNames: Map<number, string>,
   fetchImpl?: OmieFetch,
-  enrichment?: Partial<OmieEnrichment>
+  enrichmentInput?: Partial<OmieEnrichment>
 ): Promise<FetchOpenTitlesResult> {
+  const enrichment: OmieEnrichment = {
+    counterpartyNames,
+    counterpartyDocs: enrichmentInput?.counterpartyDocs ?? new Map(),
+    categoryNames: enrichmentInput?.categoryNames ?? new Map(),
+    accountNames: enrichmentInput?.accountNames ?? new Map(),
+    counterpartyLookupAttempted: enrichmentInput?.counterpartyLookupAttempted ?? new Set(),
+    titleBalances: enrichmentInput?.titleBalances ?? new Map(),
+  };
+  // Mantém as referências compartilhadas entre pagar e receber quando o
+  // chamador passa o mesmo objeto de enriquecimento.
+  if (enrichmentInput) {
+    enrichmentInput.counterpartyDocs = enrichment.counterpartyDocs;
+    enrichmentInput.counterpartyLookupAttempted = enrichment.counterpartyLookupAttempted;
+    enrichmentInput.titleBalances = enrichment.titleBalances;
+  }
   const endpoint = side === "payable" ? OMIE_READ_ENDPOINTS.payables : OMIE_READ_ENDPOINTS.receivables;
   const { records, reportedTotal, pagesFetched, complete } = await fetchPages(
     credentials,
@@ -259,8 +421,15 @@ export async function fetchOpenOmieTitles(
     side === "payable" ? "conta_pagar_cadastro" : "conta_receber_cadastro",
     fetchImpl
   );
+  await fetchCounterpartiesByCode(
+    credentials,
+    records.map((raw) => Math.trunc(num(raw.codigo_cliente_fornecedor))),
+    enrichment,
+    fetchImpl
+  );
+  await fetchPartialTitleBalances(credentials, side, records, enrichment, fetchImpl);
   const rows = records
     .map((raw) => mapOmieTitle(organizationId, side, raw, counterpartyNames, enrichment))
     .filter((row): row is SyncedTitleRow => row !== null);
-  return { rows, reportedTotal, pagesFetched, complete };
+  return { rows, reportedTotal, pagesFetched, complete, coverage: coverageOf(rows, enrichment) };
 }
