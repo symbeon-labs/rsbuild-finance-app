@@ -65,6 +65,7 @@ export type TransactionIdentityInput = {
   sourceKind: "ofx" | "csv";
   institutionCode?: string | null;
   institutionName?: string | null;
+  institutionIdentificationStatus?: "identified" | "unrecognized" | "missing";
   branchId?: string | null;
   accountNumber?: string | null;
   accountScopeId?: string | null;
