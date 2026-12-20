@@ -57,7 +57,12 @@ begin
     where fr.organization_id = new.organization_id
       and fr.source_record_id = new.source_record_id
       and coalesce(fr.raw_payload->'import_origin'->>'source_type', '') = 'ofx'
-    order by fr.created_at, fr.id
+    order by
+      case when fr.transaction_date is not distinct from new.transaction_date
+                  and fr.amount_minor is not distinct from new.amount_minor
+                  and fr.direction::text is not distinct from new.direction::text
+           then 0 else 1 end,
+      fr.created_at, fr.id
   loop
     v_existing_bank_code := coalesce(
       nullif(ltrim(v_candidate.account_bank_code, '0'), ''),
@@ -106,6 +111,12 @@ begin
       new.identity_review_required := false;
       new.raw_payload := jsonb_set(
         coalesce(new.raw_payload, '{}'::jsonb),
+        '{transaction_identity}',
+        coalesce(new.raw_payload->'transaction_identity', '{}'::jsonb),
+        true
+      );
+      new.raw_payload := jsonb_set(
+        new.raw_payload,
         '{transaction_identity,classification}',
         '"exact_replay"'::jsonb,
         true
@@ -135,8 +146,14 @@ begin
     new.status := 'ignorado';
     new.identity_review_required := true;
     new.raw_payload := jsonb_set(
+      coalesce(new.raw_payload, '{}'::jsonb),
+      '{transaction_identity}',
+      coalesce(new.raw_payload->'transaction_identity', '{}'::jsonb),
+      true
+    );
+    new.raw_payload := jsonb_set(
       jsonb_set(
-        coalesce(new.raw_payload, '{}'::jsonb),
+        new.raw_payload,
         '{transaction_identity,classification}',
         '"native_id_reuse_or_correction"'::jsonb,
         true
