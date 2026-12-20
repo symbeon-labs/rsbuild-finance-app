@@ -9267,3 +9267,52 @@ html:has(.inst-page) {
 .settlement-date-filter input[type="date"] { min-height: 36px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; color: var(--ink); background: var(--surface); }
 .settlement-date-filter input[type="date"]:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent-action); }
 @media (max-width: 760px) { .settlement-date-filter { width: 100%; justify-content: flex-start; } }
+
+/* Barra lateral recolhível: só ícones; expande sobre o conteúdo ao passar o mouse ou focar. */
+.sidebar { transition: width 0.18s ease; }
+.sidebar-toggle {
+  align-self: flex-end;
+  width: 28px; height: 28px;
+  border: 1px solid rgba(217, 204, 181, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #D9CCB5;
+  font-size: 16px; line-height: 1;
+  margin-bottom: 10px;
+}
+.sidebar-toggle:hover { background: rgba(181, 88, 60, 0.22); color: #fff; }
+@media (min-width: 761px) {
+  .sidebar-collapsed { width: 68px; padding-inline: 10px; }
+  .sidebar-collapsed .sidebar-label-text,
+  .sidebar-collapsed .brand-tagline,
+  .sidebar-collapsed .workspace-label,
+  .sidebar-collapsed .nav-group-label { display: none; }
+  .sidebar-collapsed .nav-item,
+  .sidebar-collapsed .module-tab,
+  .sidebar-collapsed .signout-btn { justify-content: center; padding-inline: 0; }
+  .sidebar-collapsed .brand-header { padding-inline: 0; }
+  .sidebar-collapsed .sidebar-user-row { grid-template-columns: 9px; justify-content: center; }
+  .sidebar-collapsed:hover,
+  .sidebar-collapsed:focus-within {
+    width: 256px;
+    margin-right: -188px;
+    z-index: 40;
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.35);
+  }
+  .sidebar-collapsed:hover .sidebar-label-text,
+  .sidebar-collapsed:focus-within .sidebar-label-text { display: revert; }
+  .sidebar-collapsed:hover .brand-tagline,
+  .sidebar-collapsed:focus-within .brand-tagline { display: flex; }
+  .sidebar-collapsed:hover .workspace-label,
+  .sidebar-collapsed:focus-within .workspace-label,
+  .sidebar-collapsed:hover .nav-group-label,
+  .sidebar-collapsed:focus-within .nav-group-label { display: block; }
+  .sidebar-collapsed:hover .nav-item,
+  .sidebar-collapsed:focus-within .nav-item,
+  .sidebar-collapsed:hover .module-tab,
+  .sidebar-collapsed:focus-within .module-tab,
+  .sidebar-collapsed:hover .signout-btn,
+  .sidebar-collapsed:focus-within .signout-btn { justify-content: flex-start; padding-inline: 13px; }
+  .sidebar-collapsed:hover .sidebar-user-row,
+  .sidebar-collapsed:focus-within .sidebar-user-row { grid-template-columns: 9px 1fr; justify-content: initial; }
+}
