@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   if (!capabilityGuard.ok) return capabilityGuard.response;
 
   const { data, error } = await userClient.from("financial_records")
-    .select("id, organization_id, account_id, data_source_id, import_batch_id, source_record_id, transaction_date, description, amount_minor, direction, category, status, identity_review_required, raw_payload, created_by, created_at, financial_accounts(institution,name,external_reference,bank_code,branch_id), data_sources(provider,display_name,configuration), import_batches(metadata)")
+    .select("id, organization_id, account_id, data_source_id, import_batch_id, source_record_id, transaction_date, description, amount_minor, direction, category, status, raw_payload, created_by, created_at, financial_accounts(institution,name,external_reference,bank_code,branch_id), data_sources(provider,display_name,configuration), import_batches(metadata)")
     .eq("organization_id", organizationId)
     .order("transaction_date", { ascending: false })
     .order("created_at", { ascending: false }).limit(MAX_RECORDS);
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
       branchId: account?.branch_id ??
         (typeof sourceConfiguration.branch_id === "string" ? sourceConfiguration.branch_id : undefined),
       status: row.status === "conciliado" ? "conciliado" : row.status === "ignorado" ? "ignorado" : "pendente",
-      identityReviewRequired: row.identity_review_required === true,
+      identityReviewRequired: (row as { identity_review_required?: unknown }).identity_review_required === true,
       identityReview: row.raw_payload?.transaction_identity?.review ?? undefined, sourceRecordId: row.source_record_id ?? undefined,
       importBatchId: row.import_batch_id ?? undefined,
       accountId: row.account_id ?? undefined, dataSourceId: row.data_source_id ?? undefined,
