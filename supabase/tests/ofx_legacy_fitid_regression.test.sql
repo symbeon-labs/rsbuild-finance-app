@@ -46,13 +46,23 @@ values
 select is((select count(*)::int from public.financial_records where organization_id='a0f00000-0000-4000-8000-000000000101' and source_record_id='FITID-REUSED-1'),2,'reused FITID with a different transaction is retained');
 
 -- Missing branch against a known historical branch is ambiguous, not a new movement.
-select throws_ok(
- $$insert into public.financial_records
-   (organization_id,account_id,source_record_id,transaction_date,description,amount_minor,direction,category,deduplication_key,raw_payload)
-   values ('a0f00000-0000-4000-8000-000000000101','a0f00000-0000-4000-8000-000000000111',
-    'FITID-REUSED-1','2026-11-05','Missing branch',3000,'entrada','Teste',repeat('c',64),
-    '{"bank_identity":{"institutionCode":"341","accountNumber":"11111"},"import_origin":{"source_type":"ofx"}}')$$,
- '23514','legacy_ofx_identity_ambiguous','missing branch fails closed instead of silently duplicating');
+insert into public.financial_records
+ (organization_id,account_id,source_record_id,transaction_date,description,amount_minor,direction,category,deduplication_key,raw_payload)
+values
+ ('a0f00000-0000-4000-8000-000000000101','a0f00000-0000-4000-8000-000000000111',
+  'FITID-REUSED-1','2026-11-05','Missing branch',3000,'entrada','Teste',repeat('c',64),
+  '{"bank_identity":{"institutionCode":"341","accountNumber":"11111"},"import_origin":{"source_type":"ofx"}}');
+
+select is(
+ (select count(*)::int from public.financial_records
+  where organization_id='a0f00000-0000-4000-8000-000000000101'
+    and source_record_id='FITID-REUSED-1'
+    and transaction_date='2026-11-05'
+    and identity_review_required=true
+    and raw_payload->'transaction_identity'->'review'->>'reason'='native_id_account_scope_incomplete'),
+ 1,
+ 'missing branch is persisted in quarantine without aborting the insert'
+);
 
 select ok(
  (select pg_get_functiondef(p.oid) like '%v_transaction_same%'
@@ -62,10 +72,10 @@ select ok(
 );
 
 select ok(
- (select pg_get_functiondef(p.oid) like '%legacy_ofx_identity_ambiguous%'
+ (select pg_get_functiondef(p.oid) not like '%legacy_ofx_identity_ambiguous%'
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='private' and p.proname='preserve_legacy_ofx_deduplication'),
- 'ambiguous identity is rejected'
+ 'ambiguous identity is delegated to the quarantine classifier without raising'
 );
 
 select * from finish();
