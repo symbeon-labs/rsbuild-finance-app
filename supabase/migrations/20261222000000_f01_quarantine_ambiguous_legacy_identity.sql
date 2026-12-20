@@ -219,7 +219,8 @@ begin
       'direction', new.direction::text
     );
 
-    if v_candidate.transaction_date is not distinct from new.transaction_date
+    if v_same_scope is true
+       and v_candidate.transaction_date is not distinct from new.transaction_date
        and v_candidate.amount_minor is not distinct from new.amount_minor
        and v_candidate.direction::text is not distinct from new.direction::text then
       -- Prefer exact replay before classifying any divergent candidate.
