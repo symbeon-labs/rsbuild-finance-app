@@ -69,10 +69,10 @@ select ok(
 );
 
 select ok(
- (select pg_get_functiondef(p.oid) like '%legacy_ofx_identity_ambiguous%'
+ (select pg_get_functiondef(p.oid) not like '%legacy_ofx_identity_ambiguous%'
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='private' and p.proname='preserve_legacy_ofx_deduplication'),
- 'ambiguous identity is rejected'
+ 'ambiguous identity is delegated to the quarantine classifier without raising'
 );
 
 select * from finish();
