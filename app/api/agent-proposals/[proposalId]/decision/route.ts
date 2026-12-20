@@ -48,7 +48,7 @@ export async function POST(
     // Carrega a proposta (RLS já limita a leitura a RSBUILD ou ao tenant dono)
     const { data: proposal, error: proposalError } = await supabase
       .from("agent_action_proposals")
-      .select("id, agent_id, organization_id, status")
+      .select("id, agent_id, organization_id, status, requested_by, expires_at, capability")
       .eq("id", proposalId)
       .maybeSingle();
 
@@ -57,6 +57,25 @@ export async function POST(
     }
     if (proposal.status !== "pending") {
       return NextResponse.json({ error: "proposal_already_decided" }, { status: 409 });
+    }
+    if (proposal.expires_at && Date.parse(proposal.expires_at) <= Date.now()) {
+      return NextResponse.json({ error: "proposal_expired" }, { status: 409 });
+    }
+    if (decision === "approved" && proposal.requested_by && proposal.requested_by === user.id) {
+      return NextResponse.json({ error: "self_approval_not_allowed" }, { status: 403 });
+    }
+    if (decision === "approved" && proposal.capability) {
+      const { data: grant } = await supabase
+        .from("agent_organization_grants")
+        .select("status, capabilities, expires_at")
+        .eq("organization_id", proposal.organization_id)
+        .eq("agent_id", proposal.agent_id)
+        .eq("status", "active")
+        .maybeSingle();
+      const grantExpired = grant?.expires_at && Date.parse(grant.expires_at) <= Date.now();
+      if (!grant || grantExpired || !(grant.capabilities ?? []).includes(proposal.capability)) {
+        return NextResponse.json({ error: "grant_no_longer_valid" }, { status: 409 });
+      }
     }
 
     // Autoridade decisória é separada da administração operacional:

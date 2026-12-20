@@ -3,11 +3,12 @@
  *
  * Consulta somente leitura do Omie com credencial isolada por organização.
  * O cofre é a única fonte, inclusive no Mundo do Sabor. Não há chave global.
- * Exige sessão, membership e capability finance. Não grava no Omie nem no banco.
+ * Exige sessão, membership e capability reconciliation. Não grava no Omie nem no banco.
  */
 import "server-only";
 import { NextResponse } from "next/server";
 import { requireOrgContext, type OrgContext } from "@/lib/api/org-guard";
+import { requireOmieGate } from "@/lib/api/omie-gate";
 import { resolveStoredOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { OmieClientError } from "@/lib/omie/read-only-policy";
 import { fetchOmieConnection, fetchOmieMonthTitles, omieRouteBudget } from "@/lib/omie/read-only-service";
@@ -42,9 +43,11 @@ export async function GET(request: Request) {
     request,
     organizationId,
     ["owner", "admin", "operator", "viewer"],
-    "finance"
+    "reconciliation"
   );
   if (!guard.ok) return guard.response;
+  const gate = await requireOmieGate(guard.ctx, organizationId);
+  if (gate) return gate;
 
   const { data: organization, error: organizationError } = await guard.ctx.supabase
     .from("organizations")

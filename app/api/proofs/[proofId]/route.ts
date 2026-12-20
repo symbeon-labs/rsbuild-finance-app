@@ -12,7 +12,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ proof
   if (!UUID.test(proofId)) return NextResponse.json({ error: "invalid_proof" }, { status: 400 });
 
   const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
-  const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator"]);
+  const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator"], "logistics");
   if (!guard.ok) return guard.response;
   const { supabase, userId, userEmail } = guard.ctx;
 

@@ -296,7 +296,7 @@ test("confirmação de lista incompleta falha sem dizer que os dados mudaram", a
       payloadHash: hashPayload({ items: [] }),
       approvalRoles: ["owner", "admin", "operator"],
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      requestedBy: ORG,
+      requestedBy: "66666666-6666-4666-8666-666666666666",
       executionResult: null
     },
     decision: "confirm",
@@ -329,7 +329,7 @@ test("confirmação recusa quando a impressão dos dados mudou", async () => {
       payloadHash: hashPayload({}),
       approvalRoles: ["owner", "admin"],
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      requestedBy: ORG,
+      requestedBy: "66666666-6666-4666-8666-666666666666",
       executionResult: null
     },
     decision: "confirm",
@@ -360,7 +360,7 @@ test("segunda confirmação de proposta já executada não aplica de novo", asyn
       payloadHash: hashPayload({}),
       approvalRoles: ["owner", "admin"],
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      requestedBy: ORG,
+      requestedBy: "66666666-6666-4666-8666-666666666666",
       executionResult: { summary: "já feito" }
     },
     decision: "confirm",
@@ -392,7 +392,7 @@ test("aprovação de proposta sem efeito externo não é reportada como execuç�
       payloadHash: hashPayload({ items: [{ recordId: RECORD }] }),
       approvalRoles: ["owner", "admin", "operator"],
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      requestedBy: ORG,
+      requestedBy: "66666666-6666-4666-8666-666666666666",
       executionResult: null
     },
     decision: "confirm",
@@ -445,7 +445,7 @@ test("proposta de classificação aprovada sem aplicação não retorna sucesso 
     payloadHash: hashPayload({ items: [{ recordId: RECORD }] }),
     approvalRoles: ["owner", "admin", "operator"],
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    requestedBy: ORG,
+    requestedBy: "66666666-6666-4666-8666-666666666666",
     executionResult: { lifecycleState: "APPROVED", operationApplied: false }
   };
   const result = await confirmRubiProposal({
@@ -613,7 +613,7 @@ test("confirmação não aplica payload diferente do que a impressão revisou", 
       payloadHash: hashPayload(reviewed),
       approvalRoles: ["owner", "admin"],
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      requestedBy: ORG,
+      requestedBy: "66666666-6666-4666-8666-666666666666",
       executionResult: null
     },
     decision: "confirm",
@@ -652,7 +652,7 @@ test("confirmação aplica a prévia recalculada quando o hash coincide", async 
       payloadHash: hashPayload(reviewed),
       approvalRoles: ["owner", "admin"],
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      requestedBy: ORG,
+      requestedBy: "66666666-6666-4666-8666-666666666666",
       executionResult: null
     },
     decision: "confirm",
@@ -681,7 +681,7 @@ test("kill switch e grant suspenso impedem a confirmação", async () => {
     payloadHash: hashPayload({}),
     approvalRoles: ["owner", "admin"],
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    requestedBy: ORG,
+    requestedBy: "66666666-6666-4666-8666-666666666666",
     executionResult: null
   };
   const stopped = await confirmRubiProposal({

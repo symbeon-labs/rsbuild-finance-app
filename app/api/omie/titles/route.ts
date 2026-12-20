@@ -4,7 +4,7 @@
  * Consulta títulos a receber diretamente na API Omie (Financas.ContaReceber.ListarContasReceber).
  * As credenciais são resolvidas server-side a partir das variáveis de ambiente da organização.
  *
- * Requer: role operator|admin|owner + módulo finance ativo.
+ * Requer: role operator|admin|owner + módulo reconciliation ativo.
  * Nunca expõe app_key/app_secret ao cliente.
  */
 import { NextResponse } from "next/server";
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const organizationId = url.searchParams.get("organizationId") ?? "";
 
-  const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator"], "finance");
+  const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator"], "reconciliation");
   if (!guard.ok) return guard.response;
 
   const admin = createAdminClient();

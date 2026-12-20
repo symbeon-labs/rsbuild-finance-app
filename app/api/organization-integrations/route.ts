@@ -12,6 +12,7 @@ import { maskKey } from "@/lib/erp-credentials";
 import { encryptOrganizationSecret } from "@/lib/erp-tenant-keyring";
 import { getOrgOmieSummary, resolveOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { listReceivableTitles, OmieClientError } from "@/lib/omie-client";
+import { isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -70,13 +71,20 @@ export async function PUT(request: Request) {
     });
   }
 
+  {
+    const adminGate = createAdminClient();
+    const { data: org } = await adminGate.from("organizations").select("slug").eq("id", organizationId).maybeSingle();
+    if (!isOmieApiSyncEnabledForSlug(org?.slug)) {
+      return NextResponse.json({ error: "omie_not_homologated", detail: "Integração Omie ainda não homologada para este ambiente." }, { status: 403 });
+    }
+  }
   if (String(body.provider ?? "omie") !== "omie") {
     return NextResponse.json({ error: "unsupported_provider" }, { status: 400 });
   }
 
   const appKey = String(body.appKey ?? "").trim();
   const appSecret = String(body.appSecret ?? "").trim();
-  const shouldTest = body.testConnection !== false;
+  const shouldTest = true; // credencial só entra verificada
   if (appKey.length < 4 || appSecret.length < 4) {
     return NextResponse.json({ error: "invalid_credentials", detail: "Informe App Key e App Secret válidos." }, { status: 400 });
   }
