@@ -116,8 +116,8 @@ export async function POST(request: Request) {
       entityType: "organization_erp_credentials",
       entityId: `${organizationId}:omie`,
       metadata: {
-        payables: payableResult,
-        receivables: receivableResult,
+        payables: { ...payableResult, coverage: payables.coverage },
+        receivables: { ...receivableResult, coverage: receivables.coverage },
         complete: payables.complete && receivables.complete,
       },
     });
@@ -125,8 +125,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: true,
-        payables: { ...payableResult, reportedTotal: payables.reportedTotal, complete: payables.complete },
-        receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, complete: receivables.complete },
+        payables: { ...payableResult, reportedTotal: payables.reportedTotal, complete: payables.complete, coverage: payables.coverage },
+        receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, complete: receivables.complete, coverage: receivables.coverage },
         syncedAt: new Date().toISOString(),
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
