@@ -2,7 +2,8 @@
 
 **Status:** proposta normativa para implementação coordenada nas PRs #268 e #273  
 **Data:** 20/12/2026  
-**Base de referência:** `main` em `0f2cd10`  
+**Base de referência original:** `main` em `0f2cd10`  
+**Reconciliação:** revisão comparativa contra `main` em `16e320e2476ff9da8634e64d3d3e7c3e1755df09`. A implementação deve ser integrada em conjunto com #268, #273 e a extensão de compatibilidade/quarentena da #281; este documento não autoriza promoção isolada de qualquer uma delas.  
 **Escopo:** contrato de domínio e critérios de implementação. Não altera runtime, schema ou dados.
 
 ## 1. Objetivo
