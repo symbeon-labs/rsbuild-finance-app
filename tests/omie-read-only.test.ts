@@ -19,7 +19,9 @@ import {
   type OmieEnvCredentials,
 } from "../lib/omie/read-only-policy";
 import {
+  connectionView,
   crosswalkBankAccounts,
+  mapCheckingAccounts,
   summarizeTitles,
   type OmieAccountView,
   type RsbuildBankAccountView,
@@ -44,11 +46,18 @@ function account(partial: Partial<OmieAccountView> & Pick<OmieAccountView, "code
   return {
     bankCode: "",
     bankName: "",
+    institutionLabel: "Não informado",
     branch: "",
     accountNumber: "",
     inactive: false,
     typeCode: "CC",
     typeLabel: "Conta corrente",
+    nature: "bank",
+    natureLabel: "Contas bancárias e de pagamento",
+    natureOrder: 0,
+    bankDetailsApplicable: true,
+    statementReconciliable: true,
+    crosswalkEligible: true,
     ...partial,
   };
 }
@@ -430,7 +439,22 @@ test("cruzamento casa banco e conta, e separa o que existe só de um lado", () =
     account({ code: 1, description: "Itaú fictício", bankCode: "341", branch: "0001", accountNumber: "99991-0" }),
     account({ code: 2, description: "Safra fictício", bankCode: "422", branch: "0099", accountNumber: "88882-1" }),
     account({ code: 3, description: "Inativa casável", bankCode: "341", branch: "0001", accountNumber: "77773-2", inactive: true }),
-    account({ code: 4, description: "Caixinha", bankCode: "", accountNumber: "", typeCode: "CX" }),
+    account({
+      code: 4,
+      description: "Caixinha",
+      bankCode: "999",
+      bankName: "Não se aplica",
+      institutionLabel: "Não se aplica",
+      accountNumber: "",
+      typeCode: "CX",
+      typeLabel: "Caixinha",
+      nature: "cashbox",
+      natureLabel: "Caixinhas",
+      natureOrder: 2,
+      bankDetailsApplicable: false,
+      statementReconciliable: false,
+      crosswalkEligible: false,
+    }),
   ];
   const local = [
     rsbuild({ id: "a", name: "Itaú operacional", institution: "Itaú", bankCode: "0341", branchId: "1234", accountNumber: "0999910", isActive: true }),
@@ -441,7 +465,8 @@ test("cruzamento casa banco e conta, e separa o que existe só de um lado", () =
   assert.equal(result.matched.length, 1);
   assert.equal(result.matched[0]?.rsbuild.id, "a");
   assert.equal(result.matched[0]?.branchMismatch, true);
-  assert.deepEqual(result.onlyOmie.map((item) => item.code), [2, 4]);
+  assert.deepEqual(result.onlyOmie.map((item) => item.code), [2]);
+  assert.deepEqual(result.outsideCrosswalk.map((item) => item.code), [4]);
   assert.deepEqual(result.onlyRsbuild.map((item) => item.id), ["b", "c"]);
   assert.equal(JSON.stringify(result).includes(SECRET), false);
 });
@@ -461,6 +486,44 @@ test("cruzamento casa agência+conta concatenados no cadastro RSBUILD", () => {
   assert.equal(result.matched.length, 2);
   assert.deepEqual(result.onlyOmie.map((item) => item.code), [3]);
   assert.deepEqual(result.onlyRsbuild.map((item) => item.id), ["c"]);
+});
+
+test("classifica contas Omie por natureza e não trata placeholder como banco", () => {
+  const accounts = mapCheckingAccounts({
+    ListarContasCorrentes: [
+      { nCodCC: 1, descricao: "Caixinha Ana", codigo_banco: "999", tipo_conta_corrente: "CX", inativo: "N" },
+      { nCodCC: 2, descricao: "Adiantamento ao Fornecedor", codigo_banco: "ADF", tipo_conta_corrente: "AD", inativo: "N" },
+      { nCodCC: 3, descricao: "SafraPay Crédito", codigo_banco: "886", tipo_conta_corrente: "AC", inativo: "N" },
+      { nCodCC: 4, descricao: "Itaú", codigo_banco: "341", codigo_agencia: "7421", numero_conta_corrente: "99656-7", tipo_conta_corrente: "CC", inativo: "N" },
+      { nCodCC: 5, descricao: "Omie.CASH", codigo_banco: "450", codigo_agencia: "0001", numero_conta_corrente: "1695783509-8", tipo_conta_corrente: "PG", inativo: "N" },
+      { nCodCC: 6, descricao: "Crediário", codigo_banco: "999", tipo_conta_corrente: "CN", inativo: "N" },
+    ],
+  });
+  const byCode = new Map(accounts.map((item) => [item.code, item]));
+  assert.equal(byCode.get(1)?.nature, "cashbox");
+  assert.equal(byCode.get(1)?.institutionLabel, "Não se aplica");
+  assert.equal(byCode.get(1)?.bankDetailsApplicable, false);
+  assert.equal(byCode.get(2)?.nature, "advance");
+  assert.equal(byCode.get(2)?.institutionLabel, "Não se aplica");
+  assert.equal(byCode.get(3)?.nature, "card_admin");
+  assert.equal(byCode.get(3)?.institutionLabel, "Código Omie 886");
+  assert.equal(byCode.get(3)?.crosswalkEligible, false);
+  assert.equal(byCode.get(4)?.nature, "bank");
+  assert.equal(byCode.get(4)?.institutionLabel, "Itaú Unibanco (341)");
+  assert.equal(byCode.get(4)?.statementReconciliable, true);
+  assert.equal(byCode.get(5)?.nature, "bank");
+  assert.equal(byCode.get(6)?.nature, "credit_book");
+
+  const view = connectionView({
+    checkedAt: "2026-12-20T10:00:00.000Z",
+    latencyMs: 10,
+    companies: [],
+    accounts,
+    rsbuildAccounts: [],
+  });
+  assert.deepEqual(view.accounts.map((item) => item.code), [4, 5, 3, 1, 2, 6]);
+  assert.deepEqual(view.crosswalk.onlyOmie.map((item) => item.code), [4, 5]);
+  assert.deepEqual(view.crosswalk.outsideCrosswalk.map((item) => item.code), [3, 1, 2, 6]);
 });
 
 test("resumo agrupa quantidade e total por status", () => {

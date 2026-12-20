@@ -1,9 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DataTable } from "@/app/components/ui/data-table";
+import { DataTable, type DataTableColumn } from "@/app/components/ui/data-table";
 import { formatCurrency } from "@/lib/finance";
-import type { ConnectionView, OmieReadStop, TitleReport, TitlesView } from "@/lib/omie/read-only-report";
+import type {
+  ConnectionView,
+  OmieAccountNature,
+  OmieAccountView,
+  OmieReadStop,
+  TitleReport,
+  TitlesView,
+} from "@/lib/omie/read-only-report";
 import { DEFAULT_OMIE_READ_MONTH, OMIE_PERIOD_FILTER_NOTE } from "@/lib/omie/read-only-policy";
 import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 
@@ -44,6 +51,83 @@ function statusClass(status: string): string {
   if (normalized.includes("pago") || normalized.includes("recebido") || normalized.includes("liquidado")) return "fin-status-badge fin-status-badge--conciliado";
   if (normalized.includes("atras") || normalized.includes("cancel")) return "fin-status-badge fin-status-badge--erro";
   return "fin-status-badge fin-status-badge--pendente";
+}
+
+const ACCOUNT_NATURE_NOTES: Record<OmieAccountNature, string> = {
+  bank: "Conciliáveis por extrato bancário.",
+  card_admin: "Conciliação por resumo de vendas, não por agência/conta.",
+  cashbox: "Sem agência/conta por natureza.",
+  advance: "Sem agência/conta por natureza.",
+  credit_book: "Sem agência/conta por natureza.",
+  other_financial: "Contas financeiras fora do grupo bancário principal.",
+};
+
+function accountColumns(nature: OmieAccountNature): DataTableColumn<OmieAccountView>[] {
+  const columns: DataTableColumn<OmieAccountView>[] = [
+    { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
+  ];
+  if (nature === "bank" || nature === "card_admin" || nature === "other_financial") {
+    columns.push({
+      id: "institution",
+      header: "Instituição",
+      sortValue: (row) => row.institutionLabel,
+      cell: (row) => row.institutionLabel,
+    });
+  }
+  if (nature === "bank" || nature === "other_financial") {
+    columns.push(
+      {
+        id: "branch",
+        header: "Agência",
+        sortValue: (row) => row.branch,
+        cell: (row) => row.branch || "Não informado",
+      },
+      {
+        id: "account",
+        header: "Conta",
+        sortValue: (row) => row.accountNumber,
+        cell: (row) => row.accountNumber || "Não informado",
+      }
+    );
+  }
+  columns.push(
+    { id: "type", header: "Tipo", sortValue: (row) => row.typeLabel, cell: (row) => row.typeLabel },
+    { id: "code", header: "Código Omie", sortValue: (row) => row.code, numeric: true, align: "end", cell: (row) => row.code },
+    { id: "status", header: "Situação", sortValue: (row) => (row.inactive ? 1 : 0), cell: (row) => row.inactive ? "Inativa" : "Ativa" }
+  );
+  return columns;
+}
+
+function inactiveAccountColumns(): DataTableColumn<OmieAccountView>[] {
+  return [
+    { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
+    { id: "nature", header: "Natureza", sortValue: (row) => row.natureOrder, cell: (row) => row.natureLabel },
+    { id: "institution", header: "Instituição", sortValue: (row) => row.institutionLabel, cell: (row) => row.institutionLabel },
+    {
+      id: "branch",
+      header: "Agência",
+      sortValue: (row) => row.branch,
+      cell: (row) => row.bankDetailsApplicable ? row.branch || "Não informado" : "Não se aplica",
+    },
+    {
+      id: "account",
+      header: "Conta",
+      sortValue: (row) => row.accountNumber,
+      cell: (row) => row.bankDetailsApplicable ? row.accountNumber || "Não informado" : "Não se aplica",
+    },
+    { id: "type", header: "Tipo", sortValue: (row) => row.typeLabel, cell: (row) => row.typeLabel },
+    { id: "code", header: "Código Omie", sortValue: (row) => row.code, numeric: true, align: "end", cell: (row) => row.code },
+  ];
+}
+
+function outsideCrosswalkSummary(accounts: OmieAccountView[]): string {
+  const counts = new Map<string, number>();
+  for (const account of accounts) {
+    counts.set(account.natureLabel, (counts.get(account.natureLabel) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([label, count]) => `${count} ${label.toLocaleLowerCase("pt-BR")}`)
+    .join(" · ");
 }
 
 export function OmieReadOnlyView({
@@ -171,6 +255,17 @@ export function OmieReadOnlyView({
   }
 
   const missingEnv = connectionError?.code === "omie_env_not_configured";
+  const activeAccounts = connection?.accounts.filter((account) => !account.inactive) ?? [];
+  const inactiveAccounts = connection?.accounts.filter((account) => account.inactive) ?? [];
+  const activeAccountGroups = [...new Map(
+    activeAccounts.map((account) => [account.nature, {
+      nature: account.nature,
+      label: account.natureLabel,
+      order: account.natureOrder,
+      accounts: activeAccounts.filter((item) => item.nature === account.nature),
+    }])
+  ).values()].sort((left, right) => left.order - right.order);
+  const statementReconciliableCount = activeAccounts.filter((account) => account.statementReconciliable).length;
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
@@ -226,14 +321,14 @@ export function OmieReadOnlyView({
               <span className="metric-detail">Checagem em {formatCheckedAt(connection.checkedAt)}</span>
             </article>
             <article className="metric-card">
-              <span>Contas correntes</span>
+              <span>Contas Omie</span>
               <strong className="metric-value">{connection.activeCount} ativas</strong>
-              <span className="metric-detail">{connection.inactiveCount} inativas · {connection.accounts.length} no total</span>
+              <span className="metric-detail">{statementReconciliableCount} conciliáveis por extrato · {connection.inactiveCount} inativas · {connection.accounts.length} no total</span>
             </article>
             <article className="metric-card">
               <span>Cruzamento</span>
               <strong className="metric-value">{connection.crosswalk.matched.length} casadas</strong>
-              <span className="metric-detail">{connection.crosswalk.onlyOmie.length} só no Omie · {connection.crosswalk.onlyRsbuild.length} só no RSBUILD</span>
+              <span className="metric-detail">{connection.crosswalk.onlyOmie.length} bancárias só no Omie · {connection.crosswalk.onlyRsbuild.length} só no RSBUILD</span>
             </article>
           </div>
         )}
@@ -250,32 +345,47 @@ export function OmieReadOnlyView({
           <section className="panel">
             <div className="panel-heading">
               <div>
-                <h2>Contas correntes</h2>
-                
+                <h2>Contas Omie por natureza</h2>
+                <p>Contas bancárias primeiro. Caixinhas, adiantamentos e administradoras não são divergência de agência/conta.</p>
               </div>
             </div>
-            <DataTable
-              caption="Contas correntes do Omie"
-              rows={connection.accounts}
-              rowKey={(row) => String(row.code)}
-              emptyLabel="O Omie não devolveu contas correntes."
-              columns={[
-                { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
-                { id: "bank", header: "Banco", sortValue: (row) => row.bankName, cell: (row) => `${row.bankName} (${row.bankCode || "—"})` },
-                ...(connection.accounts.some((row) => row.branch) ? [{ id: "branch", header: "Agência", sortValue: (row: typeof connection.accounts[number]) => row.branch, cell: (row: typeof connection.accounts[number]) => row.branch || "—" }] : []),
-                ...(connection.accounts.some((row) => row.accountNumber) ? [{ id: "account", header: "Conta", sortValue: (row: typeof connection.accounts[number]) => row.accountNumber, cell: (row: typeof connection.accounts[number]) => row.accountNumber || "—" }] : []),
-                { id: "type", header: "Tipo", sortValue: (row) => row.typeLabel, cell: (row) => row.typeLabel },
-                { id: "code", header: "Código", sortValue: (row) => row.code, numeric: true, align: "end" as const, cell: (row) => row.code },
-                { id: "status", header: "Situação", sortValue: (row) => (row.inactive ? 1 : 0), cell: (row) => row.inactive ? "Inativa" : "Ativa" },
-              ]}
-            />
+            <div style={{ display: "grid", gap: 22 }}>
+              {activeAccountGroups.map((group) => (
+                <div key={group.nature}>
+                  <h3 style={{ fontSize: 14, marginBottom: 4 }}>{group.label} · {group.accounts.length}</h3>
+                  <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>{ACCOUNT_NATURE_NOTES[group.nature]}</p>
+                  <DataTable
+                    caption={`${group.label} ativas do Omie`}
+                    rows={group.accounts}
+                    rowKey={(row) => String(row.code)}
+                    emptyLabel="Nenhuma conta ativa nesta natureza."
+                    initialPageSize={50}
+                    columns={accountColumns(group.nature)}
+                  />
+                </div>
+              ))}
+              {inactiveAccounts.length > 0 && (
+                <div>
+                  <h3 style={{ fontSize: 14, marginBottom: 4 }}>Inativas · {inactiveAccounts.length}</h3>
+                  <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>Fora da operação e do cruzamento atual.</p>
+                  <DataTable
+                    caption="Contas inativas do Omie"
+                    rows={inactiveAccounts}
+                    rowKey={(row) => String(row.code)}
+                    emptyLabel="Nenhuma conta inativa."
+                    initialPageSize={50}
+                    columns={inactiveAccountColumns()}
+                  />
+                </div>
+              )}
+            </div>
           </section>
 
           <section className="panel">
             <div className="panel-heading">
               <div>
                 <h2>Cruzamento com as contas do RSBUILD</h2>
-                <p>Contas ativas do Omie comparadas às contas já cadastradas, por código do banco e número da conta. Nenhuma conta é criada ou alterada.</p>
+                <p>Somente contas bancárias/de pagamento e outras contas financeiras com número de conta entram neste cruzamento. Nenhuma conta é criada ou alterada.</p>
               </div>
             </div>
             <div style={{ display: "grid", gap: 18 }}>
@@ -285,38 +395,40 @@ export function OmieReadOnlyView({
                   caption="Contas presentes no Omie e no RSBUILD"
                   rows={connection.crosswalk.matched}
                   rowKey={(row) => `${row.omie.code}-${row.rsbuild.id}`}
-                  emptyLabel="Nenhuma conta ativa do Omie coincidiu com o cadastro do RSBUILD."
+                  emptyLabel="Nenhuma conta bancária ativa do Omie coincidiu com o cadastro do RSBUILD."
                   columns={[
                     { id: "omie", header: "Omie", sortValue: (row) => row.omie.description, cell: (row) => row.omie.description },
                     { id: "rsbuild", header: "RSBUILD", sortValue: (row) => row.rsbuild.name, cell: (row) => row.rsbuild.name },
-                    { id: "bank", header: "Banco", sortValue: (row) => row.omie.bankCode, cell: (row) => row.omie.bankCode || "—" },
-                    { id: "account", header: "Conta", sortValue: (row) => row.omie.accountNumber, cell: (row) => row.omie.accountNumber || "—" },
+                    { id: "bank", header: "Instituição", sortValue: (row) => row.omie.institutionLabel, cell: (row) => row.omie.institutionLabel },
+                    { id: "branch", header: "Agência", sortValue: (row) => row.omie.branch, cell: (row) => row.omie.branch || "Não informado" },
+                    { id: "account", header: "Conta", sortValue: (row) => row.omie.accountNumber, cell: (row) => row.omie.accountNumber || "Não informado" },
                     { id: "note", header: "Observação", cell: (row) => row.branchMismatch ? "Agências diferentes" : row.rsbuild.isActive ? "Ativa no RSBUILD" : "Inativa no RSBUILD" },
                   ]}
                 />
               </div>
               <div>
-                <h3 style={{ fontSize: 14 }}>Só no Omie</h3>
+                <h3 style={{ fontSize: 14 }}>Bancárias só no Omie</h3>
                 <DataTable
-                  caption="Contas ativas que existem apenas no Omie"
+                  caption="Contas bancárias ativas que existem apenas no Omie"
                   rows={connection.crosswalk.onlyOmie}
                   rowKey={(row) => `omie-${row.code}`}
-                  emptyLabel="Toda conta ativa do Omie tem correspondente no RSBUILD."
+                  emptyLabel="Toda conta bancária ativa do Omie tem correspondente no RSBUILD."
                   columns={[
                     { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
-                    { id: "bank", header: "Banco", sortValue: (row) => row.bankName, cell: (row) => `${row.bankName} (${row.bankCode || "—"})` },
-                    { id: "branch", header: "Agência", cell: (row) => row.branch || "—" },
-                    { id: "account", header: "Conta", sortValue: (row) => row.accountNumber, cell: (row) => row.accountNumber || "—" },
+                    { id: "nature", header: "Natureza", sortValue: (row) => row.natureOrder, cell: (row) => row.natureLabel },
+                    { id: "bank", header: "Instituição", sortValue: (row) => row.institutionLabel, cell: (row) => row.institutionLabel },
+                    { id: "branch", header: "Agência", sortValue: (row) => row.branch, cell: (row) => row.branch || "Não informado" },
+                    { id: "account", header: "Conta", sortValue: (row) => row.accountNumber, cell: (row) => row.accountNumber || "Não informado" },
                   ]}
                 />
               </div>
               <div>
                 <h3 style={{ fontSize: 14 }}>Só no RSBUILD</h3>
                 <DataTable
-                  caption="Contas cadastradas que não casaram com uma conta ativa do Omie"
+                  caption="Contas cadastradas que não casaram com uma conta bancária ativa do Omie"
                   rows={connection.crosswalk.onlyRsbuild}
                   rowKey={(row) => row.id}
-                  emptyLabel="Todas as contas do RSBUILD casaram com uma conta ativa do Omie."
+                  emptyLabel="Todas as contas do RSBUILD casaram com uma conta bancária ativa do Omie."
                   columns={[
                     { id: "name", header: "Conta", sortValue: (row) => row.name, cell: (row) => row.name },
                     { id: "institution", header: "Instituição", sortValue: (row) => row.institution ?? "", cell: (row) => row.institution || "—" },
@@ -327,6 +439,11 @@ export function OmieReadOnlyView({
                   ]}
                 />
               </div>
+              {connection.crosswalk.outsideCrosswalk.length > 0 && (
+                <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
+                  Fora do cruzamento bancário por natureza: {outsideCrosswalkSummary(connection.crosswalk.outsideCrosswalk)}.
+                </p>
+              )}
             </div>
           </section>
 
