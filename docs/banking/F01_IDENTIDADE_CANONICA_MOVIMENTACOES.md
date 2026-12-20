@@ -23,7 +23,7 @@ type TransactionIdentityResult =
   | { status: "ambiguous"; strategy: "artifact_replay"; identity: string; reason: string; evidence: string[] };
 ```
 
-Para identidade forte, a chave é composta por versão, estratégia, instituição, agência, escopo da conta e identificador estável da origem. Data, valor, direção e descrição são atributos mutáveis e ficam fora da chave: correções do banco não devem transformar o mesmo FITID em uma nova movimentação. Esses atributos continuam persistidos no registro financeiro e podem ser usados em verificações de consistência.
+Para identidade forte, a chave é composta por versão, estratégia, instituição, agência, escopo da conta e identificador estável da origem. Data, valor, direção e descrição são atributos mutáveis e ficam fora da chave forte. Correções do banco não devem ser confundidas com replay exato nem descartadas: o classificador SQL complementar compara o fingerprint (data, valor, direção). Divergências de um FITID no mesmo escopo são preservadas em quarentena (`identity_review_required=true`, `status='ignorado'`) com evidência de revisão, sem interromper o restante do lote.
 
 A codificação da tupla usa JSON para evitar colisões por delimitadores contidos em IDs. A aplicação calcula SHA-256 da identidade para manter compatibilidade com o contrato SQL de `deduplication_key` (64 caracteres).
 
@@ -54,7 +54,8 @@ Não foi necessária alteração do RPC nem migration para F01. A verificação 
 |---|---|
 | Mesmo arquivo/linha ambígua importado novamente | Mesma chave de replay |
 | Mesmo movimento em arquivos diferentes, mesmo FITID e escopo | Mesma identidade forte |
-| Mesmo FITID com data/valor/direção corrigidos | Mesma identidade forte |
+| Mesmo FITID com mesmo fingerprint | Replay exato e mesma identidade forte |
+| Mesmo FITID com data/valor/direção divergentes no mesmo escopo | Ocorrência distinta em quarentena para revisão |
 | FITID igual em contas diferentes | Identidades distintas |
 | FITID igual em instituições diferentes | Identidades distintas |
 | Código bancário com/sem zeros à esquerda | Identidade equivalente |
@@ -65,7 +66,7 @@ Não foi necessária alteração do RPC nem migration para F01. A verificação 
 | Todas as linhas duplicadas | Lote/artefato continuam registrados |
 
 ## Escopo e segurança
-- Sem migrations.
+- Sem migration nesta PR; depende da migration coordenada da PR #273.
 - Sem escrita, limpeza ou reprocessamento de dados financeiros no Supabase.
 - Sem alteração de permissões/RLS.
 - Compatibilidade preservada com SHA-256 de 64 caracteres.
