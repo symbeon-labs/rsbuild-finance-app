@@ -583,13 +583,13 @@ test("status da conexão cruza contas sem devolver credencial", async () => {
   assert.equal(JSON.stringify(view).includes(SECRET), false);
 });
 
-test("a leitura de produção não libera a sincronização nem outros workspaces", () => {
+test("leitura de produção e sincronização promovida só no Mundo do Sabor operacional", () => {
   assert.equal(isOmieProductionReadOnlySlug("mundo_sabor"), true);
   assert.equal(isOmieProductionReadOnlySlug("mundo-do-sabor"), true);
   assert.equal(isOmieProductionReadOnlySlug("mundo_sabor_qa"), false);
   assert.equal(isOmieProductionReadOnlySlug("hub_acai"), false);
   assert.equal(isOmieProductionReadOnlySlug("mundo-sabor-sandbox"), false);
-  assert.equal(isOmieApiSyncEnabledForSlug("mundo_sabor"), false);
+  assert.equal(isOmieApiSyncEnabledForSlug("mundo_sabor"), true, "promovido após homologação QA 2026-12-19");
   assert.equal(isOmieApiSyncEnabledForSlug("mundo_sabor_qa"), true);
 });
 

@@ -16,13 +16,16 @@ export function canAccessWorkspaceSection(section: NavSection, modules: EnabledM
 }
 
 /**
- * Sincronização direta via API do Omie ERP permanece restrita aos ambientes
- * QA/Sandbox até conclusão da validação operacional em QA.
+ * Sincronização direta via API do Omie: QA/Sandbox e tenants operacionais
+ * promovidos após homologação no QA correspondente (Mundo do Sabor em
+ * 2026-12-19, bateria FIN-001..008 8/8).
  */
+const OMIE_SYNC_PROMOTED_SLUGS = new Set(["mundo_sabor", "mundo-do-sabor"]);
+
 export function isOmieApiSyncEnabledForSlug(organizationSlug?: string | null): boolean {
   if (!organizationSlug) return false;
   const normalized = organizationSlug.trim().toLowerCase();
-  return normalized.endsWith("_qa") || normalized.includes("sandbox");
+  return normalized.endsWith("_qa") || normalized.includes("sandbox") || OMIE_SYNC_PROMOTED_SLUGS.has(normalized);
 }
 
 /** Consulta de produção, somente leitura. Não libera sincronização nem outros tenants. */
