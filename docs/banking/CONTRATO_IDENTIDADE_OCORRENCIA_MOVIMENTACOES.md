@@ -48,12 +48,12 @@ A descrição é evidência complementar, não discriminador obrigatório inicia
 | Condição | Classificação | Comportamento |
 |---|---|---|
 | Mesma identidade nativa e mesmo fingerprint | `exact_replay` | Reutilizar a ocorrência/chave persistida; não inserir duplicata. |
-| Mesma identidade nativa e fingerprint diferente | `native_id_reuse_or_correction` | Preservar como ocorrência distinta, registrar evidência de revisão e não bloquear o lote inteiro. |
+| Mesma identidade nativa e fingerprint diferente | `native_id_reuse_or_correction` | Preservar como ocorrência distinta em quarentena (`identity_review_required=true`, `status='ignorado'`), registrar os dois fingerprints e continuar o restante do lote. |
 | Sem identificador nativo confiável | `ambiguous_artifact_replay` | Idempotência somente para a mesma linha do mesmo artefato. |
 | Escopo de conta/instituição insuficiente | `identity_unresolved` | Não deduplicar semanticamente; manter resultado explícito para revisão. |
 | Mesmo fingerprint em contas ou organizações diferentes | `distinct_scope` | Manter ocorrências independentes. |
 
-**Regra de segurança:** `native_id_reuse_or_correction` não pode ser conciliado, baixado ou liquidado automaticamente até resolução da revisão. A importação do restante do lote continua, desde que as demais validações sejam aprovadas.
+**Regra de segurança:** `native_id_reuse_or_correction` não pode ser conciliado, baixado ou liquidado automaticamente até resolução da revisão. A ocorrência é persistida em quarentena com `identity_review_required=true` e `status='ignorado'`; a API deve expor a flag e a evidência da revisão. A importação do restante do lote continua, desde que as demais validações sejam aprovadas.
 
 O sistema não deve inferir automaticamente se o fingerprint diferente representa reutilização legítima do FITID ou correção do mesmo movimento. Essa distinção requer evidência adicional ou decisão humana.
 
