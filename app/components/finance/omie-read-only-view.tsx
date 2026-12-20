@@ -186,7 +186,7 @@ export function OmieReadOnlyView({
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
-  async function syncTitles(mode: "incremental" | "full" = "incremental") {
+  async function syncTitles(mode: "incremental" | "full" | "history" = "incremental") {
     setSyncing(true);
     setSyncMessage(null);
     try {
@@ -203,7 +203,9 @@ export function OmieReadOnlyView({
           : "";
       clearOmieCache(organizationId);
       setSyncMessage(
-        data.mode === "incremental"
+        data.mode === "history"
+          ? `Histórico de baixas do Omie sincronizado (${data.period.de} a ${data.period.ate}): ${data.payables.synced} pagos e ${data.receivables.synced} recebidos. O extrato passado agora confere contra esses títulos.`
+          : data.mode === "incremental"
           ? `Registro local atualizado com os títulos novos/alterados do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber.${coverage(data.payables)}${coverage(data.receivables)}`
           : `Sincronização completa do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber.${coverage(data.payables)}${coverage(data.receivables)} A conciliação já usa esses títulos; só o extrato bancário precisa ser importado.`
       );
@@ -267,6 +269,7 @@ export function OmieReadOnlyView({
       return;
     }
     const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
     setTitles(null);
     setTitlesLoading(true);
     setTitlesError(null);
@@ -283,16 +286,16 @@ export function OmieReadOnlyView({
         if (!controller.signal.aborted) setTitles(data);
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
         setTitles(null);
         setTitlesError(isLoadError(error)
           ? error
-          : { code: "omie_read_only_failed", detail: "Não foi possível carregar os títulos do mês." });
+          : { code: "omie_read_only_failed", detail: "Os títulos do mês demoraram demais. Tente de novo ou sincronize as alterações." });
       })
       .finally(() => {
-        if (!controller.signal.aborted) setTitlesLoading(false);
+        clearTimeout(timeout);
+        setTitlesLoading(false);
       });
-    return () => controller.abort();
+    return () => { clearTimeout(timeout); controller.abort(); };
   }, [enabled, connection, organizationId, monthValue]);
 
   if (!enabled) {
@@ -346,6 +349,15 @@ export function OmieReadOnlyView({
               title="Lê todos os títulos abertos. Use só para reconciliar o registro local."
             >
               Sincronização completa
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => syncTitles("history")}
+              disabled={syncing || !connection}
+              title="Traz os títulos já liquidados na Omie para conferir contra o extrato passado."
+            >
+              Histórico de baixas
             </button>
           </div>
           {syncMessage && <p role="status" style={{ marginTop: 8 }}>{syncMessage}</p>}

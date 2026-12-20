@@ -51,22 +51,22 @@ export function PendingCounterpartiesPanel({ organizationId }: { organizationId:
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       <div>
         <strong style={{ fontSize: 12, color: "var(--ink)" }}>PENDÊNCIAS DE CADASTRO</strong>
-        <p style={{ margin: "4px 0 0", fontSize: 10, color: "var(--muted)" }}>
+        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)" }}>
           Contrapartes encontradas nos títulos financeiros que ainda não estão em Relacionamentos
         </p>
       </div>
-      <button type="button" className="secondary-button" onClick={() => void refresh()} style={{ fontSize: 10, padding: "6px 10px" }}>↻ Atualizar</button>
+      <button type="button" className="secondary-button" onClick={() => void refresh()} style={{ fontSize: 12, padding: "6px 10px" }}>↻ Atualizar</button>
     </div>
 
-    {notice && <div role="status" style={{ fontSize: 10, color: "var(--green-text,#047857)" }}>{notice}</div>}
-    {error && <div role="alert" style={{ fontSize: 10, color: "var(--red,#B91C1C)" }}>{error}</div>}
+    {notice && <div role="status" style={{ fontSize: 12, color: "var(--green-text,#047857)" }}>{notice}</div>}
+    {error && <div role="alert" style={{ fontSize: 12, color: "var(--red,#B91C1C)" }}>{error}</div>}
 
     <div style={{ display: "grid", gap: 6, maxHeight: 260, overflowY: "auto" }}>
       {loading && <div style={{ padding: 14, textAlign: "center", color: "var(--muted)", fontSize: 11 }}>Analisando títulos financeiros…</div>}
       {!loading && items.map((item) => (
         <article key={`${item.document ?? "s"}-${item.name}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 10px", border: "1px solid var(--line)", borderRadius: 7, background: "var(--surface)" }}>
           <div style={{ minWidth: 0 }}>
-            <strong style={{ display: "block", fontSize: 11, color: "var(--ink)", overflowWrap: "anywhere" }}>{item.name}</strong>
+            <strong style={{ display: "block", fontSize: 12.5, color: "var(--ink)", overflowWrap: "anywhere" }}>{item.name}</strong>
             <span style={{ display: "block", fontSize: 9, color: "var(--muted)", marginTop: 3 }}>
               {item.document ? formatDocument(item.document) : "Sem documento"} · {item.occurrences} título{item.occurrences === 1 ? "" : "s"} · sugere {TYPE_LABELS[item.suggestedType] ?? "outros"}
             </span>

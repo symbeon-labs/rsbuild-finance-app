@@ -216,7 +216,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
             <button type="button" className="primary-button" disabled={uploading} onClick={() => inputRef.current?.click()}>
               {uploading ? "Enviando…" : "＋ Enviar documento"}
             </button>
-            <span style={{ fontSize: 10, color: "var(--muted)" }}>PDF, Office, CSV, JSON, XML, TXT e imagens · até 20 MB</span>
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>PDF, Office, CSV, JSON, XML, TXT e imagens · até 20 MB</span>
           </div>
         </div>
       )}
@@ -243,7 +243,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
                   {TYPES.find(([value]) => value === document.document_type)?.[1] ?? "Documento"} · {document.origin_module.toUpperCase()} · {formatBytes(Number(document.file_size_bytes))} · {new Date(document.uploaded_at).toLocaleString("pt-BR")}
                 </span>
                 {document.financial_competence && (
-                  <span style={{ display: "block", marginTop: 3, color: "var(--rsbuild-terracotta)", fontSize: 10, fontWeight: 600 }}>
+                  <span style={{ display: "block", marginTop: 3, color: "var(--rsbuild-terracotta)", fontSize: 12, fontWeight: 600 }}>
                     Fechamento {new Date(`${document.financial_competence}T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })} · {FINANCIAL_ROLE_LABELS[document.financial_document_role ?? ""] ?? "Documento financeiro"}
                   </span>
                 )}
@@ -276,7 +276,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
               <a
                 className="secondary-button"
                 href={`/api/data-intake/${encodeURIComponent(document.id)}/download?organizationId=${encodeURIComponent(organizationId)}`}
-                style={{ flexShrink: 0, textDecoration: "none", fontSize: 10, padding: "7px 10px" }}
+                style={{ flexShrink: 0, textDecoration: "none", fontSize: 12, padding: "7px 10px" }}
               >Baixar</a>
             </article>
           ))}

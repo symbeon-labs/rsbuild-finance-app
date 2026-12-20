@@ -239,7 +239,7 @@ export function SprintDetailPanel({ ctx, canContribute, project }: { ctx: Projec
                                           </div>
                                         )}
                                         {(task.demand_source || task.estimated_hours || task.actual_hours || task.sla_deadline) && (
-                                          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", fontSize: "11px", color: "var(--muted)", marginTop: "4px" }}>
+                                          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", fontSize: "12.5px", color: "var(--muted)", marginTop: "4px" }}>
                                             {task.demand_source === "client" && <span style={{ fontWeight: 700, color: "#B5583C" }}>👥 Cliente</span>}
                                             {task.demand_source === "dev" && <span style={{ fontWeight: 700, color: "#2563EB" }}>👨‍💻 Dev</span>}
                                             {task.estimated_hours != null && <span>Estimado: {task.estimated_hours}h</span>}
@@ -304,7 +304,7 @@ export function SprintDetailPanel({ ctx, canContribute, project }: { ctx: Projec
                                             }}
                                             style={{ width: "64px", fontSize: "12px", padding: "4px 6px", textAlign: "right" }}
                                           />
-                                          <span style={{ fontSize: "11px", color: "var(--muted)" }}>h</span>
+                                          <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>h</span>
                                         </div>
                                       )}
                                     </div>

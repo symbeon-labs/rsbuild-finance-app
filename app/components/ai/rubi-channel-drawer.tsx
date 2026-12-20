@@ -297,7 +297,7 @@ export function RubiChannelDrawer({
             <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "6px" }}>
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "12px",
                   fontWeight: 700,
                   letterSpacing: "0.08em",
                   textTransform: "uppercase",
@@ -312,7 +312,7 @@ export function RubiChannelDrawer({
               </span>
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "12px",
                   fontWeight: 600,
                   color: llmStatus.executionEnabled ? "#15803d" : llmStatus.connected ? "#a16207" : "var(--muted)",
                   background: llmStatus.executionEnabled ? "rgba(22, 163, 74, 0.12)" : llmStatus.connected ? "rgba(202, 138, 4, 0.12)" : "var(--bg)",
@@ -376,7 +376,7 @@ export function RubiChannelDrawer({
           {skills.length > 0 && <div>
             <div
               style={{
-                fontSize: "11px",
+                fontSize: "12.5px",
                 fontWeight: 700,
                 textTransform: "uppercase",
                 letterSpacing: "0.06em",
@@ -415,7 +415,7 @@ export function RubiChannelDrawer({
                     <span style={{ fontSize: "12.5px", fontWeight: 700 }}>{skill.title}</span>
                     <span
                       style={{
-                        fontSize: "10px",
+                        fontSize: "12px",
                         fontWeight: 600,
                         color: "var(--rsbuild-terracotta, #B5583C)",
                         whiteSpace: "nowrap"
@@ -455,7 +455,7 @@ export function RubiChannelDrawer({
                 }}
               >
                 {msg.badge && (
-                  <span style={{ fontSize: "10px", fontWeight: 700, color: "var(--rsbuild-terracotta, #B5583C)" }}>
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta, #B5583C)" }}>
                     {msg.badge}
                   </span>
                 )}
@@ -613,7 +613,7 @@ export function RubiChannelDrawer({
                 </button>
               )}
             </div>
-            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+            <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>
               {canSeeAdvancedDetails ? "Conectores preparados: Skill · JEV · LLM gratuito" : "Ajuda contextual do workspace"}
             </span>
           </div>

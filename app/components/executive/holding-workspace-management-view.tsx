@@ -65,7 +65,7 @@ export function HoldingWorkspaceManagementView({ organizationName, onNavigateToS
             responsabilidades definidas.
           </p>
         </div>
-        <span className="status-pill" style={{ fontSize: 10, whiteSpace: "nowrap" }}>
+        <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
           AMBIENTE INSTITUCIONAL
         </span>
       </header>
@@ -102,7 +102,7 @@ export function HoldingWorkspaceManagementView({ organizationName, onNavigateToS
             </p>
           </div>
         </div>
-        <span style={{ color: "#059669", fontSize: 10, fontWeight: 800, letterSpacing: ".5px" }}>
+        <span style={{ color: "#059669", fontSize: 12, fontWeight: 800, letterSpacing: ".5px" }}>
           ● CONTEXTO INSTITUCIONAL
         </span>
       </article>
@@ -157,7 +157,7 @@ export function HoldingWorkspaceManagementView({ organizationName, onNavigateToS
                 </span>
                 <span style={{ display: "grid", gap: 3, minWidth: 0 }}>
                   <strong style={{ fontSize: 14, fontWeight: 650 }}>{link.label}</strong>
-                  <span style={{ color: "var(--muted)", fontSize: 11.5, lineHeight: 1.5 }}>
+                  <span style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.5 }}>
                     {link.description}
                   </span>
                 </span>
@@ -186,7 +186,7 @@ export function HoldingWorkspaceManagementView({ organizationName, onNavigateToS
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <RsbuildIcon name={item.icon} size={23} tone="accent" />
-                <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1, color: "var(--muted)" }}>
+                <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: "var(--muted)" }}>
                   {item.number}
                 </span>
               </div>

@@ -51,7 +51,7 @@ export function PrecificacaoView() {
             O módulo está em construção fora da plataforma e será integrado a este fluxo.
           </p>
         </div>
-        <span className="status-pill" style={{ fontSize: 10, whiteSpace: "nowrap" }}>
+        <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
           EM INTEGRAÇÃO
         </span>
       </header>

@@ -85,7 +85,7 @@ const STATUS_LABEL: Record<string, { label: string; color: string; bg: string }>
 function StatusBadge({ status }: { status: string }) {
   const s = STATUS_LABEL[status] ?? { label: status, color: "#6B7280", bg: "rgba(107,114,128,0.12)" };
   return (
-    <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: s.bg, color: s.color }}>
+    <span style={{ fontSize: 12.5, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: s.bg, color: s.color }}>
       {s.label}
     </span>
   );
@@ -230,13 +230,13 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 6, background: "rgba(124,58,237,0.12)", color: "#7C3AED" }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 6, background: "rgba(124,58,237,0.12)", color: "#7C3AED" }}>
               {activeAgents.length} agente(s) ativo(s)
             </span>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 6, background: "rgba(37,99,235,0.12)", color: "#2563EB" }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 6, background: "rgba(37,99,235,0.12)", color: "#2563EB" }}>
               {activeGrants.length} concessão(ões) ativa(s)
             </span>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 6, background: pending.length ? "rgba(245,158,11,0.15)" : "rgba(16,185,129,0.12)", color: pending.length ? "#D97706" : "#059669" }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 6, background: pending.length ? "rgba(245,158,11,0.15)" : "rgba(16,185,129,0.12)", color: pending.length ? "#D97706" : "#059669" }}>
               {pending.length} proposta(s) pendente(s)
             </span>
           </div>
@@ -263,10 +263,10 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <strong style={{ fontSize: 14, color: "var(--ink)" }}>{agent.displayName}</strong>
                     <StatusBadge status={agent.status} />
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 6px", borderRadius: 4, background: "rgba(124,58,237,0.1)", color: "#7C3AED", textTransform: "uppercase", letterSpacing: "0.4px" }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, padding: "2px 6px", borderRadius: 4, background: "rgba(124,58,237,0.1)", color: "#7C3AED", textTransform: "uppercase", letterSpacing: "0.4px" }}>
                       {agent.kind}
                     </span>
-                    <span style={{ fontSize: 10, color: "var(--muted)" }}>v{agent.version} · {agent.protocol.toUpperCase()}</span>
+                    <span style={{ fontSize: 12, color: "var(--muted)" }}>v{agent.version} · {agent.protocol.toUpperCase()}</span>
                   </div>
                   {agent.description && (
                     <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>{agent.description}</p>
@@ -275,7 +275,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
                 {agent.capabilities.map((cap) => (
-                  <code key={cap} style={{ fontSize: 10.5, padding: "2px 7px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
+                  <code key={cap} style={{ fontSize: 12, padding: "2px 7px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
                     {cap}
                   </code>
                 ))}
@@ -302,7 +302,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                 <strong style={{ fontSize: 13, color: "var(--ink)" }}>{grant.organizationName ?? "—"}</strong>
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
                   {grant.capabilities.map((cap) => (
-                    <code key={cap} style={{ fontSize: 10, padding: "1px 6px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--muted)" }}>
+                    <code key={cap} style={{ fontSize: 12, padding: "1px 6px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--muted)" }}>
                       {cap}
                     </code>
                   ))}
@@ -332,7 +332,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
               <div key={cred.organizationId} style={{ padding: "12px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <div>
                   <strong style={{ fontSize: 13, color: "var(--ink)" }}>{org?.displayName ?? cred.organizationId}</strong>
-                  <span style={{ fontSize: 11.5, color: "var(--muted)", marginLeft: 8 }}>
+                  <span style={{ fontSize: 12.5, color: "var(--muted)", marginLeft: 8 }}>
                     {cred.provider} · {cred.model} · chave {cred.apiKeyHint}
                     {cred.lastVerifiedAt ? ` · verificada em ${formatDateTimePtBr(cred.lastVerifiedAt)}` : ""}
                     {cred.lastError ? ` · erro: ${cred.lastError}` : ""}
@@ -392,7 +392,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                     <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{p.title}</strong>
                     <StatusBadge status={p.status} />
                   </div>
-                  <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 4 }}>
+                  <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>
                     {p.agentName ?? "Agente"} → {p.organizationName ?? "—"} · {p.actionType} · {formatDateTimePtBr(p.requestedAt)}
                   </div>
                   {p.summary && (
@@ -439,7 +439,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
               <div key={p.id} style={{ padding: "10px 14px", borderRadius: 6, background: "var(--surface)", border: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <div>
                   <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{p.title}</span>
-                  <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>
+                  <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>
                     {p.agentName ?? "Agente"} → {p.organizationName ?? "—"}
                     {p.decisionReason ? ` · Motivo: ${p.decisionReason}` : ""}
                   </div>

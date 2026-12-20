@@ -566,7 +566,7 @@ export function HoldingOverviewCockpit({
           <div style={{ maxWidth: 760 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
               <span style={{ fontSize: 14 }}>◈</span>
-              <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: "1.2px", color: "var(--rsbuild-terracotta)" }}>GOVERNANÇA DE PORTFÓLIO · RSBUILD OS</span>
+              <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: "1.2px", color: "var(--rsbuild-terracotta)" }}>GOVERNANÇA DE PORTFÓLIO · RSBUILD OS</span>
             </div>
             <h3 style={{ fontSize: 19, fontWeight: 750, margin: 0, color: "var(--ink)" }}>
               Portões de Prontidão & Liberação Operacional
@@ -575,7 +575,7 @@ export function HoldingOverviewCockpit({
               Cada organização percorre etapas verificáveis antes de acessar capacidades em operação. A RSBUILD mantém a decisão de entrada, os critérios de aceite e a autorização final; os responsáveis do cliente participam da validação sem assumir a governança da plataforma.
             </p>
           </div>
-          <span style={{ fontSize: 10, fontWeight: 800, padding: "6px 10px", borderRadius: 6, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.1))", color: "var(--rsbuild-terracotta)" }}>
+          <span style={{ fontSize: 12, fontWeight: 800, padding: "6px 10px", borderRadius: 6, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.1))", color: "var(--rsbuild-terracotta)" }}>
             HUMAN-IN-THE-LOOP · CONTROLE HUMANO
           </span>
         </div>
@@ -589,13 +589,13 @@ export function HoldingOverviewCockpit({
           ]).map((gate) => (
             <article key={gate.n} style={{ padding: 15, border: "1px solid var(--line)", borderRadius: 9, background: "var(--surface)", minWidth: 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                <span style={{ fontSize: 11, fontWeight: 900, letterSpacing: ".08em", color: "var(--rsbuild-terracotta)" }}>GATE {gate.n}</span>
+                <span style={{ fontSize: 12.5, fontWeight: 900, letterSpacing: ".08em", color: "var(--rsbuild-terracotta)" }}>GATE {gate.n}</span>
                 <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--muted)", opacity: .65 }} />
               </div>
               <strong style={{ display: "block", fontSize: 13, lineHeight: 1.35, color: "var(--ink)" }}>{gate.title}</strong>
-              <p style={{ fontSize: 11, lineHeight: 1.55, color: "var(--muted)", minHeight: 68, margin: "7px 0 12px" }}>{gate.desc}</p>
+              <p style={{ fontSize: 12.5, lineHeight: 1.55, color: "var(--muted)", minHeight: 68, margin: "7px 0 12px" }}>{gate.desc}</p>
               <div style={{ borderTop: "1px solid var(--line)", paddingTop: 9 }}>
-                <span style={{ display: "block", fontSize: 10, fontWeight: 750, color: "var(--ink)" }}>{gate.output}</span>
+                <span style={{ display: "block", fontSize: 12, fontWeight: 750, color: "var(--ink)" }}>{gate.output}</span>
                 <span style={{ display: "block", fontSize: 9, lineHeight: 1.4, color: "var(--muted)", marginTop: 5 }}>{gate.owner}</span>
               </div>
             </article>
@@ -604,8 +604,8 @@ export function HoldingOverviewCockpit({
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 16, padding: "12px 14px", borderRadius: 8, background: "var(--surface-raised, rgba(0,0,0,.02))", border: "1px solid var(--line)" }}>
           <div>
-            <strong style={{ display: "block", fontSize: 11, color: "var(--ink)" }}>Princípio de liberação</strong>
-            <span style={{ display: "block", fontSize: 10, lineHeight: 1.5, color: "var(--muted)", marginTop: 3 }}>Nenhuma capacidade é liberada apenas por conclusão de teste. A ativação depende de evidência suficiente, aceite delimitado e autorização formal da RSBUILD.</span>
+            <strong style={{ display: "block", fontSize: 12.5, color: "var(--ink)" }}>Princípio de liberação</strong>
+            <span style={{ display: "block", fontSize: 12, lineHeight: 1.5, color: "var(--muted)", marginTop: 3 }}>Nenhuma capacidade é liberada apenas por conclusão de teste. A ativação depende de evidência suficiente, aceite delimitado e autorização formal da RSBUILD.</span>
           </div>
           <button type="button" className="secondary-button" onClick={() => onNavigateToTab("torre-controle")} style={{ flex: "0 0 auto", fontSize: 11 }}>
             Abrir governança & controles →
