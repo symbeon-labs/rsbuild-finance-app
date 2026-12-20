@@ -522,3 +522,59 @@ export async function fetchOpenOmieTitles(
     window: window ?? null,
   };
 }
+
+export type SettledTitleRow = SyncedTitleRow & { settlement_date: string | null };
+
+/**
+ * Histórico de títulos liquidados na Omie — é contra eles que o extrato
+ * passado confere. Sem isto, a mesa só enxerga título aberto (futuro) e
+ * movimento passado nunca casa (diagnóstico QA 2026-12-20).
+ * Janela filtrar_por_data_* é inclusão/alteração na Omie; a data de baixa
+ * real vem de data_pagamento/data_baixa quando presente.
+ */
+export async function fetchSettledOmieTitles(
+  credentials: OmieEnvCredentials,
+  organizationId: string,
+  side: OmieTitleSide,
+  period: { de: string; ate: string },
+  counterpartyNames: Map<number, string>,
+  fetchImpl?: OmieFetch,
+  enrichment?: Partial<OmieEnrichment>
+): Promise<{ rows: SettledTitleRow[]; reportedTotal: number; complete: boolean }> {
+  const endpoint = side === "payable" ? OMIE_READ_ENDPOINTS.payables : OMIE_READ_ENDPOINTS.receivables;
+  const { records, reportedTotal, complete } = await fetchPages(
+    credentials,
+    endpoint.path,
+    endpoint.call,
+    (page) => ({
+      pagina: page,
+      registros_por_pagina: PAGE_SIZE,
+      apenas_importado_api: "N",
+      filtrar_apenas_titulos_em_aberto: "N",
+      filtrar_por_status: "LIQUIDADO",
+      filtrar_por_data_de: period.de,
+      filtrar_por_data_ate: period.ate,
+      ordenar_por: "DATA_PAGAMENTO",
+    }),
+    side === "payable" ? "conta_pagar_cadastro" : "conta_receber_cadastro",
+    fetchImpl
+  );
+  const rows: SettledTitleRow[] = [];
+  for (const raw of records) {
+    const base = mapOmieTitle(organizationId, side, raw, counterpartyNames, enrichment);
+    if (!base) continue;
+    const settlementDate =
+      omieDateToIso(text(raw.data_pagamento)) ||
+      omieDateToIso(text(raw.data_baixa)) ||
+      omieDateToIso(text(raw.data_liquidacao));
+    const paidMinor = Math.round(num(raw.valor_pago) * 100) || base.amount_minor;
+    rows.push({
+      ...base,
+      status: side === "payable" ? "paid" : "baixado",
+      paid_amount_minor: paidMinor,
+      balance_minor: 0,
+      settlement_date: settlementDate,
+    });
+  }
+  return { rows, reportedTotal, complete };
+}
