@@ -211,6 +211,9 @@ export async function POST(request: Request) {
       fileHash,
       errorCode: cleanupError.name || "storage_cleanup_error"
     }));
+    if (error.message?.includes("financial_import_identity_conflict")) {
+      return NextResponse.json({ error: "financial_import_identity_conflict", cleanupPending: Boolean(cleanupError) }, { status: 409 });
+    }
     if (error.message?.includes("legacy_ofx_identity_ambiguous")) {
       return NextResponse.json({ error: "legacy_ofx_identity_ambiguous", cleanupPending: Boolean(cleanupError) }, { status: 409 });
     }
