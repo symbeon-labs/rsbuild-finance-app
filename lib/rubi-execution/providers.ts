@@ -1,5 +1,5 @@
 import type { RubiToolDefinition } from "./catalog";
-import { toGeminiParameters } from "./schema";
+import { toGeminiParameters, toJsonSchemaParameters } from "./schema";
 
 export type FreeProviderId = "gemini" | "groq" | "openrouter";
 
@@ -46,32 +46,33 @@ export function consultJevDecisor(_request: JevDecisionRequest): { ok: false; re
   return { ok: false, reason: "jev_not_configured", model: JEV_DECISOR.model, contract: JEV_DECISOR.contract };
 }
 
+const PROVIDER_ENV: Record<FreeProviderId, { key: string; model: string; defaultModel: string; supportsTools: boolean }> = {
+  groq: { key: "GROQ_API_KEY", model: "GROQ_MODEL", defaultModel: "openai/gpt-oss-120b", supportsTools: true },
+  gemini: { key: "GEMINI_API_KEY", model: "GEMINI_MODEL", defaultModel: "gemini-2.5-flash", supportsTools: true },
+  openrouter: { key: "OPENROUTER_API_KEY", model: "OPENROUTER_MODEL", defaultModel: "meta-llama/llama-3.3-70b-instruct:free", supportsTools: false }
+};
+
+/**
+ * O provedor é escolha explícita (RUBI_LLM_PROVIDER), nunca efeito colateral
+ * de uma chave presente no ambiente: dado financeiro não pode ir para um
+ * free tier que treina com prompts só porque a chave existia. Sem seleção
+ * explícita, a ordem segura é Groq → OpenRouter; Gemini só entra se for
+ * escolhido de propósito.
+ */
 export function resolveFreeLlmProvider(env: Record<string, string | undefined>): ProviderSpec | null {
-  const geminiKey = env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
+  const selected = env.RUBI_LLM_PROVIDER?.trim().toLowerCase();
+  const order: FreeProviderId[] = selected === "groq" || selected === "gemini" || selected === "openrouter"
+    ? [selected]
+    : ["groq", "openrouter"];
+  for (const provider of order) {
+    const spec = PROVIDER_ENV[provider];
+    const apiKey = env[spec.key]?.trim();
+    if (!apiKey) continue;
     return {
-      provider: "gemini",
-      apiKey: geminiKey,
-      model: env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
-      supportsTools: true
-    };
-  }
-  const groqKey = env.GROQ_API_KEY?.trim();
-  if (groqKey) {
-    return {
-      provider: "groq",
-      apiKey: groqKey,
-      model: env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
-      supportsTools: false
-    };
-  }
-  const openRouterKey = env.OPENROUTER_API_KEY?.trim();
-  if (openRouterKey) {
-    return {
-      provider: "openrouter",
-      apiKey: openRouterKey,
-      model: env.OPENROUTER_MODEL?.trim() || "meta-llama/llama-3.3-70b-instruct:free",
-      supportsTools: false
+      provider,
+      apiKey,
+      model: env[spec.model]?.trim() || spec.defaultModel,
+      supportsTools: spec.supportsTools
     };
   }
   return null;
@@ -92,7 +93,7 @@ export async function generateProviderTurn(input: {
     if (input.spec.provider === "gemini") {
       return await generateGemini(input.spec, input.system, input.turns, allowTools ? input.tools : [], input.signal, fetchImpl, input.maxOutputTokens ?? 700);
     }
-    return await generateOpenAiCompatible(input.spec, input.system, input.turns, input.signal, fetchImpl, input.maxOutputTokens ?? 480);
+    return await generateOpenAiCompatible(input.spec, input.system, input.turns, allowTools ? input.tools : [], input.signal, fetchImpl, input.maxOutputTokens ?? 700);
   } catch {
     return null;
   }
@@ -166,6 +167,7 @@ async function generateOpenAiCompatible(
   spec: ProviderSpec,
   system: string,
   turns: ConversationTurn[],
+  tools: RubiToolDefinition[],
   signal: AbortSignal,
   fetchImpl: typeof fetch,
   maxOutputTokens: number
@@ -173,26 +175,81 @@ async function generateOpenAiCompatible(
   const endpoint = spec.provider === "groq"
     ? "https://api.groq.com/openai/v1/chat/completions"
     : "https://openrouter.ai/api/v1/chat/completions";
-  const messages = [
-    { role: "system", content: system },
-    ...turns
-      .filter((turn) => turn.text && !turn.calls && !turn.results)
-      .map((turn) => ({ role: turn.role === "model" ? "assistant" : "user", content: turn.text ?? "" }))
-  ];
+  const messages: Array<Record<string, unknown>> = [{ role: "system", content: system }];
+  let callSeq = 0;
+  const pendingCallIds: string[] = [];
+  for (const turn of turns) {
+    if (turn.calls?.length) {
+      const toolCalls = turn.calls.map((call) => {
+        const id = `call_${++callSeq}`;
+        pendingCallIds.push(id);
+        return {
+          id,
+          type: "function",
+          function: { name: call.name, arguments: JSON.stringify(call.args ?? {}) }
+        };
+      });
+      messages.push({ role: "assistant", content: turn.text ?? null, tool_calls: toolCalls });
+      continue;
+    }
+    if (turn.results?.length) {
+      for (const result of turn.results) {
+        messages.push({
+          role: "tool",
+          tool_call_id: pendingCallIds.shift() ?? `call_${++callSeq}`,
+          name: result.name,
+          content: result.summary
+        });
+      }
+      continue;
+    }
+    if (turn.text) {
+      messages.push({ role: turn.role === "model" ? "assistant" : "user", content: turn.text });
+    }
+  }
+  const body: Record<string, unknown> = {
+    model: spec.model,
+    temperature: tools.length ? 0.2 : 0.35,
+    max_tokens: maxOutputTokens,
+    messages
+  };
+  if (tools.length) {
+    body.tools = tools.map((tool) => ({
+      type: "function",
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: toJsonSchemaParameters(tool.schema)
+      }
+    }));
+    body.tool_choice = "auto";
+  }
   const response = await fetchImpl(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${spec.apiKey}` },
-    body: JSON.stringify({ model: spec.model, temperature: 0.35, max_tokens: maxOutputTokens, messages }),
+    body: JSON.stringify(body),
     signal
   });
   if (!response.ok) return null;
   const json = await response.json() as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string | null; tool_calls?: Array<{ function?: { name?: string; arguments?: string } }> } }>;
     usage?: { total_tokens?: number };
   };
-  const text = json.choices?.[0]?.message?.content?.trim() ?? "";
-  if (!text) return null;
-  return { text, calls: [], tokens: json.usage?.total_tokens ?? estimateTokens(system + text) };
+  const message = json.choices?.[0]?.message;
+  const text = message?.content?.trim() ?? "";
+  const calls = (message?.tool_calls ?? []).flatMap((call) => {
+    const name = call.function?.name;
+    if (!name) return [];
+    let args: unknown = {};
+    try {
+      args = call.function?.arguments ? JSON.parse(call.function.arguments) : {};
+    } catch {
+      return [];
+    }
+    return [{ name, args }];
+  });
+  if (!text && calls.length === 0) return null;
+  return { text, calls, tokens: json.usage?.total_tokens ?? estimateTokens(system + text) };
 }
 
 function estimateTokens(text: string): number {
