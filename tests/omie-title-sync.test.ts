@@ -196,3 +196,66 @@ test("sincronização preserva baixa local e contraparte já resolvida", () => {
   assert.equal(preserved.balance_minor, 5166);
   assert.equal(preserved.status, "parcial");
 });
+
+test("sincronização incremental lê só incluídos/alterados e fecha pagos/cancelados", async () => {
+  const calls: Array<{ call: string; param: Record<string, unknown> }> = [];
+  const fetchImpl = async (_url: string, init: { body: string }) => {
+    const body = JSON.parse(init.body) as { call: string; param: Array<Record<string, unknown>> };
+    calls.push({ call: body.call, param: body.param[0] });
+    let payload: Record<string, unknown> = {};
+    if (body.call === "ListarContasReceber") {
+      payload = {
+        total_de_registros: 2,
+        total_de_paginas: 1,
+        conta_receber_cadastro: [
+          {
+            codigo_lancamento_omie: 111,
+            codigo_cliente_fornecedor: 222,
+            numero_documento: "0001",
+            data_vencimento: "20/12/2026",
+            valor_documento: 100,
+            status_titulo: "RECEBIDO",
+          },
+          {
+            codigo_lancamento_omie: 112,
+            codigo_cliente_fornecedor: 222,
+            numero_documento: "0002",
+            data_vencimento: "21/12/2026",
+            valor_documento: 50,
+            status_titulo: "CANCELADO",
+          },
+        ],
+      };
+    } else if (body.call === "ListarClientes") {
+      payload = {
+        clientes_cadastro: [{
+          codigo_cliente_omie: 222,
+          razao_social: "CLIENTE ALTERADO LTDA",
+          cnpj_cpf: "12.345.678/0001-90",
+        }],
+      };
+    }
+    return { ok: true, status: 200, json: async () => payload };
+  };
+
+  const result = await fetchOpenOmieTitles(
+    { appKey: "key", appSecret: "secret" },
+    "org-1",
+    "receivable",
+    new Map(),
+    fetchImpl as never,
+    { counterpartyNames: new Map(), counterpartyDocs: new Map(), categoryNames: new Map(), accountNames: new Map() },
+    { changedFrom: "18/12/2026", changedTo: "21/12/2026" }
+  );
+
+  const titleCall = calls.find((call) => call.call === "ListarContasReceber");
+  assert.equal(titleCall?.param.filtrar_por_data_de, "18/12/2026");
+  assert.equal(titleCall?.param.filtrar_por_data_ate, "21/12/2026");
+  assert.equal(titleCall?.param.filtrar_apenas_titulos_em_aberto, undefined);
+  assert.equal(result.mode, "incremental");
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.rows.map((row) => row.status), ["baixado", "cancelado"]);
+  assert.equal(result.rows[0].paid_amount_minor, 10000);
+  assert.equal(result.rows[0].balance_minor, 0);
+  assert.equal(result.rows[1].balance_minor, 0);
+});

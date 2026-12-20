@@ -130,6 +130,40 @@ function outsideCrosswalkSummary(accounts: OmieAccountView[]): string {
     .join(" · ");
 }
 
+const OMIE_READ_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function readOmieCache<T>(key: string): T | null {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; data?: T };
+    if (!parsed.savedAt || Date.now() - parsed.savedAt > OMIE_READ_CACHE_TTL_MS) return null;
+    return parsed.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOmieCache<T>(key: string, data: T) {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data }));
+  } catch {
+    // Cache é otimização de consumo; falha de storage não bloqueia a tela.
+  }
+}
+
+function clearOmieCache(organizationId: string) {
+  try {
+    const prefix = `omie-read:${organizationId}:`;
+    for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
+      const key = window.sessionStorage.key(index);
+      if (key?.startsWith(prefix)) window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // idem
+  }
+}
+
 export function OmieReadOnlyView({
   organizationId,
   organizationSlug,
@@ -152,14 +186,14 @@ export function OmieReadOnlyView({
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
-  async function syncTitles() {
+  async function syncTitles(mode: "incremental" | "full" = "incremental") {
     setSyncing(true);
     setSyncMessage(null);
     try {
       const response = await fetch("/api/omie/sync-titles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizationId }),
+        body: JSON.stringify({ organizationId, mode }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.detail || "Não foi possível sincronizar os títulos.");
@@ -167,8 +201,11 @@ export function OmieReadOnlyView({
         side.coverage
           ? ` Contraparte ${side.coverage.counterpartyNamesResolved}/${side.coverage.counterpartyCodes}, documento ${side.coverage.counterpartyDocsResolved}/${side.coverage.counterpartyCodes}, parciais com saldo ${side.coverage.partialBalancesResolved}/${side.coverage.partialTitles}.`
           : "";
+      clearOmieCache(organizationId);
       setSyncMessage(
-        `Títulos sincronizados do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber.${coverage(data.payables)}${coverage(data.receivables)} A conciliação já usa esses títulos; só o extrato bancário precisa ser importado.`
+        data.mode === "incremental"
+          ? `Registro local atualizado com os títulos novos/alterados do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber.${coverage(data.payables)}${coverage(data.receivables)}`
+          : `Sincronização completa do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber.${coverage(data.payables)}${coverage(data.receivables)} A conciliação já usa esses títulos; só o extrato bancário precisa ser importado.`
       );
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os títulos.");
@@ -179,6 +216,14 @@ export function OmieReadOnlyView({
 
   useEffect(() => {
     if (!enabled) return;
+    const cacheKey = `omie-read:${organizationId}:status`;
+    const cached = readOmieCache<ConnectionView>(cacheKey);
+    if (cached) {
+      setConnection(cached);
+      setConnectionError(null);
+      setConnectionLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setConnectionLoading(true);
     setConnectionError(null);
@@ -191,6 +236,7 @@ export function OmieReadOnlyView({
         return response.json() as Promise<ConnectionView>;
       })
       .then((data) => {
+        writeOmieCache(cacheKey, data);
         if (!controller.signal.aborted) setConnection(data);
       })
       .catch((error: unknown) => {
@@ -210,12 +256,20 @@ export function OmieReadOnlyView({
     if (!enabled || !connection) return;
     const parsed = /^(\d{4})-(\d{2})$/.exec(monthValue);
     if (!parsed) return;
+    const year = parsed[1];
+    const month = String(Number(parsed[2]));
+    const cacheKey = `omie-read:${organizationId}:titles:${year}-${month}`;
+    const cached = readOmieCache<TitlesView>(cacheKey);
+    if (cached) {
+      setTitles(cached);
+      setTitlesError(null);
+      setTitlesLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setTitles(null);
     setTitlesLoading(true);
     setTitlesError(null);
-    const year = parsed[1];
-    const month = String(Number(parsed[2]));
     fetch(`/api/omie/read-only?organizationId=${encodeURIComponent(organizationId)}&resource=titles&year=${year}&month=${month}`, {
       cache: "no-store",
       signal: controller.signal,
@@ -225,6 +279,7 @@ export function OmieReadOnlyView({
         return response.json() as Promise<TitlesView>;
       })
       .then((data) => {
+        writeOmieCache(cacheKey, data);
         if (!controller.signal.aborted) setTitles(data);
       })
       .catch((error: unknown) => {
@@ -279,14 +334,25 @@ export function OmieReadOnlyView({
           <h1>Integração Omie</h1>
           <p>
             {legacyMundo
-              ? "Consulta de demonstração ao Omie do Mundo do Sabor. Nada é gravado no Omie nem no RSBUILD."
-              : "Consulta somente leitura ao Omie desta organização. Nada é gravado no Omie; os títulos abertos podem ser sincronizados para a conciliação."}
+              ? "Registro permanente local dos títulos do Omie. A tela reutiliza a última leitura por 30 minutos e a sincronização busca só o que mudou."
+              : "Registro permanente local dos títulos do Omie. Nada é gravado no Omie; a sincronização busca só incluídos e alterados."}
           </p>
         </div>
         <div>
-          <button type="button" className="primary-button" onClick={syncTitles} disabled={syncing || !connection}>
-            {syncing ? "Sincronizando títulos..." : "Sincronizar títulos do Omie"}
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <button type="button" className="primary-button" onClick={() => syncTitles("incremental")} disabled={syncing || !connection}>
+              {syncing ? "Sincronizando..." : "Sincronizar alterações"}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => syncTitles("full")}
+              disabled={syncing || !connection}
+              title="Lê todos os títulos abertos. Use só para reconciliar o registro local."
+            >
+              Sincronização completa
+            </button>
+          </div>
           {syncMessage && <p role="status" style={{ marginTop: 8 }}>{syncMessage}</p>}
         </div>
       </div>

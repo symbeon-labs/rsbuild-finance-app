@@ -1,7 +1,10 @@
 /**
- * POST /api/omie/sync-titles { organizationId }
+ * POST /api/omie/sync-titles { organizationId, mode?: "incremental" | "full" }
  *
- * Sincroniza os títulos abertos do Omie (somente leitura) para
+ * Registro permanente local: a primeira sincronização (ou mode=full) lê os
+ * títulos abertos; as seguintes leem só incluídos/alterados desde o último
+ * sucesso, com janela de sobreposição. Sincroniza os títulos do Omie
+ * (somente leitura) para
  * payable_titles/receivable_titles da organização, que é o que o motor
  * de conciliação consome. Assim, só o extrato bancário precisa ser
  * importado. Upsert idempotente por deduplication_key omie:<lado>:<id>.
@@ -20,6 +23,7 @@ import {
   fetchOpenOmieTitles,
   preserveLocalTitleState,
   type OmieTitleSide,
+  type OmieTitleSyncWindow,
   type SyncedTitleRow,
 } from "@/lib/omie/title-sync";
 
@@ -28,6 +32,61 @@ export const maxDuration = 60;
 
 function jsonError(status: number, error: string, detail: string) {
   return NextResponse.json({ error, detail }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+const SYNC_COOLDOWN_MS = 60_000;
+const INCREMENTAL_OVERLAP_MS = 2 * 24 * 60 * 60 * 1000;
+
+function omieDate(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).formatToParts(date);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("day")}/${value("month")}/${value("year")}`;
+}
+
+async function lastSuccessfulSync(
+  admin: ReturnType<typeof createAdminClient>,
+  organizationId: string
+): Promise<{ occurredAt: Date; watermarkAt: Date } | null> {
+  const { data, error } = await admin
+    .from("audit_events")
+    .select("occurred_at, metadata")
+    .eq("organization_id", organizationId)
+    .eq("event_type", "integration.omie_titles_synced")
+    .order("occurred_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data?.occurred_at) return null;
+  const occurredAt = new Date(String(data.occurred_at));
+  const metadata = (data.metadata && typeof data.metadata === "object"
+    ? data.metadata
+    : {}) as Record<string, unknown>;
+  const watermark = typeof metadata.watermarkAt === "string"
+    ? new Date(metadata.watermarkAt)
+    : occurredAt;
+  return {
+    occurredAt,
+    watermarkAt: Number.isFinite(watermark.getTime()) ? watermark : occurredAt,
+  };
+}
+
+async function hasLocalRegistry(
+  admin: ReturnType<typeof createAdminClient>,
+  organizationId: string
+): Promise<boolean> {
+  for (const table of ["payable_titles", "receivable_titles"] as const) {
+    const { count, error } = await admin
+      .from(table)
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", organizationId)
+      .eq("source_system", "omie_api");
+    if (!error && (count ?? 0) > 0) return true;
+  }
+  return false;
 }
 
 async function upsertSide(
@@ -135,11 +194,29 @@ export async function POST(request: Request) {
     return jsonError(503, "omie_credentials_not_configured", "Configure e valide as credenciais Omie em Governança & Identidade → Integrações ERP.");
   }
 
+  const syncStartedAt = new Date();
   try {
-    const enrichment = await fetchOmieEnrichment(credentials);
-    const payables = await fetchOpenOmieTitles(credentials, organizationId, "payable", enrichment.counterpartyNames, undefined, enrichment);
-    const receivables = await fetchOpenOmieTitles(credentials, organizationId, "receivable", enrichment.counterpartyNames, undefined, enrichment);
     const admin = createAdminClient();
+    const lastSync = await lastSuccessfulSync(admin, organizationId);
+    if (lastSync && syncStartedAt.getTime() - lastSync.occurredAt.getTime() < SYNC_COOLDOWN_MS) {
+      return jsonError(
+        429,
+        "omie_sync_cooldown",
+        "Sincronização Omie feita há menos de 1 minuto. O registro local já está atualizado; aguarde para sincronizar de novo."
+      );
+    }
+    const requestedFull = body?.mode === "full";
+    const window: OmieTitleSyncWindow | null = !requestedFull && lastSync &&
+      await hasLocalRegistry(admin, organizationId)
+      ? {
+          changedFrom: omieDate(new Date(lastSync.watermarkAt.getTime() - INCREMENTAL_OVERLAP_MS)),
+          changedTo: omieDate(new Date(syncStartedAt.getTime() + 24 * 60 * 60 * 1000)),
+        }
+      : null;
+    const mode = window ? "incremental" : "full";
+    const enrichment = await fetchOmieEnrichment(credentials);
+    const payables = await fetchOpenOmieTitles(credentials, organizationId, "payable", enrichment.counterpartyNames, undefined, enrichment, window);
+    const receivables = await fetchOpenOmieTitles(credentials, organizationId, "receivable", enrichment.counterpartyNames, undefined, enrichment, window);
     const payableResult = await upsertSide(admin, organizationId, "payable", payables.rows, payables.complete);
     const receivableResult = await upsertSide(admin, organizationId, "receivable", receivables.rows, receivables.complete);
 
@@ -151,6 +228,9 @@ export async function POST(request: Request) {
       entityType: "organization_erp_credentials",
       entityId: `${organizationId}:omie`,
       metadata: {
+        mode,
+        window,
+        watermarkAt: syncStartedAt.toISOString(),
         payables: { ...payableResult, coverage: payables.coverage },
         receivables: { ...receivableResult, coverage: receivables.coverage },
         complete: payables.complete && receivables.complete,
@@ -160,9 +240,11 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: true,
+        mode,
+        window,
         payables: { ...payableResult, reportedTotal: payables.reportedTotal, complete: payables.complete, coverage: payables.coverage },
         receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, complete: receivables.complete, coverage: receivables.coverage },
-        syncedAt: new Date().toISOString(),
+        syncedAt: syncStartedAt.toISOString(),
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );

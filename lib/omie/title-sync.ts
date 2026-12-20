@@ -92,6 +92,9 @@ export function mapOmieTitle(
 
   const statusText = text(raw.status_titulo).toUpperCase();
   const partial = statusText.includes("PARCIAL");
+  const cancelled = statusText.includes("CANCEL");
+  const settled = !partial && !cancelled &&
+    ["PAGO", "RECEBIDO", "LIQUIDADO", "BAIXADO"].some((status) => statusText === status || statusText.startsWith(`${status} `));
   const code = Math.trunc(num(raw.codigo_cliente_fornecedor)) || null;
   const name =
     (code ? counterpartyNames.get(code) : undefined) ||
@@ -99,10 +102,16 @@ export function mapOmieTitle(
     text(raw.nome_fornecedor) ||
     (code ? `Omie ${code}` : "Omie");
   const partialBalance = partial ? enrichment?.titleBalances?.get(omieId) : undefined;
-  const balanceMinor = partialBalance
-    ? Math.min(amountMinor, Math.max(0, partialBalance.balanceMinor))
-    : amountMinor;
-  const paidMinor = partialBalance ? amountMinor - balanceMinor : 0;
+  const balanceMinor = cancelled || settled
+    ? 0
+    : partialBalance
+      ? Math.min(amountMinor, Math.max(0, partialBalance.balanceMinor))
+      : amountMinor;
+  const paidMinor = settled
+    ? amountMinor
+    : partialBalance && !cancelled
+      ? amountMinor - balanceMinor
+      : 0;
 
   return {
     organization_id: organizationId,
@@ -123,14 +132,17 @@ export function mapOmieTitle(
     source_system: "omie_api",
     source_reference: String(omieId),
     deduplication_key: `omie:${side}:${omieId}`,
-    status:
-      side === "payable"
-        ? partial
-          ? "partially_paid"
-          : "open"
-        : partial
-          ? "parcial"
-          : "pendente",
+    status: cancelled
+      ? (side === "payable" ? "cancelled" : "cancelado")
+      : settled
+        ? (side === "payable" ? "paid" : "baixado")
+        : side === "payable"
+          ? partial
+            ? "partially_paid"
+            : "open"
+          : partial
+            ? "parcial"
+            : "pendente",
     notes: [
       `Omie: ${statusText || "EM ABERTO"}`,
       omieDateToIso(text(raw.data_previsao)) ? `previsão ${text(raw.data_previsao)}` : "",
@@ -144,12 +156,21 @@ export function mapOmieTitle(
   };
 }
 
+export type OmieTitleSyncWindow = {
+  /** dd/mm/aaaa, inclusão ou alteração no Omie. */
+  changedFrom: string;
+  changedTo: string;
+};
+
 export type FetchOpenTitlesResult = {
   rows: SyncedTitleRow[];
   reportedTotal: number;
   pagesFetched: number;
+  /** Verdadeiro só na leitura completa dos abertos; incremental nunca fecha por ausência. */
   complete: boolean;
   coverage: OmieSyncCoverage;
+  mode: "full" | "incremental";
+  window: OmieTitleSyncWindow | null;
 };
 
 async function fetchPages(
@@ -414,7 +435,8 @@ export function preserveLocalTitleState(
       next.counterparty_doc = current.counterparty_doc;
     }
     const localPaid = Math.max(0, Math.trunc(num(current.paid_amount_minor)));
-    if (localPaid > next.paid_amount_minor) {
+    const omieStillOpen = ["open", "partially_paid", "pendente", "parcial"].includes(next.status);
+    if (omieStillOpen && localPaid > next.paid_amount_minor) {
       next.paid_amount_minor = Math.min(localPaid, next.amount_minor);
       next.balance_minor = next.amount_minor - next.paid_amount_minor;
       next.status = next.balance_minor === 0
@@ -431,7 +453,8 @@ export async function fetchOpenOmieTitles(
   side: OmieTitleSide,
   counterpartyNames: Map<number, string>,
   fetchImpl?: OmieFetch,
-  enrichmentInput?: Partial<OmieEnrichment>
+  enrichmentInput?: Partial<OmieEnrichment>,
+  window?: OmieTitleSyncWindow | null
 ): Promise<FetchOpenTitlesResult> {
   const enrichment: OmieEnrichment = {
     counterpartyNames,
@@ -453,13 +476,24 @@ export async function fetchOpenOmieTitles(
     credentials,
     endpoint.path,
     endpoint.call,
-    (page) => ({
-      pagina: page,
-      registros_por_pagina: PAGE_SIZE,
-      apenas_importado_api: "N",
-      filtrar_apenas_titulos_em_aberto: "S",
-      ordenar_por: "DATA_VENCIMENTO",
-    }),
+    (page) => window
+      ? {
+          pagina: page,
+          registros_por_pagina: PAGE_SIZE,
+          apenas_importado_api: "N",
+          ordenar_por: "DATA_VENCIMENTO",
+          filtrar_por_data_de: window.changedFrom,
+          filtrar_por_data_ate: window.changedTo,
+          filtrar_apenas_inclusao: "N",
+          filtrar_apenas_alteracao: "N",
+        }
+      : {
+          pagina: page,
+          registros_por_pagina: PAGE_SIZE,
+          apenas_importado_api: "N",
+          filtrar_apenas_titulos_em_aberto: "S",
+          ordenar_por: "DATA_VENCIMENTO",
+        },
     side === "payable" ? "conta_pagar_cadastro" : "conta_receber_cadastro",
     fetchImpl
   );
@@ -473,5 +507,13 @@ export async function fetchOpenOmieTitles(
   const rows = records
     .map((raw) => mapOmieTitle(organizationId, side, raw, counterpartyNames, enrichment))
     .filter((row): row is SyncedTitleRow => row !== null);
-  return { rows, reportedTotal, pagesFetched, complete, coverage: coverageOf(rows, enrichment) };
+  return {
+    rows,
+    reportedTotal,
+    pagesFetched,
+    complete: window ? false : complete,
+    coverage: coverageOf(rows, enrichment),
+    mode: window ? "incremental" : "full",
+    window: window ?? null,
+  };
 }
