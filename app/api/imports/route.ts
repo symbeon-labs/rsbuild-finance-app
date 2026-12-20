@@ -157,6 +157,7 @@ export async function POST(request: Request) {
       sourceKind: file.name.toLowerCase().endsWith(".ofx") ? "ofx" : "csv",
       institutionCode: sourceIdentity.institutionCode,
       institutionName: sourceIdentity.institutionName,
+      institutionIdentificationStatus: sourceIdentity.identificationStatus,
       branchId: sourceIdentity.branchId,
       accountNumber: sourceIdentity.accountNumber,
       accountScopeId: requestedAccountId,
