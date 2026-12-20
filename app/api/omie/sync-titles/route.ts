@@ -22,6 +22,7 @@ import { OmieClientError } from "@/lib/omie/read-only-policy";
 import {
   fetchOmieEnrichment,
   fetchOpenOmieTitles,
+  fetchSettledOmieTitles,
   preserveLocalTitleState,
   type OmieTitleSide,
   type OmieTitleSyncWindow,
@@ -206,6 +207,40 @@ export async function POST(request: Request) {
         429,
         "omie_sync_cooldown",
         "Sincronização Omie feita há menos de 1 minuto. O registro local já está atualizado; aguarde para sincronizar de novo."
+      );
+    }
+    if (body?.mode === "history") {
+      const period = {
+        de: String(body?.from ?? "01/11/2026"),
+        ate: String(body?.to ?? "31/12/2026"),
+      };
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(period.de) || !/^\d{2}\/\d{2}\/\d{4}$/.test(period.ate)) {
+        return jsonError(400, "invalid_period", "Período do histórico deve ser dd/mm/aaaa.");
+      }
+      const enrichment = await fetchOmieEnrichment(credentials);
+      const payables = await fetchSettledOmieTitles(credentials, organizationId, "payable", period, enrichment.counterpartyNames, undefined, enrichment);
+      const receivables = await fetchSettledOmieTitles(credentials, organizationId, "receivable", period, enrichment.counterpartyNames, undefined, enrichment);
+      const payableResult = await upsertSide(admin, organizationId, "payable", payables.rows, false);
+      const receivableResult = await upsertSide(admin, organizationId, "receivable", receivables.rows, false);
+      await recordAuditEvent({
+        organizationId,
+        actorId: guard.ctx.userId,
+        actorEmail: guard.ctx.userEmail,
+        eventType: "integration.omie_settled_history_synced",
+        entityType: "organization_erp_credentials",
+        entityId: `${organizationId}:omie`,
+        metadata: { period, payables: payableResult, receivables: receivableResult },
+      });
+      return NextResponse.json(
+        {
+          ok: true,
+          mode: "history",
+          period,
+          payables: { ...payableResult, reportedTotal: payables.reportedTotal, complete: payables.complete },
+          receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, complete: receivables.complete },
+          syncedAt: syncStartedAt.toISOString(),
+        },
+        { status: 200, headers: { "Cache-Control": "no-store" } }
       );
     }
     const requestedFull = body?.mode === "full";
