@@ -78,7 +78,8 @@ export async function GET(request: Request) {
       branchId: account?.branch_id ??
         (typeof sourceConfiguration.branch_id === "string" ? sourceConfiguration.branch_id : undefined),
       status: row.status === "conciliado" ? "conciliado" : row.status === "ignorado" ? "ignorado" : "pendente",
-      identityReviewRequired: row.identity_review_required === true,\n      identityReview: row.raw_payload?.transaction_identity?.review ?? undefined, sourceRecordId: row.source_record_id ?? undefined,
+      identityReviewRequired: row.identity_review_required === true,
+      identityReview: row.raw_payload?.transaction_identity?.review ?? undefined, sourceRecordId: row.source_record_id ?? undefined,
       importBatchId: row.import_batch_id ?? undefined,
       accountId: row.account_id ?? undefined, dataSourceId: row.data_source_id ?? undefined,
       createdAt: row.created_at ?? undefined, createdBy: row.created_by ?? undefined
