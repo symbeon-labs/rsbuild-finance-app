@@ -44,10 +44,29 @@ type Proposal = {
   decisionReason: string | null;
 };
 
+type Organization = {
+  id: string;
+  slug: string;
+  displayName: string;
+  environment: string | null;
+};
+
+type ApiCredential = {
+  organizationId: string;
+  agentSlug: string;
+  provider: string;
+  model: string;
+  status: string;
+  apiKeyHint: string;
+  lastVerifiedAt: string | null;
+  lastError: string | null;
+};
+
 type AgentsData = {
   agents: Agent[];
   grants: Grant[];
   proposals: Proposal[];
+  organizations?: Organization[];
   role: string;
 };
 
@@ -78,6 +97,12 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [credentials, setCredentials] = useState<ApiCredential[]>([]);
+  const [credOrg, setCredOrg] = useState("");
+  const [credProvider, setCredProvider] = useState("groq");
+  const [credModel, setCredModel] = useState("openai/gpt-oss-120b");
+  const [credKey, setCredKey] = useState("");
+  const [credBusy, setCredBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -93,7 +118,56 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const loadCredentials = useCallback(async () => {
+    try {
+      const res = await fetch("/api/agents/api-credentials", { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) setCredentials(json.credentials ?? []);
+    } catch {
+      // Seção de credenciais é complementar; o painel principal já carregou.
+    }
+  }, []);
+
+  useEffect(() => { load(); loadCredentials(); }, [load, loadCredentials]);
+
+  async function saveCredential() {
+    if (!credOrg || !credKey.trim()) {
+      setNotice("Escolha a organização e informe a chave da API.");
+      return;
+    }
+    setCredBusy(true);
+    setNotice("");
+    try {
+      const res = await fetch("/api/agents/api-credentials", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId: credOrg, provider: credProvider, model: credModel, apiKey: credKey })
+      });
+      const json = await res.json().catch(() => ({}));
+      setCredKey("");
+      if (res.ok && json.verified) {
+        setNotice("Credencial da Rubi salva e verificada no cofre da organização.");
+      } else {
+        setNotice("Credencial salva, mas o teste de conexão falhou. Confira a chave e o modelo.");
+      }
+      await loadCredentials();
+    } catch {
+      setNotice("Falha ao salvar a credencial.");
+    } finally {
+      setCredBusy(false);
+    }
+  }
+
+  async function removeCredential(organizationId: string) {
+    setCredBusy(true);
+    try {
+      await fetch(`/api/agents/api-credentials?organizationId=${organizationId}`, { method: "DELETE" });
+      setNotice("Credencial removida do cofre.");
+      await loadCredentials();
+    } finally {
+      setCredBusy(false);
+    }
+  }
 
   async function decide(proposalId: string, decision: "approved" | "rejected") {
     setBusyId(proposalId);
@@ -241,6 +315,64 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma concessão de agente registrada.</p>
           )}
         </div>
+      </div>
+
+      {/* API credentials */}
+      <div className="card cockpit-card" style={{ padding: "20px 24px", borderLeft: "4px solid #059669" }}>
+        <h3 style={{ margin: "0 0 4px", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
+          API do Agente por Organização
+        </h3>
+        <p style={{ margin: "0 0 16px", fontSize: 12, color: "var(--muted)" }}>
+          Provedor, modelo e chave da Rubi são configurados aqui, na governança RSBUILD, e guardados no cofre de cada organização. O workspace do cliente nunca vê esta configuração — só conversa com a Rubi.
+        </p>
+        <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
+          {credentials.map((cred) => {
+            const org = data.organizations?.find((o) => o.id === cred.organizationId);
+            return (
+              <div key={cred.organizationId} style={{ padding: "12px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                  <strong style={{ fontSize: 13, color: "var(--ink)" }}>{org?.displayName ?? cred.organizationId}</strong>
+                  <span style={{ fontSize: 11.5, color: "var(--muted)", marginLeft: 8 }}>
+                    {cred.provider} · {cred.model} · chave {cred.apiKeyHint}
+                    {cred.lastVerifiedAt ? ` · verificada em ${formatDateTimePtBr(cred.lastVerifiedAt)}` : ""}
+                    {cred.lastError ? ` · erro: ${cred.lastError}` : ""}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <StatusBadge status={cred.status === "verified" ? "active" : cred.status === "error" ? "rejected" : "pending"} />
+                  {canDecide && (
+                    <button className="secondary-button" disabled={credBusy} onClick={() => removeCredential(cred.organizationId)} style={{ fontSize: 12, padding: "6px 12px", borderColor: "#DC2626", color: "#DC2626" }}>
+                      Remover
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {credentials.length === 0 && (
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma credencial de API configurada. A Rubi usa a configuração do ambiente até a primeira ser salva aqui.</p>
+          )}
+        </div>
+        {canDecide && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <select value={credOrg} onChange={(e) => setCredOrg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
+              <option value="">Organização…</option>
+              {(data.organizations ?? []).map((org) => (
+                <option key={org.id} value={org.id}>{org.displayName}{org.environment ? ` (${org.environment})` : ""}</option>
+              ))}
+            </select>
+            <select value={credProvider} onChange={(e) => setCredProvider(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
+              <option value="groq">Groq</option>
+              <option value="gemini">Gemini</option>
+              <option value="openrouter">OpenRouter</option>
+            </select>
+            <input value={credModel} onChange={(e) => setCredModel(e.target.value)} placeholder="Modelo" style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 200 }} />
+            <input type="password" value={credKey} onChange={(e) => setCredKey(e.target.value)} placeholder="Chave da API" autoComplete="off" style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 220 }} />
+            <button className="secondary-button" disabled={credBusy} onClick={saveCredential} style={{ fontSize: 12.5, padding: "8px 14px", borderColor: "#059669", color: "#059669" }}>
+              {credBusy ? "Testando…" : "Salvar e testar"}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* HITL Queue */}

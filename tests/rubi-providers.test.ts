@@ -117,3 +117,12 @@ test("falha do provedor é fail-closed: retorna null, nunca inventa resposta", a
   });
   assert.equal(result, null);
 });
+
+test("teste de conexão usa listagem de modelos e classifica chave recusada", async () => {
+  const { testProviderConnection } = await import("../lib/rubi-execution/providers");
+  const okFetch = (async () => ({ ok: true, status: 200 })) as unknown as typeof fetch;
+  const deniedFetch = (async () => ({ ok: false, status: 401 })) as unknown as typeof fetch;
+  const spec = { provider: "groq" as const, apiKey: "g", model: "openai/gpt-oss-120b", supportsTools: true };
+  assert.deepEqual(await testProviderConnection(spec, okFetch), { ok: true });
+  assert.deepEqual(await testProviderConnection(spec, deniedFetch), { ok: false, error: "chave_recusada" });
+});

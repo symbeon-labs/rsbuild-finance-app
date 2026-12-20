@@ -255,3 +255,26 @@ async function generateOpenAiCompatible(
 function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
+
+/** Teste de conexão barato: lista modelos sem gastar tokens de geração. */
+export async function testProviderConnection(
+  spec: ProviderSpec,
+  fetchImpl: typeof fetch = fetch
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const response = spec.provider === "gemini"
+      ? await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models", {
+          headers: { "x-goog-api-key": spec.apiKey }
+        })
+      : await fetchImpl(
+          spec.provider === "groq"
+            ? "https://api.groq.com/openai/v1/models"
+            : "https://openrouter.ai/api/v1/models",
+          { headers: { Authorization: `Bearer ${spec.apiKey}` } }
+        );
+    if (response.ok) return { ok: true };
+    return { ok: false, error: response.status === 401 || response.status === 403 ? "chave_recusada" : `provedor_${response.status}` };
+  } catch {
+    return { ok: false, error: "provedor_inalcancavel" };
+  }
+}

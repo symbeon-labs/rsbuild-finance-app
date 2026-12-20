@@ -17,6 +17,7 @@ import { runRubiTurn, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
 import { evaluateOrgExecution, parseExecutionEnvironment, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
 import { JEV_DECISOR, resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
 import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
+import { resolveOrgAgentProvider } from "@/lib/agent-api-credentials-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -138,11 +139,11 @@ export async function GET(request: Request) {
     const status = access.error === "unauthenticated" ? 401 : access.error === "rate_limited" ? 429 : 403;
     return NextResponse.json({ error: access.error }, { status });
   }
-  const provider = resolveFreeLlmProvider(process.env);
   const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
   const verified = UUID.test(organizationId)
     ? await loadVerifiedContext(access.supabase, access.user.id, access.user.email, { organizationId })
     : null;
+  const provider = await resolveOrgAgentProvider(verified?.organizationId ?? "");
   const db = access.supabase as unknown as RubiUserDb;
   const grant = verified?.organizationId ? await readRubiGrant(db, verified.organizationId).catch(() => null) : null;
   const execution = executionStatus(grant, provider, verified?.environment);
@@ -201,9 +202,7 @@ export async function POST(request: Request) {
       knownTools: RUBI_TOOL_REGISTRY.map((tool) => tool.name)
     }, { headers: { "Cache-Control": "private, no-store" } });
   }
-  const provider = resolveFreeLlmProvider(process.env);
-
-
+  const provider = await resolveOrgAgentProvider(verified?.organizationId ?? "");
 
   const db = access.supabase as unknown as RubiUserDb;
   const grant = verified?.organizationId ? await readRubiGrant(db, verified.organizationId).catch(() => null) : null;
