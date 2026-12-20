@@ -8,17 +8,17 @@ select has_function('public', 'import_financial_titles', array['uuid','jsonb'],
   'financial title import RPC exists');
 
 select ok(
-  (select not p.prosecdef from pg_proc p
+  (select p.prosecdef from pg_proc p
    join pg_namespace n on n.oid=p.pronamespace
    where n.nspname='public' and p.proname='import_financial_titles'
      and pg_get_function_identity_arguments(p.oid)='p_organization_id uuid, p_titles jsonb'),
-  'financial title import RPC runs as SECURITY INVOKER'
+  'financial title import RPC runs as SECURITY DEFINER trusted boundary'
 );
 
 select ok(has_table_privilege('authenticated','public.payable_titles','SELECT'),
   'authenticated role has SELECT grant required by the finance Data API');
-select ok(has_table_privilege('authenticated','public.payable_titles','INSERT'),
-  'authenticated role has INSERT grant required by the invoker RPC');
+select ok(not has_table_privilege('authenticated','public.payable_titles','INSERT'),
+  'authenticated role has no direct INSERT grant on payable titles');
 select ok(has_function_privilege('authenticated','public.import_financial_titles(uuid,jsonb)','EXECUTE')
   and not has_function_privilege('anon','public.import_financial_titles(uuid,jsonb)','EXECUTE'),
   'only authenticated callers can execute the import RPC');
