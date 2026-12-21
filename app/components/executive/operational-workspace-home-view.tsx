@@ -341,7 +341,7 @@ export function OperationalWorkspaceHomeView({
               type="button"
               onClick={() => onNavigateToSection(resource.section)}
               className="card cockpit-card"
-              style={{ display: "grid", alignContent: "space-between", gap: 14, aspectRatio: "1 / 1", minHeight: 168, padding: 16, borderRadius: 14, color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
+              style={{ display: "grid", alignContent: "space-between", gap: 14, aspectRatio: "1 / 1", minHeight: 168, padding: 18, borderRadius: 18, boxShadow: "0 6px 24px rgba(0,0,0,.06)", color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
             >
               <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
                 <span style={{ display: "grid", placeItems: "center", width: 42, height: 42, borderRadius: 10, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
@@ -351,7 +351,7 @@ export function OperationalWorkspaceHomeView({
               </span>
               <span style={{ display: "grid", gap: 4 }}>
                 <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>
-                <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>
+                {resourceQuery && <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>}
               </span>
             </button>
           ))}

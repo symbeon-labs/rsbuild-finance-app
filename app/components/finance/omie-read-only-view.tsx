@@ -608,6 +608,7 @@ function TitleSide({ report }: { report: TitleReport }) {
         rowKey={(row) => `${row.id}-${row.documentNumber}-${row.dueDate}`}
         emptyLabel="Nenhum título carregado neste mês."
         columns={[
+          { id: "counterparty", header: "Cliente / Fornecedor", sortValue: (row) => row.counterpartyName ?? "", cell: (row) => row.counterpartyName || "—" },
           { id: "document", header: "Documento", sortValue: (row) => row.documentNumber, cell: (row) => row.documentNumber },
           { id: "due", header: "Vencimento", sortValue: (row) => row.dueDate, cell: (row) => row.dueDate || "—" },
           { id: "status", header: "Status", sortValue: (row) => row.status, cell: (row) => <span className={statusClass(row.status)}>{row.status}</span> },

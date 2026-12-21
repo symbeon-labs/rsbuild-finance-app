@@ -68,6 +68,7 @@ export type AccountCrosswalk = {
 export type TitleView = {
   id: number;
   documentNumber: string;
+  counterpartyName?: string;
   dueDate: string;
   amount: number;
   status: string;

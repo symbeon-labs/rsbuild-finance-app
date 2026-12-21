@@ -100,7 +100,7 @@ export async function GET(request: Request) {
     const loadSide = async (table: "payable_titles" | "receivable_titles"): Promise<TitleView[]> => {
       const { data, error } = await guard.ctx.supabase
         .from(table)
-        .select("document_number, due_date, amount_minor, status, category, source_reference")
+        .select(table === "payable_titles" ? "document_number, due_date, amount_minor, status, category, source_reference, supplier_name" : "document_number, due_date, amount_minor, status, category, source_reference, customer_name")
         .eq("organization_id", organizationId)
         .eq("source_system", "omie_api")
         .gte("due_date", from)
@@ -111,6 +111,7 @@ export async function GET(request: Request) {
       return (data ?? []).map((row) => ({
         id: Number(row.source_reference) || 0,
         documentNumber: String(row.document_number ?? ""),
+        counterpartyName: String((row as any).supplier_name ?? (row as any).customer_name ?? ""),
         dueDate: String(row.due_date ?? ""),
         amount: Number(row.amount_minor) / 100,
         status: String(row.status ?? ""),
