@@ -227,7 +227,8 @@ export async function POST(request: Request) {
     if (error.message?.includes("legacy_ofx_identity_ambiguous")) {
       return NextResponse.json({ error: "legacy_ofx_identity_ambiguous", cleanupPending: Boolean(cleanupError) }, { status: 409 });
     }
-    return NextResponse.json({ error: "import_commit_failed", cleanupPending: Boolean(cleanupError) }, { status: 422 });
+    console.error(JSON.stringify({ event: "rsbuild_import_commit_failed", organizationId, code: error.code, message: error.message }));
+    return NextResponse.json({ error: "import_commit_failed", message: error.message ?? "Falha ao gravar a importação.", cleanupPending: Boolean(cleanupError) }, { status: 422 });
   }
 
   const result = data?.[0] ?? null;
