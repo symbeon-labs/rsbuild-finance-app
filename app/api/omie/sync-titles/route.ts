@@ -204,7 +204,9 @@ export async function POST(request: Request) {
   try {
     const admin = createAdminClient();
     const lastSync = await lastSuccessfulSync(admin, organizationId);
-    if (lastSync && syncStartedAt.getTime() - lastSync.occurredAt.getTime() < SYNC_COOLDOWN_MS) {
+    // Histórico em blocos: cada bloco grava auditoria e o cooldown mataria
+    // o bloco seguinte. Cooldown vale para sync normal, não para history.
+    if (body?.mode !== "history" && lastSync && syncStartedAt.getTime() - lastSync.occurredAt.getTime() < SYNC_COOLDOWN_MS) {
       return jsonError(
         429,
         "omie_sync_cooldown",
