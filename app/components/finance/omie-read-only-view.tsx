@@ -210,12 +210,11 @@ export function OmieReadOnlyView({
       let data: any;
       if (mode === "history") {
         // Blocos lado x mês: o período inteiro numa chamada estoura 60s.
-        const chunks = [
-          { side: "payable", from: "01/11/2026", to: "30/11/2026", label: "pagos de novembro" },
-          { side: "receivable", from: "01/11/2026", to: "30/11/2026", label: "recebidos de novembro" },
-          { side: "payable", from: "01/12/2026", to: "31/12/2026", label: "pagos de dezembro" },
-          { side: "receivable", from: "01/12/2026", to: "31/12/2026", label: "recebidos de dezembro" },
-        ];
+        const weeks = [["01/11/2026","07/11/2026"],["08/11/2026","14/11/2026"],["15/11/2026","21/11/2026"],["22/11/2026","30/11/2026"],["01/12/2026","07/12/2026"],["08/12/2026","14/12/2026"],["15/12/2026","21/12/2026"],["22/12/2026","31/12/2026"]] as const;
+        const chunks = weeks.flatMap(([from,to]) => [
+          { side: "payable", from, to, label: `pagos ${from} a ${to}` },
+          { side: "receivable", from, to, label: `recebidos ${from} a ${to}` },
+        ]);
         let paid = 0;
         let received = 0;
         for (const [index, chunk] of chunks.entries()) {
