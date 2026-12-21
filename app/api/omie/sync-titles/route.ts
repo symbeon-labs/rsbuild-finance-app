@@ -24,7 +24,7 @@ import {
   fetchOpenOmieTitles,
   fetchSettledOmieTitles,
   fetchOmieMovements,
-  fetchOmieProducts,
+  fetchOmieProductsPage,
   preserveLocalTitleState,
   type OmieTitleSide,
   type OmieTitleSyncWindow,
@@ -269,17 +269,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, mode: "movements", count: movements.length, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (body?.mode === "products") {
-      const products = await fetchOmieProducts(credentials);
-      const { data: snapshot, error: snapError } = await admin.from("erp_snapshots")
-        .insert({ organization_id: organizationId, source_label: "Omie produtos", record_count: products.length, created_by: guard.ctx.userId })
-        .select("id").single();
-      if (snapError || !snapshot) throw new Error(`sync_products_snapshot_${snapError?.code ?? "unknown"}`);
-      for (let i = 0; i < products.length; i += 500) {
-        const { error } = await admin.from("erp_products").insert(products.slice(i, i + 500).map((m) => ({ organization_id: organizationId, snapshot_id: snapshot.id, ...m })));
+      // Catálogo em blocos página a página (como o histórico): loop
+      // sequencial de até 50 páginas estourava o teto da rota (504).
+      const page = Math.max(1, Math.floor(Number(body?.page ?? 1)) || 1);
+      const result = await fetchOmieProductsPage(credentials, page);
+      let snapshotId = typeof body?.snapshotId === "string" ? body.snapshotId : null;
+      if (!snapshotId) {
+        const { data: snapshot, error: snapError } = await admin.from("erp_snapshots")
+          .insert({ organization_id: organizationId, source_label: "Omie produtos", record_count: result.totalRecords, created_by: guard.ctx.userId })
+          .select("id").single();
+        if (snapError || !snapshot) throw new Error(`sync_products_snapshot_${snapError?.code ?? "unknown"}`);
+        snapshotId = snapshot.id;
+      }
+      if (result.rows.length) {
+        const { error } = await admin.from("erp_products").insert(result.rows.map((m) => ({ organization_id: organizationId, snapshot_id: snapshotId, ...m })));
         if (error) throw new Error(`sync_products_insert_${error.code}`);
       }
-      await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_products_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { count: products.length } });
-      return NextResponse.json({ ok: true, mode: "products", count: products.length, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
+      const done = page >= result.totalPages || result.rows.length === 0;
+      if (done) {
+        await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_products_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { count: result.totalRecords, pages: result.totalPages, snapshotId } });
+      }
+      return NextResponse.json({ ok: true, mode: "products", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     const requestedFull = body?.mode === "full";
     const window: OmieTitleSyncWindow | null = !requestedFull && lastSync &&

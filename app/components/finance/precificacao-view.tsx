@@ -36,10 +36,17 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
     if (!organizationId) return;
     setSyncing(true); setSyncMessage(null);
     try {
-      const response = await fetch("/api/omie/sync-titles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, mode: "products" }) });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.detail || `Não foi possível sincronizar os produtos (HTTP ${response.status}).`);
-      setSyncMessage(`Produtos do Omie sincronizados para o registro local: ${data.count} produto(s), somente leitura.`);
+      let page = 1; let snapshotId: string | null = null; let total = 0; let synced = 0;
+      for (;;) {
+        const response: Response = await fetch("/api/omie/sync-titles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, mode: "products", page, snapshotId }) });
+        const data: { detail?: string; error?: string; snapshotId: string; totalRecords: number; count: number; page: number; totalPages: number; done: boolean } | null = await response.json().catch(() => null);
+        if (!response.ok || !data) throw new Error(data?.detail || data?.error || `Não foi possível sincronizar os produtos (HTTP ${response.status}, página ${page}).`);
+        snapshotId = data.snapshotId; total = data.totalRecords; synced += data.count;
+        setSyncMessage(`Sincronizando produtos do Omie: página ${data.page} de ${data.totalPages} · ${synced} de ${total} produto(s)…`);
+        if (data.done) break;
+        page = data.page + 1;
+      }
+      setSyncMessage(`Produtos do Omie sincronizados para o registro local: ${synced} produto(s), somente leitura.`);
     } catch (error) { setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os produtos."); }
     finally { setSyncing(false); }
   }

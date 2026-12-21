@@ -665,34 +665,44 @@ export type OmieProductRow = {
   omie_code: string; description: string; unit_price_minor: number;
   unit: string | null; ncm: string | null; ean: string | null;
 };
-/** Produtos Omie somente leitura: base da Precificação, sem escrever no Omie. */
+/** Produtos Omie somente leitura: base da Precificação, sem escrever no Omie.
+ * Uma página por chamada: catálogo grande em loop sequencial estoura o teto
+ * da rota (504); o cliente pede página a página com progresso. */
+export async function fetchOmieProductsPage(
+  credentials: OmieEnvCredentials,
+  page: number,
+  deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<{ rows: OmieProductRow[]; page: number; totalPages: number; totalRecords: number }> {
+  const payload = await executeOmieCall<Record<string, unknown>>({
+    credentials, path: OMIE_READ_ENDPOINTS.products.path, call: OMIE_READ_ENDPOINTS.products.call,
+    param: [{ pagina: page, registros_por_pagina: 100, apenas_importado_api: "N", filtrar_apenas_omiepdv: "N" }],
+    fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+  });
+  const list = (payload.produto_servico_cadastro ?? []) as Array<Record<string, unknown>>;
+  const rows: OmieProductRow[] = [];
+  if (Array.isArray(list)) for (const item of list) {
+    const code = String(item.codigo ?? item.codigo_produto ?? "");
+    if (!code) continue;
+    rows.push({
+      omie_code: code,
+      description: String(item.descricao ?? "Produto Omie"),
+      unit_price_minor: Math.round(Math.abs(Number(item.valor_unitario ?? 0)) * 100),
+      unit: item.unidade ? String(item.unidade) : null,
+      ncm: item.ncm ? String(item.ncm) : null,
+      ean: item.ean ? String(item.ean) : null,
+    });
+  }
+  return { rows, page, totalPages: Math.max(1, Number(payload.total_de_paginas ?? page)), totalRecords: Number(payload.total_de_registros ?? rows.length) };
+}
 export async function fetchOmieProducts(
   credentials: OmieEnvCredentials,
   deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
 ): Promise<OmieProductRow[]> {
   const rows: OmieProductRow[] = [];
   for (let page = 1; page <= 50; page++) {
-    const payload = await executeOmieCall<Record<string, unknown>>({
-      credentials, path: OMIE_READ_ENDPOINTS.products.path, call: OMIE_READ_ENDPOINTS.products.call,
-      param: [{ pagina: page, registros_por_pagina: 100, apenas_importado_api: "N", filtrar_apenas_omiepdv: "N" }],
-      fetchImpl: deps.fetchImpl, sleep: deps.sleep,
-    });
-    const list = (payload.produto_servico_cadastro ?? []) as Array<Record<string, unknown>>;
-    if (!Array.isArray(list) || !list.length) break;
-    for (const item of list) {
-      const code = String(item.codigo ?? item.codigo_produto ?? "");
-      if (!code) continue;
-      rows.push({
-        omie_code: code,
-        description: String(item.descricao ?? "Produto Omie"),
-        unit_price_minor: Math.round(Math.abs(Number(item.valor_unitario ?? 0)) * 100),
-        unit: item.unidade ? String(item.unidade) : null,
-        ncm: item.ncm ? String(item.ncm) : null,
-        ean: item.ean ? String(item.ean) : null,
-      });
-    }
-    const totalPages = Number(payload.total_de_paginas ?? page);
-    if (page >= totalPages) break;
+    const result = await fetchOmieProductsPage(credentials, page, deps);
+    rows.push(...result.rows);
+    if (!result.rows.length || page >= result.totalPages) break;
   }
   return rows;
 }
