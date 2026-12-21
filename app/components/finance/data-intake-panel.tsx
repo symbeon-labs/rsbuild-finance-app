@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DataIntakeDocumentType, FinancialDocumentRole } from "@/lib/data-intake-validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { guardStatementImport } from "@/lib/import-guard";
+import { decodeImportText } from "@/lib/finance";
 
 type DocumentItem = {
   id: string;
@@ -141,6 +143,16 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
 
   async function upload(file?: File) {
     if (!file) return;
+    if (/\.(ofx|csv)$/i.test(file.name)) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const sha = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+      const guard = guardStatementImport({ fileName: file.name, text: decodeImportText(bytes), folderBank: openBank || "Outros documentos", folderMonth: folder, fileSha256: sha, existingSha256: documents.map(d => d.file_sha256) });
+      if (!guard.ok) { setError(guard.errors.join(" ")); if (inputRef.current) inputRef.current.value = ""; return; }
+      const p = guard.preview;
+      const ok = window.confirm(`Confirmar importação?\nBanco: ${p.bankName}${p.accountId ? ` · conta ${p.accountId}` : ""}\nPeríodo: ${p.periodStart} a ${p.periodEnd}\nMovimentos: ${p.count}\nEntradas: R$ ${p.totalIn.toFixed(2)} · Saídas: R$ ${p.totalOut.toFixed(2)} · Líquido: R$ ${p.net.toFixed(2)}`);
+      if (!ok) { if (inputRef.current) inputRef.current.value = ""; return; }
+    }
     setUploading(true);
     setError("");
     setNotice("");
@@ -219,7 +231,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
   }
 
   return (
-    <section id="central-documentos" className="panel" style={{ marginTop: 18, padding: 18, display: "grid", gap: 14 }}>
+    <section className="panel" style={{ marginTop: 18, padding: 18, display: "grid", gap: 14 }}>
       <div className="panel-heading">
         <div>
           <span className="dre-section-kicker">RECEBIMENTO E ARQUIVO DE DOCUMENTOS</span>
@@ -269,8 +281,8 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
                 <button type="button" className={m === folder ? "primary-button" : "secondary-button"} onClick={() => setFolder(m)}>
                   📁 {folderNames[m] ?? new Date(`${m}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
                 </button>
-                <button type="button" className="secondary-button" title="Renomear pasta" aria-label="Renomear pasta" onClick={() => renameFolder(m, folderNames[m] ?? m)}>✏️</button>
-                <button type="button" className="secondary-button" title="Apagar pasta do mês" aria-label="Apagar pasta do mês" onClick={() => deleteMonthFolder(m)}>🗑️</button>
+                <button type="button" className="secondary-button" title="Renomear pasta" onClick={() => renameFolder(m, folderNames[m] ?? m)}>✏️</button>
+                <button type="button" className="secondary-button" title="Apagar pasta do mês" onClick={() => deleteMonthFolder(m)}>🗑️</button>
               </span>
             ))}
             {canWrite && (
