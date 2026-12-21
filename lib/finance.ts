@@ -16,6 +16,7 @@ export type FinancialRecord = {
   bankCode?: string;
   bankName?: string;
   accountId?: string;
+  accountLabel?: string;
   branchId?: string;
   accountType?: string;
   // Correspondência

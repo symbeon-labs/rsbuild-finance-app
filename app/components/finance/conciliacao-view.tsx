@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
 import { formatDatePtBr } from "@/lib/date-format";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
@@ -38,6 +38,18 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
     onAssistantMatchContextChange
   } = props;
   const ctx = useConciliacao(props);
+  const [dismissedTransfers, setDismissedTransfers] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("rsbuild-dismissed-transfers") ?? "[]"); } catch { return []; } });
+  const [transferFeedback, setTransferFeedback] = useState("");
+  const decideTransfer = async (transfer: any, decision: "confirm" | "reject") => {
+    const label = decision === "confirm" ? "Confirmar como transferência interna? Os dois movimentos saem da fila de conciliação." : "Rejeitar este par? Ele volta para a fila normal de conciliação.";
+    if (!window.confirm(label)) return;
+    const res = await fetch(`/api/reconciliation/internal-transfers?organizationId=${encodeURIComponent(props.organizationId ?? "")}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ outgoingId: transfer.outgoing.id, incomingId: transfer.incoming.id, decision }) });
+    if (!res.ok) { setTransferFeedback("Não foi possível registrar a decisão. Tente de novo."); return; }
+    const next = [...dismissedTransfers, transfer.id]; setDismissedTransfers(next);
+    localStorage.setItem("rsbuild-dismissed-transfers", JSON.stringify(next));
+    if (decision === "confirm") onRecordsUpdated(bankRecords.map(r => [transfer.outgoing.id, transfer.incoming.id].includes(r.id) ? { ...r, status: "ignorado" as any, category: "Transferência interna" } : r));
+    setTransferFeedback(decision === "confirm" ? "Transferência interna confirmada e registrada." : "Par rejeitado e registrado.");
+  };
   useEffect(() => {
     const movement = ctx.selectedBankRecord;
     const candidate = movement ? ctx.titleCandidatesByBankId.get(movement.id)?.[0] : undefined;
@@ -475,9 +487,10 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
             </div>
           ) : (
             <div style={{ display: "grid", gap: "12px", marginTop: "18px" }}>
-              {internalTransfers.map((transfer) => {
-                const outgoingAccount = [transfer.outgoing.bankName || transfer.outgoing.bankCode || "Banco não identificado", transfer.outgoing.accountId || "Conta não identificada"].join(" · ");
-                const incomingAccount = [transfer.incoming.bankName || transfer.incoming.bankCode || "Banco não identificado", transfer.incoming.accountId || "Conta não identificada"].join(" · ");
+              {internalTransfers.filter(t => !dismissedTransfers.includes(t.id)).map((transfer) => {
+                const readable = (r: any) => r.accountLabel || [r.bankName || r.bankCode || "Banco não identificado", r.branchId ? `ag. ${r.branchId}` : null].filter(Boolean).join(" · ");
+                const outgoingAccount = readable(transfer.outgoing);
+                const incomingAccount = readable(transfer.incoming);
                 return (
                   <article key={transfer.id} style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "14px", background: "var(--surface)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", marginBottom: "12px" }}>
@@ -507,6 +520,10 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
                     <ul style={{ margin: "10px 0 0", paddingLeft: "18px", fontSize: "12px", color: "var(--muted)" }}>
                       {transfer.reasons.map((reason) => <li key={reason}>{reason}</li>)}
                     </ul>
+                    <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+                      <button type="button" className="primary-button" onClick={() => decideTransfer(transfer, "confirm")}>✓ É transferência interna</button>
+                      <button type="button" className="secondary-button" onClick={() => decideTransfer(transfer, "reject")}>Não é — manter na fila</button>
+                    </div>
                   </article>
                 );
               })}
@@ -514,8 +531,8 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           )}
 
           <div className="inline-note" style={{ marginTop: "16px" }}>
-            Nesta etapa, o sistema apenas apresenta candidatos. Aprovar ou rejeitar exige uma operação auditável no servidor;
-            por isso, nenhuma movimentação é reclassificada automaticamente nesta tela.
+            Confirme só se o dinheiro saiu de uma conta sua e entrou em outra conta sua. Confirmado, o par sai da fila e fica registrado na auditoria.
+            {transferFeedback && <strong style={{ display: "block", marginTop: 6 }}>{transferFeedback}</strong>}
           </div>
         </section>
       )}
