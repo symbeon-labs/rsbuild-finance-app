@@ -432,7 +432,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     const matchedPercentage = totalBankCount > 0 ? Math.round((matchedCount / totalBankCount) * 100) : 0;
     const matchedAmount = matched.reduce((acc, item) => acc + item.bankRecord.amount, 0);
     const unmatchedBankAmount = unmatchedBank.reduce((acc, item) => acc + item.amount, 0);
-    const suggestedCount = suggestionsByBankId.size;
+    const suggestedCount = Math.max(suggestionsByBankId.size, titleCandidatesByBankId.size);
     const titlesCount = titles.length;
     const titlesReadyCount = matchStats?.ready.length ?? 0;
     const titlesReadyAmount = matchStats?.totalReadyAmount ?? 0;
