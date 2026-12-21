@@ -24,6 +24,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
+  const PAGE_SIZE = 100;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [searchQuery, directionFilter, sortBy, selectedBankAccountFilter]);
   const selectedRecordRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll para o extrato selecionado
@@ -143,7 +146,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
             Nenhum registro corresponde aos filtros.
           </div>
         ) : (
-          filteredUnmatchedBank.map((record) => {
+          filteredUnmatchedBank.slice(0, visibleCount).map((record) => {
             const candidates = suggestionsByBankId.get(record.id) ?? [];
             const titleCandidates = titleCandidatesByBankId?.get(record.id) ?? [];
             const hasMatch = candidates.length > 0 || titleCandidates.length > 0;
@@ -354,6 +357,14 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
           })
         )}
       </div>
+
+      {filteredUnmatchedBank.length > visibleCount && (
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
+          <button type="button" className="secondary-button" onClick={() => setVisibleCount(c => c + PAGE_SIZE)}>
+            Mostrar mais · {visibleCount} de {filteredUnmatchedBank.length}
+          </button>
+        </div>
+      )}
 
       {/* Dock de Ação */}
       {selectedBankRecord && selectedOmieRecord && (() => {
