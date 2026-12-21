@@ -100,7 +100,13 @@ export function buildTitleCandidates(
     ourNumber: normalizeIdentity(title.ourNumber ?? "").replace(/\s+/g, ""),
     identityTokens: normalizeIdentity(title.customerName).split(/\s+/)
       .filter((token) => token.length >= 4 && !ignored.has(token)),
-    dueMs: Date.parse(`${title.dueDate}T00:00:00Z`),
+    // CPF/CNPJ é a identidade forte do extrato (PIX/boleto trazem o documento);
+    // razão social × nome fantasia diverge demais para ser a única via.
+    counterpartyDocDigits: (title.customerDoc ?? "").replace(/\D/g, ""),
+    // Título liquidado confere contra a data da baixa, não do vencimento:
+    // prazo de 30-60 dias jogava o movimento para fora da janela.
+    dueMs: Date.parse(`${title.status === "baixado" && title.settlementDate ? title.settlementDate : title.dueDate}T00:00:00Z`),
+    settledByDate: title.status === "baixado" && Boolean(title.settlementDate),
     titleAmount: titleComparisonAmount(title),
   }));
 
@@ -117,6 +123,7 @@ export function buildTitleCandidates(
     const description = normalizeIdentity(bankRecord.description);
     const descriptionCompact = description.replace(/\s+/g, "");
     const descriptionTokens = new Set(description.split(/\s+/));
+    const descriptionDigits = bankRecord.description.replace(/\D/g, "");
     const movementDate = Date.parse(`${bankRecord.date}T00:00:00Z`);
     const bankAbs = Math.abs(bankRecord.amount);
     const candidates: TitleCandidate[] = [];
@@ -134,16 +141,20 @@ export function buildTitleCandidates(
       const ourNumberMatch = prep.ourNumber.length >= 4 && descriptionCompact.includes(prep.ourNumber);
       const matchedTokens = prep.identityTokens.filter((token) => descriptionTokens.has(token));
       const counterpartyMatch = matchedTokens.length >= 2 || matchedTokens.some((token) => token.length >= 8);
-      if (!documentMatch && !ourNumberMatch && !counterpartyMatch) continue;
-      const evidenceKind = documentMatch ? "Documento" : ourNumberMatch ? "Nosso número" : "Contraparte";
+      const docMatch = prep.counterpartyDocDigits.length >= 11 && descriptionDigits.includes(prep.counterpartyDocDigits);
+      if (!documentMatch && !ourNumberMatch && !counterpartyMatch && !docMatch) continue;
+      const evidenceKind = docMatch ? "CPF/CNPJ" : documentMatch ? "Documento" : ourNumberMatch ? "Nosso número" : "Contraparte";
+      const dateEvidence = prep.settledByDate
+        ? `Baixa até ${config.windowDays} dias`
+        : `Vencimento até ${config.windowDays} dias`;
       if (diff < 0.01) {
         candidates.push({ title, confidence: "exato", amountDifference: 0,
           notes: ["Valor idêntico ao saldo do título"],
-          evidence: [evidenceKind, "Direção compatível", `Vencimento até ${config.windowDays} dias`, "Valor exato"] });
+          evidence: [evidenceKind, "Direção compatível", dateEvidence, "Valor exato"] });
       } else {
         candidates.push({ title, confidence: "aproximado", amountDifference: bankAbs - prep.titleAmount,
           notes: [`Diferença de valor: ${(bankAbs - prep.titleAmount).toFixed(2)}`],
-          evidence: [evidenceKind, "Direção compatível", `Vencimento até ${config.windowDays} dias`, "Valor aproximado"] });
+          evidence: [evidenceKind, "Direção compatível", dateEvidence, "Valor aproximado"] });
       }
     }
     if (!candidates.length) continue;
