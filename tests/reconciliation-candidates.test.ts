@@ -52,3 +52,11 @@ test("config inválida cai no default seguro", () => {
   // Fluxo não quebra com config lixo:
   assert.equal(suggestionSummary([record()] as any, [title()] as any, [], [], "lixo" as any).readyCount, 1);
 });
+
+test("título liquidado saldo zero casa exato pelo valor pago/original", () => {
+  const settled = [title({ status: "baixado", balance: 0, paidAmount: 100 })];
+  const map = buildTitleCandidates([record()] as any, settled as any);
+  assert.equal(map.size, 1);
+  assert.equal(map.get("r1")?.[0].confidence, "exato");
+  assert.equal(map.get("r1")?.[0].amountDifference, 0);
+});

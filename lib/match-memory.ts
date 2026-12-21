@@ -1,6 +1,12 @@
-export function matchMemory(record:{amount:number;date:string;direction?:string}, title:{amount?:number;balance?:number;dueDate:string;customerName?:string;documentNumber?:string}): string {
+export type TitleAmountLike = {amount?:number;balance?:number;paidAmount?:number;status?:string};
+/** Valor de comparação: título liquidado tem saldo 0 — compara pelo pago/original, nunca por 0. */
+export function titleComparisonAmount(title: TitleAmountLike): number {
+  if (title.status === "baixado") return (title.paidAmount && title.paidAmount > 0) ? title.paidAmount : (title.amount ?? 0);
+  return title.balance ?? title.amount ?? 0;
+}
+export function matchMemory(record:{amount:number;date:string;direction?:string}, title:TitleAmountLike & {dueDate:string;customerName?:string;documentNumber?:string}): string {
   const days = Math.abs(Math.round((new Date(record.date).getTime()-new Date(title.dueDate).getTime())/86400000));
-  const titleAmount = title.balance ?? title.amount ?? 0;
+  const titleAmount = titleComparisonAmount(title);
   const exact = Math.abs(Math.abs(record.amount) - Math.abs(titleAmount)) < 0.005;
   const diff = Math.abs(Math.abs(record.amount) - Math.abs(titleAmount));
   const parts = [exact ? "valor exato" : `valor divergente (diferença de R$ ${diff.toFixed(2).replace(".", ",")}) — parcial/aproximado, requer conferência`, record.direction ? `direção ${record.direction}` : "mesma direção", `janela de ${days} dia(s)`];
