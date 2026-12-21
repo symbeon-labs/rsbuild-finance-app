@@ -28,7 +28,7 @@ import {
   type ReconciliationDecisionHistoryItem
 } from "./shared";
 import type { ReconciliationMatch, ReceivableTitle } from "@/lib/reconciliation";
-import { isExactMatch, matchMemory, titleComparisonAmount } from "@/lib/match-memory";
+import { buildExactConferenceDecision, classifyMatchSituation } from "@/lib/reconciliation-journey";
 
 const EMPTY_BANK_IDS: string[] = [];
 
@@ -404,9 +404,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (amountMinFilter && Number.isFinite(amountMin) && amountAbs < amountMin) return false;
       if (amountMaxFilter && Number.isFinite(amountMax) && amountAbs > amountMax) return false;
       if (situationFilter !== "all") {
-        const cands = titleCandidatesByBankId.get(record.id) ?? [];
-        const hasExact = cands.some((c) => isExactMatch(record.amount, titleComparisonAmount(c.title)));
-        const situation = cands.length === 0 ? "none" : hasExact ? "exact" : "partial";
+        const situation = classifyMatchSituation(record, titleCandidatesByBankId.get(record.id));
         if (situation !== situationFilter) return false;
       }
       if (searchQuery.trim()) {
@@ -571,14 +569,10 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const handleConfirmExactConference = async (recordId: string, title: ReceivableTitle) => {
     const bankRecord = unmatchedBank.find((r) => r.id === recordId);
     if (!bankRecord) throw new Error("Movimento não encontrado na mesa.");
-    if (title.status !== "baixado") throw new Error("Conferência exata só para título já liquidado no Omie.");
-    if (!isExactMatch(bankRecord.amount, titleComparisonAmount(title))) {
-      throw new Error("Valor divergente: conferência exata bloqueada; revise como parcial.");
-    }
-    const justification = `${matchMemory(bankRecord, title)} · Título já liquidado no Omie; conferência confirmada sem nova baixa.`;
+    const decision = buildExactConferenceDecision(bankRecord, title);
     await onReconciliationDecision?.(
-      bankRecord.id, "manual_match", title.customerName, justification,
-      title.id, title.category === "payable" ? "payable_title" : "receivable_title"
+      decision.recordId, decision.decisionType, decision.counterpartLabel,
+      decision.justification, decision.evidenceId, decision.evidenceType
     );
     await loadDecisionHistory();
     setBatchSelectionFeedback("Conferência exata registrada: movimento conciliado contra título já liquidado no Omie, sem nova baixa.");
