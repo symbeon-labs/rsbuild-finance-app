@@ -253,7 +253,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               />
             </>
           )}
-          {section === "precificacao" && <PrecificacaoView />}
+          {section === "precificacao" && <PrecificacaoView organizationId={organizationId} />}
           {section === "ciclo-mensal" && (
             <CicloMensalView
               organizationId={organizationId}

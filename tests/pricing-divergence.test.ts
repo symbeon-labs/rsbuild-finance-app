@@ -5,3 +5,14 @@ test("sem custo não inventa divergência", () => assert.equal(pricingSignal(100
 test("abaixo do custo sinaliza", () => assert.equal(pricingSignal(900, 1000), "abaixo_do_custo"));
 test("margem baixa sinaliza", () => assert.equal(pricingSignal(1100, 1000, 20), "margem_baixa"));
 test("margem ok", () => assert.equal(pricingSignal(2000, 1000, 20), "ok"));
+import { fetchOmieProducts } from "../lib/omie/title-sync";
+test("produtos Omie mapeia código, descrição e preço em centavos", async () => {
+  const rows = await fetchOmieProducts({ appKey: "k", appSecret: "s" } as never, {
+    fetchImpl: (async () => new Response(JSON.stringify({
+      total_de_paginas: 1,
+      produto_servico_cadastro: [{ codigo: "P1", descricao: "Açaí 10L", valor_unitario: 123.45, unidade: "UN", ncm: "2106", ean: "789" }, { descricao: "sem código" }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } })) as never,
+    sleep: async () => {},
+  });
+  assert.deepEqual(rows, [{ omie_code: "P1", description: "Açaí 10L", unit_price_minor: 12345, unit: "UN", ncm: "2106", ean: "789" }]);
+});
