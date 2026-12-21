@@ -9427,3 +9427,23 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-grid, .holding-project-grid { grid-template-columns: 1fr; }
 }
+
+/* Sidebar moderna: sem texto cortado, toque >=44px */
+.sidebar .nav-item, .sidebar .module-tab, .sidebar .signout-btn { min-height: 44px; }
+.sidebar-toggle { width: 44px; height: 44px; }
+@media (min-width: 761px) {
+  .sidebar-collapsed .sidebar-inst-link,
+  .sidebar-collapsed .sidebar-user-row > div:last-child,
+  .sidebar-collapsed .sidebar-bottom { display: none; }
+  .sidebar-collapsed:hover .sidebar-inst-link,
+  .sidebar-collapsed:focus-within .sidebar-inst-link { display: flex; }
+  .sidebar-collapsed:hover .sidebar-bottom,
+  .sidebar-collapsed:focus-within .sidebar-bottom { display: block; }
+  .sidebar-collapsed:hover .sidebar-user-row > div:last-child,
+  .sidebar-collapsed:focus-within .sidebar-user-row > div:last-child { display: block; }
+  .sidebar { overflow-x: hidden; }
+  .sidebar-collapsed:hover, .sidebar-collapsed:focus-within { overflow-x: visible; }
+}
+@media (max-width: 760px) {
+  .sidebar .nav-item, .sidebar .module-tab { min-height: 44px; }
+}
