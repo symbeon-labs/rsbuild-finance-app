@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FinancialRecord } from "@/lib/finance";
-import { batchSelectionIds } from "@/lib/batch-reconciliation-selection";
+import { BATCH_TABLE_PAGE_SIZE, batchSelectionIds, planBatchOpen, visibleBatchRows } from "@/lib/batch-reconciliation-selection";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
 import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
@@ -27,6 +27,10 @@ export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation
   const [direction, setDirection] = useState("todos");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [visibleLimit, setVisibleLimit] = useState(BATCH_TABLE_PAGE_SIZE);
+  const [opening, setOpening] = useState(false);
+  const [openFeedback, setOpenFeedback] = useState("");
+  useEffect(() => { setVisibleLimit(BATCH_TABLE_PAGE_SIZE); }, [status, direction, query]);
 
   const filtered = useMemo(() => records.filter((record) =>
     (status === "todos" || record.status === status) &&
@@ -42,13 +46,23 @@ export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation
   }, [selectionRecords, selected]);
   const incoming = chosen.filter((record) => record.direction === "entrada").reduce((sum, record) => sum + record.amount, 0);
   const outgoing = chosen.filter((record) => record.direction === "saída").reduce((sum, record) => sum + record.amount, 0);
-  const all = filtered.length > 0 && filtered.every((record) => selected.includes(record.id));
-  const visibleSelectedCount = filtered.filter((record) => selected.includes(record.id)).length;
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const visibleRows = visibleBatchRows(filtered, visibleLimit);
+  const all = filtered.length > 0 && filtered.every((record) => selectedSet.has(record.id));
+  const visibleSelectedCount = filtered.filter((record) => selectedSet.has(record.id)).length;
   const hasFilters = Boolean(query.trim() || status !== "pendente" || direction !== "todos");
   const clearFilters = () => { setQuery(""); setStatus("pendente"); setDirection("todos"); };
   const openReconciliation = () => {
-    const ids = batchSelectionIds(selected, selectionRecords.map((record) => record.id));
-    if (ids.length && canOpenReconciliation) onOpenReconciliation(ids);
+    const plan = planBatchOpen({
+      selectedIds: selected,
+      ledgerIds: selectionRecords.map((record) => record.id),
+      canOpenReconciliation
+    });
+    setOpenFeedback(plan.feedback);
+    if (plan.status !== "open") return;
+    setOpening(true);
+    onOpenReconciliation(plan.ids);
+    window.setTimeout(() => setOpening(false), 1200);
   };
   const toggleAll = () => setSelected((current) => all
     ? current.filter((id) => !filtered.some((record) => record.id === id))
@@ -91,10 +105,15 @@ export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation
           </div>
         </div>
         <button type="button" className="primary-button" onClick={openReconciliation}
-          disabled={!chosen.length || !canOpenReconciliation}>
-          Abrir conciliação {chosen.length > 0 ? `(${chosen.length})` : ""}
+          disabled={!chosen.length || opening} aria-describedby="lote-abrir-feedback" style={{ minHeight: 44 }}>
+          {opening ? "Abrindo conciliação…" : `Abrir conciliação ${chosen.length > 0 ? `(${chosen.length})` : ""}`}
         </button>
       </section>
+      {(openFeedback || !canOpenReconciliation) && (
+        <p id="lote-abrir-feedback" role="status" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55 }}>
+          {openFeedback || "O módulo de conciliação não está liberado neste workspace. Peça a liberação para abrir a mesa."}
+        </p>
+      )}
 
       <section className="panel bulk-composition-panel">
         <div className="panel-heading">
@@ -134,10 +153,10 @@ export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation
           <table className="data-table">
             <thead><tr><th></th><th>Data</th><th>Movimentação</th><th>Origem</th><th>Direção</th><th className="align-right">Valor</th><th>Status</th></tr></thead>
             <tbody>
-              {filtered.map((record) => (
+              {visibleRows.map((record) => (
                 <tr key={record.id} className={`bulk-row bulk-row--${record.direction === "entrada" ? "incoming" : "outgoing"}`}>
                   <td className="bulk-check-cell"><input type="checkbox" aria-label={`Selecionar ${record.description}`}
-                    checked={selected.includes(record.id)}
+                    checked={selectedSet.has(record.id)}
                     onChange={(event) => setSelected((current) => event.target.checked
                       ? Array.from(new Set([...current, record.id])) : current.filter((id) => id !== record.id))} /></td>
                   <td className="bulk-date-cell">{record.date}</td>
@@ -171,6 +190,16 @@ export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation
         </div>
       </section>
 
+      {filtered.length > visibleRows.length && (
+        <div className="bulk-selection-bar">
+          <span>Mostrando {visibleRows.length} de {filtered.length} movimentações</span>
+          <button type="button" className="secondary-button" style={{ minHeight: 44 }}
+            onClick={() => setVisibleLimit((current) => current + BATCH_TABLE_PAGE_SIZE)}>
+            Mostrar mais
+          </button>
+        </div>
+      )}
+
       <section className="panel" style={{ padding: 18, display: "grid", gap: 14 }}>
         <div><h2>Prévia e governança</h2><p>O encaminhamento abre a conciliação; não altera o status financeiro nem liquida títulos.</p></div>
         <div className="stats-grid">
@@ -180,8 +209,8 @@ export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation
         </div>
         <div className="bulk-selection-bar">
           <small>Revise as movimentações selecionadas. A aprovação de decisões exige as permissões e evidências previstas no fluxo.</small>
-          <button type="button" className="primary-button" onClick={openReconciliation} disabled={!chosen.length || !canOpenReconciliation}>
-            Abrir conciliação ({chosen.length})
+          <button type="button" className="primary-button" onClick={openReconciliation} disabled={!chosen.length || opening} style={{ minHeight: 44 }}>
+            {opening ? "Abrindo conciliação…" : `Abrir conciliação (${chosen.length})`}
           </button>
         </div>
       </section>
