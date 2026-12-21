@@ -92,6 +92,16 @@ export function buildTitleCandidates(
     matchesByBankId.set(m.statementRecord.id, list);
   }
   const ignored = new Set(config.ignoredIdentityTokens);
+  // Pré-cálculo: normalizar 6k títulos uma vez, não 4k×6k vezes.
+  const prepared = eligible.map((title) => ({
+    title,
+    document: normalizeIdentity(title.documentNumber).replace(/\s+/g, ""),
+    ourNumber: normalizeIdentity(title.ourNumber ?? "").replace(/\s+/g, ""),
+    identityTokens: normalizeIdentity(title.customerName).split(/\s+/)
+      .filter((token) => token.length >= 4 && !ignored.has(token)),
+    dueMs: Date.parse(`${title.dueDate}T00:00:00Z`),
+    titleAmount: title.balance ?? title.amount,
+  }));
 
   for (const bankRecord of pendingRecords) {
     const exacts = matchesByBankId.get(bankRecord.id)?.filter((m) => m.title.status !== "cancelado");
@@ -107,32 +117,31 @@ export function buildTitleCandidates(
     const descriptionCompact = description.replace(/\s+/g, "");
     const descriptionTokens = new Set(description.split(/\s+/));
     const movementDate = Date.parse(`${bankRecord.date}T00:00:00Z`);
+    const bankAbs = Math.abs(bankRecord.amount);
     const candidates: TitleCandidate[] = [];
 
-    for (const title of eligible) {
+    for (const prep of prepared) {
+      const { title } = prep;
       if (isBankCredit === (title.category === "payable")) continue;
-      const document = normalizeIdentity(title.documentNumber).replace(/\s+/g, "");
-      const ourNumber = normalizeIdentity(title.ourNumber ?? "").replace(/\s+/g, "");
-      const documentMatch = document.length >= 4 && descriptionCompact.includes(document);
-      const ourNumberMatch = ourNumber.length >= 4 && descriptionCompact.includes(ourNumber);
-      const identityTokens = normalizeIdentity(title.customerName).split(/\s+/)
-        .filter((token) => token.length >= 4 && !ignored.has(token));
-      const matchedTokens = identityTokens.filter((token) => descriptionTokens.has(token));
+      // Cortes baratos primeiro: data e valor eliminam quase tudo.
+      const days = Math.abs(movementDate - prep.dueMs) / 86_400_000;
+      if (!Number.isFinite(days) || days > config.windowDays) continue;
+      const diff = Math.abs(bankAbs - prep.titleAmount);
+      const approxLimit = Math.max(config.approxToleranceFloor, prep.titleAmount * config.approxTolerancePercent / 100);
+      if (diff >= 0.01 && diff > approxLimit) continue;
+      const documentMatch = prep.document.length >= 4 && descriptionCompact.includes(prep.document);
+      const ourNumberMatch = prep.ourNumber.length >= 4 && descriptionCompact.includes(prep.ourNumber);
+      const matchedTokens = prep.identityTokens.filter((token) => descriptionTokens.has(token));
       const counterpartyMatch = matchedTokens.length >= 2 || matchedTokens.some((token) => token.length >= 8);
       if (!documentMatch && !ourNumberMatch && !counterpartyMatch) continue;
-      const days = Math.abs(movementDate - Date.parse(`${title.dueDate}T00:00:00Z`)) / 86_400_000;
-      if (!Number.isFinite(days) || days > config.windowDays) continue;
-      const bankAbs = Math.abs(bankRecord.amount);
-      const titleAmount = title.balance ?? title.amount;
-      const diff = Math.abs(bankAbs - titleAmount);
       const evidenceKind = documentMatch ? "Documento" : ourNumberMatch ? "Nosso número" : "Contraparte";
       if (diff < 0.01) {
         candidates.push({ title, confidence: "exato", amountDifference: 0,
           notes: ["Valor idêntico ao saldo do título"],
           evidence: [evidenceKind, "Direção compatível", `Vencimento até ${config.windowDays} dias`, "Valor exato"] });
-      } else if (diff <= Math.max(config.approxToleranceFloor, titleAmount * config.approxTolerancePercent / 100)) {
-        candidates.push({ title, confidence: "aproximado", amountDifference: bankAbs - titleAmount,
-          notes: [`Diferença de valor: ${(bankAbs - titleAmount).toFixed(2)}`],
+      } else {
+        candidates.push({ title, confidence: "aproximado", amountDifference: bankAbs - prep.titleAmount,
+          notes: [`Diferença de valor: ${(bankAbs - prep.titleAmount).toFixed(2)}`],
           evidence: [evidenceKind, "Direção compatível", `Vencimento até ${config.windowDays} dias`, "Valor aproximado"] });
       }
     }
