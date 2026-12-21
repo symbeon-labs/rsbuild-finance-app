@@ -89,7 +89,9 @@ export async function GET(request: Request) {
       identityReviewRequired: (row as { identity_review_required?: unknown }).identity_review_required === true,
       identityReview: row.raw_payload?.transaction_identity?.review ?? undefined, sourceRecordId: row.source_record_id ?? undefined,
       importBatchId: row.import_batch_id ?? undefined,
-      accountId: row.account_id ?? undefined, dataSourceId: row.data_source_id ?? undefined,
+      accountId: row.account_id ?? undefined,
+      accountLabel: [bankName, account?.branch_id ? `ag. ${account.branch_id}` : null, account?.external_reference ? `conta ${account.external_reference}` : account?.name && account.name !== bankName ? account.name : null].filter(Boolean).join(" · ") || undefined,
+      dataSourceId: row.data_source_id ?? undefined,
       createdAt: row.created_at ?? undefined, createdBy: row.created_by ?? undefined
     };
   });
