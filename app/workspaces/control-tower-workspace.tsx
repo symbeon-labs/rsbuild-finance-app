@@ -34,6 +34,7 @@ import { FeedbackModal } from "@/app/components/feedback/feedback-modal";
 import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rewards-badge";
 import { FeedbackAdminPanel } from "@/app/components/feedback/feedback-admin-panel";
 import { PetNotificationsAdmin } from "@/app/components/ai/pet-notifications-admin";
+import { RubiPresence } from "@/app/components/ai/rubi-presence";
 
 type ControlTowerWorkspaceProps = {
   organizationId: string;
@@ -104,6 +105,12 @@ export default function ControlTowerWorkspace({
   }
 
   const [notice, setNotice] = useState("");
+  const clientOrganizations = availableOrganizations.filter((org) => org.slug !== "rsbuild");
+  const qaCount = clientOrganizations.filter((org) => org.slug.endsWith("_qa")).length;
+  const operationalCount = clientOrganizations.length - qaCount;
+  const rubiLine = clientOrganizations.length === 0
+    ? "Estou observando a holding. Nenhuma empresa integrada carregada nesta sessão — governança e auditoria seguem aqui, nada executa sem sua aprovação."
+    : `Estou observando ${clientOrganizations.length} ${clientOrganizations.length === 1 ? "organização integrada" : "organizações integradas"} (${operationalCount} ${operationalCount === 1 ? "operacional" : "operacionais"} · ${qaCount} QA). Propostas só executam com sua aprovação.`;
 
   const currentOrgId = organizationSlug;
   const [companyName, setCompanyName] = useState(organizationName);
@@ -355,6 +362,24 @@ export default function ControlTowerWorkspace({
               {notice}
               <button onClick={() => setNotice("")}>×</button>
             </div>
+          )}
+          {section === "workspace" && !isProjectCollaborator && (
+            <section aria-label="Central de comandos da Rubi" className="card" style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap", padding: "20px 22px", marginBottom: 18 }}>
+              <RubiPresence state="observando" size={104} />
+              <div style={{ display: "grid", gap: 10, flex: "1 1 260px", minWidth: 0 }}>
+                <div>
+                  <div className="eyebrow">RUBI · CENTRAL DE CONTROLE RSBUILD</div>
+                  <p style={{ margin: "6px 0 0", color: "var(--ink)", fontSize: 15, lineHeight: 1.55 }}>{rubiLine}</p>
+                </div>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button type="button" className="primary-button" onClick={() => navigateTo("agentes")} style={{ minHeight: 44 }}>Agentes &amp; IA</button>
+                  <button type="button" className="secondary-button" onClick={() => navigateTo("visao-geral")} style={{ minHeight: 44 }}>Empresas</button>
+                  {isMasterIdentity && (
+                    <button type="button" className="secondary-button" onClick={() => navigateTo("auditoria")} style={{ minHeight: 44 }}>Auditoria</button>
+                  )}
+                </div>
+              </div>
+            </section>
           )}
           {section === "workspace" && (
             <HoldingWorkspaceManagementView
