@@ -190,13 +190,44 @@ export function OmieReadOnlyView({
     setSyncing(true);
     setSyncMessage(null);
     try {
-      const response = await fetch("/api/omie/sync-titles", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizationId, mode }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.detail || "Não foi possível sincronizar os títulos.");
+      const callSync = async (payload: Record<string, unknown>) => {
+        const response = await fetch("/api/omie/sync-titles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ organizationId, ...payload }),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(
+            data?.detail ||
+              (response.status === 504 || response.status === 502
+                ? `A sincronização excedeu o tempo limite do servidor (HTTP ${response.status}). Tente de novo; o que já entrou no registro local é mantido.`
+                : `Não foi possível sincronizar os títulos (HTTP ${response.status}).`)
+          );
+        }
+        return data;
+      };
+      let data: any;
+      if (mode === "history") {
+        // Blocos lado x mês: o período inteiro numa chamada estoura 60s.
+        const chunks = [
+          { side: "payable", from: "01/11/2026", to: "30/11/2026", label: "pagos de novembro" },
+          { side: "receivable", from: "01/11/2026", to: "30/11/2026", label: "recebidos de novembro" },
+          { side: "payable", from: "01/12/2026", to: "31/12/2026", label: "pagos de dezembro" },
+          { side: "receivable", from: "01/12/2026", to: "31/12/2026", label: "recebidos de dezembro" },
+        ];
+        let paid = 0;
+        let received = 0;
+        for (const [index, chunk] of chunks.entries()) {
+          setSyncMessage(`Sincronizando histórico de baixas (${index + 1}/${chunks.length}): ${chunk.label}…`);
+          const part = await callSync({ mode, side: chunk.side, from: chunk.from, to: chunk.to });
+          paid += part.payables?.synced ?? 0;
+          received += part.receivables?.synced ?? 0;
+        }
+        data = { mode, period: { de: "01/11/2026", ate: "31/12/2026" }, payables: { synced: paid }, receivables: { synced: received } };
+      } else {
+        data = await callSync({ mode });
+      }
       const coverage = (side: { coverage?: { counterpartyCodes: number; counterpartyNamesResolved: number; counterpartyDocsResolved: number; partialTitles: number; partialBalancesResolved: number } }) =>
         side.coverage
           ? ` Contraparte ${side.coverage.counterpartyNamesResolved}/${side.coverage.counterpartyCodes}, documento ${side.coverage.counterpartyDocsResolved}/${side.coverage.counterpartyCodes}, parciais com saldo ${side.coverage.partialBalancesResolved}/${side.coverage.partialTitles}.`
