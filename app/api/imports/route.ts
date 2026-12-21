@@ -200,6 +200,21 @@ export async function POST(request: Request) {
   });
   if (uploadError) return NextResponse.json({ error: "artifact_upload_failed" }, { status: 502 });
 
+  // OFX concatenates branch+account (7421996567); registry is canonical
+  // (7421 / 99656-7). Normalize identity for the RPC strict match only;
+  // dedupe identity above keeps the source format.
+  let rpcBankIdentity: typeof sourceIdentity = sourceIdentity;
+  if (requestedAccountId) {
+    const { data: account } = await admin.from("financial_accounts")
+      .select("bank_code, branch_id, external_reference")
+      .eq("id", requestedAccountId).eq("organization_id", organizationId).maybeSingle();
+    const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "").replace(/^0+/, "");
+    const srcAcct = digits(sourceIdentity.accountNumber);
+    const selAcct = digits(account?.external_reference);
+    if (account && srcAcct && selAcct && (srcAcct === selAcct || srcAcct.endsWith(selAcct) || selAcct.endsWith(srcAcct))) {
+      rpcBankIdentity = { ...sourceIdentity, branchId: account.branch_id ?? sourceIdentity.branchId, accountNumber: account.external_reference ?? sourceIdentity.accountNumber };
+    }
+  }
   const { data, error } = await admin.rpc("commit_financial_import_trusted", {
     p_actor_id: user.id,
     p_organization_id: organizationId,
@@ -208,7 +223,7 @@ export async function POST(request: Request) {
     p_file_size_bytes: file.size,
     p_storage_path: storagePath,
     p_records: normalized,
-    p_bank_identity: sourceIdentity,
+    p_bank_identity: rpcBankIdentity,
     p_account_id: requestedAccountId
   });
 
@@ -227,7 +242,8 @@ export async function POST(request: Request) {
     if (error.message?.includes("legacy_ofx_identity_ambiguous")) {
       return NextResponse.json({ error: "legacy_ofx_identity_ambiguous", cleanupPending: Boolean(cleanupError) }, { status: 409 });
     }
-    return NextResponse.json({ error: "import_commit_failed", cleanupPending: Boolean(cleanupError) }, { status: 422 });
+    console.error(JSON.stringify({ event: "rsbuild_import_commit_failed", organizationId, code: error.code, message: error.message }));
+    return NextResponse.json({ error: "import_commit_failed", message: error.message ?? "Falha ao gravar a importação.", cleanupPending: Boolean(cleanupError) }, { status: 422 });
   }
 
   const result = data?.[0] ?? null;
