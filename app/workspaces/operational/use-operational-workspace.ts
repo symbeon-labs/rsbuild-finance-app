@@ -25,6 +25,7 @@ import {
   extractSpreadsheetPreview,
   type SpreadsheetSheetPreview
 } from "@/lib/reconciliation";
+import { reconciliationIndicators } from "@/lib/reconciliation-indicators";
 import { generateSettlementErpCsv } from "@/lib/settlement-export";
 import { processReverseImport, type ReverseImportResult } from "@/lib/reverse-import";
 import {
@@ -495,18 +496,20 @@ export function useOperationalWorkspace({
     return { ready, divergent, pending, totalReadyAmount };
   }, [matches]);
 
+  const indicators = reconciliationIndicators(records, titles, matchStats.ready.length);
   const opsStats = useMemo(() => ({
     movementsCount: filteredRecords.length,
-    pendingReviewCount: filteredRecords.filter((item) => item.status === "pendente").length,
+    pendingReviewCount: indicators.pendingCount,
     periodBalance: totals.balance,
-    titlesOpenCount: titles.filter((t) => t.status !== "baixado" && t.status !== "cancelado").length,
-    readyToSettleCount: matchStats.ready.length,
+    titlesOpenCount: indicators.titlesOpenCount,
+    titlesRegistryCount: indicators.titlesRegistryCount,
+    readyToSettleCount: indicators.readyCount,
     readyToSettleAmount: matchStats.totalReadyAmount,
     attentionCount: matchStats.divergent.length + matchStats.pending.length,
     proofsPendingCount: proofs.filter((p) => p.status === "pendente_entrega").length,
     ordersCount: orders.length,
     totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0)
-  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders]);
+  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, indicators.readyCount]);
 
   async function handleFile(input: ChangeEvent<HTMLInputElement> | File) {
     return withCriticalOperation("Leitura de arquivo bancário", async () => {
