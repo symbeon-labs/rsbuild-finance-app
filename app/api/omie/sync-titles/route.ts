@@ -220,10 +220,16 @@ export async function POST(request: Request) {
         return jsonError(400, "invalid_period", "Período do histórico deve ser dd/mm/aaaa.");
       }
       const enrichment = { counterpartyNames: new Map(), counterpartyDocs: new Map(), categoryNames: new Map(), accountNames: new Map() };
-      const payables = await fetchSettledOmieTitles(credentials, organizationId, "payable", period, enrichment.counterpartyNames, undefined, enrichment);
-      const receivables = await fetchSettledOmieTitles(credentials, organizationId, "receivable", period, enrichment.counterpartyNames, undefined, enrichment);
-      const payableResult = await upsertSide(admin, organizationId, "payable", payables.rows, false);
-      const receivableResult = await upsertSide(admin, organizationId, "receivable", receivables.rows, false);
+      // Histórico completo (milhares de títulos, dezenas de páginas Omie)
+      // estoura o teto de 60s da rota numa chamada só e a plataforma devolve
+      // timeout sem JSON. O cliente pede em blocos lado x mês; sem "side",
+      // mantém o comportamento antigo de sincronizar os dois lados.
+      const side = body?.side === "payable" || body?.side === "receivable" ? body.side : null;
+      const empty = { rows: [], reportedTotal: 0, complete: true };
+      const payables = side === "receivable" ? empty : await fetchSettledOmieTitles(credentials, organizationId, "payable", period, enrichment.counterpartyNames, undefined, enrichment);
+      const receivables = side === "payable" ? empty : await fetchSettledOmieTitles(credentials, organizationId, "receivable", period, enrichment.counterpartyNames, undefined, enrichment);
+      const payableResult = side === "receivable" ? { synced: 0, closed: 0 } : await upsertSide(admin, organizationId, "payable", payables.rows, false);
+      const receivableResult = side === "payable" ? { synced: 0, closed: 0 } : await upsertSide(admin, organizationId, "receivable", receivables.rows, false);
       await recordAuditEvent({
         organizationId,
         actorId: guard.ctx.userId,
@@ -231,7 +237,7 @@ export async function POST(request: Request) {
         eventType: "integration.omie_settled_history_synced",
         entityType: "organization_erp_credentials",
         entityId: `${organizationId}:omie`,
-        metadata: { period, payables: payableResult, receivables: receivableResult },
+        metadata: { period, side, payables: payableResult, receivables: receivableResult },
       });
       return NextResponse.json(
         {
