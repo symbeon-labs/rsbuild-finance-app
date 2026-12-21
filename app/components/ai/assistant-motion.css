@@ -1314,7 +1314,13 @@
   position: relative;
   padding: 26px 22px;
   overflow: hidden;
-  background: #150a10;
+  /* profundidade ember estática: halo central + monólitos ao fundo,
+     pintados uma vez, sem blur nem animação */
+  background:
+    radial-gradient(ellipse 62% 58% at 50% 42%, rgba(225, 29, 72, 0.22), rgba(225, 29, 72, 0) 62%),
+    radial-gradient(ellipse 90% 70% at 50% 115%, rgba(245, 165, 36, 0.10), rgba(245, 165, 36, 0) 55%),
+    repeating-linear-gradient(90deg, rgba(247, 234, 217, 0.025) 0 34px, rgba(0, 0, 0, 0) 34px 86px),
+    linear-gradient(180deg, #1d0b13 0%, #150a10 55%, #10060b 100%);
   color: #f7ead9;
   border-color: rgba(251, 113, 133, 0.25);
 }
@@ -1328,10 +1334,12 @@
 .rubi-orbit-ring {
   position: absolute;
   inset: 50% auto auto 50%;
-  width: 340px;
-  height: 340px;
+  width: 420px;
+  height: 420px;
   transform: translate(-50%, -50%);
-  border: 1px dashed rgba(181, 88, 60, 0.35);
+  border: 1px dashed rgba(251, 113, 133, 0.4);
+  outline: 1px solid rgba(245, 165, 36, 0.14);
+  outline-offset: 14px;
   border-radius: 50%;
   pointer-events: none;
 }
@@ -1346,8 +1354,8 @@
   min-height: 52px;
   padding: 10px 14px;
   border-radius: 14px;
-  border: 1px solid var(--line);
-  background: rgba(247, 234, 217, 0.05);
+  border: 1px solid color-mix(in srgb, var(--gem, #fb7185) 45%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gem, #fb7185) 14%, transparent), rgba(247, 234, 217, 0.04) 60%);
   color: #f7ead9;
   text-align: left;
   cursor: pointer;
@@ -1361,21 +1369,25 @@
 }
 .rubi-orbit-dot {
   flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  transform: rotate(45deg);
+  width: 18px;
+  height: 22px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--gem, #fb7185) 55%, #ffffff), var(--gem, #fb7185) 55%, color-mix(in srgb, var(--gem, #fb7185) 55%, #000000));
+  clip-path: polygon(50% 0, 100% 32%, 78% 100%, 22% 100%, 0 32%);
 }
 .rubi-orbit-col.left .rubi-orbit-module::after,
 .rubi-orbit-col.right .rubi-orbit-module::before {
   content: "";
   position: absolute;
   top: 50%;
-  width: 26px;
-  border-top: 1px solid rgba(251, 113, 133, 0.35);
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gem, #fb7185));
 }
 .rubi-orbit-col.left .rubi-orbit-module::after { left: 100%; }
-.rubi-orbit-col.right .rubi-orbit-module::before { right: 100%; }
+.rubi-orbit-col.right .rubi-orbit-module::before {
+  right: 100%;
+  background: linear-gradient(90deg, var(--gem, #fb7185), transparent);
+}
 .rubi-center {
   display: grid;
   justify-items: center;
@@ -1393,6 +1405,7 @@
   .rubi-orbit-col.left .rubi-orbit-module::after,
   .rubi-orbit-col.right .rubi-orbit-module::before { display: none; }
   .rubi-center { order: -1; margin: 0 auto; }
+  .rubi-presence { width: 168px !important; height: 168px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rubi-presence { animation: none; }

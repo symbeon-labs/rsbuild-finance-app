@@ -29,8 +29,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
 
   const GEM_COLORS = ["#38bdf8", "#e11d48", "#f5a524", "#a78bfa", "#34d399", "#fb7185"];
   const renderModule = (mod: RubiOrbitModule, index: number) => (
-    <button key={mod.label} type="button" className="rubi-orbit-module" onClick={mod.onClick}>
-      <span className="rubi-orbit-dot" aria-hidden="true" style={{ background: GEM_COLORS[index % GEM_COLORS.length] }} />
+    <button key={mod.label} type="button" className="rubi-orbit-module" onClick={mod.onClick} style={{ "--gem": GEM_COLORS[index % GEM_COLORS.length] } as React.CSSProperties}>
+      <span className="rubi-orbit-dot" aria-hidden="true" />
       <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
         <strong style={{ fontSize: 14, lineHeight: 1.3 }}>{mod.label}</strong>
         {mod.hint && <span style={{ color: "rgba(247,234,217,.72)", fontSize: 12.5, lineHeight: 1.45 }}>{mod.hint}</span>}
@@ -44,7 +44,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         <div className="rubi-orbit-ring" aria-hidden="true" />
         <div className="rubi-orbit-col left">{left.map((mod, i) => renderModule(mod, i))}</div>
         <div className="rubi-center">
-          <RubiPresence state={state} size={128} />
+          <RubiPresence state={state} size={196} />
           <div className="eyebrow">{eyebrow}</div>
           <p style={{ margin: 0, color: "#f7ead9", fontSize: 15, lineHeight: 1.55 }}>{line}</p>
           <button type="button" className="primary-button" onClick={onPrimary} style={{ minHeight: 44 }}>
