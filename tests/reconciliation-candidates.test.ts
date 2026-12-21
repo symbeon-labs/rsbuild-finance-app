@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  buildTitleCandidates, resolveTenantReconciliationConfig, suggestionSummary, tenantConfigFromJson,
+  DEFAULT_TENANT_RECONCILIATION_CONFIG,
+} from "../lib/reconciliation-candidates";
+
+const record = (over: any = {}) => ({
+  id: "r1", date: "2026-11-10", description: "PIX MARINHO NORDESTE", amount: 100,
+  direction: "entrada", status: "pendente", ...over,
+});
+const title = (over: any = {}) => ({
+  id: "t1", documentNumber: "12345", customerName: "MARINHO NORDESTE LTDA", amount: 100,
+  dueDate: "2026-11-12", status: "pendente", category: "receivable", ...over,
+});
+
+test("Central e mesa: mesmo motor, mesmos números", () => {
+  const records = [record(), record({ id: "r2", description: "PIX DESCONHECIDO XYZ", amount: 50 })];
+  const titles = [title()];
+  const central = suggestionSummary(records as any, titles as any);
+  const mesa = suggestionSummary(records as any, titles as any);
+  assert.equal(central.suggestedCount, mesa.suggestedCount);
+  assert.equal(central.readyCount, 1);
+  assert.equal(central.suggestedCount, 1);
+});
+
+test("personalização por empresa ajusta a régua sem quebrar", () => {
+  // Janela menor: título vencendo 10 dias depois sai da sugestão.
+  const far = [title({ dueDate: "2026-11-20" })];
+  assert.equal(buildTitleCandidates([record()] as any, far as any).size, 1);
+  assert.equal(buildTitleCandidates([record()] as any, far as any, [], { windowDays: 3 }).size, 0);
+  // Empresa que não confere histórico: baixado fora.
+  const settled = [title({ status: "baixado" })];
+  assert.equal(buildTitleCandidates([record()] as any, settled as any).size, 1);
+  assert.equal(buildTitleCandidates([record()] as any, settled as any, [], { includeSettledTitles: false }).size, 0);
+  // Tolerância zero: aproximado fora, exato fica.
+  const approx = [title({ amount: 103 })];
+  assert.equal(buildTitleCandidates([record()] as any, approx as any).size, 1);
+  assert.equal(buildTitleCandidates([record()] as any, approx as any, [], { approxTolerancePercent: 0, approxToleranceFloor: 0 }).size, 0);
+});
+
+test("config inválida cai no default seguro", () => {
+  for (const bad of [null, undefined, "x", 42, [], { windowDays: "abc" }, { windowDays: NaN }, { candidateLimit: -5 }, { windowDays: 9999 }]) {
+    const config = resolveTenantReconciliationConfig(bad);
+    assert.ok(config.windowDays >= 0 && config.windowDays <= 60);
+    assert.ok(config.candidateLimit >= 1 && config.candidateLimit <= 10);
+    assert.ok(Array.isArray(config.ignoredIdentityTokens));
+  }
+  assert.equal(resolveTenantReconciliationConfig({ windowDays: "abc" }).windowDays, DEFAULT_TENANT_RECONCILIATION_CONFIG.windowDays);
+  assert.deepEqual(tenantConfigFromJson("{quebrado"), resolveTenantReconciliationConfig(undefined));
+  assert.equal(tenantConfigFromJson('{"windowDays":7}').windowDays, 7);
+  // Fluxo não quebra com config lixo:
+  assert.equal(suggestionSummary([record()] as any, [title()] as any, [], [], "lixo" as any).readyCount, 1);
+});

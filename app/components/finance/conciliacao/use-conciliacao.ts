@@ -11,7 +11,8 @@ import {
 } from "@/lib/finance";
 import { resolveBatchReconciliationSelection, visibleBatchUnmatchedIds } from "@/lib/batch-reconciliation-selection";
 import { detectInternalTransfers } from "@/lib/internal-transfers";
-import { suggestOmieCandidates, type OmieCandidate } from "@/lib/reconciliation-suggestions";
+import { type OmieCandidate } from "@/lib/reconciliation-suggestions";
+import { suggestionSummary, tenantConfigFromJson, tenantConfigStorageKey } from "@/lib/reconciliation-candidates";
 import {
   canPerformManualMatch,
   canApproveDiscrepantMatch,
@@ -263,16 +264,18 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     }
   }, [batchSelectionSignature, initialSelectedBankIds, unmatchedBank, isLoadingBankRecords, isLoadingDecisionHistory, batchQueue, selectedBankId]);
 
-  const suggestionsByBankId = useMemo(() => {
-    const map = new Map<string, OmieCandidate[]>();
-    for (const record of unmatchedBank) {
-      const candidates = suggestOmieCandidates(record, unmatchedOmie, { limit: 3 });
-      if (candidates.length) map.set(record.id, candidates);
-    }
-    return map;
-  }, [unmatchedBank, unmatchedOmie]);
-
-  // Mapeamento de matches de títulos existentes por id do registro bancário
+  // Motor único: mesa e Central consomem suggestionSummary com a mesma
+  // configuração por organização — sugestões/prontos não divergem.
+  const tenantConfig = useMemo(() => {
+    try { return tenantConfigFromJson(localStorage.getItem(tenantConfigStorageKey(organizationId ?? ""))); }
+    catch { return tenantConfigFromJson(null); }
+  }, [organizationId]);
+  const summary = useMemo(
+    () => suggestionSummary(unmatchedBank, titles, unmatchedOmie, matches, tenantConfig),
+    [unmatchedBank, titles, unmatchedOmie, matches, tenantConfig]
+  );
+  const suggestionsByBankId = summary.suggestionsByBankId;
+  const titleCandidatesByBankId = summary.titleCandidatesByBankId as Map<string, TitleCandidateMatch[]>;
   const titleMatchesByBankId = useMemo(() => {
     const map = new Map<string, ReconciliationMatch[]>();
     for (const m of matches) {
@@ -284,115 +287,6 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     }
     return map;
   }, [matches]);
-
-  // Candidatos de títulos Omie (Receber/Pagar) por extrato bancário pendente
-  const titleCandidatesByBankId = useMemo(() => {
-    const map = new Map<string, TitleCandidateMatch[]>();
-    if (!titles.length) return map;
-
-    const openTitles = titles.filter((t) => t.status !== "cancelado"); // baixados do histórico também conferem extrato passado
-
-    for (const bankRecord of unmatchedBank) {
-      // 1. Matches formais do motor de títulos
-      const exacts = titleMatchesByBankId.get(bankRecord.id)?.filter(
-        (match) => match.title.status !== "cancelado"
-      );
-      if (exacts && exacts.length > 0) {
-        map.set(
-          bankRecord.id,
-          exacts.map((m) => ({
-            title: m.title,
-            confidence: m.confidence,
-            amountDifference: m.amountDifference,
-            notes: m.notes,
-            evidence: m.notes
-          }))
-        );
-        continue;
-      }
-
-      // 2. Sugestão por direção, contraparte/documento e data.
-      const isBankCredit = bankRecord.amount > 0 || bankRecord.direction === "entrada";
-      const candidates: TitleCandidateMatch[] = [];
-
-      const normalizeIdentity = (value: string) => value
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLocaleLowerCase("pt-BR")
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim();
-      const description = normalizeIdentity(bankRecord.description);
-      const movementDate = Date.parse(`${bankRecord.date}T00:00:00Z`);
-
-      for (const title of openTitles) {
-        const isPayable = title.category === "payable";
-        if (isBankCredit === isPayable) continue;
-
-        const document = normalizeIdentity(title.documentNumber).replace(/\s+/g, "");
-        const ourNumber = normalizeIdentity(title.ourNumber ?? "").replace(/\s+/g, "");
-        const descriptionCompact = description.replace(/\s+/g, "");
-        const documentMatch = document.length >= 4 && descriptionCompact.includes(document);
-        const ourNumberMatch = ourNumber.length >= 4 && descriptionCompact.includes(ourNumber);
-        const ignored = new Set(["ltda", "eireli", "alimentos", "comercio", "atacado", "varejo", "distribuidora"]);
-        const identityTokens = normalizeIdentity(title.customerName)
-          .split(/\s+/)
-          .filter((token) => token.length >= 4 && !ignored.has(token));
-        const descriptionTokens = new Set(description.split(/\s+/));
-        const matchedIdentityTokens = identityTokens.filter((token) => descriptionTokens.has(token));
-        const counterpartyMatch = matchedIdentityTokens.length >= 2 || matchedIdentityTokens.some((token) => token.length >= 8);
-        if (!documentMatch && !ourNumberMatch && !counterpartyMatch) continue;
-
-        const dueDate = Date.parse(`${title.dueDate}T00:00:00Z`);
-        const daysFromDue = Math.abs(movementDate - dueDate) / 86_400_000;
-        if (!Number.isFinite(daysFromDue) || daysFromDue > 14) continue;
-
-        const bankAbs = Math.abs(bankRecord.amount);
-        const titleAmount = title.balance ?? title.amount;
-        const diff = Math.abs(bankAbs - titleAmount);
-
-        if (diff < 0.01) {
-          candidates.push({
-            title,
-            confidence: "exato",
-            amountDifference: 0,
-            notes: ["Valor idêntico ao saldo do título"],
-            evidence: [documentMatch ? "Documento" : ourNumberMatch ? "Nosso número" : "Contraparte", "Direção compatível", "Vencimento até 14 dias", "Valor exato"]
-          });
-        } else if ((documentMatch || ourNumberMatch || counterpartyMatch) && diff <= Math.max(5.0, titleAmount * 0.05)) {
-          candidates.push({
-            title,
-            confidence: "aproximado",
-            amountDifference: bankAbs - titleAmount,
-            notes: [`Diferença de valor: ${formatCurrency(bankAbs - titleAmount)}`],
-            evidence: [documentMatch ? "Documento" : ourNumberMatch ? "Nosso número" : "Contraparte", "Direção compatível", "Vencimento até 14 dias", "Valor aproximado"]
-          });
-        }
-      }
-
-      if (candidates.length > 0) {
-        candidates.sort((a, b) => {
-          if (a.confidence === "exato" && b.confidence !== "exato") return -1;
-          if (b.confidence === "exato" && a.confidence !== "exato") return 1;
-          return Math.abs(a.amountDifference) - Math.abs(b.amountDifference);
-        });
-        // Mostrar apenas o melhor título relacionado a este movimento.
-        // Se houver empate na evidência financeira, exigir revisão manual.
-        const best = candidates[0];
-        const tied = candidates.filter((candidate) =>
-          candidate.confidence === best.confidence &&
-          Math.abs(candidate.amountDifference) === Math.abs(best.amountDifference)
-        );
-        if (tied.length === 1) {
-          map.set(bankRecord.id, [best]);
-        } else if (tied.length > 1) {
-          // Em caso de empate, mostrar todos os candidatos para revisão manual
-          map.set(bankRecord.id, tied.slice(0, 3));
-        }
-      }
-    }
-
-    return map;
-  }, [titles, unmatchedBank, titleMatchesByBankId]);
 
   const internalTransfers = useMemo(
     () => detectInternalTransfers(bankRecords),
@@ -432,10 +326,10 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     const matchedPercentage = totalBankCount > 0 ? Math.round((matchedCount / totalBankCount) * 100) : 0;
     const matchedAmount = matched.reduce((acc, item) => acc + item.bankRecord.amount, 0);
     const unmatchedBankAmount = unmatchedBank.reduce((acc, item) => acc + item.amount, 0);
-    const suggestedCount = Math.max(suggestionsByBankId.size, titleCandidatesByBankId.size);
+    const suggestedCount = summary.suggestedCount;
     const titlesCount = titles.length;
-    const titlesReadyCount = matchStats?.ready.length ?? 0;
-    const titlesReadyAmount = matchStats?.totalReadyAmount ?? 0;
+    const titlesReadyCount = summary.readyCount;
+    const titlesReadyAmount = summary.readyAmount;
     const titlesSuggestedCount = titleCandidatesByBankId.size;
     return {
       totalBankCount,

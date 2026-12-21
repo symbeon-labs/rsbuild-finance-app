@@ -26,6 +26,7 @@ import {
   type SpreadsheetSheetPreview
 } from "@/lib/reconciliation";
 import { reconciliationIndicators } from "@/lib/reconciliation-indicators";
+import { suggestionSummary, tenantConfigFromJson, tenantConfigStorageKey } from "@/lib/reconciliation-candidates";
 import { generateSettlementErpCsv } from "@/lib/settlement-export";
 import { processReverseImport, type ReverseImportResult } from "@/lib/reverse-import";
 import {
@@ -496,7 +497,13 @@ export function useOperationalWorkspace({
     return { ready, divergent, pending, totalReadyAmount };
   }, [matches]);
 
-  const indicators = reconciliationIndicators(records, titles, matchStats.ready.length);
+  // Mesmo motor da mesa: Central não recalcula sugestão por conta própria.
+  const suggestion = useMemo(() => {
+    let config = tenantConfigFromJson(null);
+    try { config = tenantConfigFromJson(localStorage.getItem(tenantConfigStorageKey(organizationId))); } catch {}
+    return suggestionSummary(records.filter((r) => r.status === "pendente"), titles, omieRecords, matches, config);
+  }, [records, titles, omieRecords, matches, organizationId]);
+  const indicators = reconciliationIndicators(records, titles, suggestion.readyCount);
   const opsStats = useMemo(() => ({
     movementsCount: filteredRecords.length,
     pendingReviewCount: indicators.pendingCount,
@@ -504,12 +511,13 @@ export function useOperationalWorkspace({
     titlesOpenCount: indicators.titlesOpenCount,
     titlesRegistryCount: indicators.titlesRegistryCount,
     readyToSettleCount: indicators.readyCount,
-    readyToSettleAmount: matchStats.totalReadyAmount,
+    readyToSettleAmount: suggestion.readyAmount,
+    suggestedCount: suggestion.suggestedCount,
     attentionCount: matchStats.divergent.length + matchStats.pending.length,
     proofsPendingCount: proofs.filter((p) => p.status === "pendente_entrega").length,
     ordersCount: orders.length,
     totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0)
-  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, indicators.readyCount]);
+  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, indicators.readyCount, suggestion.readyAmount, suggestion.suggestedCount]);
 
   async function handleFile(input: ChangeEvent<HTMLInputElement> | File) {
     return withCriticalOperation("Leitura de arquivo bancário", async () => {

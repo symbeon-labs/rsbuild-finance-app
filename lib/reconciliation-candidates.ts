@@ -1,0 +1,198 @@
+import { suggestOmieCandidates, type OmieCandidate } from "./reconciliation-suggestions";
+import type { FinancialRecord, OmieRecord } from "./finance";
+import type { ReceivableTitle, ReconciliationMatch } from "./reconciliation";
+
+/**
+ * Motor único de sugestões da conciliação.
+ *
+ * Central e mesa Conciliar consomem ESTE módulo — nenhuma tela recalcula
+ * candidato por conta própria, então sugestões/prontos não divergem.
+ *
+ * Personalização por empresa: parâmetros por organização com defaults
+ * seguros. Config inválida (tipo errado, fora da faixa, NaN) cai no
+ * default — personalizar nunca quebra o fluxo, só ajusta a régua.
+ */
+export type TenantReconciliationConfig = {
+  /** Janela em dias entre movimento e vencimento do título. */
+  windowDays: number;
+  /** Tolerância percentual para candidato aproximado. */
+  approxTolerancePercent: number;
+  /** Tolerância mínima em R$ para candidato aproximado. */
+  approxToleranceFloor: number;
+  /** Títulos baixados do histórico conferem extrato passado. */
+  includeSettledTitles: boolean;
+  /** Máximo de candidatos Omie por movimento. */
+  candidateLimit: number;
+  /** Tokens ignorados ao casar contraparte (sufixos societários etc.). */
+  ignoredIdentityTokens: string[];
+};
+
+export const DEFAULT_TENANT_RECONCILIATION_CONFIG: TenantReconciliationConfig = {
+  windowDays: 14,
+  approxTolerancePercent: 5,
+  approxToleranceFloor: 5,
+  includeSettledTitles: true,
+  candidateLimit: 3,
+  ignoredIdentityTokens: ["ltda", "eireli", "alimentos", "comercio", "atacado", "varejo", "distribuidora"],
+};
+
+function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+/** Resolve config por organização com fallback seguro para qualquer entrada. */
+export function resolveTenantReconciliationConfig(input?: unknown): TenantReconciliationConfig {
+  const d = DEFAULT_TENANT_RECONCILIATION_CONFIG;
+  if (!input || typeof input !== "object") return { ...d, ignoredIdentityTokens: [...d.ignoredIdentityTokens] };
+  const raw = input as Record<string, unknown>;
+  const tokens = Array.isArray(raw.ignoredIdentityTokens)
+    ? raw.ignoredIdentityTokens.filter((t): t is string => typeof t === "string" && t.trim().length > 0).map((t) => t.trim().toLowerCase())
+    : [...d.ignoredIdentityTokens];
+  return {
+    windowDays: Math.round(clampNumber(raw.windowDays, d.windowDays, 0, 60)),
+    approxTolerancePercent: clampNumber(raw.approxTolerancePercent, d.approxTolerancePercent, 0, 20),
+    approxToleranceFloor: clampNumber(raw.approxToleranceFloor, d.approxToleranceFloor, 0, 1000),
+    includeSettledTitles: typeof raw.includeSettledTitles === "boolean" ? raw.includeSettledTitles : d.includeSettledTitles,
+    candidateLimit: Math.round(clampNumber(raw.candidateLimit, d.candidateLimit, 1, 10)),
+    ignoredIdentityTokens: tokens,
+  };
+}
+
+export type TitleCandidate = {
+  title: ReceivableTitle;
+  confidence: "exato" | "aproximado" | string;
+  amountDifference: number;
+  notes: string[];
+  evidence: string[];
+};
+
+const normalizeIdentity = (value: string) =>
+  value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Candidatos de título Omie por movimento pendente — a régua da mesa. */
+export function buildTitleCandidates(
+  pendingRecords: FinancialRecord[],
+  titles: ReceivableTitle[],
+  matches: ReconciliationMatch[] = [],
+  configInput?: unknown
+): Map<string, TitleCandidate[]> {
+  const config = resolveTenantReconciliationConfig(configInput);
+  const map = new Map<string, TitleCandidate[]>();
+  if (!titles.length) return map;
+  const eligible = titles.filter(
+    (t) => t.status !== "cancelado" && (config.includeSettledTitles || t.status !== "baixado")
+  );
+  const matchesByBankId = new Map<string, ReconciliationMatch[]>();
+  for (const m of matches) {
+    if (!m.statementRecord?.id) continue;
+    const list = matchesByBankId.get(m.statementRecord.id) ?? [];
+    list.push(m);
+    matchesByBankId.set(m.statementRecord.id, list);
+  }
+  const ignored = new Set(config.ignoredIdentityTokens);
+
+  for (const bankRecord of pendingRecords) {
+    const exacts = matchesByBankId.get(bankRecord.id)?.filter((m) => m.title.status !== "cancelado");
+    if (exacts?.length) {
+      map.set(bankRecord.id, exacts.map((m) => ({
+        title: m.title, confidence: m.confidence, amountDifference: m.amountDifference,
+        notes: m.notes, evidence: m.notes,
+      })));
+      continue;
+    }
+    const isBankCredit = bankRecord.amount > 0 || bankRecord.direction === "entrada";
+    const description = normalizeIdentity(bankRecord.description);
+    const descriptionCompact = description.replace(/\s+/g, "");
+    const descriptionTokens = new Set(description.split(/\s+/));
+    const movementDate = Date.parse(`${bankRecord.date}T00:00:00Z`);
+    const candidates: TitleCandidate[] = [];
+
+    for (const title of eligible) {
+      if (isBankCredit === (title.category === "payable")) continue;
+      const document = normalizeIdentity(title.documentNumber).replace(/\s+/g, "");
+      const ourNumber = normalizeIdentity(title.ourNumber ?? "").replace(/\s+/g, "");
+      const documentMatch = document.length >= 4 && descriptionCompact.includes(document);
+      const ourNumberMatch = ourNumber.length >= 4 && descriptionCompact.includes(ourNumber);
+      const identityTokens = normalizeIdentity(title.customerName).split(/\s+/)
+        .filter((token) => token.length >= 4 && !ignored.has(token));
+      const matchedTokens = identityTokens.filter((token) => descriptionTokens.has(token));
+      const counterpartyMatch = matchedTokens.length >= 2 || matchedTokens.some((token) => token.length >= 8);
+      if (!documentMatch && !ourNumberMatch && !counterpartyMatch) continue;
+      const days = Math.abs(movementDate - Date.parse(`${title.dueDate}T00:00:00Z`)) / 86_400_000;
+      if (!Number.isFinite(days) || days > config.windowDays) continue;
+      const bankAbs = Math.abs(bankRecord.amount);
+      const titleAmount = title.balance ?? title.amount;
+      const diff = Math.abs(bankAbs - titleAmount);
+      const evidenceKind = documentMatch ? "Documento" : ourNumberMatch ? "Nosso número" : "Contraparte";
+      if (diff < 0.01) {
+        candidates.push({ title, confidence: "exato", amountDifference: 0,
+          notes: ["Valor idêntico ao saldo do título"],
+          evidence: [evidenceKind, "Direção compatível", `Vencimento até ${config.windowDays} dias`, "Valor exato"] });
+      } else if (diff <= Math.max(config.approxToleranceFloor, titleAmount * config.approxTolerancePercent / 100)) {
+        candidates.push({ title, confidence: "aproximado", amountDifference: bankAbs - titleAmount,
+          notes: [`Diferença de valor: ${(bankAbs - titleAmount).toFixed(2)}`],
+          evidence: [evidenceKind, "Direção compatível", `Vencimento até ${config.windowDays} dias`, "Valor aproximado"] });
+      }
+    }
+    if (!candidates.length) continue;
+    candidates.sort((a, b) =>
+      a.confidence === b.confidence
+        ? Math.abs(a.amountDifference) - Math.abs(b.amountDifference)
+        : a.confidence === "exato" ? -1 : 1);
+    const best = candidates[0];
+    const tied = candidates.filter((c) => c.confidence === best.confidence
+      && Math.abs(c.amountDifference) === Math.abs(best.amountDifference));
+    map.set(bankRecord.id, tied.length === 1 ? [best] : tied.slice(0, config.candidateLimit));
+  }
+  return map;
+}
+
+export type SuggestionSummary = {
+  titleCandidatesByBankId: Map<string, TitleCandidate[]>;
+  suggestionsByBankId: Map<string, OmieCandidate[]>;
+  /** Movimentos com alguma sugestão (título ou lançamento Omie). */
+  suggestedCount: number;
+  /** Movimentos com um único candidato exato — prontos para baixar. */
+  readyCount: number;
+  readyAmount: number;
+};
+
+/** Resumo único consumido por Central e mesa. */
+export function suggestionSummary(
+  pendingRecords: FinancialRecord[],
+  titles: ReceivableTitle[],
+  omieRecords: OmieRecord[] = [],
+  matches: ReconciliationMatch[] = [],
+  configInput?: unknown
+): SuggestionSummary {
+  const config = resolveTenantReconciliationConfig(configInput);
+  const titleCandidatesByBankId = buildTitleCandidates(pendingRecords, titles, matches, config);
+  const suggestionsByBankId = new Map<string, OmieCandidate[]>();
+  for (const record of pendingRecords) {
+    const candidates = suggestOmieCandidates(record, omieRecords, { limit: config.candidateLimit });
+    if (candidates.length) suggestionsByBankId.set(record.id, candidates);
+  }
+  const suggested = new Set([...titleCandidatesByBankId.keys(), ...suggestionsByBankId.keys()]);
+  let readyCount = 0;
+  let readyAmount = 0;
+  for (const record of pendingRecords) {
+    const candidates = titleCandidatesByBankId.get(record.id);
+    if (candidates?.length === 1 && candidates[0].confidence === "exato") {
+      readyCount += 1;
+      readyAmount += Math.abs(record.amount);
+    }
+  }
+  return { titleCandidatesByBankId, suggestionsByBankId, suggestedCount: suggested.size, readyCount, readyAmount };
+}
+
+/** Config personalizada da organização (JSON), sempre com fallback seguro. */
+export function tenantConfigFromJson(json: string | null | undefined): TenantReconciliationConfig {
+  if (!json) return resolveTenantReconciliationConfig(undefined);
+  try { return resolveTenantReconciliationConfig(JSON.parse(json)); }
+  catch { return resolveTenantReconciliationConfig(undefined); }
+}
+export function tenantConfigStorageKey(organizationId: string) {
+  return `rsbuild_reconciliation_config_${organizationId}`;
+}
