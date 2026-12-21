@@ -8,6 +8,7 @@ import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } fro
 import { QUICK_JUSTIFICATIONS } from "./shared";
 import { matchMemory, isExactMatch, readyFirst, titleComparisonAmount } from "@/lib/match-memory";
 import type { ConciliacaoCtx } from "./use-conciliacao";
+import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 
 export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const {
@@ -29,6 +30,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
+  const [pendingConference, setPendingConference] = useState<{
+    record: (typeof unmatchedBank)[number];
+    title: (typeof titles)[number];
+  } | null>(null);
+  const [conferenceError, setConferenceError] = useState("");
   const [manualTitleQuery, setManualTitleQuery] = useState("");
   const PAGE_SIZE = 100;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -283,13 +289,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           className="primary-button"
                           style={{ fontSize: "12px", padding: "6px 12px", minHeight: 44 }}
                           disabled={settlingTitleId === quickTitle.title.id}
-                          onClick={async (e) => {
+                          onClick={(e) => {
                             e.stopPropagation();
                             if (settlingTitleId) return;
-                            if (!window.confirm(`Confirmar conferência exata de ${formatCurrency(record.amount)} contra ${quickTitle.title.customerName} (documento ${quickTitle.title.documentNumber || "S/N"}), já liquidado no Omie? Nenhuma nova baixa será gerada.`)) return;
-                            setSettlingTitleId(quickTitle.title.id);
-                            try { await handleConfirmExactConference(record.id, quickTitle.title); }
-                            finally { setSettlingTitleId(null); }
+                            setConferenceError("");
+                            setPendingConference({ record, title: quickTitle.title });
                           }}
                         >
                           {settlingTitleId === quickTitle.title.id ? "Confirmando..." : "✓ Confirmar conferência"}
@@ -578,6 +582,52 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
           {unmatchedOmie.length > 20 && <p style={{ fontSize: 13, color: "var(--muted)" }}>Mostrando 20 de {unmatchedOmie.length}. Use a busca da mesa para encontrar um lançamento específico.</p>}
         </details>
       )}
+      <ConfirmDialog
+        open={pendingConference !== null}
+        title="Confirmar conferência exata"
+        description="O título já está liquidado no Omie. Confirmar registra a conferência e a memória do match, sem gerar nova baixa."
+        confirmLabel={settlingTitleId ? "Confirmando..." : "Confirmar conferência"}
+        cancelLabel="Cancelar"
+        destructive={false}
+        busy={settlingTitleId !== null}
+        error={conferenceError}
+        onClose={() => { setPendingConference(null); setConferenceError(""); }}
+        onConfirm={async () => {
+          if (!pendingConference || settlingTitleId) return;
+          setConferenceError("");
+          setSettlingTitleId(pendingConference.title.id);
+          try {
+            await handleConfirmExactConference(pendingConference.record.id, pendingConference.title);
+            setPendingConference(null);
+          } catch (error) {
+            setConferenceError(error instanceof Error ? error.message : "Não foi possível confirmar a conferência. Tente de novo.");
+          } finally {
+            setSettlingTitleId(null);
+          }
+        }}
+      >
+        {pendingConference ? (
+          <dl style={{ display: "grid", gap: 10, margin: "14px 0 0", fontSize: 13.5, lineHeight: 1.55 }}>
+            <div>
+              <dt style={{ fontWeight: 700 }}>Movimento bancário</dt>
+              <dd style={{ margin: 0, color: "var(--muted)" }}>
+                {formatDatePtBr(pendingConference.record.date)} · {pendingConference.record.bankName || pendingConference.record.source} · {formatCurrency(pendingConference.record.amount)}
+                <br />{pendingConference.record.description}
+              </dd>
+            </div>
+            <div>
+              <dt style={{ fontWeight: 700 }}>Título já liquidado no Omie</dt>
+              <dd style={{ margin: 0, color: "var(--muted)" }}>
+                {pendingConference.title.customerName} · documento {pendingConference.title.documentNumber || "S/N"} · venc. {formatDatePtBr(pendingConference.title.dueDate)} · {formatCurrency(titleComparisonAmount(pendingConference.title))}
+              </dd>
+            </div>
+            <div>
+              <dt style={{ fontWeight: 700 }}>Memória do match</dt>
+              <dd style={{ margin: 0, color: "var(--muted)" }}>{matchMemory(pendingConference.record, pendingConference.title)}</dd>
+            </div>
+          </dl>
+        ) : null}
+      </ConfirmDialog>
     </section>
   );
 }
