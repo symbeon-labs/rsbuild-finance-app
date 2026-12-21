@@ -6,6 +6,7 @@ import { batchQueueProgress } from "@/lib/batch-reconciliation-selection";
 import { formatDatePtBr } from "@/lib/date-format";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { QUICK_JUSTIFICATIONS } from "./shared";
+import { matchMemory, readyFirst } from "@/lib/match-memory";
 import type { ConciliacaoCtx } from "./use-conciliacao";
 
 export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
@@ -139,6 +140,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         </select>
       </div>
 
+      <h3 style={{ margin: "4px 0 8px", fontSize: 14 }}>✅ Prontos para baixar primeiro</h3>
       {/* Lista Compacta de Matches */}
       <div style={{ display: "grid", gap: 8 }}>
         {filteredUnmatchedBank.length === 0 ? (
@@ -146,7 +148,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
             Nenhum registro corresponde aos filtros.
           </div>
         ) : (
-          filteredUnmatchedBank.slice(0, visibleCount).map((record) => {
+          readyFirst(filteredUnmatchedBank, new Set([...titleCandidatesByBankId.keys()])).slice(0, visibleCount).map((record) => {
             const candidates = suggestionsByBankId.get(record.id) ?? [];
             const titleCandidates = titleCandidatesByBankId?.get(record.id) ?? [];
             const hasMatch = candidates.length > 0 || titleCandidates.length > 0;
@@ -193,6 +195,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           <span aria-hidden="true">↔</span>
                           <span>🧾 {quickTitle.title.customerName} · {formatCurrency(quickTitle.title.balance ?? quickTitle.title.amount)} · venc. {formatDatePtBr(quickTitle.title.dueDate)}</span>
                           <span className="badge badge-green">match exato</span>
+                          <span style={{ width: "100%", color: "var(--muted)" }}>{matchMemory(record, quickTitle.title)}</span>
                         </div>
                       ) : hasMatch ? (
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>Toque para revisar {titleCandidates.length + candidates.length} candidato(s) associados</div>
