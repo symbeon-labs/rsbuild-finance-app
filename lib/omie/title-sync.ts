@@ -554,7 +554,7 @@ export async function fetchSettledOmieTitles(
       filtrar_por_status: "LIQUIDADO",
       filtrar_por_data_de: period.de,
       filtrar_por_data_ate: period.ate,
-      ordenar_por: "DATA_PAGAMENTO",
+      ordenar_por: "DATA_VENCIMENTO",
     }),
     side === "payable" ? "conta_pagar_cadastro" : "conta_receber_cadastro",
     fetchImpl

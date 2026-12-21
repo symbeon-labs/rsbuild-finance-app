@@ -217,7 +217,7 @@ export async function POST(request: Request) {
       if (!/^\d{2}\/\d{2}\/\d{4}$/.test(period.de) || !/^\d{2}\/\d{2}\/\d{4}$/.test(period.ate)) {
         return jsonError(400, "invalid_period", "Período do histórico deve ser dd/mm/aaaa.");
       }
-      const enrichment = await fetchOmieEnrichment(credentials);
+      const enrichment = { counterpartyNames: new Map(), counterpartyDocs: new Map(), categoryNames: new Map(), accountNames: new Map() };
       const payables = await fetchSettledOmieTitles(credentials, organizationId, "payable", period, enrichment.counterpartyNames, undefined, enrichment);
       const receivables = await fetchSettledOmieTitles(credentials, organizationId, "receivable", period, enrichment.counterpartyNames, undefined, enrichment);
       const payableResult = await upsertSide(admin, organizationId, "payable", payables.rows, false);
