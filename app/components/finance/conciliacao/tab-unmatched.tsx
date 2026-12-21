@@ -187,6 +187,18 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         )}
                       </div>
                       <div style={{ fontSize: "12px", color: "var(--ink)" }}>{record.description}</div>
+                      {quickTitle ? (
+                        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6, fontSize: "12.5px" }} aria-label="Transação e título associado">
+                          <span>🏦 {formatCurrency(record.amount)} · {formatDatePtBr(record.date)}</span>
+                          <span aria-hidden="true">↔</span>
+                          <span>🧾 {quickTitle.title.customerName} · {formatCurrency(quickTitle.title.balance ?? quickTitle.title.amount)} · venc. {formatDatePtBr(quickTitle.title.dueDate)}</span>
+                          <span className="badge badge-green">match exato</span>
+                        </div>
+                      ) : hasMatch ? (
+                        <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>Toque para revisar {titleCandidates.length + candidates.length} candidato(s) associados</div>
+                      ) : (
+                        <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>Sem título associado</div>
+                      )}
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <strong style={{ fontSize: "14px", fontWeight: 700 }}>{formatCurrency(record.amount)}</strong>
