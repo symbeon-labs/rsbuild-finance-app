@@ -279,7 +279,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
             <input
               ref={inputRef}
               type="file"
-              accept=".pdf,.xlsx,.xls,.docx,.csv,.json,.xml,.txt,.png,.jpg,.jpeg,.webp,application/pdf"
+              accept=".ofx,.pdf,.xlsx,.xls,.docx,.csv,.json,.xml,.txt,.png,.jpg,.jpeg,.webp,application/pdf"
               style={{ display: "none" }}
               onChange={event => void upload(event.target.files?.[0])}
             />

@@ -249,6 +249,34 @@ export async function POST(request: Request) {
   const result = data?.[0] ?? null;
   const counts = normalizeImportCounts(result);
 
+  // Arquiva o extrato nas pastas mês>banco mesmo quando todos os
+  // movimentos são duplicados: o arquivo é a evidência da importação.
+  let archivedDocument = false;
+  try {
+    const { data: existingDoc } = await admin.from("organization_documents")
+      .select("id").eq("organization_id", organizationId).eq("file_sha256", fileHash).maybeSingle();
+    if (!existingDoc) {
+      const docPath = `${organizationId}/documents/${randomUUID()}/${safeName}`;
+      const mediaType = safeName.toLowerCase().endsWith(".ofx") ? "application/x-ofx" : "text/csv";
+      const { error: docUploadError } = await admin.storage.from("rsbuild-data-intake")
+        .upload(docPath, new Blob([bytes], { type: mediaType }), { contentType: mediaType, upsert: false });
+      if (!docUploadError) {
+        const competence = `${normalized[0].transaction_date.slice(0, 7)}-01`;
+        const { error: docInsertError } = await admin.from("organization_documents").insert({
+          organization_id: organizationId, origin_module: "finance",
+          document_type: "financial_support", original_filename: safeName,
+          storage_bucket: "rsbuild-data-intake", storage_path: docPath,
+          media_type: mediaType, file_size_bytes: file.size, file_sha256: fileHash,
+          financial_competence: competence,
+          financial_document_role: safeName.toLowerCase().endsWith(".ofx") ? "bank_statement" : "supporting_document",
+          uploaded_by: user.id
+        });
+        archivedDocument = !docInsertError;
+        if (docInsertError) await admin.storage.from("rsbuild-data-intake").remove([docPath]);
+      }
+    } else archivedDocument = true;
+  } catch { archivedDocument = false; }
+
 
 
   await recordAuditEvent({
@@ -263,6 +291,7 @@ export async function POST(request: Request) {
     result,
     ...counts,
     parserVersion: "main-finance-parser/2",
-    parsedCount: normalized.length
+    parsedCount: normalized.length,
+    archivedDocument
   }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
 }
