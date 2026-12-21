@@ -34,7 +34,7 @@ import { FeedbackModal } from "@/app/components/feedback/feedback-modal";
 import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rewards-badge";
 import { FeedbackAdminPanel } from "@/app/components/feedback/feedback-admin-panel";
 import { PetNotificationsAdmin } from "@/app/components/ai/pet-notifications-admin";
-import { RubiPresence } from "@/app/components/ai/rubi-presence";
+import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
 
 type ControlTowerWorkspaceProps = {
   organizationId: string;
@@ -364,22 +364,23 @@ export default function ControlTowerWorkspace({
             </div>
           )}
           {section === "workspace" && !isProjectCollaborator && (
-            <section aria-label="Central de comandos da Rubi" className="card" style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap", padding: "20px 22px", marginBottom: 18 }}>
-              <RubiPresence state="observando" size={104} />
-              <div style={{ display: "grid", gap: 10, flex: "1 1 260px", minWidth: 0 }}>
-                <div>
-                  <div className="eyebrow">RUBI · CENTRAL DE CONTROLE RSBUILD</div>
-                  <p style={{ margin: "6px 0 0", color: "var(--ink)", fontSize: 15, lineHeight: 1.55 }}>{rubiLine}</p>
-                </div>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <button type="button" className="primary-button" onClick={() => navigateTo("agentes")} style={{ minHeight: 44 }}>Agentes &amp; IA</button>
-                  <button type="button" className="secondary-button" onClick={() => navigateTo("visao-geral")} style={{ minHeight: 44 }}>Empresas</button>
-                  {isMasterIdentity && (
-                    <button type="button" className="secondary-button" onClick={() => navigateTo("auditoria")} style={{ minHeight: 44 }}>Auditoria</button>
-                  )}
-                </div>
-              </div>
-            </section>
+            <div style={{ marginBottom: 18 }}>
+              <RubiCommandCenter
+                eyebrow="RUBI · CENTRAL DE CONTROLE RSBUILD"
+                line={rubiLine}
+                state="observando"
+                primaryLabel="Agentes & IA"
+                onPrimary={() => navigateTo("agentes")}
+                modules={[
+                  { label: "Empresas", hint: "Cockpit das organizações", onClick: () => navigateTo("visao-geral") },
+                  { label: "Governança", hint: "Grants e integrações de agentes", onClick: () => navigateTo("agentes") },
+                  ...(isMasterIdentity ? [{ label: "Auditoria", hint: "Trilha de ações da plataforma", onClick: () => navigateTo("auditoria") }] : []),
+                  { label: "Sandbox", hint: "Ambientes de homologação QA", onClick: () => navigateTo("sandbox") },
+                  { label: "Notificações", hint: "Avisos enviados pela Rubi", onClick: () => navigateTo("notificacoes") },
+                  { label: "Feedback", hint: "Canal direto com os clientes", onClick: () => navigateTo("feedback") }
+                ]}
+              />
+            </div>
           )}
           {section === "workspace" && (
             <HoldingWorkspaceManagementView

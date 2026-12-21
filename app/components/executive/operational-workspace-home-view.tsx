@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { searchPlatformResources } from "@/lib/resource-search";
 
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
-import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
+import { type RubiPresenceState } from "@/app/components/ai/rubi-presence";
+import { RubiCommandCenter, type RubiOrbitModule } from "@/app/components/ai/rubi-command-center";
 import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
 import { MODULE_CONFIGS } from "@/app/components/shell/sidebar";
 import {
@@ -289,6 +290,14 @@ export function OperationalWorkspaceHomeView({
       : opsStats.attentionCount > 0
         ? `${opsStats.attentionCount} ${opsStats.attentionCount === 1 ? "item pede" : "itens pedem"} revisão na conciliação.`
         : `${opsStats.pendingReviewCount} pendentes na mesa · ${opsStats.titlesOpenCount} títulos em aberto no registro. Sem proposta aguardando agora.`;
+  const rubiModules: RubiOrbitModule[] = [
+    ...(hasFinance ? [{ label: "Documentos", hint: "Extratos e arquivos do mês", onClick: () => onNavigateToSection("importacoes") }] : []),
+    ...(hasReconciliation ? [{ label: "Conciliar", hint: "Entradas, mesa e fechamento", onClick: () => onNavigateToSection("conciliacao") }] : []),
+    ...(hasFinance ? [{ label: "Finanças", hint: "Caixa e movimentações", onClick: () => onNavigateToSection("movimentacoes") }] : []),
+    ...(hasFinance ? [{ label: "Precificação", hint: "Preço com margem protegida", onClick: () => onNavigateToSection("precificacao") }] : []),
+    ...(hasLogistics ? [{ label: "Logística", hint: "Pedidos e canhotos", onClick: () => onNavigateToSection("pedidos-ha") }] : []),
+    ...(enabledModules.audit ? [{ label: "Governança", hint: "Auditoria e acessos", onClick: () => onNavigateToSection("auditoria") }] : [])
+  ];
   const resourceResults = useMemo(
     () => searchPlatformResources(resourceQuery, enabledModules, 8),
     [resourceQuery, enabledModules]
@@ -333,29 +342,14 @@ export function OperationalWorkspaceHomeView({
       </header>
 
 
-      <section aria-label="Central de comandos da Rubi" className="card" style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap", padding: "20px 22px" }}>
-        <RubiPresence state={rubiState} size={104} />
-        <div style={{ display: "grid", gap: 10, flex: "1 1 260px", minWidth: 0 }}>
-          <div>
-            <div className="eyebrow">RUBI · CENTRAL DE COMANDOS</div>
-            <p style={{ margin: "6px 0 0", color: "var(--ink)", fontSize: 15, lineHeight: 1.55 }}>{rubiLine}</p>
-          </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button type="button" className="primary-button" onClick={() => setRubiOpen(true)} aria-label="Abrir o canal da Rubi" style={{ minHeight: 44 }}>
-              Falar com a Rubi
-            </button>
-            {hasReconciliation && (
-              <button type="button" className="secondary-button" onClick={() => onNavigateToSection("conciliacao")} style={{ minHeight: 44 }}>Conciliar</button>
-            )}
-            {hasFinance && (
-              <button type="button" className="secondary-button" onClick={() => onNavigateToSection("importacoes")} style={{ minHeight: 44 }}>Documentos</button>
-            )}
-            {hasFinance && (
-              <button type="button" className="secondary-button" onClick={() => onNavigateToSection("precificacao")} style={{ minHeight: 44 }}>Precificação</button>
-            )}
-          </div>
-        </div>
-      </section>
+      <RubiCommandCenter
+        eyebrow="RUBI · CENTRAL DE COMANDOS"
+        line={rubiLine}
+        state={rubiState}
+        primaryLabel="Falar com a Rubi"
+        onPrimary={() => setRubiOpen(true)}
+        modules={rubiModules}
+      />
       <RubiChannelDrawer
         isOpen={rubiOpen}
         onClose={() => setRubiOpen(false)}
