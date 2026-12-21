@@ -6,7 +6,7 @@ import { batchQueueProgress } from "@/lib/batch-reconciliation-selection";
 import { formatDatePtBr } from "@/lib/date-format";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { QUICK_JUSTIFICATIONS } from "./shared";
-import { matchMemory, readyFirst } from "@/lib/match-memory";
+import { matchMemory, isExactMatch, readyFirst } from "@/lib/match-memory";
 import type { ConciliacaoCtx } from "./use-conciliacao";
 
 export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
@@ -184,7 +184,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <span style={{ fontSize: "12px", color: "var(--muted)" }}>{record.bankName || record.source}</span>
                         {hasMatch && (
                           <span className="badge badge-green" style={{ fontSize: "12.5px", padding: "2px 6px" }}>
-                            {quickTitle ? `Pronto · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
+                            {quickTitle ? `${isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? "Pronto" : "Parcial · conferir"} · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
                           </span>
                         )}
                       </div>
@@ -194,7 +194,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           <span>🏦 {formatCurrency(record.amount)} · {formatDatePtBr(record.date)}</span>
                           <span aria-hidden="true">↔</span>
                           <span>🧾 {quickTitle.title.customerName} · {formatCurrency(quickTitle.title.balance ?? quickTitle.title.amount)} · venc. {formatDatePtBr(quickTitle.title.dueDate)}</span>
-                          <span className="badge badge-green">match exato</span>
+                          {isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? <span className="badge badge-green">match exato</span> : <span className="badge badge-yellow">parcial · requer conferência</span>}
                           <span style={{ width: "100%", color: "var(--muted)" }}>{matchMemory(record, quickTitle.title)}</span>
                         </div>
                       ) : hasMatch ? (
@@ -268,6 +268,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                 <div style={{ fontSize: "12.5px", color: "var(--muted)", marginTop: 2 }}>
                                   {cand.title.customerName} · {cand.title.documentNumber || "S/N"}
                                 </div>
+                                {cand.amountDifference !== 0 && <div style={{ fontSize: "12.5px", marginTop: 4 }}>Valor divergente: confira se é pagamento parcial/agrupado. Você pode baixar parcial (saldo permanece) ou não baixar e deixar pendente para revisão.</div>}
                                 <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: 4 }} aria-label="Evidências do match">
                                   Evidências: {(cand.evidence ?? cand.notes ?? [cand.confidence === "exato" ? "Correspondência exata" : "Correspondência aproximada"]).join(" · ")}
                                 </div>
