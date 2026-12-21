@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 /**
  * Apresentação do módulo de Precificação em Finanças.
  *
@@ -27,7 +29,20 @@ const ROADMAP = [
   { phase: "Integração", text: "Custo e preço passam a conversar com Omie, Caixa e Conciliar no mesmo fluxo." },
 ];
 
-export function PrecificacaoView() {
+export function PrecificacaoView({ organizationId }: { organizationId?: string }) {
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  async function syncProducts() {
+    if (!organizationId) return;
+    setSyncing(true); setSyncMessage(null);
+    try {
+      const response = await fetch("/api/omie/sync-titles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, mode: "products" }) });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.detail || `Não foi possível sincronizar os produtos (HTTP ${response.status}).`);
+      setSyncMessage(`Produtos do Omie sincronizados para o registro local: ${data.count} produto(s), somente leitura.`);
+    } catch (error) { setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os produtos."); }
+    finally { setSyncing(false); }
+  }
   return (
     <div style={{ display: "grid", gap: 22, maxWidth: 1160, margin: "0 auto" }}>
       <header
@@ -51,9 +66,13 @@ export function PrecificacaoView() {
             Produtos e preços vêm do Omie para o registro local da plataforma, somente leitura — divergência preço x custo/margem é sinalizada aqui, sem escrever no Omie.
           </p>
         </div>
-        <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-          EM INTEGRAÇÃO
-        </span>
+        <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
+          <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>EM INTEGRAÇÃO</span>
+          <button type="button" className="primary-action" disabled={!organizationId || syncing} onClick={syncProducts} style={{ minHeight: 44 }}>
+            {syncing ? "Sincronizando produtos…" : "Sincronizar produtos do Omie"}
+          </button>
+          {syncMessage && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)", maxWidth: 360, textAlign: "right" }}>{syncMessage}</p>}
+        </div>
       </header>
 
       <section aria-label="Como o módulo funciona" style={{ display: "grid", gap: 12 }}>
