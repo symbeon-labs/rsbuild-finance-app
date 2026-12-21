@@ -840,6 +840,8 @@ export function useOperationalWorkspace({
       return;
     }
     const target = matchStats.ready;
+    const justification = window.prompt(`Confirmar baixa de ${target.length} título(s)? Informe a justificativa da decisão:`)?.trim() ?? "";
+    if (justification.length < 10) { setNotice("Baixa cancelada: justificativa de pelo menos 10 caracteres é obrigatória."); return; }
     if (!target.length) {
       setNotice("Não há títulos em aberto com correspondência bancária pronta para baixa.");
       return;
@@ -856,7 +858,7 @@ export function useOperationalWorkspace({
         const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(buildBankAllocationRequest(m.title, m.statementRecord))
+          body: JSON.stringify({ ...buildBankAllocationRequest(m.title, m.statementRecord), justification })
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) {
@@ -884,6 +886,8 @@ export function useOperationalWorkspace({
     }
     const targetTitle = titles.find((t) => t.id === titleId);
     if (!targetTitle) return;
+    const justification = window.prompt(`Confirmar baixa do título ${targetTitle.documentNumber}? Informe a justificativa da decisão:`)?.trim() ?? "";
+    if (justification.length < 10) { setNotice("Baixa cancelada: justificativa de pelo menos 10 caracteres é obrigatória."); return; }
 
     const match = matches.find((m) => m.title.id === titleId);
     const stRecord = (statementRecordId ? records.find((r) => r.id === statementRecordId) : undefined) || match?.statementRecord;
@@ -896,7 +900,7 @@ export function useOperationalWorkspace({
       const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildBankAllocationRequest(targetTitle, stRecord))
+        body: JSON.stringify({ ...buildBankAllocationRequest(targetTitle, stRecord), justification })
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
