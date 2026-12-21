@@ -12,7 +12,7 @@ import { requireOrgContext } from "@/lib/api/org-guard";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const BUCKET = "rsbuild-source-artifacts";
-const MAX_RECORDS = 5000;
+const MAX_RECORDS = 20000;
 
 export async function GET(request: Request) {
   const origin = request.headers.get("origin");
@@ -27,11 +27,19 @@ export async function GET(request: Request) {
   const capabilityGuard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator", "viewer"], "finance");
   if (!capabilityGuard.ok) return capabilityGuard.response;
 
-  const { data, error } = await userClient.from("financial_records")
-    .select("id, organization_id, account_id, data_source_id, import_batch_id, source_record_id, transaction_date, description, amount_minor, direction, category, status, raw_payload, created_by, created_at, financial_accounts(institution,name,external_reference,bank_code,branch_id), data_sources(provider,display_name,configuration), import_batches(metadata)")
-    .eq("organization_id", organizationId)
-    .order("transaction_date", { ascending: false })
-    .order("created_at", { ascending: false }).limit(MAX_RECORDS);
+  // Paginar: PostgREST limita 1000 linhas por consulta.
+  const data: any[] = [];
+  let error: any = null;
+  for (let from = 0; from < MAX_RECORDS; from += 1000) {
+    const page = await userClient.from("financial_records")
+      .select("id, organization_id, account_id, data_source_id, import_batch_id, source_record_id, transaction_date, description, amount_minor, direction, category, status, raw_payload, created_by, created_at, financial_accounts(institution,name,external_reference,bank_code,branch_id), data_sources(provider,display_name,configuration), import_batches(metadata)")
+      .eq("organization_id", organizationId)
+      .order("transaction_date", { ascending: false })
+      .order("created_at", { ascending: false }).range(from, from + 999);
+    if (page.error) { error = page.error; break; }
+    data.push(...(page.data ?? []));
+    if (!page.data || page.data.length < 1000) break;
+  }
   if (error) {
     console.error(JSON.stringify({ event: "rsbuild_financial_records_read_failed", organizationId, code: error.code }));
     return NextResponse.json({ error: "financial_records_unavailable" }, { status: 502 });
