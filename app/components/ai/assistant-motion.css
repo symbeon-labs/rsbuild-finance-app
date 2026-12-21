@@ -233,7 +233,6 @@
   stroke: #FFF8F4;
   stroke-width: 2.7px;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 2px #F0C2A4) drop-shadow(0 0 4px rgba(220, 130, 95, 0.45));
 }
 
 @property --rubi-spin {
@@ -315,7 +314,6 @@
   fill: none;
   stroke: #FFF8F4;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 2px #F0C2A4) drop-shadow(0 0 5px rgba(220, 130, 95, 0.5));
 }
 
 .rs-rubi-eyes-joy { stroke-width: 3.1px; }
@@ -324,12 +322,10 @@
 
 .rs-rubi-eyes-open {
   fill: #FFF8F4;
-  filter: drop-shadow(0 0 2.5px #F0C2A4) drop-shadow(0 0 5px rgba(220, 130, 95, 0.5));
 }
 
 .rs-rubi-eyes-wide {
   fill: #FFF8F4;
-  filter: drop-shadow(0 0 3px #F0C2A4) drop-shadow(0 0 6px rgba(220, 130, 95, 0.6));
 }
 
 .rs-rubi-eyes-shut {
@@ -345,7 +341,6 @@
 
 .rs-rubi[data-state="warning"] .rs-rubi-eyes-flat {
   fill: #F4BE7E;
-  filter: drop-shadow(0 0 2.5px rgba(244, 190, 126, 0.65));
 }
 
 .rs-rubi-eyes-x {
@@ -353,14 +348,12 @@
   stroke: #F48C74;
   stroke-width: 2.8px;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 3px rgba(244, 140, 116, 0.8));
 }
 
 .rs-rubi-glyph-bang,
 .rs-rubi-glyph-code,
 .rs-rubi-glyph-ask,
 .rs-rubi-glyph-eq {
-  filter: drop-shadow(0 0 2.5px rgba(240, 194, 164, 0.55));
 }
 
 .rs-rubi[data-state="idle"] .rs-rubi-eyes-open,
@@ -1283,4 +1276,138 @@
 
 .rs-rubi-force-blink .rs-rubi-lid {
   opacity: 1 !important;
+}
+
+/* Central de comandos: Rubi do botão, maior, no cristal. CSS estático
+   no arquivo global — nada de <style> inline recriado a cada render,
+   sem gradiente radial grande nem glow em box-shadow. */
+.rubi-presence {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  animation: rubi-arrive-central 520ms cubic-bezier(0.22, 0.8, 0.28, 1);
+}
+.rubi-crystal {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.rubi-presence-core {
+  position: relative;
+  display: grid;
+  place-items: center;
+  transform: translateY(4%);
+}
+.rubi-presence.is-paused .rs-rubi-sway,
+.rubi-presence.is-paused .rs-rubi-breathe,
+.rubi-presence.is-paused .rs-rubi-eye-blink,
+.rubi-presence.is-paused .rs-rubi-pirouette {
+  animation-play-state: paused;
+}
+@keyframes rubi-arrive-central {
+  from { opacity: 0; transform: translate(16vw, 16vh) scale(0.6); }
+  to { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+.rubi-command-center {
+  position: relative;
+  padding: 26px 22px;
+  overflow: hidden;
+  /* profundidade ember estática: halo central + monólitos ao fundo,
+     pintados uma vez, sem blur nem animação */
+  background:
+    radial-gradient(ellipse 62% 58% at 50% 42%, rgba(225, 29, 72, 0.22), rgba(225, 29, 72, 0) 62%),
+    radial-gradient(ellipse 90% 70% at 50% 115%, rgba(245, 165, 36, 0.10), rgba(245, 165, 36, 0) 55%),
+    repeating-linear-gradient(90deg, rgba(247, 234, 217, 0.025) 0 34px, rgba(0, 0, 0, 0) 34px 86px),
+    linear-gradient(180deg, #1d0b13 0%, #150a10 55%, #10060b 100%);
+  color: #f7ead9;
+  border-color: rgba(251, 113, 133, 0.25);
+}
+.rubi-orbit {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 18px;
+  align-items: center;
+  position: relative;
+}
+.rubi-orbit-ring {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 420px;
+  height: 420px;
+  transform: translate(-50%, -50%);
+  border: 1px dashed rgba(251, 113, 133, 0.4);
+  outline: 1px solid rgba(245, 165, 36, 0.14);
+  outline-offset: 14px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.rubi-orbit-col { display: grid; gap: 12px; position: relative; }
+.rubi-orbit-col.left { justify-items: end; }
+.rubi-orbit-col.right { justify-items: start; }
+.rubi-orbit-module {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--gem, #fb7185) 45%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gem, #fb7185) 14%, transparent), rgba(247, 234, 217, 0.04) 60%);
+  color: #f7ead9;
+  text-align: left;
+  cursor: pointer;
+  max-width: 230px;
+  width: 100%;
+}
+.rubi-orbit-module:hover { border-color: rgba(181, 88, 60, 0.55); }
+.rubi-orbit-module:focus-visible {
+  outline: 2px solid var(--rsbuild-terracotta, #b5583c);
+  outline-offset: 2px;
+}
+.rubi-orbit-dot {
+  flex: none;
+  width: 18px;
+  height: 22px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--gem, #fb7185) 55%, #ffffff), var(--gem, #fb7185) 55%, color-mix(in srgb, var(--gem, #fb7185) 55%, #000000));
+  clip-path: polygon(50% 0, 100% 32%, 78% 100%, 22% 100%, 0 32%);
+}
+.rubi-orbit-col.left .rubi-orbit-module::after,
+.rubi-orbit-col.right .rubi-orbit-module::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gem, #fb7185));
+}
+.rubi-orbit-col.left .rubi-orbit-module::after { left: 100%; }
+.rubi-orbit-col.right .rubi-orbit-module::before {
+  right: 100%;
+  background: linear-gradient(90deg, var(--gem, #fb7185), transparent);
+}
+.rubi-center {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  max-width: 340px;
+  position: relative;
+}
+@media (max-width: 760px) {
+  .rubi-orbit { grid-template-columns: 1fr; }
+  .rubi-orbit-ring { display: none; }
+  .rubi-orbit-col { grid-template-columns: 1fr 1fr; }
+  .rubi-orbit-col.left, .rubi-orbit-col.right { justify-items: stretch; }
+  .rubi-orbit-module { max-width: none; min-height: 56px; }
+  .rubi-orbit-col.left .rubi-orbit-module::after,
+  .rubi-orbit-col.right .rubi-orbit-module::before { display: none; }
+  .rubi-center { order: -1; margin: 0 auto; }
+  .rubi-presence { width: 168px !important; height: 168px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rubi-presence { animation: none; }
+  .rubi-orbit-ring { border-style: solid; }
 }

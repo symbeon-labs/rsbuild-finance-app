@@ -145,6 +145,26 @@ test("uma Rubi só: flutuante recolhe na Central e volta fora dela", () => {
   const css = source("app/components/ai/assistant-motion.css");
   assert.match(css, /\.rs-rubi-anchor\.is-docked-central/);
   assert.match(css, /prefers-reduced-motion: reduce/);
+  // chegada ao núcleo vive no CSS global, não em <style> inline
+  assert.match(css, /rubi-arrive-central/);
+});
+
+test("Central usa a mesma Rubi do botão, sem personagem redesenhada nem peso extra", () => {
   const presence = source("app/components/ai/rubi-presence.tsx");
-  assert.match(presence, /rubi-arrive-central/);
+  const center = source("app/components/ai/rubi-command-center.tsx");
+  const sprite = source("app/components/ai/pet-sprite.tsx");
+  const motion = source("app/components/ai/assistant-motion.css");
+  // identidade única: presença reutiliza o sprite do botão
+  assert.match(presence, /RubiSprite/);
+  assert.match(presence, /from "@\/app\/components\/ai\/pet-sprite"/);
+  // sem olhos/silhueta próprios nem animações duplicadas na Central
+  assert.doesNotMatch(presence, /rubi-eye|rubi-float|rubi-spin|rubi-pulse/);
+  assert.doesNotMatch(presence + center, /<style>/);
+  // performance: sem blur animado nem drop-shadow repintando
+  assert.doesNotMatch(sprite, /feGaussianBlur/);
+  assert.doesNotMatch(motion, /drop-shadow/);
+  assert.doesNotMatch(center, /boxShadow|radial-gradient/);
+  // pausa fora da tela/aba oculta
+  assert.match(presence, /IntersectionObserver/);
+  assert.match(motion, /is-paused/);
 });

@@ -6,6 +6,9 @@ import type { AssistantState } from "@/lib/assistant-motion";
 interface RubiSpriteProps {
   state: AssistantState;
   className?: string;
+  /** Tamanho em px. O padrão é o do botão flutuante; na Central é a
+   * mesma Rubi, apenas maior, encaixada no cristal. */
+  size?: number;
 }
 
 const EYE_LEFT = { cx: 34, cy: 47 };
@@ -127,19 +130,19 @@ function Glyphs() {
   );
 }
 
-export function RubiSprite({ state, className }: RubiSpriteProps) {
+export function RubiSprite({ state, className, size = 68 }: RubiSpriteProps) {
   const gradientId = useId().replace(/:/g, "");
   const bodyId = `${gradientId}-body`;
   const eyeId = `${gradientId}-eye`;
-  const glowId = `${gradientId}-glow`;
 
   return (
     <svg
       className={["rs-rubi", className].filter(Boolean).join(" ")}
       data-state={state}
       viewBox="0 0 96 96"
-      width="68"
-      height="68"
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
       aria-hidden="true"
       focusable="false"
     >
@@ -154,12 +157,6 @@ export function RubiSprite({ state, className }: RubiSpriteProps) {
           <stop offset="58%" stopColor="#E7A488" />
           <stop offset="100%" stopColor="#C2694A" />
         </radialGradient>
-        <filter id={glowId} x="-70%" y="-70%" width="240%" height="240%" colorInterpolationFilters="sRGB">
-          <feGaussianBlur stdDeviation="1.35" />
-        </filter>
-        <filter id={`${gradientId}-glow-hot`} x="-80%" y="-80%" width="260%" height="260%" colorInterpolationFilters="sRGB">
-          <feGaussianBlur stdDeviation="2.5" />
-        </filter>
         <linearGradient id={`${gradientId}-rim`} x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor="#F0C2A4" stopOpacity="0.75" />
           <stop offset="45%" stopColor="#B5583C" stopOpacity="0.3" />
@@ -173,8 +170,8 @@ export function RubiSprite({ state, className }: RubiSpriteProps) {
         <g className="rs-rubi-sway">
           <g className="rs-rubi-pirouette">
             <g className="rs-rubi-breathe">
-              <circle className="rs-rubi-halo" cx="48" cy="48" r="33.2" filter={`url(#${glowId})`} />
-              <circle className="rs-rubi-halo rs-rubi-halo-hot" cx="48" cy="48" r="33.6" filter={`url(#${gradientId}-glow-hot)`} />
+              <circle className="rs-rubi-halo" cx="48" cy="48" r="33.2" />
+              <circle className="rs-rubi-halo rs-rubi-halo-hot" cx="48" cy="48" r="33.6" />
               <circle className="rs-rubi-body" cx="48" cy="48" r="32" fill={`url(#${bodyId})`} />
               <circle cx="48" cy="48" r="30.5" fill="none" stroke={`url(#${gradientId}-rim)`} strokeWidth="1.4" opacity="0.8" />
               <ellipse cx="38" cy="28" rx="12" ry="6" fill="#FFFFFF" opacity="0.07" transform="rotate(-15 38 28)" />

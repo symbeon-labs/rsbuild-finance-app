@@ -1,5 +1,9 @@
 "use client";
 
+import { useEffect, useId, useRef, useState } from "react";
+import { RubiSprite } from "@/app/components/ai/pet-sprite";
+import type { AssistantState } from "@/lib/assistant-motion";
+
 export type RubiPresenceState = "observando" | "pensando" | "propondo" | "aguardando" | "concluido";
 
 const STATE_LABEL: Record<RubiPresenceState, string> = {
@@ -10,68 +14,104 @@ const STATE_LABEL: Record<RubiPresenceState, string> = {
   concluido: "Concluído"
 };
 
-// Olhos âmbar por estado: escala vertical e brilho mudam, sem fingir execução.
-const EYE: Record<RubiPresenceState, { sy: number; glow: number }> = {
-  observando: { sy: 1, glow: 0.55 },
-  pensando: { sy: 0.55, glow: 0.8 },
-  propondo: { sy: 1.15, glow: 1 },
-  aguardando: { sy: 0.35, glow: 0.45 },
-  concluido: { sy: 0.7, glow: 0.9 }
+/**
+ * Identidade única: a Rubi da Central é a mesma do botão flutuante —
+ * mesmo núcleo circular, mesma silhueta, mesmos padrões de olhos e de
+ * animação (RubiSprite). Aqui ela só está maior, encaixada num cristal
+ * rubi mais detalhado ao redor. Nada de personagem redesenhada.
+ */
+const SPRITE_STATE: Record<RubiPresenceState, AssistantState> = {
+  observando: "idle",
+  pensando: "thinking",
+  propondo: "confident",
+  aguardando: "attention",
+  concluido: "happy"
 };
 
-/**
- * Rubi leve em SVG/CSS, traduzida da arte de referência da Central de
- * Comandos: silhueta gota/capuz facetado, núcleo negro dominante, dois
- * olhos âmbar ovais, anéis orbitais finos e plataforma circular.
- * Sem Three.js e sem asset externo.
- */
-export function RubiPresence({ state = "observando", size = 120 }: { state?: RubiPresenceState; size?: number }) {
-  const eye = EYE[state];
+export function RubiPresence({ state = "observando", size = 128 }: { state?: RubiPresenceState; size?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const uid = useId().replace(/:/g, "");
+  const [paused, setPaused] = useState(false);
+
+  // Performance: fora da tela ou aba oculta, a animação pausa.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    let visible = true;
+    const sync = () => setPaused(!visible || document.hidden);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        visible = entries[0]?.isIntersecting ?? true;
+        sync();
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(el);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+
+  const spriteSize = Math.round(size * 0.58);
   return (
-    <div className="rubi-presence" role="img" aria-label={`Rubi — ${STATE_LABEL[state]}`} style={{ width: size, height: size }}>
-      <style>{`
-        .rubi-presence{position:relative;display:grid;place-items:center;flex:none;animation:rubi-arrive-central 560ms cubic-bezier(.22,.8,.28,1)}
-        .rubi-presence svg{width:100%;height:100%;overflow:visible;animation:rubi-float 5s ease-in-out infinite}
-        .rubi-presence .rubi-glow{animation:rubi-pulse 3.2s ease-in-out infinite;transform-origin:center}
-        .rubi-presence .rubi-eye{animation:rubi-blink 6s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
-        .rubi-presence .rubi-ring{animation:rubi-spin 24s linear infinite;transform-origin:center;transform-box:fill-box}
-        .rubi-presence .rubi-ring2{animation:rubi-spin-rev 32s linear infinite;transform-origin:center;transform-box:fill-box}
-        @keyframes rubi-arrive-central{from{opacity:0;transform:translate(18vw,18vh) scale(.55)}to{opacity:1;transform:translate(0,0) scale(1)}}
-        @keyframes rubi-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
-        @keyframes rubi-pulse{0%,100%{opacity:.45}50%{opacity:.9}}
-        @keyframes rubi-blink{0%,92%,100%{scale:1 1}95%{scale:1 .15}}
-        @keyframes rubi-spin{to{rotate:360deg}}
-        @keyframes rubi-spin-rev{to{rotate:-360deg}}
-        @media (prefers-reduced-motion: reduce){.rubi-presence{animation:none}.rubi-presence svg,.rubi-presence .rubi-glow,.rubi-presence .rubi-eye,.rubi-presence .rubi-ring,.rubi-presence .rubi-ring2{animation:none}}
-      `}</style>
-      <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
-        {/* plataforma circular de comando */}
-        <ellipse className="rubi-glow" cx="60" cy="104" rx="34" ry="8" fill="rgba(225,29,72,.30)" />
-        <ellipse cx="60" cy="103" rx="30" ry="6.5" fill="none" stroke="rgba(245,165,36,.55)" strokeWidth="1.2" />
-        <ellipse cx="60" cy="103" rx="20" ry="4.2" fill="none" stroke="rgba(251,113,133,.5)" strokeWidth="1" />
-        {/* anéis orbitais finos */}
-        <g className="rubi-ring">
-          <ellipse cx="60" cy="58" rx="52" ry="16" fill="none" stroke="rgba(251,113,133,.45)" strokeWidth="1" strokeDasharray="3 5" transform="rotate(-14 60 58)" />
-          <circle cx="108" cy="46" r="2.6" fill="#fb7185" />
-        </g>
-        <g className="rubi-ring2">
-          <ellipse cx="60" cy="58" rx="56" ry="20" fill="none" stroke="rgba(245,165,36,.35)" strokeWidth="1" strokeDasharray="2 6" transform="rotate(12 60 58)" />
-          <circle cx="10" cy="70" r="2.2" fill="#f5a524" />
-        </g>
-        {/* silhueta gota/capuz facetado */}
-        <path d="M60 6 C78 24 92 42 90 64 C88 84 76 98 60 98 C44 98 32 84 30 64 C28 42 42 24 60 6 Z" fill="#7a1226" />
-        <path d="M60 6 C78 24 92 42 90 64 C89 74 85 84 78 90 L60 58 Z" fill="#e11d48" opacity=".85" />
-        <path d="M60 6 C42 24 28 42 30 64 C31 74 35 84 42 90 L60 58 Z" fill="#9f1239" />
-        <path d="M42 90 L78 90 C72 95 66 98 60 98 C54 98 48 95 42 90 Z" fill="#4c0519" />
-        {/* núcleo negro dominante */}
-        <ellipse cx="60" cy="64" rx="21" ry="24" fill="#150a10" />
-        <ellipse cx="60" cy="64" rx="21" ry="24" fill="none" stroke="rgba(251,113,133,.35)" strokeWidth="1" />
-        {/* olhos âmbar ovais grandes */}
-        <ellipse cx="52" cy="62" rx="6" ry="8" fill="#f5a524" opacity={eye.glow * 0.35} />
-        <ellipse cx="68" cy="62" rx="6" ry="8" fill="#f5a524" opacity={eye.glow * 0.35} />
-        <ellipse className="rubi-eye" cx="52" cy="62" rx="3.6" ry={5.6 * eye.sy} fill="#f5a524" />
-        <ellipse className="rubi-eye" cx="68" cy="62" rx="3.6" ry={5.6 * eye.sy} fill="#f5a524" />
+    <div
+      ref={ref}
+      className={`rubi-presence${paused ? " is-paused" : ""}`}
+      role="img"
+      aria-label={`Rubi — ${STATE_LABEL[state]}`}
+      style={{ width: size, height: size }}
+    >
+      {/* Cristal rubi detalhado onde ela se encaixa: estático, sem
+          animação própria — quem anima é a Rubi, como no botão. */}
+      <svg className="rubi-crystal" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+        <defs>
+          <radialGradient id={`${uid}-rubi-crystal-glow`} cx="50%" cy="46%" r="55%">
+            <stop offset="0%" stopColor="#fb7185" stopOpacity=".34" />
+            <stop offset="55%" stopColor="#e11d48" stopOpacity=".14" />
+            <stop offset="100%" stopColor="#e11d48" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`${uid}-rubi-facet-l`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#fb7185" />
+            <stop offset="55%" stopColor="#be123c" />
+            <stop offset="100%" stopColor="#881337" />
+          </linearGradient>
+          <linearGradient id={`${uid}-rubi-facet-r`} x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#fda4af" />
+            <stop offset="45%" stopColor="#e11d48" />
+            <stop offset="100%" stopColor="#9f1239" />
+          </linearGradient>
+        </defs>
+        <circle cx="60" cy="58" r="56" fill={`url(#${uid}-rubi-crystal-glow)`} />
+        {/* plataforma circular com anéis e raios gravados */}
+        <ellipse cx="60" cy="107" rx="36" ry="7" fill="rgba(225,29,72,.20)" />
+        <ellipse cx="60" cy="106" rx="32" ry="6" fill="none" stroke="rgba(245,165,36,.55)" strokeWidth="1.1" />
+        <ellipse cx="60" cy="106" rx="24" ry="4.4" fill="none" stroke="rgba(251,113,133,.5)" strokeWidth="1" />
+        <ellipse cx="60" cy="106" rx="15" ry="2.8" fill="none" stroke="rgba(247,234,217,.35)" strokeWidth=".8" />
+        <path d="M28 106h64M36 103.5l48 5M36 108.5l48-5" stroke="rgba(245,165,36,.28)" strokeWidth=".8" />
+        {/* dois anéis orbitais */}
+        <ellipse cx="60" cy="58" rx="55" ry="17" fill="none" stroke="rgba(251,113,133,.5)" strokeWidth="1" strokeDasharray="3 5" transform="rotate(-14 60 58)" />
+        <ellipse cx="60" cy="58" rx="58" ry="21" fill="none" stroke="rgba(245,165,36,.38)" strokeWidth="1" strokeDasharray="2 6" transform="rotate(12 60 58)" />
+        {/* cristal gota/capuz facetado onde ela se encaixa */}
+        <path d="M60 2 C80 22 95 42 93 66 C91 88 77 103 60 103 C43 103 29 88 27 66 C25 42 40 22 60 2 Z" fill="#7a1226" />
+        <path d="M60 2 C80 22 95 42 93 66 C92 78 87 89 80 95 L60 54 Z" fill={`url(#${uid}-rubi-facet-r)`} />
+        <path d="M60 2 C40 22 25 42 27 66 C28 78 33 89 40 95 L60 54 Z" fill={`url(#${uid}-rubi-facet-l)`} />
+        <path d="M60 2 L60 54 L40 95 C33 89 28 78 27 66 C25 42 40 22 60 2 Z" fill="#be123c" opacity=".5" />
+        <path d="M60 2 C69 13 77 25 83 38 L60 54 Z" fill="#fecdd3" opacity=".55" />
+        <path d="M60 2 C51 13 43 25 37 38 L60 54 Z" fill="#881337" opacity=".65" />
+        <path d="M37 38 L60 54 L83 38 L80 95 L40 95 Z" fill="#e11d48" opacity=".22" />
+        <path d="M40 95 L80 95 C74 100 67 103 60 103 C53 103 46 100 40 95 Z" fill="#4c0519" />
+        <path d="M60 2 C80 22 95 42 93 66" fill="none" stroke="rgba(254,205,211,.75)" strokeWidth="1.4" strokeLinecap="round" />
+        <path d="M48 16 C42 24 37 33 34 43" fill="none" stroke="rgba(254,205,211,.5)" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="110" cy="44" r="2.6" fill="#fb7185" />
+        <circle cx="9" cy="72" r="2.2" fill="#f5a524" />
+        <path d="M98 24l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1Z" fill="#f7ead9" opacity=".8" />
+        <path d="M20 30l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z" fill="#f5a524" opacity=".8" />
       </svg>
+      <span className="rubi-presence-core">
+        <RubiSprite state={SPRITE_STATE[state]} size={spriteSize} />
+      </span>
     </div>
   );
 }
