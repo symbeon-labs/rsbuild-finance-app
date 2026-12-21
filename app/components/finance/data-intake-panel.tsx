@@ -59,6 +59,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reviewingId, setReviewingId] = useState("");
+  const [folder, setFolder] = useState<string>("2026-11");
+  const [newFolder, setNewFolder] = useState("");
+  const [extraFolders, setExtraFolders] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -121,7 +124,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           fileName: file.name,
           fileSize: file.size,
           documentType,
-          description
+          description,
+          financialCompetence: `${folder}-01`,
+          financialDocumentRole: file.name.toLowerCase().endsWith(".ofx") ? "bank_statement" : "supporting_document"
         })
       });
       const intent = await intentResponse.json();
@@ -153,7 +158,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           path: intent.path,
           fileName: file.name,
           documentType,
-          description
+          description,
+          financialCompetence: `${folder}-01`,
+          financialDocumentRole: file.name.toLowerCase().endsWith(".ofx") ? "bank_statement" : "supporting_document"
         })
       });
       const payload = await completeResponse.json();
@@ -224,18 +231,40 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       {notice && <p role="status" style={{ margin: 0, color: "var(--green-text,#047857)", fontSize: 12 }}>{notice}</p>}
       {error && <p role="alert" style={{ margin: 0, color: "var(--red,#B91C1C)", fontSize: 12 }}>{error}</p>}
 
+      {(() => {
+        const months = Array.from(new Set([...extraFolders, folder, ...documents.map(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7))])).sort().reverse();
+        return (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {months.map(m => (
+              <button key={m} type="button" className={m === folder ? "primary-button" : "secondary-button"} onClick={() => setFolder(m)}>
+                📁 {new Date(`${m}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
+              </button>
+            ))}
+            {canWrite && (
+              <>
+                <input type="month" value={newFolder} onChange={e => setNewFolder(e.target.value)} aria-label="Novo mês" />
+                <button type="button" className="secondary-button" disabled={!newFolder} onClick={() => { setExtraFolders(f => Array.from(new Set([...f, newFolder]))); setFolder(newFolder); setNewFolder(""); }}>
+                  ＋ Criar pasta do mês
+                </button>
+              </>
+            )}
+          </div>
+        );
+      })()}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <strong style={{ fontSize: 12 }}>Documentos recebidos ({documents.length})</strong>
+        <strong style={{ fontSize: 12 }}>Pasta {new Date(`${folder}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })} · OFX e documentos do mês</strong>
         <button type="button" className="secondary-button" onClick={() => void refresh()} disabled={loading}>{loading ? "Atualizando…" : "Atualizar"}</button>
       </div>
 
       {loading ? <p style={{ color: "var(--muted)", fontSize: 12 }}>Carregando documentos…</p> : documents.length === 0 ? (
         <div style={{ padding: 24, textAlign: "center", border: "1px dashed var(--border)", borderRadius: 9, color: "var(--muted)", fontSize: 12 }}>
-          Nenhum documento recebido nesta organização.
+          Nenhum documento nesta pasta. Envie o OFX do mês ou documentos do dia.
         </div>
       ) : (
         <div style={{ display: "grid", gap: 7 }}>
-          {documents.map(document => (
+          {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder)
+            .sort((a, b) => Number(b.original_filename.toLowerCase().endsWith(".ofx")) - Number(a.original_filename.toLowerCase().endsWith(".ofx")) || b.uploaded_at.localeCompare(a.uploaded_at))
+            .map(document => (
             <article key={document.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: 11, border: "1px solid var(--border)", borderRadius: 8 }}>
               <div style={{ minWidth: 0 }}>
                 <strong style={{ display: "block", fontSize: 12, overflowWrap: "anywhere" }}>{document.original_filename}</strong>
