@@ -16,3 +16,18 @@ test("produtos Omie mapeia código, descrição e preço em centavos", async () 
   });
   assert.deepEqual(rows, [{ omie_code: "P1", description: "Açaí 10L", unit_price_minor: 12345, unit: "UN", ncm: "2106", ean: "789" }]);
 });
+import { fetchOmieProductsPage } from "../lib/omie/title-sync";
+test("produtos em blocos: uma página por chamada com total", async () => {
+  const calls: number[] = [];
+  const result = await fetchOmieProductsPage({ appKey: "k", appSecret: "s" } as never, 2, {
+    fetchImpl: (async (_url: string, init: { body: string }) => {
+      calls.push(JSON.parse(init.body).param[0].pagina);
+      return new Response(JSON.stringify({ total_de_paginas: 7, total_de_registros: 650, produto_servico_cadastro: [{ codigo: "P2", descricao: "Polpa", valor_unitario: 10 }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as never,
+    sleep: async () => {},
+  });
+  assert.deepEqual(calls, [2]);
+  assert.equal(result.totalPages, 7);
+  assert.equal(result.totalRecords, 650);
+  assert.equal(result.rows.length, 1);
+});
