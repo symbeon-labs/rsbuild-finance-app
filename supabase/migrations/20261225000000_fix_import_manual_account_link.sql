@@ -26,6 +26,7 @@ declare
   v_selected_bank_code text;
   v_selected_branch_id text;
   v_selected_account_number text;
+  v_src_acct text; v_sel_acct text; v_src_branch text; v_sel_branch text;
   v_source_type text := case
     when lower(p_original_filename) like '%.ofx' then 'ofx'
     else 'csv'
@@ -79,12 +80,10 @@ begin
     -- OFX often concatenates branch+account without hyphen (7421996567)
     -- while registry keeps canonical branch/account (7421 / 99656-7).
     -- Compare digits only, allowing concatenation on either side.
-    declare
-      v_src_acct text := nullif(ltrim(regexp_replace(coalesce(v_account_number,''),'\D','','g'),'0'),'');
-      v_sel_acct text := nullif(ltrim(regexp_replace(coalesce(v_selected_account_number,''),'\D','','g'),'0'),'');
-      v_src_branch text := nullif(ltrim(regexp_replace(coalesce(v_branch_id,''),'\D','','g'),'0'),'');
-      v_sel_branch text := nullif(ltrim(regexp_replace(coalesce(v_selected_branch_id,''),'\D','','g'),'0'),'');
-    begin
+    v_src_acct := nullif(ltrim(regexp_replace(coalesce(v_account_number,''),'[^0-9]','','g'),'0'),'');
+    v_sel_acct := nullif(ltrim(regexp_replace(coalesce(v_selected_account_number,''),'[^0-9]','','g'),'0'),'');
+    v_src_branch := nullif(ltrim(regexp_replace(coalesce(v_branch_id,''),'[^0-9]','','g'),'0'),'');
+    v_sel_branch := nullif(ltrim(regexp_replace(coalesce(v_selected_branch_id,''),'[^0-9]','','g'),'0'),'');
       if v_src_acct is not null and v_sel_acct is not null
          and v_src_acct is distinct from v_sel_acct
          and not (v_src_acct like '%' || v_sel_acct)
@@ -97,7 +96,6 @@ begin
          and v_src_branch is distinct from v_sel_branch then
         raise exception 'selected account branch does not match source' using errcode = '22023';
       end if;
-    end;
   end if;
 
   -- Serialize resolution per tenant + source identity.
