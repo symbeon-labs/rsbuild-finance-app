@@ -27,3 +27,15 @@ test("erro fica visível no modal e sucesso fecha com feedback da mesa", () => {
   assert.match(dialog, /role="alert"/);
   assert.match(dialog, /busy/);
 });
+
+test("barra de filtros agrupada, ativa visível e recolhível sem esconder situação/banco", () => {
+  const css = readFileSync(join(root, "app/globals.css"), "utf8");
+  assert.match(tab, /desk-filters/);
+  assert.match(tab, /Situação do match/);
+  assert.match(tab, /Banco \/ conta/);
+  assert.match(tab, /activeFilterCount/);
+  assert.match(tab, /Limpar filtros/);
+  assert.match(tab, /aria-expanded=\{showMoreFilters\}/);
+  assert.match(css, /\.desk-field\.is-active/);
+  assert.match(css, /@media \(max-width:760px\)[\s\S]*\.desk-filters-more\{display:none\}/);
+});
