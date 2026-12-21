@@ -98,9 +98,20 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
       <div className="page-heading">
         <div>
           <h1>Conciliar</h1>
-          <p>Extrato × título, numa mesa só. Lote é seleção dentro da mesa.</p>
+          <p>Conciliar = casar o extrato com o título e baixar no Omie. Comece pelos prontos na mesa de Pendentes.</p>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "flex-start", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="primary-button"
+            style={{ minHeight: 48, fontSize: 15 }}
+            onClick={() => {
+              setSelectedTab("unmatched");
+              document.getElementById("mesa-pendentes")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          >
+            Conciliar agora
+          </button>
           {onImportTitlesFile && (
             <div>
               <input
@@ -162,7 +173,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           <button type="button" className="secondary-button" onClick={() => void loadDecisionHistory().catch(() => undefined)}>Tentar novamente</button>
         </div>
       )}
-      {omieRecords.length === 0 && <div className="panel" role="status" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 13, color: "var(--muted)" }}>Nenhum CSV de lançamentos Omie carregado neste período — importe acima para cruzar com o extrato.</div>}
+      {omieRecords.length === 0 && (ctx.titles?.length ?? 0) === 0 && <div className="panel" role="status" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 13, color: "var(--muted)" }}>Nenhum título do Omie carregado ainda — sincronize em Entradas para cruzar com o extrato. CSV de lançamentos é só um caminho alternativo.</div>}
       <div className="reconciliation-kpi-grid" aria-label="Indicadores de conciliação">
         <button
           type="button"
@@ -214,12 +225,12 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           }}
         >
           <span className="reconciliation-kpi-label">
-            <span>Sugestões do Motor</span>
+            <span>Movimentos com sugestão</span>
             <span className="reconciliation-kpi-icon" aria-hidden="true">✦</span>
           </span>
           <strong className="reconciliation-kpi-value">{kpis.suggestedCount}</strong>
           <span className="reconciliation-kpi-sub">
-            Extrato(s) com candidatos Omie sugeridos
+            Movimento(s) do extrato com título ou lançamento candidato
           </span>
           <span className="reconciliation-kpi-cta">
             <span>Priorizar sugestões</span>
@@ -233,12 +244,12 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           onClick={() => setSelectedTab("transfers")}
         >
           <span className="reconciliation-kpi-label">
-            <span>Transferências Internas</span>
+            <span>Transferências entre contas (pares)</span>
             <span className="reconciliation-kpi-icon" aria-hidden="true">⇄</span>
           </span>
           <strong className="reconciliation-kpi-value">{kpis.internalTransfersCount}</strong>
           <span className="reconciliation-kpi-sub">
-            {kpis.suggestedTransfersCount} par(es) candidato(s) entre contas
+            {kpis.suggestedTransfersCount} par(es) candidato(s) · {ctx.ambiguousTransfers.length} ambíguo(s)
           </span>
           <span className="reconciliation-kpi-cta">
             <span>Revisar entre contas</span>
@@ -258,7 +269,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           </span>
           <strong className="reconciliation-kpi-value">{kpis.titlesCount}</strong>
           <span className="reconciliation-kpi-sub">
-            {kpis.titlesReadyCount} pronto(s) para baixa ({formatCurrency(kpis.titlesReadyAmount)})
+            {kpis.titlesReadyCount} movimento(s) com título exato p/ baixar agora ({formatCurrency(kpis.titlesReadyAmount)})
           </span>
           <span className="reconciliation-kpi-cta">
             <span>Mesa de títulos &amp; baixas</span>
@@ -268,23 +279,27 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
       </div>
 
       {unmatchedBank.length > 0 && (
-        <div aria-label="Natureza dos movimentos pendentes" style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "12px 0" }}>
+        <div aria-label="Filtrar pendentes por natureza do movimento" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "12px 0" }}>
+          <span style={{ fontSize: 13, fontWeight: 650 }}>Filtrar por natureza:</span>
+          <button
+            type="button"
+            className={ctx.natureFilter === "all" ? "primary-button" : "secondary-button"}
+            aria-pressed={ctx.natureFilter === "all"}
+            onClick={() => { ctx.setNatureFilter("all"); setSelectedTab("unmatched"); }}
+          >
+            Todas · {unmatchedBank.length} movimentos
+          </button>
           {summarizeMovementNatures(unmatchedBank.map((record) => record.description)).map((item) => (
-            <span
+            <button
               key={item.nature}
-              title={item.aggregate ? "Movimento agregado: trilha própria de conferência, não casa título a título." : "Movimento casável título a título."}
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                padding: "5px 10px",
-                borderRadius: 999,
-                border: "1px solid var(--line)",
-                background: item.aggregate ? "var(--accent-soft)" : "var(--surface)",
-                color: "var(--ink)",
-              }}
+              type="button"
+              className={ctx.natureFilter === item.nature ? "primary-button" : "secondary-button"}
+              aria-pressed={ctx.natureFilter === item.nature}
+              title={item.aggregate ? "Movimento agregado: trilha própria de conferência, não casa título a título." : "Filtrar a mesa por esta natureza."}
+              onClick={() => { ctx.setNatureFilter(ctx.natureFilter === item.nature ? "all" : item.nature); setSelectedTab("unmatched"); }}
             >
-              {NATURE_LABELS[item.nature] ?? item.nature} · {item.count}
-            </span>
+              {NATURE_LABELS[item.nature] ?? item.nature} · {item.count} movimentos
+            </button>
           ))}
         </div>
       )}
@@ -303,13 +318,9 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           <section aria-label="Trilha dos agregados" className="panel" style={{ padding: 14, margin: "12px 0", display: "grid", gap: 8 }}>
             <strong style={{ fontSize: 13 }}>Trilha dos agregados · {aggregates.length} movimentos</strong>
             <span style={{ fontSize: 12, color: "var(--muted)" }}>Tarifa, cartão e lote não casam título a título: conferem por natureza contra taxa contratada, liquidação e agrupamento.</span>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {Array.from(byNature.entries()).map(([nature, v]) => (
-                <span key={nature} style={{ fontSize: 12, fontWeight: 600, padding: "5px 10px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--accent-soft)" }}>
-                  {NATURE_LABELS[nature] ?? nature} · {v.count} · {formatCurrency(v.total)}
-                </span>
-              ))}
-            </div>
+            <p style={{ margin: 0, fontSize: 13 }}>
+              {Array.from(byNature.entries()).map(([nature, v]) => `${NATURE_LABELS[nature] ?? nature}: ${v.count} movimentos · ${formatCurrency(v.total)}`).join("  ·  ")}
+            </p>
           </section>
         );
       })()}
@@ -331,7 +342,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           className={selectedTab === "unmatched" ? "tab-active" : "tab"}
           onClick={() => setSelectedTab("unmatched")}
         >
-          Pendentes ({unmatchedBank.length}) · Títulos sem match ({unmatchedOmie.length})
+          Pendentes ({unmatchedBank.length} movimentos) · Lançamentos Omie sem match ({unmatchedOmie.length})
         </button>
         <button
           className={selectedTab === "titulos" ? "tab-active" : "tab"}
@@ -341,7 +352,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           <span>📑 Títulos Omie ({ctx.titles?.length ?? 0})</span>
           {kpis.titlesReadyCount > 0 && (
             <span className="badge badge-green" style={{ fontSize: "12px", padding: "1px 6px" }}>
-              {kpis.titlesReadyCount} prontos
+              {kpis.titlesReadyCount} exatos p/ baixar
             </span>
           )}
         </button>
@@ -349,7 +360,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           className={selectedTab === "transfers" ? "tab-active" : "tab"}
           onClick={() => setSelectedTab("transfers")}
         >
-          Transferências sugeridas ({internalTransfers.length})
+          Transferências sugeridas ({internalTransfers.length} pares)
         </button>
       </div>
 
@@ -670,7 +681,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         </section>
       )}
 
-      {selectedTab === "unmatched" && <UnmatchedTab ctx={ctx} />}
+      {selectedTab === "unmatched" && <div id="mesa-pendentes"><UnmatchedTab ctx={ctx} /></div>}
 
       {/* Guide Balloon */}
       <ConfirmDialog

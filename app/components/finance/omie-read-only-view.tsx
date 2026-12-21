@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DataTable, type DataTableColumn } from "@/app/components/ui/data-table";
+import { Icon, type IconName } from "@/app/components/ui/rs-icon";
 import { formatCurrency } from "@/lib/finance";
 import type {
   ConnectionView,
@@ -164,14 +165,88 @@ function clearOmieCache(organizationId: string) {
   }
 }
 
+type FlowStepState = "done" | "current" | "pending";
+
+const FLOW_STATE_LABEL: Record<FlowStepState, string> = {
+  done: "Pronto",
+  current: "Agora",
+  pending: "Depois",
+};
+
+/** Passo do fluxo como botão/chip reconhecível: ícone próprio, número, estado em texto. */
+function FlowStepChip({
+  step,
+  state,
+  icon,
+  label,
+  detail,
+  href,
+  onClick,
+  disabled,
+  disabledReason,
+}: {
+  step: number;
+  state: FlowStepState;
+  icon: IconName;
+  label: string;
+  detail: string;
+  href?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  disabledReason?: string;
+}) {
+  const content = (
+    <>
+      <span className="flow-step-badge" aria-hidden="true">
+        {state === "done" ? <Icon name="check" size={16} /> : step}
+      </span>
+      <span className="flow-step-icon" aria-hidden="true"><Icon name={icon} size={22} /></span>
+      <span className="flow-step-text">
+        <span className="flow-step-label">{label}</span>
+        <span className="flow-step-detail">{detail}</span>
+      </span>
+      <span className="flow-step-state">{FLOW_STATE_LABEL[state]}</span>
+    </>
+  );
+  const className = `flow-step flow-step--${state}`;
+  const ariaLabel = `Passo ${step} de 4: ${label} — ${detail} (${FLOW_STATE_LABEL[state].toLocaleLowerCase("pt-BR")})`;
+  if (href && !disabled) {
+    return (
+      <a className={className} href={href} onClick={onClick} aria-label={ariaLabel} aria-current={state === "current" ? "step" : undefined}>
+        {content}
+      </a>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={onClick}
+      disabled={disabled}
+      title={disabled ? disabledReason : undefined}
+      aria-label={ariaLabel}
+      aria-current={state === "current" ? "step" : undefined}
+    >
+      {content}
+    </button>
+  );
+}
+
 export function OmieReadOnlyView({
   organizationId,
   organizationSlug,
   omieReadOnlyEnabled,
+  bankMovementsCount,
+  bankMovementsLoading = false,
+  onOpenReconciliation,
 }: {
   organizationId: string;
   organizationSlug: string;
   omieReadOnlyEnabled?: boolean;
+  /** Movimentações bancárias já importadas; sem isso o passo do extrato fica "verificando". */
+  bankMovementsCount?: number;
+  bankMovementsLoading?: boolean;
+  onOpenReconciliation?: () => void;
 }) {
   const legacyMundo = isOmieProductionReadOnlySlug(organizationSlug);
   const enabled = omieReadOnlyEnabled ?? legacyMundo;
@@ -184,10 +259,12 @@ export function OmieReadOnlyView({
   const [titlesLoading, setTitlesLoading] = useState(false);
   const [direction, setDirection] = useState<"pagar" | "receber">("pagar");
   const [syncing, setSyncing] = useState(false);
+  const [titlesSynced, setTitlesSynced] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
   async function syncTitles(mode: "incremental" | "full" | "history" = "incremental") {
     setSyncing(true);
+    setTitlesSynced(false);
     setSyncMessage(null);
     try {
       const callSync = async (payload: Record<string, unknown>) => {
@@ -232,6 +309,7 @@ export function OmieReadOnlyView({
           ? ` Contraparte ${side.coverage.counterpartyNamesResolved}/${side.coverage.counterpartyCodes}, documento ${side.coverage.counterpartyDocsResolved}/${side.coverage.counterpartyCodes}, parciais com saldo ${side.coverage.partialBalancesResolved}/${side.coverage.partialTitles}.`
           : "";
       clearOmieCache(organizationId);
+      setTitlesSynced(true);
       setSyncMessage(
         data.mode === "history"
           ? `Histórico de baixas do Omie sincronizado (${data.period.de} a ${data.period.ate}): ${data.payables.synced} pagos e ${data.receivables.synced} recebidos. O extrato passado agora confere contra esses títulos.`
@@ -359,52 +437,153 @@ export function OmieReadOnlyView({
   ).values()].sort((left, right) => left.order - right.order);
   const statementReconciliableCount = activeAccounts.filter((account) => account.statementReconciliable).length;
 
+  // Prontidão para conciliar, só com o que a tela já sabe (nada fingido):
+  // Omie conectado + títulos no registro + extrato importado.
+  const titlesCount = titles ? titles.payables.count + titles.receivables.count : 0;
+  const titlesReady = titlesSynced || titlesCount > 0;
+  const titlesChecking = Boolean(connection) && titlesLoading && !titlesReady;
+  const statementKnown = typeof bankMovementsCount === "number" && !bankMovementsLoading;
+  const statementReady = statementKnown && (bankMovementsCount ?? 0) > 0;
+  const readyToReconcile = Boolean(connection) && titlesReady && statementReady;
+  const syncDisabledReason = syncing
+    ? "Sincronização em andamento"
+    : !connection
+      ? "Disponível quando o Omie conectar"
+      : undefined;
+  const reconciliationHref = `?organizationId=${encodeURIComponent(organizationId)}&tab=conciliacao`;
+
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <div className="page-heading">
+      <div className="page-heading" style={{ marginBottom: 0 }}>
         <div>
           <h1>Entradas</h1>
           <p>Primeiro os dois lados: títulos do Omie e extrato bancário.</p>
         </div>
-        <div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-            <button type="button" className="primary-button" onClick={() => syncTitles("incremental")} disabled={syncing || !connection}>
-              {syncing ? "Sincronizando..." : "Sincronizar alterações"}
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => syncTitles("full")}
-              disabled={syncing || !connection}
-              title="Lê todos os títulos abertos. Use só para reconciliar o registro local."
-            >
-              Sincronização completa
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => syncTitles("history")}
-              disabled={syncing || !connection}
-              title="Traz os títulos já liquidados na Omie para conferir contra o extrato passado."
-            >
-              Histórico de baixas
-            </button>
-          </div>
-          {syncMessage && <p role="status" style={{ marginTop: 8 }}>{syncMessage}</p>}
-        </div>
       </div>
 
-      <nav aria-label="Fluxo da conciliação" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 13 }}>
-        <span><strong>1 · Percepção</strong> {connection ? "conectado" : connectionError ? "sem conexão" : "verificando"}</span>
-        <span aria-hidden="true">→</span>
-        <span><strong>2 · Títulos</strong> sincronizar alterações</span>
-        <span aria-hidden="true">→</span>
-        <a href="#extrato-bancario"><strong>3 · Extrato</strong> importar abaixo</a>
-        <span aria-hidden="true">→</span>
-        <a href={`?organizationId=${encodeURIComponent(organizationId)}&tab=conciliacao`}><strong>4 · Conciliar</strong> mesa única</a>
+      <section className="panel" aria-label="Próximo passo para conciliar" style={{ display: "grid", gap: 12, padding: 16 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px", alignItems: "center", fontSize: 14 }}>
+          <strong>Próximo passo</strong>
+          <span>{connection ? "✓ Omie conectado" : connectionError ? "✕ Omie sem conexão" : "… Verificando o Omie"}</span>
+          <span>{titlesReady ? `✓ Títulos prontos${titlesCount ? ` (${titlesCount} no mês)` : ""}` : titlesChecking ? "… Verificando títulos" : "○ Títulos: sincronizar"}</span>
+          <span>{statementReady ? `✓ Extrato importado (${bankMovementsCount} movimentações)` : statementKnown ? "○ Extrato: importar" : "… Verificando extrato"}</span>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {readyToReconcile ? (
+            onOpenReconciliation ? (
+              <button type="button" className="primary-button" onClick={onOpenReconciliation} style={{ minHeight: 48, fontSize: 15 }}>
+                <Icon name="reconciliation" size={20} /> Conciliar agora — ir para a mesa <Icon name="arrow-right" size={18} />
+              </button>
+            ) : (
+              <a className="primary-button" href={reconciliationHref} style={{ minHeight: 48, fontSize: 15, textDecoration: "none" }}>
+                <Icon name="reconciliation" size={20} /> Conciliar agora — ir para a mesa <Icon name="arrow-right" size={18} />
+              </a>
+            )
+          ) : !connection ? (
+            <a className="primary-button" href="#percepcao-omie" style={{ minHeight: 48, fontSize: 15, textDecoration: "none" }} aria-disabled={connectionLoading || undefined}>
+              <Icon name="integration" size={20} /> {connectionLoading ? "Verificando conexão com o Omie…" : "Ver a conexão com o Omie"}
+            </a>
+          ) : !titlesReady ? (
+            <button type="button" className="primary-button" onClick={() => syncTitles("incremental")} disabled={syncing || titlesChecking} title={titlesChecking ? "Aguarde a leitura dos títulos do mês" : syncDisabledReason} style={{ minHeight: 48, fontSize: 15 }}>
+              <Icon name="refresh" size={20} /> {syncing ? "Sincronizando títulos…" : titlesChecking ? "Verificando títulos…" : "Sincronizar títulos do Omie"}
+            </button>
+          ) : !statementKnown ? (
+            <button type="button" className="primary-button" disabled title="Aguarde a leitura das movimentações já importadas" style={{ minHeight: 48, fontSize: 15 }}>
+              <Icon name="import" size={20} /> Verificando extrato importado…
+            </button>
+          ) : (
+            <a className="primary-button" href="#extrato-bancario" style={{ minHeight: 48, fontSize: 15, textDecoration: "none" }}>
+              <Icon name="import" size={20} /> Importar extrato bancário
+            </a>
+          )}
+          {!(connection && titlesReady && statementKnown && !statementReady) && (
+            <a className="secondary-button" href="#extrato-bancario" style={{ textDecoration: "none" }}>
+              <Icon name="import" size={18} /> Importar extrato
+            </a>
+          )}
+          {(titlesReady || !connection) && (
+            <button type="button" className="secondary-button" onClick={() => syncTitles("incremental")} disabled={syncing || !connection} title={syncDisabledReason}>
+              <Icon name="refresh" size={18} /> {syncing ? "Sincronizando..." : "Sincronizar alterações"}
+            </button>
+          )}
+          <details style={{ flexBasis: "100%" }}>
+            <summary className="disclosure-summary">Outras sincronizações (casos específicos)</summary>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
+              <span style={{ fontSize: 13, color: "var(--muted)", flexBasis: "100%" }}>
+                No dia a dia, use <strong>Sincronizar alterações</strong> (só o que mudou no Omie). As opções abaixo são para reconciliar o registro ou conferir o passado.
+              </span>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => syncTitles("full")}
+                disabled={syncing || !connection}
+                title={syncDisabledReason ?? "Lê todos os títulos abertos. Use só para reconciliar o registro local."}
+              >
+                Sincronização completa — relê todos os títulos abertos
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => syncTitles("history")}
+                disabled={syncing || !connection}
+                title={syncDisabledReason ?? "Traz os títulos já liquidados na Omie para conferir contra o extrato passado."}
+              >
+                Histórico de baixas — títulos já liquidados no Omie
+              </button>
+            </div>
+          </details>
+        </div>
+        {!connection && !connectionLoading && (
+          <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+            Sincronizar títulos libera quando o Omie conectar. O extrato pode ser importado abaixo desde já.
+          </p>
+        )}
+        {syncMessage && <p role="status" style={{ margin: 0 }}>{syncMessage}</p>}
+      </section>
+
+      <nav className="flow-steps" aria-label="Fluxo da conciliação">
+        <FlowStepChip
+          step={1}
+          state={connection ? "done" : "current"}
+          icon="integration"
+          label="Percepção"
+          detail={connection ? "Omie conectado" : connectionError ? "sem conexão — ver abaixo" : "verificando…"}
+          href="#percepcao-omie"
+        />
+        <span className="flow-step-arrow" aria-hidden="true"><Icon name="arrow-right" size={18} /></span>
+        <FlowStepChip
+          step={2}
+          state={titlesReady ? "done" : connection ? "current" : "pending"}
+          icon="refresh"
+          label="Títulos"
+          detail={titlesReady ? (titlesCount ? `${titlesCount} no mês` : "sincronizados") : syncing ? "sincronizando…" : connection ? "sincronizar alterações" : "aguardando conexão"}
+          onClick={() => syncTitles("incremental")}
+          disabled={syncing || !connection}
+          disabledReason={syncDisabledReason}
+        />
+        <span className="flow-step-arrow" aria-hidden="true"><Icon name="arrow-right" size={18} /></span>
+        <FlowStepChip
+          step={3}
+          state={statementReady ? "done" : titlesReady ? "current" : "pending"}
+          icon="import"
+          label="Extrato"
+          detail={statementReady ? `${bankMovementsCount} movimentações` : statementKnown ? "importar abaixo" : "verificando…"}
+          href="#extrato-bancario"
+        />
+        <span className="flow-step-arrow" aria-hidden="true"><Icon name="arrow-right" size={18} /></span>
+        <FlowStepChip
+          step={4}
+          state={readyToReconcile ? "current" : "pending"}
+          icon="reconciliation"
+          label="Conciliar"
+          detail={readyToReconcile ? "mesa pronta" : "mesa única"}
+          href={onOpenReconciliation ? undefined : reconciliationHref}
+          onClick={onOpenReconciliation}
+        />
       </nav>
 
       <section
+        id="percepcao-omie"
         className="panel"
         aria-live="polite"
         style={{
@@ -462,7 +641,7 @@ export function OmieReadOnlyView({
                 setTitlesLoading(/^\d{4}-\d{2}$/.test(next));
               }}
               aria-label="Mês dos títulos"
-              style={{ height: 36, border: "1px solid var(--line)", borderRadius: 6, padding: "0 10px", background: "var(--bg)", color: "var(--ink)" }}
+              style={{ minHeight: 44, fontSize: 16, border: "1px solid var(--border-control)", borderRadius: 8, padding: "0 10px", background: "var(--bg)", color: "var(--ink)" }}
             />
           </label>
         </div>
@@ -481,7 +660,7 @@ export function OmieReadOnlyView({
 
       {connection && (
         <details className="panel">
-          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Contas e cruzamento</summary>
+          <summary className="disclosure-summary">Contas e cruzamento</summary>
           <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
           <section>
             <div className="panel-heading">

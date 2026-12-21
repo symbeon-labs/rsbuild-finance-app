@@ -125,7 +125,7 @@ export function RecordTable({ records }: { records: FinancialRecord[] }) {
   return (
     <>
       <details className="traceability-legend">
-        <summary><span aria-hidden="true">ⓘ</span> Entenda os códigos de rastreabilidade</summary>
+        <summary className="disclosure-summary">Entenda os códigos de rastreabilidade</summary>
         <div className="traceability-legend-grid">
           <p><b>ID RSBUILD</b><span>Identificador único interno do registro financeiro na plataforma.</span></p>
           <p><b>Código de origem</b><span>Código da transação recebido da instituição financeira no extrato, quando fornecido.</span></p>

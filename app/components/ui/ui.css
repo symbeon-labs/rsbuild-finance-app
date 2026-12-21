@@ -52,16 +52,17 @@
 }
 
 .rs-button {
-  min-height: 40px;
+  min-height: 44px;
   font-size: 14px;
   line-height: 22px;
   font-weight: 600;
 }
 
-.rs-button--sm { min-height: 32px; padding: 6px 12px; }
+.rs-button--sm { min-height: 36px; padding: 6px 12px; }
 .rs-button--lg { min-height: 48px; padding: 12px 18px; }
 
 .danger-button {
+  min-height: 44px;
   border: 0;
   border-radius: 8px;
   padding: 10px 16px;
@@ -75,7 +76,11 @@
   gap: 8px;
 }
 
-.danger-button:hover { filter: brightness(0.92); }
+.danger-button:hover:not(:disabled) { filter: brightness(0.92); }
+.danger-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-action);
+}
 .danger-button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .rs-datatable-caption,
@@ -89,15 +94,26 @@
 }
 
 .rs-datatable-sort {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
   font-weight: 700;
-  padding: 0;
+  padding: 6px 8px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border-control);
+  text-underline-offset: 3px;
+}
+.rs-datatable-sort:hover { background: var(--accent-soft); }
+.rs-datatable-sort:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-action);
 }
 
 .rs-datatable-pager {
@@ -113,7 +129,7 @@
 
 .rs-datatable-pager select,
 .rs-date-field {
-  min-height: 40px;
+  min-height: 44px;
   border: 1px solid var(--border-control);
   border-radius: 8px;
   background: var(--surface);
@@ -152,7 +168,7 @@
 .rs-hbar-fill { height: 100%; background: var(--accent-action); }
 .rs-hbar strong { font-variant-numeric: tabular-nums; }
 .rs-date-field {
-  min-height: 40px;
+  min-height: 44px;
   border: 1px solid var(--border-control);
   border-radius: 8px;
   padding: 8px 10px;

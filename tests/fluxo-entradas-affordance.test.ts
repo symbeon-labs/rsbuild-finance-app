@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+
+const root = process.cwd();
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+
+test("Entradas responde o próximo passo com primário claro para a mesa", () => {
+  const view = read("app/components/finance/omie-read-only-view.tsx");
+  assert.match(view, /Próximo passo/);
+  assert.match(view, /Conciliar agora — ir para a mesa/);
+  assert.match(view, /readyToReconcile/);
+  // Passo faltante acionável, sem esconder sincronizar/importar.
+  assert.match(view, /Sincronizar títulos do Omie/);
+  assert.match(view, /Importar extrato bancário/);
+  assert.match(view, /Sincronizar alterações/);
+  assert.match(view, /Sincronização completa/);
+  assert.match(view, /Histórico de baixas/);
+  // Prontidão honesta: conexão + títulos + extrato, nada fingido.
+  assert.match(view, /Omie conectado/);
+  assert.match(view, /Títulos prontos/);
+  assert.match(view, /Extrato importado/);
+  assert.match(view, /bankMovementsCount/);
+});
+
+test("passos do fluxo são chips-botão com ícone e estado, não texto solto", () => {
+  const view = read("app/components/finance/omie-read-only-view.tsx");
+  assert.match(view, /FlowStepChip/);
+  assert.match(view, /aria-current=\{state === "current" \? "step" : undefined\}/);
+  for (const icon of ["integration", "refresh", "import", "reconciliation"]) {
+    assert.match(view, new RegExp(`icon="${icon}"`));
+  }
+  assert.doesNotMatch(view, /<span><strong>1 · Percepção<\/strong>/);
+  assert.doesNotMatch(view, /<a href="#extrato-bancario"><strong>3 · Extrato<\/strong>/);
+
+  const css = read("app/globals.css");
+  assert.match(css, /\.flow-step \{[^}]*min-height: 56px/);
+  assert.match(css, /\.flow-step:focus-visible/);
+  assert.match(css, /\.flow-step--current/);
+  assert.match(css, /\.flow-step--done/);
+});
+
+test("ação secundária e disclosure têm affordance, toque e foco", () => {
+  const css = read("app/globals.css");
+  assert.match(css, /\.text-button \{[^}]*min-height: 44px/);
+  assert.match(css, /\.text-button \{[^}]*border: 1px solid/);
+  assert.match(css, /\.text-button:focus-visible/);
+  assert.match(css, /\.text-button:disabled/);
+  assert.match(css, /\.primary-button, \.secondary-button \{[^}]*min-height: 44px/);
+  assert.match(css, /\.disclosure-summary \{[^}]*min-height: 44px/);
+  assert.match(css, /\.disclosure-summary:focus-visible/);
+
+  const workspace = read("app/workspaces/operational-workspace.tsx");
+  assert.match(workspace, /bankMovementsCount=\{records\.length\}/);
+  assert.match(workspace, /onOpenReconciliation=\{\(\) => navigateTo\("conciliacao"\)\}/);
+  assert.match(workspace, /className="disclosure-summary">Lote/);
+});
+
+test("desabilitado claro ganha motivo nas telas principais tocadas", () => {
+  const view = read("app/components/finance/omie-read-only-view.tsx");
+  assert.match(view, /Disponível quando o Omie conectar/);
+  const exportMenu = read("app/components/finance/export-menu.tsx");
+  assert.match(exportMenu, /Sem registros para exportar neste recorte/);
+  assert.match(exportMenu, /aria-expanded=\{isOpen\}/);
+  const table = read("app/components/ui/data-table.tsx");
+  assert.match(table, /Você já está na primeira página/);
+  assert.match(table, /Você já está na última página/);
+});
+
+test("Conciliar cai direto na mesa Pendentes com CTA único", () => {
+  const hook = read("app/components/finance/conciliacao/use-conciliacao.ts");
+  assert.match(hook, /useState<[^>]+>\("unmatched"\)/);
+  const view = read("app/components/finance/conciliacao-view.tsx");
+  assert.match(view, /Conciliar agora/);
+  assert.match(view, /Conciliar = casar o extrato com o título e baixar/);
+  const workspace = read("app/workspaces/operational-workspace.tsx");
+  // Lote não fica acima do título/mesa na tela Conciliar.
+  assert.ok(workspace.indexOf('id="mesa-conciliacao"') < workspace.lastIndexOf("Lote — selecionar movimentações"));
+});
+
+test("contadores com fonte única e unidade honesta", () => {
+  const tab = read("app/components/finance/conciliacao/tab-unmatched.tsx");
+  assert.match(tab, /titleCandidatesByBankId\.keys\(\), \.\.\.suggestionsByBankId\.keys\(\)/);
+  assert.match(tab, /movimentos pendentes/);
+  const view = read("app/components/finance/conciliacao-view.tsx");
+  assert.match(view, /Movimentos com sugestão/);
+  assert.match(view, /movimento\(s\) com título exato p\/ baixar agora/);
+  assert.match(view, /Transferências entre contas \(pares\)/);
+  assert.match(view, /Lançamentos Omie sem match/);
+  // Aviso de CSV some quando já há títulos sincronizados.
+  assert.match(view, /omieRecords\.length === 0 && \(ctx\.titles\?\.length \?\? 0\) === 0/);
+  const baixas = read("app/components/finance/baixas-view.tsx");
+  assert.match(baixas, /Prontos p\/ baixa \(títulos casados\)/);
+  assert.match(baixas, /contagem de títulos, não de movimentos/);
+  const lote = read("app/components/finance/operacoes-lote-view.tsx");
+  assert.match(lote, /Pendentes \(período\)/);
+});
+
+test("parcial não é verde, desabilitado explica e linha sem título tem saída", () => {
+  const tab = read("app/components/finance/conciliacao/tab-unmatched.tsx");
+  assert.match(tab, /Nenhum item exato pronto para baixar agora/);
+  assert.match(tab, /Baixar parcial · conferir/);
+  assert.match(tab, /Buscar título manualmente/);
+  assert.match(tab, /Baixar vinculado/);
+  assert.match(tab, /O valor deste movimento não cabe no saldo atual do título/);
+  assert.match(tab, /Escolha uma justificativa para liberar o Confirmar/);
+  const baixas = read("app/components/finance/baixas-view.tsx");
+  assert.match(baixas, /restritos à Diretoria \(Owner ou Admin\)/);
+  assert.match(baixas, /case na mesa Pendentes primeiro/);
+});
+
+test("chips de natureza filtram e sidebar recolhida mantém rótulo", () => {
+  const view = read("app/components/finance/conciliacao-view.tsx");
+  assert.match(view, /Filtrar por natureza:/);
+  assert.match(view, /setNatureFilter/);
+  assert.match(view, /aria-pressed=\{ctx\.natureFilter === item\.nature\}/);
+  const hook = read("app/components/finance/conciliacao/use-conciliacao.ts");
+  assert.match(hook, /classifyMovementNature\(record\.description\) !== natureFilter/);
+  const css = read("app/globals.css");
+  assert.match(css, /sidebar-collapsed:not\(:hover\):not\(:focus-within\) \.nav-item \.sidebar-label-text/);
+  const entradas = read("app/components/finance/omie-read-only-view.tsx");
+  assert.match(entradas, /Outras sincronizações \(casos específicos\)/);
+  assert.match(entradas, /No dia a dia, use/);
+});
