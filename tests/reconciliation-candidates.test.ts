@@ -60,3 +60,18 @@ test("título liquidado saldo zero casa exato pelo valor pago/original", () => {
   assert.equal(map.get("r1")?.[0].confidence, "exato");
   assert.equal(map.get("r1")?.[0].amountDifference, 0);
 });
+
+test("identidade por CPF/CNPJ casa mesmo com razão social divergente", () => {
+  const rec = [record({ description: "PIX RECEBIDO SAFRAPAY BOM GRAU SORVETES 08.934.743/0007-36" })];
+  const tit = [title({ customerName: "RAZAO SOCIAL DIFERENTE SA", customerDoc: "08.934.743/0007-36" })];
+  const map = buildTitleCandidates(rec as any, tit as any);
+  assert.equal(map.get("r1")?.[0].confidence, "exato");
+  assert.ok(map.get("r1")?.[0].evidence.includes("CPF/CNPJ"));
+});
+
+test("liquidado usa data da baixa na janela, não vencimento distante", () => {
+  const tit = [title({ status: "baixado", balance: 0, paidAmount: 100, dueDate: "2026-12-25", settlementDate: "2026-11-10" })];
+  const map = buildTitleCandidates([record()] as any, tit as any);
+  assert.equal(map.get("r1")?.[0].confidence, "exato");
+  assert.ok(map.get("r1")?.[0].evidence.some((e) => e.startsWith("Baixa até")));
+});

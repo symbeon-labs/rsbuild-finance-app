@@ -559,15 +559,49 @@ export async function fetchSettledOmieTitles(
     side === "payable" ? "conta_pagar_cadastro" : "conta_receber_cadastro",
     fetchImpl
   );
+  // Contraparte é a identidade do match: sem enriquecer, o histórico grava
+  // "Omie <código>" sem documento e o motor nunca reconhece o movimento
+  // (diagnóstico operacional 2026-12-21: 100% dos liquidados sem nome).
+  const fullEnrichment: OmieEnrichment = {
+    counterpartyNames,
+    counterpartyDocs: enrichment?.counterpartyDocs ?? new Map(),
+    categoryNames: enrichment?.categoryNames ?? new Map(),
+    accountNames: enrichment?.accountNames ?? new Map(),
+    counterpartyLookupAttempted: enrichment?.counterpartyLookupAttempted ?? new Set(),
+    titleBalances: enrichment?.titleBalances ?? new Map(),
+  };
+  if (enrichment) {
+    enrichment.counterpartyDocs = fullEnrichment.counterpartyDocs;
+    enrichment.counterpartyLookupAttempted = fullEnrichment.counterpartyLookupAttempted;
+  }
+  const uniqueRecords = [...new Map(
+    records.map((raw) => [Math.trunc(num(raw.codigo_lancamento_omie)), raw])
+  ).values()];
+  await fetchCounterpartiesByCode(
+    credentials,
+    uniqueRecords.map((raw) => Math.trunc(num(raw.codigo_cliente_fornecedor))),
+    fullEnrichment,
+    fetchImpl
+  );
   const rows: SettledTitleRow[] = [];
-  for (const raw of records) {
-    const base = mapOmieTitle(organizationId, side, raw, counterpartyNames, enrichment);
+  for (const raw of uniqueRecords) {
+    const base = mapOmieTitle(organizationId, side, raw, counterpartyNames, fullEnrichment);
     if (!base) continue;
+    // O filtro LIQUIDADO da Omie mistura CANCELADO: cancelado não é baixa.
+    if (base.status === "cancelled" || base.status === "cancelado") {
+      rows.push({ ...base, settlement_date: null });
+      continue;
+    }
+    const nested = (raw.recebimento ?? raw.pagamento) as Record<string, unknown> | undefined;
     const settlementDate =
       omieDateToIso(text(raw.data_pagamento)) ||
       omieDateToIso(text(raw.data_baixa)) ||
-      omieDateToIso(text(raw.data_liquidacao));
-    const paidMinor = Math.round(num(raw.valor_pago) * 100) || base.amount_minor;
+      omieDateToIso(text(raw.data_liquidacao)) ||
+      omieDateToIso(text(nested?.data));
+    const paidMinor =
+      Math.round(num(raw.valor_pago) * 100) ||
+      Math.round(num(nested?.valor) * 100) ||
+      base.amount_minor;
     rows.push({
       ...base,
       status: side === "payable" ? "paid" : "baixado",

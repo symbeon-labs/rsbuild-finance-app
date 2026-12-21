@@ -268,3 +268,57 @@ test("sincronização incremental lê só incluídos/alterados e fecha pagos/can
   assert.equal(result.rows[0].balance_minor, 0);
   assert.equal(result.rows[1].balance_minor, 0);
 });
+
+import { fetchSettledOmieTitles } from "../lib/omie/title-sync";
+
+test("histórico liquidado enriquece contraparte e não força cancelado como baixa", async () => {
+  const calls: string[] = [];
+  const fetchImpl = async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { call: string; param: Array<Record<string, unknown>> };
+    calls.push(body.call);
+    if (body.call === "ListarContasReceber") {
+      return jsonResponse({
+        total_de_registros: 2,
+        total_de_paginas: 1,
+        conta_receber_cadastro: [
+          {
+            codigo_lancamento_omie: 8001,
+            codigo_cliente_fornecedor: 321,
+            numero_documento: "00055009",
+            data_vencimento: "12/11/2026",
+            valor_documento: 7992.5,
+            status_titulo: "RECEBIDO",
+          },
+          {
+            codigo_lancamento_omie: 8002,
+            codigo_cliente_fornecedor: 321,
+            numero_documento: "00055010",
+            data_vencimento: "12/11/2026",
+            valor_documento: 100,
+            status_titulo: "CANCELADO",
+          },
+        ],
+      });
+    }
+    if (body.call === "ListarClientes") {
+      return jsonResponse({
+        clientes_cadastro: [{
+          codigo_cliente_omie: 321,
+          razao_social: "MEG ACAI INDUSTRIA E DISTRIBUICAO LTDA",
+          cnpj_cpf: "15.363.442/0001-70",
+        }],
+      });
+    }
+    throw new Error(`chamada inesperada ${body.call}`);
+  };
+  const enrichment = { counterpartyNames: new Map(), counterpartyDocs: new Map(), categoryNames: new Map(), accountNames: new Map() };
+  const result = await fetchSettledOmieTitles(
+    CREDENTIALS, "org-1", "receivable", { de: "01/11/2026", ate: "30/11/2026" },
+    enrichment.counterpartyNames, fetchImpl, enrichment
+  );
+  assert.deepEqual(calls, ["ListarContasReceber", "ListarClientes"]);
+  assert.equal(result.rows[0].counterparty_name, "MEG ACAI INDUSTRIA E DISTRIBUICAO LTDA");
+  assert.equal(result.rows[0].counterparty_doc, "15.363.442/0001-70");
+  assert.equal(result.rows[0].status, "baixado");
+  assert.equal(result.rows[1].status, "cancelado");
+});
