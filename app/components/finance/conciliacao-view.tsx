@@ -7,7 +7,9 @@ import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { useConciliacao } from "./conciliacao/use-conciliacao";
-import { classifyMovementNature, summarizeMovementNatures, AGGREGATE_NATURES } from "@/lib/movement-nature";
+import { summarizeMovementNatures } from "@/lib/movement-nature";
+import { groupAggregates, isAcknowledgedAggregate, AGGREGATE_CATEGORY_PREFIX, type AggregateGroup } from "@/lib/aggregate-trail";
+import type { BankFeeSchedule } from "@/lib/bank-fees";
 import { UnmatchedTab } from "./conciliacao/tab-unmatched";
 import { BaixasView } from "./baixas-view";
 import {
@@ -49,6 +51,44 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
     localStorage.setItem("rsbuild-dismissed-transfers", JSON.stringify(next));
     if (decision === "confirm") onRecordsUpdated(bankRecords.map(r => [transfer.outgoing.id, transfer.incoming.id].includes(r.id) ? { ...r, status: "ignorado" as any, category: "Transferência interna" } : r));
     setTransferFeedback(decision === "confirm" ? "Transferência interna confirmada e registrada." : "Par rejeitado e registrado.");
+  };
+  const [feeSchedules, setFeeSchedules] = useState<BankFeeSchedule[]>([]);
+  const [aggregateFeedback, setAggregateFeedback] = useState("");
+  const [pendingGroup, setPendingGroup] = useState<{ group: AggregateGroup; decision: "acknowledge" | "reopen" } | null>(null);
+  const [aggregateJustification, setAggregateJustification] = useState("");
+  const [aggregateBusy, setAggregateBusy] = useState(false);
+  const [aggregateError, setAggregateError] = useState("");
+  useEffect(() => {
+    if (!props.organizationId) return;
+    let cancelled = false;
+    void fetch(`/api/reconciliation/aggregate-trail?organizationId=${encodeURIComponent(props.organizationId)}`, { cache: "no-store" })
+      .then(async (res) => { const payload = await res.json().catch(() => ({})); if (!cancelled && res.ok && Array.isArray(payload.schedules)) setFeeSchedules(payload.schedules); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [props.organizationId]);
+  const decideAggregateGroup = async () => {
+    if (!pendingGroup) return;
+    const { group, decision } = pendingGroup;
+    setAggregateBusy(true); setAggregateError("");
+    try {
+      const res = await fetch(`/api/reconciliation/aggregate-trail?organizationId=${encodeURIComponent(props.organizationId ?? "")}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recordIds: group.recordIds, decision, justification: aggregateJustification })
+      });
+      if (!res.ok) { setAggregateError("Não foi possível registrar a decisão do grupo. Nada foi alterado; tente de novo."); return; }
+      const ids = new Set(group.recordIds);
+      onRecordsUpdated(bankRecords.map((r) => ids.has(r.id)
+        ? decision === "acknowledge"
+          ? { ...r, status: "ignorado" as const, category: `${AGGREGATE_CATEGORY_PREFIX}: ${group.nature}` }
+          : { ...r, status: "pendente" as const, category: "Não classificado" }
+        : r));
+      setAggregateFeedback(decision === "acknowledge"
+        ? `Grupo reconhecido como agregado: ${group.count} movimento(s) fora da fila título a título. Sem baixa.`
+        : `Grupo reaberto: ${group.count} movimento(s) de volta à fila.`);
+      setPendingGroup(null); setAggregateJustification("");
+    } catch {
+      setAggregateError("Não foi possível registrar a decisão do grupo. Nada foi alterado; tente de novo.");
+    } finally { setAggregateBusy(false); }
   };
   useEffect(() => {
     const movement = ctx.selectedBankRecord;
@@ -304,26 +344,81 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         </div>
       )}
 
-      {unmatchedBank.length > 0 && (() => {
-        const aggregates = unmatchedBank.filter((r) => AGGREGATE_NATURES.has(classifyMovementNature(r.description)));
-        if (!aggregates.length) return null;
-        const byNature = new Map<string, { count: number; total: number }>();
-        for (const r of aggregates) {
-          const n = classifyMovementNature(r.description);
-          const cur = byNature.get(n) ?? { count: 0, total: 0 };
-          cur.count += 1; cur.total += Math.abs(Number(r.amount ?? 0));
-          byNature.set(n, cur);
-        }
+      {(() => {
+        const groups = groupAggregates(unmatchedBank, feeSchedules);
+        const acknowledged = groupAggregates(bankRecords.filter(isAcknowledgedAggregate), feeSchedules);
+        if (!groups.length && !acknowledged.length && !aggregateFeedback) return null;
+        const totalCount = groups.reduce((acc, g) => acc + g.count, 0);
+        const renderGroup = (group: AggregateGroup, decision: "acknowledge" | "reopen") => (
+          <div key={`${decision}-${group.key}`} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid var(--border, #e5e7eb)", paddingTop: 8 }}>
+            <div style={{ minWidth: 260, flex: 1 }}>
+              <strong style={{ fontSize: 13 }}>{NATURE_LABELS[group.nature] ?? group.nature} · {group.count} movimento(s) · {formatCurrency(group.total)}</strong>
+              <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>
+                {group.pattern} · {group.direction} · {group.bankLabel} · {formatDatePtBr(group.minDate)} a {formatDatePtBr(group.maxDate)}
+              </span>
+              <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>
+                {group.feeConference ? group.feeConference.label : `Conferência exige: ${group.nextEvidence}.`}
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {decision === "acknowledge" && (
+                <button type="button" className="secondary-button" onClick={() => { ctx.setNatureFilter(group.nature); ctx.setSearchQuery(group.pattern.replaceAll("#", "").trim().split(" ").slice(0, 4).join(" ")); setSelectedTab("unmatched"); }}>
+                  Ver grupo na mesa
+                </button>
+              )}
+              {group.decidableHere ? (
+                <button type="button" className={decision === "acknowledge" ? "primary-button" : "secondary-button"} onClick={() => { setPendingGroup({ group, decision }); setAggregateJustification(""); setAggregateError(""); }}>
+                  {decision === "acknowledge" ? "Reconhecer agregado" : "Reabrir grupo"}
+                </button>
+              ) : (
+                <button type="button" className="secondary-button" onClick={() => setSelectedTab("transfers")}>Decidir pelo par</button>
+              )}
+            </div>
+          </div>
+        );
         return (
           <section aria-label="Trilha dos agregados" className="panel" style={{ padding: 14, margin: "12px 0", display: "grid", gap: 8 }}>
-            <strong style={{ fontSize: 13 }}>Trilha dos agregados · {aggregates.length} movimentos</strong>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>Tarifa, cartão e lote não casam título a título: conferem por natureza contra taxa contratada, liquidação e agrupamento.</span>
-            <p style={{ margin: 0, fontSize: 13 }}>
-              {Array.from(byNature.entries()).map(([nature, v]) => `${NATURE_LABELS[nature] ?? nature}: ${v.count} movimentos · ${formatCurrency(v.total)}`).join("  ·  ")}
-            </p>
+            <strong style={{ fontSize: 13 }}>Trilha dos agregados · {totalCount} movimento(s) em {groups.length} grupo(s)</strong>
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+              Tarifa, cartão, lote e rendimento não casam título a título. Reconhecer o grupo só tira ele dessa fila e registra a decisão — não é baixa, não confere taxa e não liquida cartão/lote.
+            </span>
+            {aggregateFeedback && <p role="status" style={{ margin: 0, fontSize: 13 }}>{aggregateFeedback}</p>}
+            {groups.map((group) => renderGroup(group, "acknowledge"))}
+            {acknowledged.length > 0 && (
+              <>
+                <strong style={{ fontSize: 13, marginTop: 6 }}>Grupos reconhecidos · {acknowledged.reduce((acc, g) => acc + g.count, 0)} movimento(s)</strong>
+                {acknowledged.map((group) => renderGroup(group, "reopen"))}
+              </>
+            )}
           </section>
         );
       })()}
+
+      <ConfirmDialog
+        open={pendingGroup !== null}
+        title={pendingGroup?.decision === "reopen" ? "Reabrir grupo de agregados?" : "Reconhecer grupo como agregado?"}
+        description={pendingGroup
+          ? `${NATURE_LABELS[pendingGroup.group.nature] ?? pendingGroup.group.nature}: ${pendingGroup.group.count} movimento(s), ${formatCurrency(pendingGroup.group.total)} (${pendingGroup.group.pattern}). ${pendingGroup.decision === "acknowledge" ? "O grupo sai da fila título a título. Isso não baixa título, não confere taxa contratada e não liquida cartão/lote." : "O grupo volta para a fila de pendentes."}`
+          : ""}
+        confirmLabel={pendingGroup?.decision === "reopen" ? "Reabrir grupo" : "Reconhecer agregado"}
+        destructive={false}
+        busy={aggregateBusy}
+        error={aggregateError}
+        onConfirm={() => void decideAggregateGroup()}
+        onClose={() => setPendingGroup(null)}
+      >
+        {pendingGroup?.decision === "acknowledge" && (
+          <label style={{ display: "grid", gap: 6, marginTop: 12, fontSize: 13 }}>
+            Justificativa do reconhecimento
+            <input
+              value={aggregateJustification}
+              onChange={(event) => setAggregateJustification(event.target.value)}
+              placeholder="Ex.: tarifas PIX QR do período, conferência de taxa pendente de contrato"
+              style={{ minHeight: 40, padding: "8px 10px" }}
+            />
+          </label>
+        )}
+      </ConfirmDialog>
 
       <div className="tabs">
         <button

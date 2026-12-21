@@ -218,7 +218,9 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   }, [activeDecisionByBankId, bankRecords, reconciliationOmieRecords]);
 
   const unmatchedBank = useMemo(
-    () => bankRecords.filter((record) => !activeBankRecordIds.has(record.id)),
+    () => bankRecords.filter(
+      (record) => !activeBankRecordIds.has(record.id) && record.status !== "ignorado"
+    ),
     [bankRecords, activeBankRecordIds]
   );
 
