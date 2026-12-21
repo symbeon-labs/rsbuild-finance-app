@@ -578,3 +578,51 @@ export async function fetchSettledOmieTitles(
   }
   return { rows, reportedTotal, complete };
 }
+
+export type OmieMovementRow = {
+  movement_date: string;
+  description: string;
+  amount_minor: number;
+  direction: "entrada" | "saída";
+  document_number: string | null;
+  category: string | null;
+};
+
+/** Movimentos financeiros da Omie: o outro lado do extrato para a conciliação. */
+export async function fetchOmieMovements(
+  credentials: OmieEnvCredentials,
+  from: string,
+  to: string,
+  deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<OmieMovementRow[]> {
+  const rows: OmieMovementRow[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const payload = await executeOmieCall<Record<string, unknown>>({
+      credentials,
+      path: OMIE_READ_ENDPOINTS.movements.path,
+      call: OMIE_READ_ENDPOINTS.movements.call,
+      param: [{ nPagina: page, nRegPorPagina: 100, dDtPagtoDe: from, dDtPagtoAte: to }],
+      fetchImpl: deps.fetchImpl,
+      sleep: deps.sleep,
+    });
+    const list = (payload.movimentos ?? payload.listaMovimentos ?? []) as Array<Record<string, unknown>>;
+    if (!Array.isArray(list) || !list.length) break;
+    for (const m of list) {
+      const value = Number(m.nValor ?? m.valor ?? 0);
+      const dateRaw = String(m.dDtPagto ?? m.data_pagamento ?? m.dDtLanc ?? "");
+      const parts = dateRaw.split("/");
+      if (!value || parts.length !== 3) continue;
+      rows.push({
+        movement_date: `${parts[2]}-${parts[1]}-${parts[0]}`,
+        description: String(m.cDescricao ?? m.descricao ?? m.cObs ?? "Movimento Omie"),
+        amount_minor: Math.round(Math.abs(value) * 100),
+        direction: value >= 0 ? "entrada" : "saída",
+        document_number: m.cNumDoc ? String(m.cNumDoc) : null,
+        category: m.cCodCateg ? String(m.cCodCateg) : null,
+      });
+    }
+    const totalPages = Number(payload.nTotPaginas ?? payload.total_de_paginas ?? page);
+    if (page >= totalPages) break;
+  }
+  return rows;
+}
