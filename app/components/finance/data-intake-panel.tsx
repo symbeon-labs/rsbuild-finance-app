@@ -219,7 +219,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
   }
 
   return (
-    <section className="panel" style={{ marginTop: 18, padding: 18, display: "grid", gap: 14 }}>
+    <section id="central-documentos" className="panel" style={{ marginTop: 18, padding: 18, display: "grid", gap: 14 }}>
       <div className="panel-heading">
         <div>
           <span className="dre-section-kicker">RECEBIMENTO E ARQUIVO DE DOCUMENTOS</span>
@@ -269,8 +269,8 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
                 <button type="button" className={m === folder ? "primary-button" : "secondary-button"} onClick={() => setFolder(m)}>
                   📁 {folderNames[m] ?? new Date(`${m}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
                 </button>
-                <button type="button" className="secondary-button" title="Renomear pasta" onClick={() => renameFolder(m, folderNames[m] ?? m)}>✏️</button>
-                <button type="button" className="secondary-button" title="Apagar pasta do mês" onClick={() => deleteMonthFolder(m)}>🗑️</button>
+                <button type="button" className="secondary-button" title="Renomear pasta" aria-label="Renomear pasta" onClick={() => renameFolder(m, folderNames[m] ?? m)}>✏️</button>
+                <button type="button" className="secondary-button" title="Apagar pasta do mês" aria-label="Apagar pasta do mês" onClick={() => deleteMonthFolder(m)}>🗑️</button>
               </span>
             ))}
             {canWrite && (
