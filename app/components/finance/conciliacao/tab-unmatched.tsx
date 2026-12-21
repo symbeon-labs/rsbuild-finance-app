@@ -8,6 +8,7 @@ import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } fro
 import { QUICK_JUSTIFICATIONS } from "./shared";
 import { matchMemory, isExactMatch, readyFirst, titleComparisonAmount } from "@/lib/match-memory";
 import type { ConciliacaoCtx } from "./use-conciliacao";
+import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 
 export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const {
@@ -29,6 +30,15 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
+  const [pendingConference, setPendingConference] = useState<{
+    record: (typeof unmatchedBank)[number];
+    title: (typeof titles)[number];
+  } | null>(null);
+  const [conferenceError, setConferenceError] = useState("");
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const activeFilterCount = [searchQuery, situationFilter !== "all", directionFilter !== "all",
+    bankAccountKeyFilter !== "all", natureFilter !== "all", dateFromFilter, dateToFilter,
+    amountMinFilter, amountMaxFilter, selectedBankAccountFilter].filter(Boolean).length;
   const [manualTitleQuery, setManualTitleQuery] = useState("");
   const PAGE_SIZE = 100;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -129,57 +139,106 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         </div>
       )}
 
-      {/* Filtros da mesa: combináveis, com recorte visível */}
-      <div aria-label="Filtros da mesa de conciliação" style={{ display: "grid", gap: 8, marginBottom: 12, padding: 12, border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface-raised)" }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar contraparte, documento, descrição ou valor"
-            aria-label="Buscar contraparte, documento, descrição ou valor"
-            style={{ flex: "2 1 260px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 16 }} />
-          <select value={situationFilter} onChange={(e) => setSituationFilter(e.target.value as typeof situationFilter)} aria-label="Situação do match" style={{ flex: "1 1 160px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
-            <option value="all">Situação: todas</option>
-            <option value="exact">Exato</option>
-            <option value="partial">Parcial · conferir</option>
-            <option value="none">Sem sugestão</option>
-          </select>
-          <select value={directionFilter} onChange={(e) => setDirectionFilter(e.target.value as typeof directionFilter)} aria-label="Direção" style={{ flex: "1 1 140px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
-            <option value="all">Entradas e saídas</option>
-            <option value="entrada">Só entradas</option>
-            <option value="saída">Só saídas</option>
-          </select>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Ordenação" style={{ flex: "1 1 160px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
-            <option value="suggestions">Sugestões primeiro</option>
-            <option value="amount_desc">Maior valor</option>
-            <option value="date_asc">Mais antigo</option>
-          </select>
+      {/* Filtros da mesa: agrupados por função, combináveis, recorte visível */}
+      <div className="desk-filters" aria-label="Filtros da mesa de conciliação">
+        <div className="desk-filters-head">
+          <span className="desk-filters-title">Filtrar pendentes</span>
+          <span className="desk-filters-count" role="status">
+            <strong>{filteredUnmatchedBank.length}</strong> de {unmatchedBank.length} neste recorte
+            {activeFilterCount > 0 ? <> · <strong>{activeFilterCount}</strong> filtro(s) ativo(s)</> : null}
+          </span>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <select value={bankAccountKeyFilter} onChange={(e) => setBankAccountKeyFilter(e.target.value)} aria-label="Banco e conta" style={{ flex: "2 1 220px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
-            <option value="all">Banco/conta: todos</option>
-            {bankAccountOptions.map((option) => <option key={option.key} value={option.key}>{option.label} ({option.count})</option>)}
-          </select>
-          <select value={natureFilter} onChange={(e) => setNatureFilter(e.target.value as typeof natureFilter)} aria-label="Natureza do movimento" style={{ flex: "1 1 170px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
-            <option value="all">Natureza: todas</option>
-            <option value="pix">PIX</option><option value="boleto">Boleto</option>
-            <option value="ted_doc">TED/DOC</option><option value="cheque">Cheque</option>
-            <option value="tarifa_bancaria">Tarifa bancária</option>
-            <option value="resumo_cartao">Resumo de cartão</option>
-            <option value="lote_pagamento">Lote de pagamento</option>
-            <option value="transferencia_interna">Transferência interna</option>
-            <option value="rendimento">Rendimento</option><option value="outro">Outro</option>
-          </select>
-          <label style={{ display: "grid", gap: 2, fontSize: 12.5, color: "var(--muted)" }}>De
-            <input type="date" value={dateFromFilter} onChange={(e) => setDateFromFilter(e.target.value)} style={{ minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }} />
+        <div className="desk-filters-grid">
+          <label className={`desk-field desk-field-search${searchQuery ? " is-active" : ""}`}>
+            <span>Buscar</span>
+            <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Contraparte, documento, descrição ou valor" />
           </label>
-          <label style={{ display: "grid", gap: 2, fontSize: 12.5, color: "var(--muted)" }}>Até
-            <input type="date" value={dateToFilter} onChange={(e) => setDateToFilter(e.target.value)} style={{ minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }} />
+          <label className={`desk-field${situationFilter !== "all" ? " is-active" : ""}`}>
+            <span>Situação do match</span>
+            <select value={situationFilter} onChange={(e) => setSituationFilter(e.target.value as typeof situationFilter)}>
+              <option value="all">Todas</option>
+              <option value="exact">Exato</option>
+              <option value="partial">Parcial · conferir</option>
+              <option value="none">Sem sugestão</option>
+            </select>
           </label>
-          <input inputMode="decimal" value={amountMinFilter} onChange={(e) => setAmountMinFilter(e.target.value)} placeholder="Valor mínimo R$" aria-label="Valor mínimo em reais" style={{ flex: "1 1 130px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }} />
-          <input inputMode="decimal" value={amountMaxFilter} onChange={(e) => setAmountMaxFilter(e.target.value)} placeholder="Valor máximo R$" aria-label="Valor máximo em reais" style={{ flex: "1 1 130px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }} />
+          <label className={`desk-field${bankAccountKeyFilter !== "all" ? " is-active" : ""}`}>
+            <span>Banco / conta</span>
+            <select value={bankAccountKeyFilter} onChange={(e) => setBankAccountKeyFilter(e.target.value)}>
+              <option value="all">Todos</option>
+              {bankAccountOptions.map((option) => <option key={option.key} value={option.key}>{option.label} ({option.count})</option>)}
+            </select>
+          </label>
         </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-          <span role="status" style={{ fontSize: 13.5 }}><strong>{filteredUnmatchedBank.length}</strong> de {unmatchedBank.length} pendentes neste recorte</span>
-          <button type="button" className="secondary-button" onClick={clearDeskFilters} style={{ minHeight: 44 }}>Limpar filtros</button>
+        <button type="button" className="secondary-button desk-filters-toggle" aria-expanded={showMoreFilters}
+          onClick={() => setShowMoreFilters((v) => !v)}>
+          {showMoreFilters ? "Ocultar mais filtros" : "Mais filtros: natureza, período e valor"}
+        </button>
+        <div className={`desk-filters-more${showMoreFilters ? " is-open" : ""}`}>
+          <div className="desk-filters-group">
+            <h4>Match e origem</h4>
+            <div className="desk-filters-grid">
+              <label className={`desk-field${directionFilter !== "all" ? " is-active" : ""}`}>
+                <span>Direção</span>
+                <select value={directionFilter} onChange={(e) => setDirectionFilter(e.target.value as typeof directionFilter)}>
+                  <option value="all">Entradas e saídas</option>
+                  <option value="entrada">Só entradas</option>
+                  <option value="saída">Só saídas</option>
+                </select>
+              </label>
+              <label className={`desk-field${natureFilter !== "all" ? " is-active" : ""}`}>
+                <span>Natureza</span>
+                <select value={natureFilter} onChange={(e) => setNatureFilter(e.target.value as typeof natureFilter)}>
+                  <option value="all">Todas</option>
+                  <option value="pix">PIX</option><option value="boleto">Boleto</option>
+                  <option value="ted_doc">TED/DOC</option><option value="cheque">Cheque</option>
+                  <option value="tarifa_bancaria">Tarifa bancária</option>
+                  <option value="resumo_cartao">Resumo de cartão</option>
+                  <option value="lote_pagamento">Lote de pagamento</option>
+                  <option value="transferencia_interna">Transferência interna</option>
+                  <option value="rendimento">Rendimento</option><option value="outro">Outro</option>
+                </select>
+              </label>
+              <label className="desk-field">
+                <span>Ordenar por</span>
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
+                  <option value="suggestions">Sugestões primeiro</option>
+                  <option value="amount_desc">Maior valor</option>
+                  <option value="date_asc">Mais antigo</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div className="desk-filters-group">
+            <h4>Período e valor</h4>
+            <div className="desk-filters-grid">
+              <label className={`desk-field${dateFromFilter ? " is-active" : ""}`}>
+                <span>Data inicial</span>
+                <input type="date" value={dateFromFilter} onChange={(e) => setDateFromFilter(e.target.value)} />
+              </label>
+              <label className={`desk-field${dateToFilter ? " is-active" : ""}`}>
+                <span>Data final</span>
+                <input type="date" value={dateToFilter} onChange={(e) => setDateToFilter(e.target.value)} />
+              </label>
+              <label className={`desk-field${amountMinFilter ? " is-active" : ""}`}>
+                <span>Valor mínimo (R$)</span>
+                <input inputMode="decimal" value={amountMinFilter} onChange={(e) => setAmountMinFilter(e.target.value)} placeholder="0,00" />
+              </label>
+              <label className={`desk-field${amountMaxFilter ? " is-active" : ""}`}>
+                <span>Valor máximo (R$)</span>
+                <input inputMode="decimal" value={amountMaxFilter} onChange={(e) => setAmountMaxFilter(e.target.value)} placeholder="Sem teto" />
+              </label>
+            </div>
+          </div>
+        </div>
+        <div className="desk-filters-actions">
+          <span style={{ fontSize: 13.5, color: "var(--muted)" }}>
+            {activeFilterCount > 0 ? "Recorte ativo: confira a contagem antes de baixar." : "Sem filtro: todos os pendentes da mesa."}
+          </span>
+          <button type="button" className="secondary-button" onClick={clearDeskFilters} disabled={activeFilterCount === 0} style={{ minHeight: 44 }}>
+            Limpar filtros
+          </button>
         </div>
       </div>
 
@@ -283,13 +342,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           className="primary-button"
                           style={{ fontSize: "12px", padding: "6px 12px", minHeight: 44 }}
                           disabled={settlingTitleId === quickTitle.title.id}
-                          onClick={async (e) => {
+                          onClick={(e) => {
                             e.stopPropagation();
                             if (settlingTitleId) return;
-                            if (!window.confirm(`Confirmar conferência exata de ${formatCurrency(record.amount)} contra ${quickTitle.title.customerName} (documento ${quickTitle.title.documentNumber || "S/N"}), já liquidado no Omie? Nenhuma nova baixa será gerada.`)) return;
-                            setSettlingTitleId(quickTitle.title.id);
-                            try { await handleConfirmExactConference(record.id, quickTitle.title); }
-                            finally { setSettlingTitleId(null); }
+                            setConferenceError("");
+                            setPendingConference({ record, title: quickTitle.title });
                           }}
                         >
                           {settlingTitleId === quickTitle.title.id ? "Confirmando..." : "✓ Confirmar conferência"}
@@ -578,6 +635,52 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
           {unmatchedOmie.length > 20 && <p style={{ fontSize: 13, color: "var(--muted)" }}>Mostrando 20 de {unmatchedOmie.length}. Use a busca da mesa para encontrar um lançamento específico.</p>}
         </details>
       )}
+      <ConfirmDialog
+        open={pendingConference !== null}
+        title="Confirmar conferência exata"
+        description="O título já está liquidado no Omie. Confirmar registra a conferência e a memória do match, sem gerar nova baixa."
+        confirmLabel={settlingTitleId ? "Confirmando..." : "Confirmar conferência"}
+        cancelLabel="Cancelar"
+        destructive={false}
+        busy={settlingTitleId !== null}
+        error={conferenceError}
+        onClose={() => { setPendingConference(null); setConferenceError(""); }}
+        onConfirm={async () => {
+          if (!pendingConference || settlingTitleId) return;
+          setConferenceError("");
+          setSettlingTitleId(pendingConference.title.id);
+          try {
+            await handleConfirmExactConference(pendingConference.record.id, pendingConference.title);
+            setPendingConference(null);
+          } catch (error) {
+            setConferenceError(error instanceof Error ? error.message : "Não foi possível confirmar a conferência. Tente de novo.");
+          } finally {
+            setSettlingTitleId(null);
+          }
+        }}
+      >
+        {pendingConference ? (
+          <dl style={{ display: "grid", gap: 10, margin: "14px 0 0", fontSize: 13.5, lineHeight: 1.55 }}>
+            <div>
+              <dt style={{ fontWeight: 700 }}>Movimento bancário</dt>
+              <dd style={{ margin: 0, color: "var(--muted)" }}>
+                {formatDatePtBr(pendingConference.record.date)} · {pendingConference.record.bankName || pendingConference.record.source} · {formatCurrency(pendingConference.record.amount)}
+                <br />{pendingConference.record.description}
+              </dd>
+            </div>
+            <div>
+              <dt style={{ fontWeight: 700 }}>Título já liquidado no Omie</dt>
+              <dd style={{ margin: 0, color: "var(--muted)" }}>
+                {pendingConference.title.customerName} · documento {pendingConference.title.documentNumber || "S/N"} · venc. {formatDatePtBr(pendingConference.title.dueDate)} · {formatCurrency(titleComparisonAmount(pendingConference.title))}
+              </dd>
+            </div>
+            <div>
+              <dt style={{ fontWeight: 700 }}>Memória do match</dt>
+              <dd style={{ margin: 0, color: "var(--muted)" }}>{matchMemory(pendingConference.record, pendingConference.title)}</dd>
+            </div>
+          </dl>
+        ) : null}
+      </ConfirmDialog>
     </section>
   );
 }
