@@ -197,6 +197,7 @@ export type OpsCenterStats = {
   titlesRegistryCount?: number;
   readyToSettleCount: number;
   readyToSettleAmount: number;
+  suggestedCount?: number;
   attentionCount: number;
   proofsPendingCount: number;
   ordersCount: number;
@@ -386,7 +387,7 @@ export function OperationalWorkspaceHomeView({
                 icon="reconciliation"
                 label="prontos para baixa"
                 value={String(opsStats.readyToSettleCount)}
-                hint={`${brl.format(opsStats.readyToSettleAmount)} identificados`}
+                hint={`${brl.format(opsStats.readyToSettleAmount)} identificados · ${opsStats.suggestedCount ?? 0} com sugestão na mesa`}
                 alert={opsStats.attentionCount > 0}
                 onClick={() => onNavigateToSection("conciliacao")}
               />
