@@ -272,11 +272,17 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
                   onOpenReconciliation={(recordIds) => {
                     setPendingReconciliationIds(batchSelectionIds(recordIds, records.map((record) => record.id)));
                     navigateTo("conciliacao");
+                    window.requestAnimationFrame(() => {
+                      window.setTimeout(() => {
+                        document.getElementById("mesa-conciliacao")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }, 60);
+                    });
                   }}
                   canOpenReconciliation={enabledModules.reconciliation}
                 />
               </details>
             )}
+            <div id="mesa-conciliacao">
             <ConciliacaoView
               organizationId={organizationId}
               bankRecords={records}
@@ -301,6 +307,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               isSyncingOmie={isSyncingOmie}
               omieApiSyncAvailable={isOmieApiSyncEnabledForSlug(organizationSlug)}
             />
+            </div>
             </>
           )}
           {section === "canhotos" && (

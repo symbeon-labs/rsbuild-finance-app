@@ -69,6 +69,55 @@ export function visibleBatchUnmatchedIds(
   return selectedId ? pending.filter((id) => id === selectedId) : pending;
 }
 
+export const BATCH_TABLE_PAGE_SIZE = 100;
+export const BATCH_RECONCILIATION_ANCHOR_ID = "mesa-conciliacao";
+
+export type BatchOpenPlan =
+  | { status: "open"; ids: string[]; targetSection: "conciliacao"; anchorId: string; feedback: string }
+  | { status: "blocked"; ids: string[]; feedback: string };
+
+/**
+ * Decide o clique em "Abrir conciliação" sem botão morto: ou abre a mesa
+ * Conciliar com a seleção preservada e âncora para rolar até ela, ou bloqueia
+ * com o motivo visível para o operador.
+ */
+export function planBatchOpen(input: {
+  selectedIds: readonly string[];
+  ledgerIds: readonly string[];
+  canOpenReconciliation: boolean;
+}): BatchOpenPlan {
+  const ids = batchSelectionIds(input.selectedIds, input.ledgerIds);
+  if (!input.canOpenReconciliation) {
+    return {
+      status: "blocked",
+      ids,
+      feedback: "O módulo de conciliação não está liberado neste workspace. Peça a liberação para abrir a mesa."
+    };
+  }
+  if (!ids.length) {
+    return {
+      status: "blocked",
+      ids,
+      feedback: "Selecione ao menos uma movimentação pendente para abrir a conciliação."
+    };
+  }
+  return {
+    status: "open",
+    ids,
+    targetSection: "conciliacao",
+    anchorId: BATCH_RECONCILIATION_ANCHOR_ID,
+    feedback: `Abrindo a mesa Conciliar com ${ids.length} movimentação(ões) selecionada(s)…`
+  };
+}
+
+/** Página visível da tabela do lote: nunca renderizar milhares de linhas de uma vez. */
+export function visibleBatchRows<T>(rows: readonly T[], visibleLimit: number): T[] {
+  const limit = Number.isFinite(visibleLimit) && visibleLimit > 0
+    ? Math.floor(visibleLimit)
+    : BATCH_TABLE_PAGE_SIZE;
+  return rows.slice(0, limit);
+}
+
 export function batchQueueProgress(
   batchQueue: readonly string[],
   unmatchedIds: readonly string[],

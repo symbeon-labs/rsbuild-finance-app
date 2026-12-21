@@ -69,3 +69,19 @@ export function assistantAccessibleName(unreadCount: number): string {
   const avisos = unreadCount === 1 ? "aviso não lido" : "avisos não lidos";
   return `Rubi, assistente RSBUILD, ${unreadCount} ${avisos}`;
 }
+
+/**
+ * Uma Rubi só: na Central (section "workspace") a presença é o núcleo
+ * central, então o botão flutuante recolhe; fora dela ele volta ao canto.
+ * Painel/canal aberto mantém o flutuante visível para não quebrar o fluxo.
+ */
+export function isRubiDockedInCentral(input: {
+  currentSection: string;
+  isMenuOpen?: boolean;
+  isNotificationsOpen?: boolean;
+  isChannelOpen?: boolean;
+  isGuidesModalOpen?: boolean;
+}): boolean {
+  if (input.currentSection !== "workspace") return false;
+  return !(input.isMenuOpen || input.isNotificationsOpen || input.isChannelOpen || input.isGuidesModalOpen);
+}

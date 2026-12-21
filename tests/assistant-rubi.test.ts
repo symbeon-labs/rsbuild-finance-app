@@ -6,6 +6,7 @@ import { ALL_NAV_ITEMS } from "../app/types/workspace.js";
 import {
   ASSISTANT_STATES,
   assistantAccessibleName,
+  isRubiDockedInCentral,
   resolveAssistantState
 } from "../lib/assistant-motion.js";
 
@@ -132,4 +133,18 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
   assert.doesNotMatch(button, /aria-haspopup=/);
   assert.doesNotMatch(css, /steps\(/);
   assert.doesNotMatch(css, /animation:[^;]*\b(width|height|left|top|margin)\b/);
+});
+
+test("uma Rubi só: flutuante recolhe na Central e volta fora dela", () => {
+  assert.equal(isRubiDockedInCentral({ currentSection: "workspace" }), true);
+  assert.equal(isRubiDockedInCentral({ currentSection: "conciliacao" }), false);
+  assert.equal(isRubiDockedInCentral({ currentSection: "workspace", isChannelOpen: true }), false);
+  assert.equal(isRubiDockedInCentral({ currentSection: "workspace", isMenuOpen: true }), false);
+  const button = source("app/components/ai/ai-pet-button.tsx");
+  assert.match(button, /is-docked-central/);
+  const css = source("app/components/ai/assistant-motion.css");
+  assert.match(css, /\.rs-rubi-anchor\.is-docked-central/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  const presence = source("app/components/ai/rubi-presence.tsx");
+  assert.match(presence, /rubi-arrive-central/);
 });
