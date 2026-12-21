@@ -2,6 +2,7 @@ import { suggestOmieCandidates, type OmieCandidate } from "./reconciliation-sugg
 import { titleComparisonAmount } from "./match-memory";
 import type { FinancialRecord, OmieRecord } from "./finance";
 import type { ReceivableTitle, ReconciliationMatch } from "./reconciliation";
+import { AGGREGATE_NATURES, classifyMovementNature } from "./movement-nature";
 
 /**
  * Motor único de sugestões da conciliação.
@@ -189,6 +190,11 @@ export function suggestionSummary(
   configInput?: unknown
 ): SuggestionSummary {
   const config = resolveTenantReconciliationConfig(configInput);
+  // Agregado (tarifa/cartão/lote/transferência/rendimento) não casa título
+  // a título: fora das sugestões e dos prontos, na trilha própria.
+  pendingRecords = pendingRecords.filter(
+    (record) => !AGGREGATE_NATURES.has(classifyMovementNature(record.description))
+  );
   const titleCandidatesByBankId = buildTitleCandidates(pendingRecords, titles, matches, config);
   const suggestionsByBankId = new Map<string, OmieCandidate[]>();
   for (const record of pendingRecords) {
