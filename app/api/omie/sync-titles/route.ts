@@ -288,12 +288,12 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     const code = error instanceof OmieClientError ? error.code : "unknown";
-    console.error(JSON.stringify({ event: "omie_title_sync_failed", organizationId, code }));
+    console.error(JSON.stringify({ event: "omie_title_sync_failed", organizationId, code, message: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300) }));
     const detail = error instanceof OmieClientError
       ? error.message
       : error instanceof Error && error.message.startsWith("sync_")
         ? `Falha ao gravar títulos sincronizados (${error.message}).`
-        : "Não foi possível sincronizar os títulos do Omie agora.";
+        : `Não foi possível sincronizar os títulos do Omie agora (${error instanceof Error ? error.message.slice(0, 200) : "erro desconhecido"}).`;
     return jsonError(code === "omie_rate_limited" ? 429 : 502, code === "unknown" ? "omie_title_sync_failed" : code, detail);
   }
 }
