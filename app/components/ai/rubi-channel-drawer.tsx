@@ -24,7 +24,7 @@ interface ProposalCard {
   title: string;
   summary: string;
   previewLines: string[];
-  status: "pending" | "executed" | "rejected";
+  status: "pending" | "approved" | "executed" | "rejected";
 }
 
 interface ChannelMessage {
@@ -210,15 +210,19 @@ export function RubiChannelDrawer({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId, decision })
       });
-      const data = (await res.json().catch(() => null)) as { summary?: string; error?: string } | null;
-      const nextStatus = res.ok && decision === "confirm" ? "executed" : res.ok ? "rejected" : proposal.status;
+      const data = (await res.json().catch(() => null)) as { summary?: string; error?: string; status?: string } | null;
+      const nextStatus = res.ok && decision === "confirm"
+        ? data?.status === "approved" ? "approved" : "executed"
+        : res.ok ? "rejected" : proposal.status;
       const note = res.ok
         ? data?.summary || (decision === "confirm" ? "Proposta confirmada." : "Proposta recusada.")
         : data?.error === "dados_alterados"
           ? "Os dados mudaram desde a proposta. Ela não foi aplicada."
           : data?.error === "papel_insuficiente"
             ? "Seu papel não confirma esta proposta."
-            : "Não foi possível concluir a proposta.";
+            : data?.error === "proposta_aprovada_sem_aplicacao"
+              ? "A proposta foi aprovada anteriormente, mas a classificação não foi aplicada. É necessária uma nova proposta."
+              : "Não foi possível concluir a proposta.";
       setMessages((prev) => prev.map((message) => message.id === messageId
         ? {
             ...message,
@@ -293,7 +297,7 @@ export function RubiChannelDrawer({
             <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "6px" }}>
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "12px",
                   fontWeight: 700,
                   letterSpacing: "0.08em",
                   textTransform: "uppercase",
@@ -308,7 +312,7 @@ export function RubiChannelDrawer({
               </span>
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "12px",
                   fontWeight: 600,
                   color: llmStatus.executionEnabled ? "#15803d" : llmStatus.connected ? "#a16207" : "var(--muted)",
                   background: llmStatus.executionEnabled ? "rgba(22, 163, 74, 0.12)" : llmStatus.connected ? "rgba(202, 138, 4, 0.12)" : "var(--bg)",
@@ -372,7 +376,7 @@ export function RubiChannelDrawer({
           {skills.length > 0 && <div>
             <div
               style={{
-                fontSize: "11px",
+                fontSize: "12.5px",
                 fontWeight: 700,
                 textTransform: "uppercase",
                 letterSpacing: "0.06em",
@@ -411,7 +415,7 @@ export function RubiChannelDrawer({
                     <span style={{ fontSize: "12.5px", fontWeight: 700 }}>{skill.title}</span>
                     <span
                       style={{
-                        fontSize: "10px",
+                        fontSize: "12px",
                         fontWeight: 600,
                         color: "var(--rsbuild-terracotta, #B5583C)",
                         whiteSpace: "nowrap"
@@ -451,7 +455,7 @@ export function RubiChannelDrawer({
                 }}
               >
                 {msg.badge && (
-                  <span style={{ fontSize: "10px", fontWeight: 700, color: "var(--rsbuild-terracotta, #B5583C)" }}>
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta, #B5583C)" }}>
                     {msg.badge}
                   </span>
                 )}
@@ -493,7 +497,11 @@ export function RubiChannelDrawer({
                       </div>
                     ) : (
                       <span style={{ fontSize: "11.5px", fontWeight: 700 }}>
-                        {proposal.status === "executed" ? "Confirmada" : "Recusada"}
+                        {proposal.status === "approved"
+                          ? "Aprovada · sem execução"
+                          : proposal.status === "executed"
+                            ? "Executada"
+                            : "Recusada"}
                       </span>
                     )}
                   </div>
@@ -605,7 +613,7 @@ export function RubiChannelDrawer({
                 </button>
               )}
             </div>
-            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+            <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>
               {canSeeAdvancedDetails ? "Conectores preparados: Skill · JEV · LLM gratuito" : "Ajuda contextual do workspace"}
             </span>
           </div>

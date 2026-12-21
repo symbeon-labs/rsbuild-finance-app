@@ -11,7 +11,7 @@
  * Body: { organizationId, matches: ConfirmedMatch[] }
  * Response: CSV attachment (text/csv; charset=utf-8)
  *
- * Requer: role operator|admin|owner + módulo finance ativo.
+ * Requer: role operator|admin|owner + módulo reconciliation ativo.
  */
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   }
 
   const orgId = body.organizationId ?? organizationId;
-  const guard = await requireOrgContext(request, orgId, ["owner", "admin", "operator"], "finance");
+  const guard = await requireOrgContext(request, orgId, ["owner", "admin", "operator"], "reconciliation");
   if (!guard.ok) return guard.response;
   const { userId, userEmail } = guard.ctx;
 

@@ -24,6 +24,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
+  const PAGE_SIZE = 100;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [searchQuery, directionFilter, sortBy, selectedBankAccountFilter]);
   const selectedRecordRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll para o extrato selecionado
@@ -143,7 +146,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
             Nenhum registro corresponde aos filtros.
           </div>
         ) : (
-          filteredUnmatchedBank.map((record) => {
+          filteredUnmatchedBank.slice(0, visibleCount).map((record) => {
             const candidates = suggestionsByBankId.get(record.id) ?? [];
             const titleCandidates = titleCandidatesByBankId?.get(record.id) ?? [];
             const hasMatch = candidates.length > 0 || titleCandidates.length > 0;
@@ -178,7 +181,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <span style={{ fontSize: "13px", fontWeight: 600 }}>{formatDatePtBr(record.date)}</span>
                         <span style={{ fontSize: "12px", color: "var(--muted)" }}>{record.bankName || record.source}</span>
                         {hasMatch && (
-                          <span className="badge badge-green" style={{ fontSize: "11px", padding: "2px 6px" }}>
+                          <span className="badge badge-green" style={{ fontSize: "12.5px", padding: "2px 6px" }}>
                             {quickTitle ? `Pronto · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
                           </span>
                         )}
@@ -218,7 +221,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                     {/* Títulos */}
                     {titleCandidates.length > 0 && (
                       <div style={{ marginBottom: candidates.length > 0 ? 12 : 0 }}>
-                        <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                        <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.5px" }}>
                           {titleCandidates.length === 1 ? "Título Relacionado" : `Títulos Relacionados (${titleCandidates.length})`}
                         </div>
                         {titleCandidates.map((cand) => {
@@ -236,21 +239,21 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                             >
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                                  <span className={`badge ${isPayable ? "badge-red" : "badge-green"}`} style={{ fontSize: "11px" }}>
+                                  <span className={`badge ${isPayable ? "badge-red" : "badge-green"}`} style={{ fontSize: "12.5px" }}>
                                     {isPayable ? "Pagar" : "Receber"}
                                   </span>
                                   <span style={{ fontSize: "12px", fontWeight: 600 }}>{formatCurrency(cand.title.balance ?? cand.title.amount)}</span>
-                                  <span style={{ fontSize: "11px", color: "var(--muted)" }}>Venc: {formatDatePtBr(cand.title.dueDate)}</span>
+                                  <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>Venc: {formatDatePtBr(cand.title.dueDate)}</span>
                                   {cand.amountDifference !== 0 && (
-                                    <span className="badge badge-amber" style={{ fontSize: "11px" }}>
+                                    <span className="badge badge-amber" style={{ fontSize: "12.5px" }}>
                                       dif. {formatCurrency(cand.amountDifference)}
                                     </span>
                                   )}
                                 </div>
-                                <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: 2 }}>
+                                <div style={{ fontSize: "12.5px", color: "var(--muted)", marginTop: 2 }}>
                                   {cand.title.customerName} · {cand.title.documentNumber || "S/N"}
                                 </div>
-                                <div style={{ fontSize: "10px", color: "var(--muted)", marginTop: 4 }} aria-label="Evidências do match">
+                                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: 4 }} aria-label="Evidências do match">
                                   Evidências: {(cand.evidence ?? cand.notes ?? [cand.confidence === "exato" ? "Correspondência exata" : "Correspondência aproximada"]).join(" · ")}
                                 </div>
                               </div>
@@ -258,7 +261,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                 <button
                                   type="button"
                                   className="primary-button"
-                                  style={{ fontSize: "11px", padding: "4px 8px", opacity: canSettle ? 1 : 0.55 }}
+                                  style={{ fontSize: "12.5px", padding: "4px 8px", opacity: canSettle ? 1 : 0.55 }}
                                   disabled={!canSettle || settlingTitleId === cand.title.id}
                                   title={!canConfirmBankLinkedSettlement(role)
                                     ? "Ação permitida para Owner, Admin ou Operador."
@@ -293,7 +296,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                     {/* Lançamentos Omie */}
                     {candidates.length > 0 && (
                       <div>
-                        <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                        <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.5px" }}>
                           Lançamentos Conta-Corrente ({candidates.length})
                         </div>
                         {candidates.map((candidate) => {
@@ -311,17 +314,17 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                                   <span style={{ fontSize: "12px", fontWeight: 600 }}>{formatCurrency(candidate.omieRecord.amount)}</span>
-                                  <span style={{ fontSize: "11px", color: "var(--muted)" }}>{formatDatePtBr(candidate.omieRecord.date)}</span>
+                                  <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>{formatDatePtBr(candidate.omieRecord.date)}</span>
                                   {candidate.amountDifference !== 0 && (
-                                    <span className="badge badge-blue" style={{ fontSize: "11px" }}>
+                                    <span className="badge badge-blue" style={{ fontSize: "12.5px" }}>
                                       dif. {formatCurrency(candidate.amountDifference)}
                                     </span>
                                   )}
-                                  <span className="badge badge-green" style={{ fontSize: "11px" }}>
+                                  <span className="badge badge-green" style={{ fontSize: "12.5px" }}>
                                     {candidate.score} pts
                                   </span>
                                 </div>
-                                <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: 2 }}>
+                                <div style={{ fontSize: "12.5px", color: "var(--muted)", marginTop: 2 }}>
                                   {candidate.omieRecord.description}
                                   {candidate.omieRecord.documentNumber && (
                                     <span style={{ color: "var(--muted)" }}> · doc {candidate.omieRecord.documentNumber}</span>
@@ -355,6 +358,14 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         )}
       </div>
 
+      {filteredUnmatchedBank.length > visibleCount && (
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
+          <button type="button" className="secondary-button" onClick={() => setVisibleCount(c => c + PAGE_SIZE)}>
+            Mostrar mais · {visibleCount} de {filteredUnmatchedBank.length}
+          </button>
+        </div>
+      )}
+
       {/* Dock de Ação */}
       {selectedBankRecord && selectedOmieRecord && (() => {
         const amountDiff = Math.abs(selectedBankRecord.amount - selectedOmieRecord.amount);
@@ -365,7 +376,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
               <span style={{ fontSize: "12px", fontWeight: 600 }}>
                 {formatCurrency(selectedBankRecord.amount)} → {formatCurrency(selectedOmieRecord.amount)}
               </span>
-              <span className={`badge ${isExactDiff ? "badge-green" : "badge-amber"}`} style={{ fontSize: "11px" }}>
+              <span className={`badge ${isExactDiff ? "badge-green" : "badge-amber"}`} style={{ fontSize: "12.5px" }}>
                 {isExactDiff ? "Valor exato" : "Diferença: " + formatCurrency(amountDiff)}
               </span>
             </div>

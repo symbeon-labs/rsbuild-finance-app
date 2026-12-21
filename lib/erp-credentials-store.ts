@@ -34,7 +34,7 @@ export async function resolveStoredOrgOmieCredentials(organizationId: string): P
     console.error(JSON.stringify({ event: "rsbuild_erp_credentials_lookup_failed", organizationId, code: error.code }));
     throw new Error("Não foi possível acessar o cofre de integrações desta organização.");
   }
-  if (!data || !["configured", "verified"].includes(data.status)) return null;
+  if (!data || data.status !== "verified") return null;
 
   try {
     return {
@@ -57,7 +57,7 @@ export async function hasActiveStoredOmieCredentials(organizationId: string): Pr
     .eq("provider", "omie")
     .maybeSingle();
   if (error) throw new Error("omie_credentials_status_lookup_failed");
-  return data?.status === "configured" || data?.status === "verified";
+  return data?.status === "verified";
 }
 
 /** Compatibilidade legada: aceita apenas variáveis explicitamente vinculadas ao UUID do tenant. */

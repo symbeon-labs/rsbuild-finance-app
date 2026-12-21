@@ -54,7 +54,7 @@ test("capability requires granted license, active implementation and environment
 });
 
 
-test("organization environment is resolved from its trusted server-side slug", () => {
+test("legacy slug resolver remains informational; execution authorization uses provisioned organization environment", () => {
   assert.equal(resolveOrganizationEnvironment("mundo_sabor_qa"), "qa");
   assert.equal(resolveOrganizationEnvironment("hub_acai_qa"), "qa");
   assert.equal(resolveOrganizationEnvironment("rsbuild_qa_alpha"), "qa");

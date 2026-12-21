@@ -56,7 +56,7 @@ test("GOV-02: Produto 2 (Reconciliação ERP) opera de forma 100% independente d
 
   // Visão financeira pertence ao módulo de finanças e não aparece só com reconciliação.
   assert.ok(!visibleItems.some((i) => i.id === "visao-geral"), "Visão financeira não faz parte da reconciliação isolada");
-  assert.ok(visibleItems.some((i) => i.id === "baixas"), "Títulos e baixas devem estar acessíveis");
+  assert.ok(visibleItems.some((i) => i.id === "conciliacao" && i.label === "Conciliar"), "Mesa única deve estar acessível");
   assert.ok(!visibleItems.some((i) => i.id === "movimentacoes"), "Movimentações de finanças não devem aparecer");
   assert.ok(!visibleItems.some((i) => i.id === "pedidos-ha"), "Pedidos de logística não devem aparecer");
 });
@@ -88,16 +88,17 @@ test("GOV-04: Filtragem de menu respeita estritamente o módulo ativo e os produ
   };
 
   const finItems = getItems("finance", allActive);
-  assert.ok(finItems.some((i) => i.id === "visao-geral" && i.label === "Visão financeira"));
+  assert.ok(finItems.some((i) => i.id === "visao-geral" && i.label === "Caixa"));
   assert.ok(finItems.some((i) => i.id === "movimentacoes"));
   assert.ok(!finItems.some((i) => i.id === "importacoes"), "Importações pertence à conciliação");
   assert.ok(!finItems.some((i) => i.id === "relatorios"), "DRE pertence à governança, não a finanças");
 
   const recItems = getItems("reconciliation", allActive);
-  assert.ok(recItems.some((i) => i.id === "baixas"));
-  assert.ok(recItems.some((i) => i.id === "importacoes"));
-  assert.ok(recItems.some((i) => i.id === "ciclo-mensal"));
-  assert.ok(recItems.some((i) => i.id === "operacoes-lote"));
+  // Quatro trabalhos: Entradas → Conciliar → Fechamento (além do Início).
+  assert.deepEqual(
+    recItems.filter((i) => i.module === "reconciliation").map((i) => i.label),
+    ["Entradas", "Conciliar", "Fechamento"]
+  );
 
   const logItems = getItems("logistics", allActive);
   assert.ok(logItems.some((i) => i.id === "pedidos-ha"));

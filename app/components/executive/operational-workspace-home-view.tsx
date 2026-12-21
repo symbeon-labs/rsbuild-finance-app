@@ -1,5 +1,8 @@
 "use client";
 
+import { useMemo, useState } from "react";
+import { searchPlatformResources } from "@/lib/resource-search";
+
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 import { MODULE_CONFIGS } from "@/app/components/shell/sidebar";
 import {
@@ -174,7 +177,7 @@ function resolveRealityProfile(
 
 const MODULE_DESTINATIONS: Record<ModuleType, NavSection> = {
   finance: "visao-geral",
-  reconciliation: "baixas",
+  reconciliation: "integracao-omie",
   logistics: "pedidos-ha",
   audit: "torre-controle"
 };
@@ -252,7 +255,7 @@ function GadgetCard({
       <span style={{ display: "grid", gap: 3 }}>
         <strong style={{ fontSize: 24, fontWeight: 750, letterSpacing: "-0.02em" }}>{value}</strong>
         <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 600 }}>{label}</span>
-        {hint && <span style={{ color: "var(--muted)", fontSize: 11.5, lineHeight: 1.5 }}>{hint}</span>}
+        {hint && <span style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.5 }}>{hint}</span>}
       </span>
     </button>
   );
@@ -272,6 +275,11 @@ export function OperationalWorkspaceHomeView({
   const hasFinance = enabledModules.finance;
   const hasReconciliation = enabledModules.reconciliation;
   const hasLogistics = enabledModules.logistics;
+  const [resourceQuery, setResourceQuery] = useState("");
+  const resourceResults = useMemo(
+    () => searchPlatformResources(resourceQuery, enabledModules, 8),
+    [resourceQuery, enabledModules]
+  );
 
   return (
     <section
@@ -306,10 +314,52 @@ export function OperationalWorkspaceHomeView({
             {profile.headline}
           </p>
         </div>
-        <span className="status-pill" style={{ fontSize: 10, whiteSpace: "nowrap" }}>
+        <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
           {profile.environmentBadge}
         </span>
       </header>
+
+      <section aria-label="Buscar recurso" style={{ display: "grid", gap: 10 }}>
+        <label style={{ display: "grid", gap: 8 }}>
+          <span style={{ fontSize: 15, fontWeight: 650, color: "var(--ink)" }}>O que você procura?</span>
+          <input
+            type="search"
+            value={resourceQuery}
+            onChange={(event) => setResourceQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && resourceResults[0]) onNavigateToSection(resourceResults[0].section);
+            }}
+            placeholder="Ex.: baixar um título, importar extrato, ver o saldo…"
+            aria-label="Buscar recurso da plataforma em linguagem natural"
+            style={{ padding: "14px 16px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 15 }}
+          />
+        </label>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 168px), 1fr))", gap: 12 }}>
+          {resourceResults.map((resource) => (
+            <button
+              key={`${resource.section}-${resource.title}`}
+              type="button"
+              onClick={() => onNavigateToSection(resource.section)}
+              className="card cockpit-card"
+              style={{ display: "grid", alignContent: "space-between", gap: 14, aspectRatio: "1 / 1", minHeight: 168, padding: 18, borderRadius: 18, boxShadow: "0 6px 24px rgba(0,0,0,.06)", color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
+            >
+              <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ display: "grid", placeItems: "center", width: 42, height: 42, borderRadius: 10, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
+                  <RsbuildIcon name={resource.icon} size={22} tone="accent" />
+                </span>
+                <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
+              </span>
+              <span style={{ display: "grid", gap: 4 }}>
+                <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>
+                {resourceQuery && <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>}
+              </span>
+            </button>
+          ))}
+          {resourceQuery && resourceResults.length === 0 && (
+            <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>Nada encontrado para “{resourceQuery}”. Tente “extrato”, “título” ou “saldo”.</p>
+          )}
+        </div>
+      </section>
 
       {opsStats && (
         <section style={{ display: "grid", gap: 12 }}>
@@ -427,67 +477,6 @@ export function OperationalWorkspaceHomeView({
         </section>
       )}
 
-      {activeModules.length > 0 && (
-        <section style={{ display: "grid", gap: 12 }}>
-          <div>
-            <div className="eyebrow">ACESSO RÁPIDO</div>
-            <h2 style={{ color: "var(--ink)", margin: "5px 0", fontSize: 19 }}>
-              Módulos habilitados
-            </h2>
-            <p style={{ color: "var(--muted)", margin: 0, fontSize: 13, lineHeight: 1.6 }}>
-              Selecione uma frente para iniciar ou continuar as rotinas operacionais deste ambiente.
-            </p>
-          </div>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
-              gap: 14
-            }}
-          >
-            {activeModules.map((module) => (
-              <button
-                key={module.id}
-                type="button"
-                onClick={() => onNavigateToSection(MODULE_DESTINATIONS[module.id])}
-                aria-label={`Abrir módulo ${module.label}`}
-                className="card cockpit-card"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 16,
-                  minHeight: 118,
-                  padding: "20px",
-                  textAlign: "left",
-                  cursor: "pointer",
-                  color: "var(--ink)"
-                }}
-              >
-                <span
-                  style={{
-                    display: "grid",
-                    placeItems: "center",
-                    flex: "0 0 46px",
-                    width: 46,
-                    height: 46,
-                    borderRadius: 10,
-                    color: "var(--rsbuild-terracotta, #B5583C)",
-                    background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))"
-                  }}
-                >
-                  <RsbuildIcon name={module.icon} size={24} tone="accent" />
-                </span>
-                <span style={{ display: "grid", gap: 5, minWidth: 0 }}>
-                  <strong style={{ fontSize: 15.5, fontWeight: 650 }}>{module.label}</strong>
-                  <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.5 }}>
-                    {MODULE_DESCRIPTIONS[module.id]}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
     </section>
   );
 }

@@ -223,8 +223,7 @@ export function WorkspaceModal({
         {/* Cabeçalho Fixo */}
         <div className="workspace-modal-header" style={{ marginBottom: "12px", flexShrink: 0 }}>
           <div>
-            <span className="eyebrow" style={{ fontSize: "12px", letterSpacing: "1px" }}>CUSTOMIZAÇÃO CORPORATIVA</span>
-            <h3 id="workspace-config-title" style={{ fontSize: "18px" }}>Configurações do Workspace</h3>
+            <h3 id="workspace-config-title" style={{ fontSize: "18px" }}>Configurações</h3>
           </div>
           <button
             type="button"
@@ -262,7 +261,7 @@ export function WorkspaceModal({
               cursor: "pointer"
             }}
           >
-            <RsbuildIcon name="users" size={15} tone={activeTab === "marca" ? "accent" : "secondary"} /> Identidade & Marca
+            <RsbuildIcon name="users" size={15} tone={activeTab === "marca" ? "accent" : "secondary"} /> Marca
           </button>}
           <button
             type="button"
@@ -279,7 +278,7 @@ export function WorkspaceModal({
               cursor: "pointer"
             }}
           >
-            <RsbuildIcon name="control-tower" size={15} tone={activeTab === "modulos" ? "accent" : "secondary"} /> Módulos & Núcleos
+            <RsbuildIcon name="control-tower" size={15} tone={activeTab === "modulos" ? "accent" : "secondary"} /> Módulos
           </button>
           {selectedOrg !== "rsbuild" && (
             <button
@@ -348,7 +347,7 @@ export function WorkspaceModal({
             {activeTab === "marca" && canManageModules && (
               <>
                 <label className="login-field" style={{ fontSize: "12px" }}>
-                  <span>NOME DA EMPRESA OU WORKSPACE</span>
+                  <span>Nome da empresa</span>
                   <input
                     name="companyName"
                     value={typedName}
@@ -369,7 +368,7 @@ export function WorkspaceModal({
 
                 <div style={{ display: "grid", gap: "6px" }}>
                   <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--ink)", fontFamily: "var(--font-brand)" }}>
-                    LOGOTIPO DA EMPRESA (OPCIONAL)
+                    Logotipo
                   </span>
                   <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
                     <button
@@ -378,7 +377,7 @@ export function WorkspaceModal({
                       onClick={() => logoInputRef.current?.click()}
                       style={{ fontSize: "12px", padding: "6px 12px" }}
                     >
-                      <RsbuildIcon name="import" size={15} tone="secondary" /> Fazer upload de imagem
+                      <RsbuildIcon name="import" size={15} tone="secondary" /> Enviar imagem
                     </button>
                     {companyLogoUrl && (
                       <button
@@ -417,10 +416,10 @@ export function WorkspaceModal({
                 <div style={{ display: "grid", gap: "8px", padding: "10px 12px", borderRadius: "8px", background: "var(--surface)", border: "1px solid var(--line)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--ink)", fontFamily: "var(--font-brand)" }}>
-                      PALETA DE CORES DA INTERFACE
+                      Cor da interface
                     </span>
                     <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-                      Padrão: Laranja RSBUILD (#B5583C)
+                      Padrão RSBUILD
                     </span>
                   </div>
                   <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
@@ -485,10 +484,10 @@ export function WorkspaceModal({
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--green-text, #10B981)" }} />
                         <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--ink)", fontFamily: "var(--font-brand)", letterSpacing: "0.5px" }}>
-                          NÚCLEO: {selectedOrganizationName}
+                          {selectedOrganizationName}
                         </span>
                         <span style={{ fontSize: "12px", background: "rgba(16, 185, 129, 0.12)", color: "var(--green-text, #10B981)", padding: "2px 6px", borderRadius: "4px", fontWeight: 700 }}>
-                          <RsbuildIcon name="guardian" size={11} tone="secondary" /> Acesso restrito
+                          <RsbuildIcon name="guardian" size={11} tone="secondary" />
                         </span>
                       </div>
                       <button
@@ -562,16 +561,13 @@ export function WorkspaceModal({
                 {selectedOrg === "rsbuild" ? (
                   <section style={{ display: "grid", gap: 10 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: "var(--rsbuild-terracotta)", letterSpacing: "1px", fontFamily: "var(--font-brand)" }}>
-                        NÚCLEOS INSTITUCIONAIS RSBUILD
+                      <span style={{ fontSize: 12.5, fontWeight: 800, color: "var(--rsbuild-terracotta)", letterSpacing: "1px", fontFamily: "var(--font-brand)" }}>
+                        Núcleos RSBUILD
                       </span>
                       <span style={{ fontSize: 9, background: "var(--rsbuild-terracotta-soft)", color: "var(--rsbuild-terracotta)", padding: "3px 7px", borderRadius: 5, fontWeight: 700 }}>
-                        GOVERNANÇA DA PLATAFORMA
+
                       </span>
                     </div>
-                    <p style={{ margin: 0, color: "var(--muted)", fontSize: 10, lineHeight: 1.45 }}>
-                      Ambiente institucional da holding. Estes núcleos organizam a operação e a governança da RSBUILD; não representam módulos comerciais licenciados aos clientes.
-                    </p>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 9 }}>
                       {([
                         { title: "1. Central de Operações", description: "Visão consolidada de workspaces, organizações e operação da plataforma.", icon: "control-tower" as const },
@@ -584,8 +580,8 @@ export function WorkspaceModal({
                             <RsbuildIcon name={item.icon} size={17} tone="secondary" />
                           </span>
                           <div style={{ minWidth: 0 }}>
-                            <strong style={{ color: "var(--ink)", fontSize: 11.5, lineHeight: 1.35 }}>{item.title}</strong>
-                            <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10, lineHeight: 1.4 }}>{item.description}</span>
+                            <strong style={{ color: "var(--ink)", fontSize: 12.5, lineHeight: 1.35 }}>{item.title}</strong>
+                            <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 12, lineHeight: 1.4 }}>{item.description}</span>
                           </div>
                         </article>
                       ))}
@@ -596,30 +592,16 @@ export function WorkspaceModal({
                 <div style={{ display: "grid", gap: "10px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span style={{ fontSize: "12px", fontWeight: 800, color: "var(--rsbuild-terracotta)", letterSpacing: "1px", fontFamily: "var(--font-brand)" }}>
-                      CATÁLOGO DE CAPACIDADES RSBUILD
+                      Módulos desta empresa
                     </span>
                     <span style={{ fontSize: "12px", background: "var(--rsbuild-terracotta-soft)", color: "var(--rsbuild-terracotta)", padding: "3px 7px", borderRadius: "5px", fontWeight: 700 }}>
-                      <RsbuildIcon name="guardian" size={12} tone="accent" /> DISPONIBILIDADE CONTROLADA PELA RSBUILD
+                      <RsbuildIcon name="guardian" size={12} tone="accent" />
                     </span>
                   </div>
-                  {selectedOrg.endsWith("_qa") && (
-                    <div role="note" style={{ display: "flex", alignItems: "center", gap: 7, padding: "7px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--muted)", fontSize: 9.5, lineHeight: 1.4 }}>
-                      <RsbuildIcon name="approval" size={13} tone="secondary" />
-                      <span><strong style={{ color: "var(--ink)", fontWeight: 700 }}>IMPLANTAÇÃO PROGRESSIVA</strong> — Estamos validando as capacidades do RSBUILD OS em etapas, priorizando a integração, a consistência dos dados e a confiabilidade operacional.</span>
-                    </div>
-                  )}
-                  {!selectedOrg.endsWith("_qa") && (
-                    <p style={{ margin: 0, color: "var(--muted)", fontSize: "12px", lineHeight: 1.45 }}>
-                      A situação abaixo reflete a licença desta organização para o ambiente PRODUÇÃO. Os indicadores são informativos; a gestão de licenças ocorre na governança da plataforma.
-                    </p>
-                  )}
-                  <p style={{ margin: 0, color: "var(--muted)", fontSize: "12px", lineHeight: 1.4 }}>
-                    O Sandbox é um laboratório interno isolado, acessado pela Central RSBUILD. Ele não é um workspace QA nem utiliza este catálogo de licenças diretamente.
-                  </p>
                   {canManageModules && (
                     <div style={{ display: "grid", gap: 7, padding: "10px 12px", border: "1px solid var(--rsbuild-terracotta)", borderRadius: 8, background: "var(--rsbuild-terracotta-soft)" }}>
-                      <strong style={{ color: "var(--ink)", fontSize: 10, letterSpacing: ".04em" }}>GOVERNANÇA DE LICENÇAS · {selectedEnvironment.toUpperCase()}</strong>
-                      <p style={{ margin: 0, color: "var(--muted)", fontSize: 10, lineHeight: 1.45 }}>Sua conta possui permissão de administrador da plataforma. As alterações são registradas no histórico de licenças e aplicadas somente ao ambiente selecionado.</p>
+                      <strong style={{ color: "var(--ink)", fontSize: 12, letterSpacing: ".04em" }}>Licenças · {selectedEnvironment}</strong>
+                      <p style={{ margin: 0, color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>Alterações registradas e aplicadas só a este ambiente.</p>
                       <input value={capabilityReason} onChange={(event) => setCapabilityReason(event.target.value)} aria-label="Justificativa da alteração de licença" placeholder="Justificativa obrigatória para auditoria" style={{ width: "100%", minHeight: 34, border: "1px solid var(--line)", borderRadius: 6, padding: "6px 9px", background: "var(--bg)", color: "var(--ink)", fontSize: 10 }} />
                       {capabilityActionError && <div role="alert" style={{ color: "var(--red, #B91C1C)", fontSize: 10 }}>{capabilityActionError}</div>}
                       {capabilityActionNotice && <div role="status" style={{ color: "var(--green-text, #047857)", fontSize: 10 }}>{capabilityActionNotice}</div>}
@@ -636,16 +618,16 @@ export function WorkspaceModal({
                   ) : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 9 }}>
                       {([
-                        { key: "finance", title: "1. Finanças & Caixa", description: "Extratos bancários multibanco e DRE.", icon: "finance" as const },
-                        { key: "reconciliation", title: "2. Reconciliação ERP", description: "Matching bancário, títulos e baixas em lote Omie.", icon: "reconciliation" as const },
-                        { key: "logistics", title: "3. Logística & Expedição", description: "Pedidos, cubagem e comprovantes de entrega.", icon: "logistics" as const },
-                        { key: "audit", title: "4. Auditoria & RS Guardião", description: "Auditoria, evidências e governança.", icon: "guardian" as const }
+                        { key: "finance", title: "Finanças", description: "Caixa, lançamentos e precificação.", icon: "finance" as const },
+                        { key: "reconciliation", title: "Conciliação", description: "Entradas, conciliar e fechamento.", icon: "reconciliation" as const },
+                        { key: "logistics", title: "Logística", description: "Pedidos e canhotos.", icon: "logistics" as const },
+                        { key: "audit", title: "Governança", description: "Torre, resultado, equipe e auditoria.", icon: "guardian" as const }
                       ]).map((module) => {
                         const status = capabilityStatuses[module.key] ?? "blocked";
                         const available = status === "available";
                         const inDevelopment = status === "in_development" || status === "not_implemented" || status === "pending_activation";
                         const tone = available ? "#059669" : inDevelopment || status === "expired" ? "#B7791F" : "var(--muted)";
-                        const label = available ? "DISPONÍVEL" : status === "in_development" ? "EM DESENVOLVIMENTO" : status === "not_implemented" ? "LIBERADO · NÃO IMPLEMENTADO" : status === "pending_activation" ? "AGUARDANDO ATIVAÇÃO" : status === "expired" ? "LICENÇA EXPIRADA" : status === "suspended" ? "SUSPENSO" : status === "revoked" ? "REVOGADO" : "AGUARDANDO LIBERAÇÃO";
+                        const label = available ? "Liberado" : status === "in_development" ? "Em desenvolvimento" : status === "not_implemented" ? "Liberado · em construção" : status === "pending_activation" ? "Aguardando ativação" : status === "expired" ? "Expirado" : status === "suspended" ? "Suspenso" : status === "revoked" ? "Revogado" : "Aguardando liberação";
                         return (
                           <article key={module.key} style={{
                             display: "flex", alignItems: "flex-start", gap: 10, minWidth: 0,
@@ -662,20 +644,20 @@ export function WorkspaceModal({
                             </span>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-                                <strong style={{ color: "var(--ink)", fontSize: 11.5, lineHeight: 1.35 }}>{module.title}</strong>
+                                <strong style={{ color: "var(--ink)", fontSize: 12.5, lineHeight: 1.35 }}>{module.title}</strong>
                                 <span className={`capability-status-badge ${status === "blocked" || status === "pending_activation" ? "is-awaiting" : ""} ${module.key === "reconciliation" && (status === "blocked" || status === "pending_activation") ? "is-processing" : ""}`}>
                                   {label}
                                 </span>
                               </div>
-                              <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10, lineHeight: 1.4 }}>
+                              <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 12, lineHeight: 1.4 }}>
                                 {module.description}
                               </span>
                               {available && <span style={{ display: "inline-flex", marginTop: 7, padding: "3px 7px", borderRadius: 999, background: "rgba(5,150,105,.12)", color: "#047857", fontSize: 8, fontWeight: 800, letterSpacing: ".04em" }}>
-                                ✓ LIBERADO PARA {selectedOrg.endsWith("_qa") ? "QA" : "PRODUÇÃO"}
+                                ✓ {selectedOrg.endsWith("_qa") ? "QA" : "Produção"}
                               </span>}
                               {canManageModules && (
                                 <button type="button" disabled={savingCapability === module.key} onClick={() => handleCapabilityAccessChange(module.key, !available)} style={{ display: "inline-flex", marginTop: 8, padding: "5px 9px", borderRadius: 6, border: "1px solid var(--line)", background: available ? "rgba(185,28,28,.07)" : "rgba(5,150,105,.1)", color: available ? "#B91C1C" : "#047857", fontSize: 9, fontWeight: 800, cursor: savingCapability === module.key ? "wait" : "pointer", opacity: savingCapability === module.key ? .6 : 1 }}>
-                                  {savingCapability === module.key ? "SALVANDO…" : available ? `BLOQUEAR ${selectedEnvironment.toUpperCase()}` : `LIBERAR ${selectedEnvironment.toUpperCase()}`}
+                                  {savingCapability === module.key ? "Salvando…" : available ? "Bloquear" : "Liberar"}
                                 </button>
                               )}
                             </div>
@@ -718,7 +700,7 @@ export function WorkspaceModal({
             }}
           >
             <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-              Ambiente selecionado: <strong style={{ color: "var(--ink)" }}>{currentPreset?.name ?? selectedOrg}</strong>
+              Empresa: <strong style={{ color: "var(--ink)" }}>{currentPreset?.name ?? selectedOrg}</strong>
             </div>
             <div style={{ display: "flex", gap: "10px" }}>
               <button
@@ -744,7 +726,7 @@ export function WorkspaceModal({
                 if (canManageModules) {
                   return (
                     <button type="submit" className="primary-button" style={{ padding: "8px 20px", fontSize: "12px", fontWeight: 700 }}>
-                      Salvar Alterações
+                      Salvar
                     </button>
                   );
                 }

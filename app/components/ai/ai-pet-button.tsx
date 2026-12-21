@@ -73,7 +73,9 @@ export function AIPetButton({
   const [unreadCount, setUnreadCount] = useState(0);
   const [mounted, setMounted] = useState(false);
 
-  const canUseAdvancedChannel = canAccessRubiAdvancedChannel(userEmail);
+  const canUseAdvancedChannel = organizationSlug === "rsbuild"
+    ? canAccessRubiAdvancedChannel(userEmail)
+    : Boolean(organizationId && userRole);
 
   const workspaceContext: RubiWorkspaceContext = useMemo(
     () => ({
@@ -626,7 +628,7 @@ export function AIPetButton({
                             <span className="rs-rubi-notice-pill" data-tone={isUrgent ? "urgent" : undefined}>
                               {typeLabel}
                             </span>
-                            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                            <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>
                               {new Date(notification.created_at).toLocaleDateString("pt-BR")}
                             </span>
                           </div>
@@ -637,7 +639,7 @@ export function AIPetButton({
                             {notification.message}
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                            <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>
                               Clique para marcar como lido
                             </span>
                             {notification.action_url && (
@@ -666,7 +668,7 @@ export function AIPetButton({
         )}
       </div>
 
-      {/* Canal Contextual Operacional (restrito a neo.sh1w4@gmail.com) */}
+      {/* Canal contextual: workspace operacional por membership; governança da Holding permanece restrita. */}
       {canUseAdvancedChannel && (
         <RubiChannelDrawer
           isOpen={isChannelOpen}

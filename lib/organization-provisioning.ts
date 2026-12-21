@@ -18,15 +18,18 @@ export interface ProvisionStep {
   detail: string;
 }
 
+export type OrganizationExecutionEnvironment = "production" | "qa" | "sandbox";
+
 export interface OrganizationProvisionInput {
   slug: string;
+  environment?: OrganizationExecutionEnvironment;
   legalName: string;
   displayName: string;
   ownerEmail?: string;
 }
 
 export type OrganizationProvisionPlan =
-  | { ok: true; slug: string; legalName: string; displayName: string; ownerEmail: string | null; steps: ProvisionStep[] }
+  | { ok: true; slug: string; environment: OrganizationExecutionEnvironment; legalName: string; displayName: string; ownerEmail: string | null; steps: ProvisionStep[] }
   | { ok: false; error: string };
 
 function clean(value: string): string {
@@ -38,7 +41,11 @@ export function buildOrganizationProvisionPlan(input: OrganizationProvisionInput
   const legalName = clean(input.legalName);
   const displayName = clean(input.displayName);
   const ownerEmail = input.ownerEmail?.trim().toLowerCase() || null;
+  const environment = input.environment ?? "production";
 
+  if (!["production", "qa", "sandbox"].includes(environment)) {
+    return { ok: false, error: "O ambiente precisa ser production, qa ou sandbox." };
+  }
   if (!isCanonicalOrganizationSlug(slug)) {
     return { ok: false, error: "O slug precisa começar com letra e usar só minúsculas, números e underscore (2 a 63 caracteres)." };
   }
@@ -57,7 +64,7 @@ export function buildOrganizationProvisionPlan(input: OrganizationProvisionInput
       id: "organization",
       actor: "script",
       title: "Criar a organização se o slug ainda não existir",
-      detail: "Com --apply, insere legal_name, display_name, slug e status active. Se o slug já existe, não atualiza a linha."
+      detail: `Com --apply, insere legal_name, display_name, slug, execution_environment (${environment}) e status active. Se o slug já existe, não atualiza a linha.`
     },
     {
       id: "owner",
@@ -93,5 +100,5 @@ export function buildOrganizationProvisionPlan(input: OrganizationProvisionInput
     }
   ];
 
-  return { ok: true, slug, legalName, displayName, ownerEmail, steps };
+  return { ok: true, slug, environment, legalName, displayName, ownerEmail, steps };
 }

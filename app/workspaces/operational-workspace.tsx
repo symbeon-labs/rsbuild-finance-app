@@ -15,9 +15,9 @@ import { MovimentacoesView } from "@/app/components/finance/movimentacoes-view";
 import { OperacoesLoteView } from "@/app/components/finance/operacoes-lote-view";
 import { ImportacoesView } from "@/app/components/finance/importacoes-view";
 import { CicloMensalView } from "@/app/components/finance/ciclo-mensal-view";
+import { PrecificacaoView } from "@/app/components/finance/precificacao-view";
 import { OmieReadOnlyView } from "@/app/components/finance/omie-read-only-view";
 import { ConciliacaoView } from "@/app/components/finance/conciliacao-view";
-import { BaixasView } from "@/app/components/finance/baixas-view";
 import { TitlesColumnMapperModal } from "@/app/components/finance/titles-column-mapper-modal";
 import { RelatoriosDreView } from "@/app/components/finance/relatorios-dre-view";
 import { CanhotosView } from "@/app/components/logistics/canhotos-view";
@@ -75,7 +75,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
     matches, matchStats, opsStats,
     cancelImport, handleExportOmie, persistImportedTitles,
     pendingMapperFile, setPendingMapperFile, reverseImportResult, setReverseImportResult,
-    handleLoadOperationalMdsData, handleExportBatchSettlement,
+    handleExportBatchSettlement,
     handleExportBlindageReport, handleParseWhatsApp, handleExportOmieSalesOrders,
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
     handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,
@@ -97,7 +97,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           if (!modulesResolved || !enabledModules[mod]) return;
           setActiveModule(mod);
           if (mod === "finance") navigateTo("visao-geral");
-          else if (mod === "reconciliation") navigateTo("baixas");
+          else if (mod === "reconciliation") navigateTo("integracao-omie");
           else if (mod === "logistics") navigateTo("pedidos-ha");
           else if (mod === "audit") navigateTo("torre-controle");
         }}
@@ -217,17 +217,6 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {section === "auditoria" && (
             <AuditTrailView organizationId={organizationId} organizationName={companyName} />
           )}
-          {section === "operacoes-lote" && enabledModules.reconciliation && (
-            <OperacoesLoteView
-              records={filteredRecords}
-              ledgerRecords={records}
-              onOpenReconciliation={(recordIds) => {
-                setPendingReconciliationIds(batchSelectionIds(recordIds, records.map((record) => record.id)));
-                navigateTo("conciliacao");
-              }}
-              canOpenReconciliation={enabledModules.reconciliation}
-            />
-          )}
           {section === "movimentacoes" && (
             <MovimentacoesView
               records={filteredRecords}
@@ -235,8 +224,9 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onExportOmie={handleExportOmie}
             />
           )}
-          {section === "importacoes" && (
+          {(section === "importacoes" || section === "integracao-omie") && (
             <>
+              <OmieReadOnlyView organizationId={organizationId} organizationSlug={organizationSlug} omieReadOnlyEnabled={props.omieReadOnlyEnabled} />
               {reverseImportResult && (
                 <ReverseImportAlert result={reverseImportResult} onDismiss={() => setReverseImportResult(null)} />
               )}
@@ -256,6 +246,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               />
             </>
           )}
+          {section === "precificacao" && <PrecificacaoView />}
           {section === "ciclo-mensal" && (
             <CicloMensalView
               organizationId={organizationId}
@@ -269,10 +260,23 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               }}
             />
           )}
-          {section === "integracao-omie" && (
-            <OmieReadOnlyView organizationId={organizationId} organizationSlug={organizationSlug} omieReadOnlyEnabled={props.omieReadOnlyEnabled} />
-          )}
-          {section === "conciliacao" && (
+
+          {(section === "conciliacao" || section === "baixas" || section === "operacoes-lote") && (
+            <>
+            {enabledModules.reconciliation && (
+              <details className="panel" open={section === "operacoes-lote"}>
+                <summary style={{ cursor: "pointer", fontWeight: 600 }}>Lote — selecionar movimentações</summary>
+                <OperacoesLoteView
+                  records={filteredRecords}
+                  ledgerRecords={records}
+                  onOpenReconciliation={(recordIds) => {
+                    setPendingReconciliationIds(batchSelectionIds(recordIds, records.map((record) => record.id)));
+                    navigateTo("conciliacao");
+                  }}
+                  canOpenReconciliation={enabledModules.reconciliation}
+                />
+              </details>
+            )}
             <ConciliacaoView
               organizationId={organizationId}
               bankRecords={records}
@@ -293,28 +297,11 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onConfirmSingleTitleSettlement={handleConfirmSingleTitleSettlement}
               onAssistantMatchContextChange={setRubiSelectedReconciliation}
               onExportBatchSettlement={handleExportBatchSettlement}
-              onLoadOperationalData={organizationSlug.endsWith("_qa") ? handleLoadOperationalMdsData : undefined}
               onSyncOmieTitles={handleSyncOmieTitles}
               isSyncingOmie={isSyncingOmie}
               omieApiSyncAvailable={isOmieApiSyncEnabledForSlug(organizationSlug)}
             />
-          )}
-          {section === "baixas" && (
-            <BaixasView
-              titles={titles}
-              matches={matches}
-              matchStats={matchStats}
-              proofs={proofs}
-              role={effectiveRole}
-              onImportTitlesFile={handleImportTitlesFileData}
-              onConfirmSettlementInSession={handleConfirmSettlementInSession}
-              onConfirmSingleTitleSettlement={handleConfirmSingleTitleSettlement}
-              onExportBatchSettlement={handleExportBatchSettlement}
-              onLoadOperationalData={organizationSlug.endsWith("_qa") ? handleLoadOperationalMdsData : undefined}
-              onSyncOmieTitles={handleSyncOmieTitles}
-              isSyncingOmie={isSyncingOmie}
-              omieApiSyncAvailable={isOmieApiSyncEnabledForSlug(organizationSlug)}
-            />
+            </>
           )}
           {section === "canhotos" && (
             <CanhotosView

@@ -290,12 +290,12 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     const map = new Map<string, TitleCandidateMatch[]>();
     if (!titles.length) return map;
 
-    const openTitles = titles.filter((t) => t.status !== "baixado" && t.status !== "cancelado");
+    const openTitles = titles.filter((t) => t.status !== "cancelado"); // baixados do histórico também conferem extrato passado
 
     for (const bankRecord of unmatchedBank) {
       // 1. Matches formais do motor de títulos
       const exacts = titleMatchesByBankId.get(bankRecord.id)?.filter(
-        (match) => match.title.status !== "baixado" && match.title.status !== "cancelado"
+        (match) => match.title.status !== "cancelado"
       );
       if (exacts && exacts.length > 0) {
         map.set(
@@ -432,7 +432,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     const matchedPercentage = totalBankCount > 0 ? Math.round((matchedCount / totalBankCount) * 100) : 0;
     const matchedAmount = matched.reduce((acc, item) => acc + item.bankRecord.amount, 0);
     const unmatchedBankAmount = unmatchedBank.reduce((acc, item) => acc + item.amount, 0);
-    const suggestedCount = suggestionsByBankId.size;
+    const suggestedCount = Math.max(suggestionsByBankId.size, titleCandidatesByBankId.size);
     const titlesCount = titles.length;
     const titlesReadyCount = matchStats?.ready.length ?? 0;
     const titlesReadyAmount = matchStats?.totalReadyAmount ?? 0;

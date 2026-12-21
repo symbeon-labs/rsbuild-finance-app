@@ -135,7 +135,7 @@ test("UI contracts keep scrollable ProductTourModal sizing and contextual Rubi c
   assert.ok(!rubiSource.includes("Guia Ciclo 01"));
 });
 
-test("Rubi Skills & JEV channel is strictly gated to neo.sh1w4@gmail.com in helper and API", () => {
+test("Rubi advanced governance stays allowlisted while operational API is tenant-membership scoped", () => {
   assert.equal(canAccessRubiAdvancedChannel("neo.sh1w4@gmail.com"), true);
   assert.equal(canAccessRubiAdvancedChannel(" NEO.SH1W4@GMAIL.COM "), true);
   assert.equal(canAccessRubiAdvancedChannel("vitorhughes1@gmail.com"), false);
@@ -148,8 +148,17 @@ test("Rubi Skills & JEV channel is strictly gated to neo.sh1w4@gmail.com in help
     path.join(ROOT, "app", "api", "rubi", "assist", "route.ts"),
     "utf8"
   );
-  assert.ok(assistRoute.includes("canAccessRubiAdvancedChannel(user.email)"));
-  assert.ok(assistRoute.includes("rubi_channel_restricted"));
+  assert.ok(!assistRoute.includes("canAccessRubiAdvancedChannel(user.email)"));
+  assert.ok(assistRoute.includes('from("organization_memberships")'));
+  assert.ok(assistRoute.includes("loadVerifiedContext"));
+  assert.ok(assistRoute.includes("verified ?? undefined"));
+
+  const petButton = fs.readFileSync(
+    path.join(ROOT, "app", "components", "ai", "ai-pet-button.tsx"),
+    "utf8"
+  );
+  assert.ok(petButton.includes('organizationSlug === "rsbuild"'));
+  assert.ok(petButton.includes("Boolean(organizationId && userRole)"));
 });
 
 test("Holding AI governance map and skills are hidden from non-allowlisted users", () => {
