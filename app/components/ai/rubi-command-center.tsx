@@ -33,18 +33,20 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       <span className="rubi-orbit-dot" aria-hidden="true" />
       <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
         <strong style={{ fontSize: 14, lineHeight: 1.3 }}>{mod.label}</strong>
-        {mod.hint && <span style={{ color: "rgba(247,234,217,.72)", fontSize: 12.5, lineHeight: 1.45 }}>{mod.hint}</span>}
+        {mod.hint && <span style={{ color: "rgba(247,234,217,.88)", fontSize: 12.5, lineHeight: 1.45 }}>{mod.hint}</span>}
       </span>
     </button>
   );
 
   return (
-    <section aria-label="Central de comandos da Rubi" className="card rubi-command-center">
+    <section aria-label="Central de comandos da Rubi" className="rubi-command-center">
       <div className="rubi-orbit">
-        <div className="rubi-orbit-ring" aria-hidden="true" />
         <div className="rubi-orbit-col left">{left.map((mod, i) => renderModule(mod, i))}</div>
         <div className="rubi-center">
-          <RubiPresence state={state} size={196} />
+          <div className="rubi-stage">
+            <RubiPresence state={state} size={196} />
+            <div className="rubi-platform" aria-hidden="true" />
+          </div>
           <div className="eyebrow">{eyebrow}</div>
           <p style={{ margin: 0, color: "#f7ead9", fontSize: 15, lineHeight: 1.55 }}>{line}</p>
           <button type="button" className="primary-button" onClick={onPrimary} style={{ minHeight: 44 }}>

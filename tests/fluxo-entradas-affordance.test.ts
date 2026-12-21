@@ -123,3 +123,15 @@ test("chips de natureza filtram e sidebar recolhida mantém rótulo", () => {
   assert.match(entradas, /Outras sincronizações \(casos específicos\)/);
   assert.match(entradas, /No dia a dia, use/);
 });
+
+test("Central: palco vinho escuro, texto creme AA e sem anéis atrás da Rubi", () => {
+  const stage = read("app/components/ai/rubi-command-center.tsx");
+  assert.doesNotMatch(stage, /className="card rubi-command-center"/);
+  assert.doesNotMatch(stage, /rubi-orbit-ring/);
+  assert.match(stage, /rubi-platform/);
+  assert.match(stage, /rgba\(247,234,217,\.88\)/);
+  const css = read("app/globals.css");
+  assert.match(css, /\.rubi-command-center\.rubi-command-center \{[^}]*background: #150a10/);
+  assert.match(css, /\.rubi-command-center \.rubi-orbit-module \{[^}]*color: #f7ead9/);
+  assert.match(css, /\.rubi-command-center \.rubi-orbit-ring \{ display: none; \}/);
+});
