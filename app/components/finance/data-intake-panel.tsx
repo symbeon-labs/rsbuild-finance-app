@@ -62,6 +62,19 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
   const [folder, setFolder] = useState<string>("2026-11");
   const [newFolder, setNewFolder] = useState("");
   const [extraFolders, setExtraFolders] = useState<string[]>([]);
+  const [openBank, setOpenBank] = useState<string>("");
+  const bankOf = (name: string) => {
+    const n = name.toUpperCase();
+    if (n.includes("ITAU") || n.includes("ITAÚ")) return "Itaú";
+    if (n.includes("SAFRA")) return "Safra";
+    if (n.includes("INTER")) return "Inter";
+    if (n.includes("BRADESCO")) return "Bradesco";
+    if (n.includes("NUBANK") || n.includes("NU ")) return "Nubank";
+    if (n.includes("BNB") || n.includes("NORDESTE")) return "BNB";
+    if (n.includes("LUNE")) return "Lune";
+    if (n.includes("OMIE")) return "Omie.CASH";
+    return "Outros documentos";
+  };
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -261,8 +274,17 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           Nenhum documento nesta pasta. Envie o OFX do mês ou documentos do dia.
         </div>
       ) : (
+        <>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {Array.from(new Set(documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder).map(d => bankOf(d.original_filename)))).sort().map(bank => (
+            <button key={bank} type="button" className={bank === openBank ? "primary-button" : "secondary-button"} onClick={() => setOpenBank(bank === openBank ? "" : bank)}>
+              📁 {bank} · {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder && bankOf(d.original_filename) === bank).length}
+            </button>
+          ))}
+        </div>
+        {!openBank && <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>Abra a pasta do banco para ver os arquivos do mês.</p>}
         <div style={{ display: "grid", gap: 7 }}>
-          {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder)
+          {documents.filter(d => openBank && bankOf(d.original_filename) === openBank && (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder)
             .sort((a, b) => Number(b.original_filename.toLowerCase().endsWith(".ofx")) - Number(a.original_filename.toLowerCase().endsWith(".ofx")) || b.uploaded_at.localeCompare(a.uploaded_at))
             .map(document => (
             <article key={document.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: 11, border: "1px solid var(--border)", borderRadius: 8 }}>
@@ -310,6 +332,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
             </article>
           ))}
         </div>
+        </>
       )}
       <p style={{ margin: 0, color: "var(--muted)", fontSize: 10 }}>
         V1 preserva o arquivo original e registra integridade, autoria e histórico de recebimento. Extração automática e lançamento financeiro só ocorrerão em etapas posteriores, após revisão.
