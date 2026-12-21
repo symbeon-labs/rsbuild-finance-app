@@ -34,6 +34,7 @@ import { FeedbackModal } from "@/app/components/feedback/feedback-modal";
 import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rewards-badge";
 import { FeedbackAdminPanel } from "@/app/components/feedback/feedback-admin-panel";
 import { PetNotificationsAdmin } from "@/app/components/ai/pet-notifications-admin";
+import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
 
 type ControlTowerWorkspaceProps = {
   organizationId: string;
@@ -104,6 +105,12 @@ export default function ControlTowerWorkspace({
   }
 
   const [notice, setNotice] = useState("");
+  const clientOrganizations = availableOrganizations.filter((org) => org.slug !== "rsbuild");
+  const qaCount = clientOrganizations.filter((org) => org.slug.endsWith("_qa")).length;
+  const operationalCount = clientOrganizations.length - qaCount;
+  const rubiLine = clientOrganizations.length === 0
+    ? "Estou observando a holding. Nenhuma empresa integrada carregada nesta sessão — governança e auditoria seguem aqui, nada executa sem sua aprovação."
+    : `Estou observando ${clientOrganizations.length} ${clientOrganizations.length === 1 ? "organização integrada" : "organizações integradas"} (${operationalCount} ${operationalCount === 1 ? "operacional" : "operacionais"} · ${qaCount} QA). Propostas só executam com sua aprovação.`;
 
   const currentOrgId = organizationSlug;
   const [companyName, setCompanyName] = useState(organizationName);
@@ -354,6 +361,25 @@ export default function ControlTowerWorkspace({
             <div className="notice" role="status">
               {notice}
               <button onClick={() => setNotice("")}>×</button>
+            </div>
+          )}
+          {section === "workspace" && !isProjectCollaborator && (
+            <div style={{ marginBottom: 18 }}>
+              <RubiCommandCenter
+                eyebrow="RUBI · CENTRAL DE CONTROLE RSBUILD"
+                line={rubiLine}
+                state="observando"
+                primaryLabel="Agentes & IA"
+                onPrimary={() => navigateTo("agentes")}
+                modules={[
+                  { label: "Empresas", hint: "Cockpit das organizações", onClick: () => navigateTo("visao-geral") },
+                  { label: "Governança", hint: "Grants e integrações de agentes", onClick: () => navigateTo("agentes") },
+                  ...(isMasterIdentity ? [{ label: "Auditoria", hint: "Trilha de ações da plataforma", onClick: () => navigateTo("auditoria") }] : []),
+                  { label: "Sandbox", hint: "Ambientes de homologação QA", onClick: () => navigateTo("sandbox") },
+                  { label: "Notificações", hint: "Avisos enviados pela Rubi", onClick: () => navigateTo("notificacoes") },
+                  { label: "Feedback", hint: "Canal direto com os clientes", onClick: () => navigateTo("feedback") }
+                ]}
+              />
             </div>
           )}
           {section === "workspace" && (
