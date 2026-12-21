@@ -594,7 +594,7 @@ function TitleSide({ report }: { report: TitleReport }) {
         <p role="status">
           {report.truncated
             ? `A leitura parou em ${report.pagesFetched} páginas. O resumo cobre os títulos carregados. O Omie informa ${report.reportedTotal} no período.`
-            : `A tabela mostra os primeiros ${report.titles.length} títulos. O resumo usa os ${report.count} carregados.`}
+            : `Mostrando ${report.titles.length} de ${report.count} títulos carregados no mês.`}
         </p>
       )}
       {report.byStatus.length > 0 && (

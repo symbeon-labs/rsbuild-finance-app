@@ -194,6 +194,7 @@ export type OpsCenterStats = {
   pendingReviewCount: number;
   periodBalance: number;
   titlesOpenCount: number;
+  titlesRegistryCount?: number;
   readyToSettleCount: number;
   readyToSettleAmount: number;
   attentionCount: number;
@@ -405,7 +406,7 @@ export function OperationalWorkspaceHomeView({
                 icon="finance"
                 label="movimentações no período"
                 value={String(opsStats.movementsCount)}
-                hint={`${opsStats.pendingReviewCount} pendentes de revisão · saldo ${brl.format(opsStats.periodBalance)}`}
+                hint={`${opsStats.pendingReviewCount} pendentes na mesa de conciliação · saldo no período ${brl.format(opsStats.periodBalance)}`}
                 onClick={() => onNavigateToSection("movimentacoes")}
               />
             )}
@@ -414,7 +415,7 @@ export function OperationalWorkspaceHomeView({
                 icon="document"
                 label="títulos em aberto"
                 value={String(opsStats.titlesOpenCount)}
-                hint="A receber e a pagar não liquidados"
+                hint={`de ${opsStats.titlesRegistryCount ?? opsStats.titlesOpenCount} títulos no registro permanente`}
                 onClick={() => onNavigateToSection("baixas")}
               />
             )}
