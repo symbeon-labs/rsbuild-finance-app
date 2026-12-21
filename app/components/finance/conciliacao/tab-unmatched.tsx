@@ -6,13 +6,17 @@ import { batchQueueProgress } from "@/lib/batch-reconciliation-selection";
 import { formatDatePtBr } from "@/lib/date-format";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { QUICK_JUSTIFICATIONS } from "./shared";
-import { matchMemory, isExactMatch, readyFirst } from "@/lib/match-memory";
+import { matchMemory, isExactMatch, readyFirst, titleComparisonAmount } from "@/lib/match-memory";
 import type { ConciliacaoCtx } from "./use-conciliacao";
 
 export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const {
     author, role, bankRecords, omieRecords, batchQueue, searchQuery, setSearchQuery,
     directionFilter, setDirectionFilter, sortBy, setSortBy,
+    natureFilter, setNatureFilter, bankAccountKeyFilter, setBankAccountKeyFilter, bankAccountOptions,
+    dateFromFilter, setDateFromFilter, dateToFilter, setDateToFilter,
+    situationFilter, setSituationFilter, amountMinFilter, setAmountMinFilter,
+    amountMaxFilter, setAmountMaxFilter, clearDeskFilters,
     selectedBankAccountFilter, setSelectedBankAccountFilter,
     filteredUnmatchedBank, unmatchedBank, suggestionsByBankId,
     titleCandidatesByBankId, onConfirmSingleTitleSettlement, setSelectedTab,
@@ -21,14 +25,14 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     selectedBankCandidateMap, selectedBankRecord,
     filteredUnmatchedOmie, unmatchedOmie, selectedOmieRecord,
     roleMeta, manualJustification, setManualJustification,
-    handleClearSelection, handleManualMatch, canMatch,
+    handleClearSelection, handleManualMatch, handleConfirmExactConference, canMatch,
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
   const [manualTitleQuery, setManualTitleQuery] = useState("");
   const PAGE_SIZE = 100;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [searchQuery, directionFilter, sortBy, selectedBankAccountFilter]);
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [searchQuery, directionFilter, sortBy, selectedBankAccountFilter, natureFilter, bankAccountKeyFilter, dateFromFilter, dateToFilter, situationFilter, amountMinFilter, amountMaxFilter]);
   const selectedRecordRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll para o extrato selecionado
@@ -48,7 +52,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const withSuggestions = batchQueue.length > 0 ? batchProgress.suggestedCount : suggestedBankIds.length;
   const exactReadyCount = unmatchedBank.filter((record) => {
     const candidates = titleCandidatesByBankId.get(record.id) ?? [];
-    return candidates.length === 1 && isExactMatch(record.amount, candidates[0].title.balance ?? candidates[0].title.amount);
+    return candidates.length === 1 && isExactMatch(record.amount, titleComparisonAmount(candidates[0].title));
+  }).length;
+  const exactConferenceCount = unmatchedBank.filter((record) => {
+    const candidates = titleCandidatesByBankId.get(record.id) ?? [];
+    return candidates.length === 1 && candidates[0].title.status === "baixado" && isExactMatch(record.amount, titleComparisonAmount(candidates[0].title));
   }).length;
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
 
@@ -58,7 +66,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12, padding: "10px 12px", background: "var(--surface-raised)", border: "1px solid var(--line)", borderRadius: 8 }}>
         <div style={{ fontSize: "12.5px", color: "var(--ink)" }}>
           {exactReadyCount > 0 ? (
-            <><strong>1.</strong> Clique em <strong>Baixar agora</strong> nos {exactReadyCount} item(ns) exato(s) em verde · <strong>2.</strong> Toque na linha para revisar parciais e outros casos.</>
+            <><strong>1.</strong> Clique em <strong>Confirmar conferência</strong> nos exatos já liquidados no Omie ({exactConferenceCount}) ou <strong>Baixar agora</strong> nos exatos em aberto · <strong>2.</strong> Toque na linha para revisar parciais e outros casos.</>
           ) : (
             <>Nenhum item exato pronto para baixar agora. Toque numa linha para revisar candidatos, ou busque o título manualmente nas linhas sem sugestão.</>
           )}
@@ -121,36 +129,61 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         </div>
       )}
 
-      {/* Filtros Compactos */}
-      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Buscar..."
-          style={{ flex: 1, minWidth: 200, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: "12px" }}
-        />
-        <select
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as "suggestions" | "amount_desc" | "date_asc")}
-          style={{ padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: "12px" }}
-        >
-          <option value="suggestions">Sugestões primeiro</option>
-          <option value="amount_desc">Maior valor</option>
-          <option value="date_asc">Mais antigo</option>
-        </select>
-        <select
-          value={directionFilter}
-          onChange={(e) => setDirectionFilter(e.target.value as "all" | "entrada" | "saída")}
-          style={{ padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: "12px" }}
-        >
-          <option value="all">Todos</option>
-          <option value="entrada">Entradas</option>
-          <option value="saída">Saídas</option>
-        </select>
+      {/* Filtros da mesa: combináveis, com recorte visível */}
+      <div aria-label="Filtros da mesa de conciliação" style={{ display: "grid", gap: 8, marginBottom: 12, padding: 12, border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface-raised)" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar contraparte, documento, descrição ou valor"
+            aria-label="Buscar contraparte, documento, descrição ou valor"
+            style={{ flex: "2 1 260px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 16 }} />
+          <select value={situationFilter} onChange={(e) => setSituationFilter(e.target.value as typeof situationFilter)} aria-label="Situação do match" style={{ flex: "1 1 160px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
+            <option value="all">Situação: todas</option>
+            <option value="exact">Exato</option>
+            <option value="partial">Parcial · conferir</option>
+            <option value="none">Sem sugestão</option>
+          </select>
+          <select value={directionFilter} onChange={(e) => setDirectionFilter(e.target.value as typeof directionFilter)} aria-label="Direção" style={{ flex: "1 1 140px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
+            <option value="all">Entradas e saídas</option>
+            <option value="entrada">Só entradas</option>
+            <option value="saída">Só saídas</option>
+          </select>
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Ordenação" style={{ flex: "1 1 160px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
+            <option value="suggestions">Sugestões primeiro</option>
+            <option value="amount_desc">Maior valor</option>
+            <option value="date_asc">Mais antigo</option>
+          </select>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <select value={bankAccountKeyFilter} onChange={(e) => setBankAccountKeyFilter(e.target.value)} aria-label="Banco e conta" style={{ flex: "2 1 220px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
+            <option value="all">Banco/conta: todos</option>
+            {bankAccountOptions.map((option) => <option key={option.key} value={option.key}>{option.label} ({option.count})</option>)}
+          </select>
+          <select value={natureFilter} onChange={(e) => setNatureFilter(e.target.value as typeof natureFilter)} aria-label="Natureza do movimento" style={{ flex: "1 1 170px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }}>
+            <option value="all">Natureza: todas</option>
+            <option value="pix">PIX</option><option value="boleto">Boleto</option>
+            <option value="ted_doc">TED/DOC</option><option value="cheque">Cheque</option>
+            <option value="tarifa_bancaria">Tarifa bancária</option>
+            <option value="resumo_cartao">Resumo de cartão</option>
+            <option value="lote_pagamento">Lote de pagamento</option>
+            <option value="transferencia_interna">Transferência interna</option>
+            <option value="rendimento">Rendimento</option><option value="outro">Outro</option>
+          </select>
+          <label style={{ display: "grid", gap: 2, fontSize: 12.5, color: "var(--muted)" }}>De
+            <input type="date" value={dateFromFilter} onChange={(e) => setDateFromFilter(e.target.value)} style={{ minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }} />
+          </label>
+          <label style={{ display: "grid", gap: 2, fontSize: 12.5, color: "var(--muted)" }}>Até
+            <input type="date" value={dateToFilter} onChange={(e) => setDateToFilter(e.target.value)} style={{ minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }} />
+          </label>
+          <input inputMode="decimal" value={amountMinFilter} onChange={(e) => setAmountMinFilter(e.target.value)} placeholder="Valor mínimo R$" aria-label="Valor mínimo em reais" style={{ flex: "1 1 130px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }} />
+          <input inputMode="decimal" value={amountMaxFilter} onChange={(e) => setAmountMaxFilter(e.target.value)} placeholder="Valor máximo R$" aria-label="Valor máximo em reais" style={{ flex: "1 1 130px", minHeight: 44, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 14 }} />
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+          <span role="status" style={{ fontSize: 13.5 }}><strong>{filteredUnmatchedBank.length}</strong> de {unmatchedBank.length} pendentes neste recorte</span>
+          <button type="button" className="secondary-button" onClick={clearDeskFilters} style={{ minHeight: 44 }}>Limpar filtros</button>
+        </div>
       </div>
 
-      <h3 style={{ margin: "4px 0 8px", fontSize: 14 }}>{exactReadyCount > 0 ? `Prontos para baixar primeiro (${exactReadyCount} exato(s))` : "Pendentes para revisar"}</h3>
+      <h3 style={{ margin: "4px 0 8px", fontSize: 14 }}>{exactReadyCount > 0 ? `Exatos primeiro (${exactReadyCount}: ${exactConferenceCount} para conferir, ${exactReadyCount - exactConferenceCount} para baixar)` : "Pendentes para revisar"}</h3>
       {/* Lista Compacta de Matches */}
       <div style={{ display: "grid", gap: 8 }}>
         {filteredUnmatchedBank.length === 0 ? (
@@ -182,7 +215,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                     setExpandedBankId(isSelected ? null : record.id);
                   }}
                   style={{
-                    padding: "10px 12px", border: isSelected ? "2px solid var(--accent-action)" : canQuickSettle && quickTitle && isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? "1px solid var(--success)" : "1px solid var(--border)",
+                    padding: "10px 12px", border: isSelected ? "2px solid var(--accent-action)" : canQuickSettle && quickTitle && isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? "1px solid var(--success)" : "1px solid var(--border)",
                     borderRadius: 8, background: isSelected ? "var(--accent-soft)" : "var(--surface)", cursor: "pointer",
                     transition: "all 0.16s ease"
                   }}
@@ -193,8 +226,8 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <span style={{ fontSize: "13px", fontWeight: 600 }}>{formatDatePtBr(record.date)}</span>
                         <span style={{ fontSize: "12px", color: "var(--muted)" }}>{record.bankName || record.source}</span>
                         {hasMatch && (
-                          <span className={quickTitle && !isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? "badge badge-yellow" : "badge badge-green"} style={{ fontSize: "12.5px", padding: "2px 6px" }}>
-                            {quickTitle ? `${isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? "Pronto" : "Parcial · conferir"} · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
+                          <span className={quickTitle && !isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? "badge badge-yellow" : "badge badge-green"} style={{ fontSize: "12.5px", padding: "2px 6px" }}>
+                            {quickTitle ? `${isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? (quickTitle.title.status === "baixado" ? "Exato · conferir" : "Pronto · baixar") : "Parcial · conferir"} · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
                           </span>
                         )}
                       </div>
@@ -203,8 +236,8 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6, fontSize: "12.5px" }} aria-label="Transação e título associado">
                           <span>🏦 {formatCurrency(record.amount)} · {formatDatePtBr(record.date)}</span>
                           <span aria-hidden="true">↔</span>
-                          <span>🧾 {quickTitle.title.customerName} · {formatCurrency(quickTitle.title.balance ?? quickTitle.title.amount)} · venc. {formatDatePtBr(quickTitle.title.dueDate)}</span>
-                          {isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? <span className="badge badge-green">match exato</span> : <span className="badge badge-yellow">parcial · requer conferência</span>}
+                          <span>🧾 {quickTitle.title.customerName} · {formatCurrency(titleComparisonAmount(quickTitle.title))} · venc. {formatDatePtBr(quickTitle.title.dueDate)}</span>
+                          {isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? <span className="badge badge-green">match exato</span> : <span className="badge badge-yellow">parcial · requer conferência</span>}
                           <span style={{ width: "100%", color: "var(--muted)" }}>{matchMemory(record, quickTitle.title)}</span>
                         </div>
                       ) : hasMatch ? (
@@ -241,7 +274,25 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                             }
                           }}
                         >
-                          {settlingTitleId === quickTitle.title.id ? "Baixando..." : isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? "✓ Baixar agora" : "Baixar parcial · conferir"}
+                          {settlingTitleId === quickTitle.title.id ? "Baixando..." : isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? "✓ Baixar agora" : "Baixar parcial · conferir"}
+                        </button>
+                      )}
+                      {!canQuickSettle && quickTitle && quickTitle.title.status === "baixado" && isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) && (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          style={{ fontSize: "12px", padding: "6px 12px", minHeight: 44 }}
+                          disabled={settlingTitleId === quickTitle.title.id}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (settlingTitleId) return;
+                            if (!window.confirm(`Confirmar conferência exata de ${formatCurrency(record.amount)} contra ${quickTitle.title.customerName} (documento ${quickTitle.title.documentNumber || "S/N"}), já liquidado no Omie? Nenhuma nova baixa será gerada.`)) return;
+                            setSettlingTitleId(quickTitle.title.id);
+                            try { await handleConfirmExactConference(record.id, quickTitle.title); }
+                            finally { setSettlingTitleId(null); }
+                          }}
+                        >
+                          {settlingTitleId === quickTitle.title.id ? "Confirmando..." : "✓ Confirmar conferência"}
                         </button>
                       )}
                       <span style={{ fontSize: "16px", color: "var(--muted)" }}>{isExpanded ? "▼" : "▶"}</span>
@@ -276,7 +327,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                   <span className={`badge ${isPayable ? "badge-red" : "badge-green"}`} style={{ fontSize: "12.5px" }}>
                                     {isPayable ? "Pagar" : "Receber"}
                                   </span>
-                                  <span style={{ fontSize: "12px", fontWeight: 600 }}>{formatCurrency(cand.title.balance ?? cand.title.amount)}</span>
+                                  <span style={{ fontSize: "12px", fontWeight: 600 }}>{formatCurrency(titleComparisonAmount(cand.title))}</span>
                                   <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>Venc: {formatDatePtBr(cand.title.dueDate)}</span>
                                   {cand.amountDifference !== 0 && (
                                     <span className="badge badge-amber" style={{ fontSize: "12.5px" }}>

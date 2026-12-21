@@ -1,4 +1,5 @@
 import { suggestOmieCandidates, type OmieCandidate } from "./reconciliation-suggestions";
+import { titleComparisonAmount } from "./match-memory";
 import type { FinancialRecord, OmieRecord } from "./finance";
 import type { ReceivableTitle, ReconciliationMatch } from "./reconciliation";
 
@@ -100,7 +101,7 @@ export function buildTitleCandidates(
     identityTokens: normalizeIdentity(title.customerName).split(/\s+/)
       .filter((token) => token.length >= 4 && !ignored.has(token)),
     dueMs: Date.parse(`${title.dueDate}T00:00:00Z`),
-    titleAmount: title.balance ?? title.amount,
+    titleAmount: titleComparisonAmount(title),
   }));
 
   for (const bankRecord of pendingRecords) {

@@ -27,7 +27,8 @@ import {
   type TitleCandidateMatch,
   type ReconciliationDecisionHistoryItem
 } from "./shared";
-import type { ReconciliationMatch } from "@/lib/reconciliation";
+import type { ReconciliationMatch, ReceivableTitle } from "@/lib/reconciliation";
+import { isExactMatch, matchMemory, titleComparisonAmount } from "@/lib/match-memory";
 
 const EMPTY_BANK_IDS: string[] = [];
 
@@ -75,6 +76,12 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const [directionFilter, setDirectionFilter] = useState<"all" | "entrada" | "saída">("all");
   const [natureFilter, setNatureFilter] = useState<MovementNature | "all">("all");
   const [sortBy, setSortBy] = useState<"suggestions" | "amount_desc" | "date_asc">("suggestions");
+  const [bankAccountKeyFilter, setBankAccountKeyFilter] = useState("all");
+  const [dateFromFilter, setDateFromFilter] = useState("");
+  const [dateToFilter, setDateToFilter] = useState("");
+  const [situationFilter, setSituationFilter] = useState<"all" | "exact" | "partial" | "none">("all");
+  const [amountMinFilter, setAmountMinFilter] = useState("");
+  const [amountMaxFilter, setAmountMaxFilter] = useState("");
   const omieInputRef = useRef<HTMLInputElement>(null);
   const titlesInputRef = useRef<HTMLInputElement>(null);
   const batchSelectionSignatureRef = useRef("");
@@ -388,6 +395,20 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (natureFilter !== "all" && classifyMovementNature(record.description) !== natureFilter) {
         return false;
       }
+      if (bankAccountKeyFilter !== "all" && getBankAccountIdentity(record).key !== bankAccountKeyFilter) return false;
+      if (dateFromFilter && record.date < dateFromFilter) return false;
+      if (dateToFilter && record.date > dateToFilter) return false;
+      const amountAbs = Math.abs(record.amount);
+      const amountMin = Number(amountMinFilter.replace(",", "."));
+      const amountMax = Number(amountMaxFilter.replace(",", "."));
+      if (amountMinFilter && Number.isFinite(amountMin) && amountAbs < amountMin) return false;
+      if (amountMaxFilter && Number.isFinite(amountMax) && amountAbs > amountMax) return false;
+      if (situationFilter !== "all") {
+        const cands = titleCandidatesByBankId.get(record.id) ?? [];
+        const hasExact = cands.some((c) => isExactMatch(record.amount, titleComparisonAmount(c.title)));
+        const situation = cands.length === 0 ? "none" : hasExact ? "exact" : "partial";
+        if (situation !== situationFilter) return false;
+      }
       if (searchQuery.trim()) {
         const identity = getBankAccountIdentity(record);
         const matches = matchesSearchTerm(searchQuery, [
@@ -396,7 +417,8 @@ export function useConciliacao(props: ConciliacaoViewProps) {
           formatCurrency(record.amount),
           record.bankName,
           identity.bankName,
-          identity.accountId
+          identity.accountId,
+          ...(titleCandidatesByBankId.get(record.id) ?? []).flatMap((c) => [c.title.customerName, c.title.documentNumber, c.title.customerDoc])
         ]);
         if (!matches) return false;
       }
@@ -420,7 +442,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (bTopScore !== aTopScore) return bTopScore - aTopScore;
       return b.amount - a.amount;
     });
-  }, [unmatchedBank, selectedBankAccountFilter, directionFilter, natureFilter, searchQuery, sortBy, suggestionsByBankId, batchQueue, selectedBankId]);
+  }, [unmatchedBank, selectedBankAccountFilter, directionFilter, natureFilter, searchQuery, sortBy, suggestionsByBankId, batchQueue, selectedBankId, bankAccountKeyFilter, dateFromFilter, dateToFilter, situationFilter, amountMinFilter, amountMaxFilter, titleCandidatesByBankId]);
 
   const filteredUnmatchedOmie = useMemo(() => {
     const filtered = unmatchedOmie.filter((record) => {
@@ -544,6 +566,25 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     }
   };
 
+  /** Match exato contra título já liquidado no Omie: confirma a conferência
+   *  (decisão + memória de raciocínio) sem gerar nova baixa. */
+  const handleConfirmExactConference = async (recordId: string, title: ReceivableTitle) => {
+    const bankRecord = unmatchedBank.find((r) => r.id === recordId);
+    if (!bankRecord) throw new Error("Movimento não encontrado na mesa.");
+    if (title.status !== "baixado") throw new Error("Conferência exata só para título já liquidado no Omie.");
+    if (!isExactMatch(bankRecord.amount, titleComparisonAmount(title))) {
+      throw new Error("Valor divergente: conferência exata bloqueada; revise como parcial.");
+    }
+    const justification = `${matchMemory(bankRecord, title)} · Título já liquidado no Omie; conferência confirmada sem nova baixa.`;
+    await onReconciliationDecision?.(
+      bankRecord.id, "manual_match", title.customerName, justification,
+      title.id, title.category === "payable" ? "payable_title" : "receivable_title"
+    );
+    await loadDecisionHistory();
+    setBatchSelectionFeedback("Conferência exata registrada: movimento conciliado contra título já liquidado no Omie, sem nova baixa.");
+    setExpandedBankId(null);
+  };
+
   const handleUnmatch = async (bankId: string) => {
     const bankRecord = bankRecords.find(r => r.id === bankId);
     if (!bankRecord) return;
@@ -582,6 +623,23 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     }
   };
 
+  const bankAccountOptions = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; count: number }>();
+    for (const record of unmatchedBank) {
+      const identity = getBankAccountIdentity(record);
+      const current = map.get(identity.key);
+      if (current) current.count += 1;
+      else map.set(identity.key, { key: identity.key, label: `${identity.bankName} · ${identity.accountId}`, count: 1 });
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count);
+  }, [unmatchedBank]);
+  const clearDeskFilters = () => {
+    setSearchQuery(""); setDirectionFilter("all"); setNatureFilter("all");
+    setBankAccountKeyFilter("all"); setDateFromFilter(""); setDateToFilter("");
+    setSituationFilter("all"); setAmountMinFilter(""); setAmountMaxFilter("");
+    setSelectedBankAccountFilter(null);
+  };
+
   return {
     author,
     role,
@@ -599,6 +657,11 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     searchQuery, setSearchQuery,
     directionFilter, setDirectionFilter, natureFilter, setNatureFilter,
     sortBy, setSortBy,
+    bankAccountKeyFilter, setBankAccountKeyFilter, bankAccountOptions,
+    dateFromFilter, setDateFromFilter, dateToFilter, setDateToFilter,
+    situationFilter, setSituationFilter,
+    amountMinFilter, setAmountMinFilter, amountMaxFilter, setAmountMaxFilter,
+    clearDeskFilters,
     omieInputRef, titlesInputRef,
     canMatch, canApproveDiscrepancy, roleMeta,
     matched, unmatchedBank, unmatchedOmie,
@@ -611,7 +674,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     titleMatchesByBankId, titleCandidatesByBankId,
     onConfirmSettlementInSession, onConfirmSingleTitleSettlement, onExportBatchSettlement,
     onLoadOperationalData, onSyncOmieTitles, isSyncingOmie, omieApiSyncAvailable,
-    handleClearSelection, handleSelectAccountCard, handleManualMatch, handleUnmatch, handleOmieFile
+    handleClearSelection, handleSelectAccountCard, handleManualMatch, handleConfirmExactConference, handleUnmatch, handleOmieFile
   };
 }
 
