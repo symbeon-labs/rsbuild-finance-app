@@ -24,6 +24,7 @@ import {
   fetchOpenOmieTitles,
   fetchSettledOmieTitles,
   fetchOmieMovements,
+  fetchOmieProducts,
   preserveLocalTitleState,
   type OmieTitleSide,
   type OmieTitleSyncWindow,
@@ -258,6 +259,19 @@ export async function POST(request: Request) {
       }
       await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_movements_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { from, to, count: movements.length } });
       return NextResponse.json({ ok: true, mode: "movements", count: movements.length, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
+    }
+    if (body?.mode === "products") {
+      const products = await fetchOmieProducts(credentials);
+      const { data: snapshot, error: snapError } = await admin.from("erp_snapshots")
+        .insert({ organization_id: organizationId, source_label: "Omie produtos", record_count: products.length, created_by: guard.ctx.userId })
+        .select("id").single();
+      if (snapError || !snapshot) throw new Error(`sync_products_snapshot_${snapError?.code ?? "unknown"}`);
+      for (let i = 0; i < products.length; i += 500) {
+        const { error } = await admin.from("erp_products").insert(products.slice(i, i + 500).map((m) => ({ organization_id: organizationId, snapshot_id: snapshot.id, ...m })));
+        if (error) throw new Error(`sync_products_insert_${error.code}`);
+      }
+      await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_products_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { count: products.length } });
+      return NextResponse.json({ ok: true, mode: "products", count: products.length, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     const requestedFull = body?.mode === "full";
     const window: OmieTitleSyncWindow | null = !requestedFull && lastSync &&

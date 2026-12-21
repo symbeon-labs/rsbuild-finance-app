@@ -626,3 +626,39 @@ export async function fetchOmieMovements(
   }
   return rows;
 }
+
+export type OmieProductRow = {
+  omie_code: string; description: string; unit_price_minor: number;
+  unit: string | null; ncm: string | null; ean: string | null;
+};
+/** Produtos Omie somente leitura: base da Precificação, sem escrever no Omie. */
+export async function fetchOmieProducts(
+  credentials: OmieEnvCredentials,
+  deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<OmieProductRow[]> {
+  const rows: OmieProductRow[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const payload = await executeOmieCall<Record<string, unknown>>({
+      credentials, path: OMIE_READ_ENDPOINTS.products.path, call: OMIE_READ_ENDPOINTS.products.call,
+      param: [{ pagina: page, registros_por_pagina: 100, apenas_importado_api: "N", filtrar_apenas_omiepdv: "N" }],
+      fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+    });
+    const list = (payload.produto_servico_cadastro ?? []) as Array<Record<string, unknown>>;
+    if (!Array.isArray(list) || !list.length) break;
+    for (const item of list) {
+      const code = String(item.codigo ?? item.codigo_produto ?? "");
+      if (!code) continue;
+      rows.push({
+        omie_code: code,
+        description: String(item.descricao ?? "Produto Omie"),
+        unit_price_minor: Math.round(Math.abs(Number(item.valor_unitario ?? 0)) * 100),
+        unit: item.unidade ? String(item.unidade) : null,
+        ncm: item.ncm ? String(item.ncm) : null,
+        ean: item.ean ? String(item.ean) : null,
+      });
+    }
+    const totalPages = Number(payload.total_de_paginas ?? page);
+    if (page >= totalPages) break;
+  }
+  return rows;
+}

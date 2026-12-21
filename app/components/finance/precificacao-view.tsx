@@ -48,7 +48,7 @@ export function PrecificacaoView() {
           </h1>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 14, lineHeight: 1.55 }}>
             Preço com margem protegida: do custo ao preço de venda, com aprovação registrada.
-            O módulo está em construção fora da plataforma e será integrado a este fluxo.
+            Produtos e preços vêm do Omie para o registro local da plataforma, somente leitura — divergência preço x custo/margem é sinalizada aqui, sem escrever no Omie.
           </p>
         </div>
         <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>

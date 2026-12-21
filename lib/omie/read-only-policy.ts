@@ -50,6 +50,7 @@ export const OMIE_READ_ENDPOINTS = {
   clients: { path: "geral/clientes", call: "ListarClientes" },
   categories: { path: "geral/categorias", call: "ListarCategorias" },
   movements: { path: "financas/mf", call: "ListarMovimentos" },
+  products: { path: "geral/produtos", call: "ListarProdutos" },
 } as const;
 
 /**
@@ -64,6 +65,7 @@ export const OMIE_READ_ONLY_ALLOWLIST = [
   OMIE_READ_ENDPOINTS.clients,
   OMIE_READ_ENDPOINTS.categories,
   OMIE_READ_ENDPOINTS.movements,
+  OMIE_READ_ENDPOINTS.products,
   { path: "financas/contareceber", call: "ListarResumo" },
 ] as const;
 
