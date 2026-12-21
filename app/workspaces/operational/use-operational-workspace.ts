@@ -840,13 +840,15 @@ export function useOperationalWorkspace({
       return;
     }
     const target = matchStats.ready;
-    if (!window.confirm(`Confirmar baixa de ${target.length} título(s) com casamento exato?`)) { setNotice("Baixa cancelada."); return; }
     if (!target.length) {
       setNotice("Não há títulos em aberto com correspondência bancária pronta para baixa.");
       return;
     }
+    const total = target.reduce((sum, m) => sum + Math.abs(Number(m.title.amount ?? 0)), 0);
+    if (!window.confirm(`Confirmar baixa de ${target.length} título(s) com casamento exato, total R$ ${total.toFixed(2)}?`)) { setNotice("Baixa cancelada."); return; }
 
     const settledIds = new Set<string>();
+    const failures: string[] = [];
     let transactionalCount = 0;
 
     try {
@@ -861,13 +863,14 @@ export function useOperationalWorkspace({
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) {
-          throw new Error(payload.error || "Falha ao confirmar alocação bancária. Nenhum fallback não transacional foi executado.");
+          failures.push(`${m.title.documentNumber}: ${payload.error || "falha ao confirmar"}`);
+          continue;
         }
         transactionalCount += 1;
         settledIds.add(m.title.id);
       }
 
-      setNotice(`${transactionalCount} baixa(s) conciliada(s) persistida(s) transacionalmente.`);
+      setNotice(`${transactionalCount} baixa(s) conciliada(s) persistida(s) transacionalmente.${failures.length ? ` ${failures.length} falha(s): ${failures.slice(0, 3).join("; ")}` : ""}`);
       await refreshTitlesAndRecordsFromServer();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao persistir baixas.");
