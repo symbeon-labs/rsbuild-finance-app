@@ -243,10 +243,10 @@ export function BaixasView({
           icon="💼"
         />
         <Metric
-          label="Prontos"
+          label="Prontos p/ baixa (títulos casados)"
           value={`${summary.readyCount} títulos`}
           tone="positive"
-          detail={formatCurrency(summary.readyValue)}
+          detail={`${formatCurrency(summary.readyValue)} · contagem de títulos, não de movimentos`}
           icon="✓"
         />
         <Metric
@@ -280,7 +280,8 @@ export function BaixasView({
           </div>
 
           {matchStats.ready.length > 0 && (
-            <div style={{ display: "flex", gap: "8px" }}>
+            <div style={{ display: "grid", gap: 6, justifyItems: "end" }}>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" }}>
               <button
                 className="primary-button"
                 onClick={async () => {
@@ -302,6 +303,12 @@ export function BaixasView({
               >
                 📥 CSV Omie
               </button>
+            </div>
+            {!hasSettlementAuth && (
+              <span role="status" style={{ fontSize: "12.5px", color: "var(--muted)" }}>
+                Baixar em lote e exportar são restritos à Diretoria (Owner ou Admin).
+              </span>
+            )}
             </div>
           )}
         </div>
@@ -549,6 +556,11 @@ export function BaixasView({
                             {settlingId === m.title.id ? "Baixando..." : "Baixar"}
                           </button>
                         )}
+                        {!isSettled && m.title.status !== "cancelado" && hasBankSettlementAuth && onConfirmSingleTitleSettlement && !canSettleFromBank && (
+                          <span style={{ display: "block", fontSize: "12.5px", color: "var(--muted)", marginTop: 4, maxWidth: 220 }}>
+                            Sem movimento pendente vinculado que caiba no saldo — case na mesa Pendentes primeiro.
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -566,7 +578,7 @@ export function BaixasView({
       </section>
 
       <div className="inline-note" style={{ marginTop: "16px" }}>
-        <strong>Como funciona:</strong> 1) Importe extratos bancários em <em>Importações</em> 2) Use <em>Conciliação bancária</em> para casar títulos com movimentos 3) Títulos casados aparecem aqui prontos para baixa 4) Clique em "Marcar como Baixados" ou "Exportar Lote".
+        <strong>Como funciona:</strong> conciliar = casar extrato com título e baixar. Na mesa <em>Pendentes</em>, clique em <em>Baixar agora</em> nos exatos; aqui ficam os títulos casados prontos para baixar em lote ou exportar.
       </div>
 
       {/* Guide Balloon */}

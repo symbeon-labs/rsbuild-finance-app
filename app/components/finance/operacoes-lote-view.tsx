@@ -73,7 +73,7 @@ export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation
       <header className="page-heading">
         <div>
           <h2>Lote</h2>
-          <p>Selecione movimentações, confira os valores e encaminhe o conjunto para conciliação.</p>
+          <p>Selecione movimentações do período escolhido no topo, confira os valores e encaminhe o conjunto para conciliação. A mesa Pendentes conta todas as movimentações carregadas — por isso os totais podem diferir.</p>
         </div>
       </header>
 
@@ -89,8 +89,8 @@ export function OperacoesLoteView({ records, ledgerRecords, onOpenReconciliation
       />
 
       <section className="stats-grid">
-        <article className="stat-card" style={{ borderTop: "3px solid var(--line)" }}><span>Movimentações</span><strong>{records.length}</strong></article>
-        <article className="stat-card" style={{ borderTop: "3px solid #D97706" }}><span>Pendentes</span><strong>{records.filter((record) => record.status === "pendente").length}</strong></article>
+        <article className="stat-card" style={{ borderTop: "3px solid var(--line)" }}><span>Movimentações (período)</span><strong>{records.length}</strong></article>
+        <article className="stat-card" style={{ borderTop: "3px solid #D97706" }}><span>Pendentes (período)</span><strong>{records.filter((record) => record.status === "pendente").length}</strong></article>
         <article className="stat-card" style={{ borderTop: "3px solid var(--rsbuild-terracotta)" }}><span>Selecionadas</span><strong>{chosen.length}</strong></article>
       </section>
 

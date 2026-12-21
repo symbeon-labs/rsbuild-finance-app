@@ -146,8 +146,8 @@ export function DataTable<T>({
           </select>
         </label>
         <div className="rs-datatable-pager-nav">
-          <button type="button" className="secondary-button" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Anterior</button>
-          <button type="button" className="secondary-button" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>Próxima</button>
+          <button type="button" className="secondary-button" disabled={safePage === 0} title={safePage === 0 ? "Você já está na primeira página" : undefined} onClick={() => setPage(safePage - 1)}>Anterior</button>
+          <button type="button" className="secondary-button" disabled={safePage >= pageCount - 1} title={safePage >= pageCount - 1 ? "Você já está na última página" : undefined} onClick={() => setPage(safePage + 1)}>Próxima</button>
         </div>
       </div>
     </div>

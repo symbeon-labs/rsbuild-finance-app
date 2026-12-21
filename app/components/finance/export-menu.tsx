@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { type ErpFormat } from "@/lib/erp-export";
+import { Icon } from "@/app/components/ui/rs-icon";
 
 export type ExportFormat = "csv" | "excel" | "ofx";
 export type ExportTarget = "dre" | "movimentacoes" | "baixas";
@@ -103,13 +104,16 @@ export function ExportMenu({ target, onExport, disabled = false, className = "",
   return (
     <div className={`export-menu ${className}`} ref={menuRef} style={{ position: "relative" }}>
       <button
+        type="button"
         className="secondary-button"
         onClick={() => setIsOpen(!isOpen)}
         disabled={disabled}
-        style={{ display: "flex", alignItems: "center", gap: "6px" }}
+        title={disabled ? "Sem registros para exportar neste recorte" : undefined}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
       >
-        📥 Exportar
-        <span style={{ fontSize: "12px" }}>{isOpen ? "▲" : "▼"}</span>
+        <Icon name="download" size={18} /> Exportar
+        <Icon name="chevron-down" size={16} />
       </button>
 
       {isOpen && (
@@ -165,6 +169,7 @@ export function ExportMenu({ target, onExport, disabled = false, className = "",
                     alignItems: "center",
                     gap: "10px",
                     width: "100%",
+                    minHeight: 44,
                     padding: "10px 12px",
                     border: "none",
                     background: option.format === defaultErp ? "var(--rsbuild-terracotta-soft)" : "transparent",
@@ -191,6 +196,7 @@ export function ExportMenu({ target, onExport, disabled = false, className = "",
                 onClick={() => setSelectedFormat(null)}
                 style={{
                   width: "100%",
+                  minHeight: 44,
                   padding: "8px 12px",
                   border: "none",
                   borderTop: "1px solid var(--line)",

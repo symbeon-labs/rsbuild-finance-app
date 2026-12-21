@@ -226,7 +226,14 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           )}
           {(section === "importacoes" || section === "integracao-omie") && (
             <>
-              <OmieReadOnlyView organizationId={organizationId} organizationSlug={organizationSlug} omieReadOnlyEnabled={props.omieReadOnlyEnabled} />
+              <OmieReadOnlyView
+                organizationId={organizationId}
+                organizationSlug={organizationSlug}
+                omieReadOnlyEnabled={props.omieReadOnlyEnabled}
+                bankMovementsCount={records.length}
+                bankMovementsLoading={isLoadingRecords}
+                onOpenReconciliation={() => navigateTo("conciliacao")}
+              />
               {reverseImportResult && (
                 <ReverseImportAlert result={reverseImportResult} onDismiss={() => setReverseImportResult(null)} />
               )}
@@ -263,9 +270,9 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
 
           {(section === "conciliacao" || section === "baixas" || section === "operacoes-lote") && (
             <>
-            {enabledModules.reconciliation && (
+            {section === "operacoes-lote" && enabledModules.reconciliation && (
               <details className="panel" open={section === "operacoes-lote"}>
-                <summary style={{ cursor: "pointer", fontWeight: 600 }}>Lote — selecionar movimentações</summary>
+                <summary className="disclosure-summary">Lote — selecionar movimentações</summary>
                 <OperacoesLoteView
                   records={filteredRecords}
                   ledgerRecords={records}
@@ -308,6 +315,25 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               omieApiSyncAvailable={isOmieApiSyncEnabledForSlug(organizationSlug)}
             />
             </div>
+            {section !== "operacoes-lote" && enabledModules.reconciliation && (
+              <details className="panel">
+                <summary className="disclosure-summary">Lote — selecionar movimentações</summary>
+                <OperacoesLoteView
+                  records={filteredRecords}
+                  ledgerRecords={records}
+                  onOpenReconciliation={(recordIds) => {
+                    setPendingReconciliationIds(batchSelectionIds(recordIds, records.map((record) => record.id)));
+                    navigateTo("conciliacao");
+                    window.requestAnimationFrame(() => {
+                      window.setTimeout(() => {
+                        document.getElementById("mesa-conciliacao")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }, 60);
+                    });
+                  }}
+                  canOpenReconciliation={enabledModules.reconciliation}
+                />
+              </details>
+            )}
             </>
           )}
           {section === "canhotos" && (

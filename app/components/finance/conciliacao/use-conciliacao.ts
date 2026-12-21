@@ -11,6 +11,7 @@ import {
 } from "@/lib/finance";
 import { resolveBatchReconciliationSelection, visibleBatchUnmatchedIds } from "@/lib/batch-reconciliation-selection";
 import { detectInternalTransfers } from "@/lib/internal-transfers";
+import { classifyMovementNature, type MovementNature } from "@/lib/movement-nature";
 import { type OmieCandidate } from "@/lib/reconciliation-suggestions";
 import { suggestionSummary, tenantConfigFromJson, tenantConfigStorageKey } from "@/lib/reconciliation-candidates";
 import {
@@ -55,7 +56,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     isSyncingOmie = false,
     omieApiSyncAvailable = true
   } = props;
-  const [selectedTab, setSelectedTab] = useState<"summary" | "matched" | "unmatched" | "transfers" | "titulos">("summary");
+  const [selectedTab, setSelectedTab] = useState<"summary" | "matched" | "unmatched" | "transfers" | "titulos">("unmatched");
   const [blockingNotice, setBlockingNotice] = useState("");
   const [selectedBankId, setSelectedBankId] = useState<string | null>(null);
   const [selectedOmieId, setSelectedOmieId] = useState<string | null>(null);
@@ -72,6 +73,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const [selectedBankAccountFilter, setSelectedBankAccountFilter] = useState<BankAccountFilter | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [directionFilter, setDirectionFilter] = useState<"all" | "entrada" | "saída">("all");
+  const [natureFilter, setNatureFilter] = useState<MovementNature | "all">("all");
   const [sortBy, setSortBy] = useState<"suggestions" | "amount_desc" | "date_asc">("suggestions");
   const omieInputRef = useRef<HTMLInputElement>(null);
   const titlesInputRef = useRef<HTMLInputElement>(null);
@@ -383,6 +385,9 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (directionFilter !== "all" && record.direction !== directionFilter) {
         return false;
       }
+      if (natureFilter !== "all" && classifyMovementNature(record.description) !== natureFilter) {
+        return false;
+      }
       if (searchQuery.trim()) {
         const identity = getBankAccountIdentity(record);
         const matches = matchesSearchTerm(searchQuery, [
@@ -415,7 +420,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (bTopScore !== aTopScore) return bTopScore - aTopScore;
       return b.amount - a.amount;
     });
-  }, [unmatchedBank, selectedBankAccountFilter, directionFilter, searchQuery, sortBy, suggestionsByBankId, batchQueue, selectedBankId]);
+  }, [unmatchedBank, selectedBankAccountFilter, directionFilter, natureFilter, searchQuery, sortBy, suggestionsByBankId, batchQueue, selectedBankId]);
 
   const filteredUnmatchedOmie = useMemo(() => {
     const filtered = unmatchedOmie.filter((record) => {
@@ -592,7 +597,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     batchQueue, setBatchQueue, batchSelectionFeedback, setBatchSelectionFeedback,
     selectedBankAccountFilter, setSelectedBankAccountFilter,
     searchQuery, setSearchQuery,
-    directionFilter, setDirectionFilter,
+    directionFilter, setDirectionFilter, natureFilter, setNatureFilter,
     sortBy, setSortBy,
     omieInputRef, titlesInputRef,
     canMatch, canApproveDiscrepancy, roleMeta,

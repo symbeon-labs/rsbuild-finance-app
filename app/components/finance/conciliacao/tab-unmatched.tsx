@@ -25,6 +25,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
+  const [manualTitleQuery, setManualTitleQuery] = useState("");
   const PAGE_SIZE = 100;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   useEffect(() => { setVisibleCount(PAGE_SIZE); }, [searchQuery, directionFilter, sortBy, selectedBankAccountFilter]);
@@ -37,13 +38,18 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     }
   }, [selectedBankId]);
 
+  const suggestedBankIds = [...new Set([...titleCandidatesByBankId.keys(), ...suggestionsByBankId.keys()])];
   const batchProgress = batchQueueProgress(
     batchQueue,
     unmatchedBank.map((record) => record.id),
-    [...suggestionsByBankId.keys()]
+    suggestedBankIds
   );
   const totalItems = batchQueue.length > 0 ? batchProgress.pendingCount : unmatchedBank.length;
-  const withSuggestions = batchQueue.length > 0 ? batchProgress.suggestedCount : suggestionsByBankId.size;
+  const withSuggestions = batchQueue.length > 0 ? batchProgress.suggestedCount : suggestedBankIds.length;
+  const exactReadyCount = unmatchedBank.filter((record) => {
+    const candidates = titleCandidatesByBankId.get(record.id) ?? [];
+    return candidates.length === 1 && isExactMatch(record.amount, candidates[0].title.balance ?? candidates[0].title.amount);
+  }).length;
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
 
   return (
@@ -51,11 +57,15 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
       {/* Guia rápido em 1 linha */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12, padding: "10px 12px", background: "var(--surface-raised)", border: "1px solid var(--line)", borderRadius: 8 }}>
         <div style={{ fontSize: "12.5px", color: "var(--ink)" }}>
-          <strong>1.</strong> Clique em <strong>Baixar agora</strong> nos itens prontos em verde · <strong>2.</strong> Toque na linha para revisar outros casos.
+          {exactReadyCount > 0 ? (
+            <><strong>1.</strong> Clique em <strong>Baixar agora</strong> nos {exactReadyCount} item(ns) exato(s) em verde · <strong>2.</strong> Toque na linha para revisar parciais e outros casos.</>
+          ) : (
+            <>Nenhum item exato pronto para baixar agora. Toque numa linha para revisar candidatos, ou busque o título manualmente nas linhas sem sugestão.</>
+          )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-            <strong>{totalItems}</strong> pendentes · <strong>{withSuggestions}</strong> com sugestão ({progress}%)
+            <strong>{totalItems}</strong> movimentos pendentes · <strong>{withSuggestions}</strong> com sugestão de título/lançamento ({progress}%)
           </div>
           <div style={{ width: 96, height: 6, background: "var(--line)", borderRadius: 3, overflow: "hidden" }}>
             <div style={{ width: `${progress}%`, height: "100%", background: "var(--success)", borderRadius: 3 }} />
@@ -140,7 +150,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         </select>
       </div>
 
-      <h3 style={{ margin: "4px 0 8px", fontSize: 14 }}>✅ Prontos para baixar primeiro</h3>
+      <h3 style={{ margin: "4px 0 8px", fontSize: 14 }}>{exactReadyCount > 0 ? `Prontos para baixar primeiro (${exactReadyCount} exato(s))` : "Pendentes para revisar"}</h3>
       {/* Lista Compacta de Matches */}
       <div style={{ display: "grid", gap: 8 }}>
         {filteredUnmatchedBank.length === 0 ? (
@@ -172,7 +182,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                     setExpandedBankId(isSelected ? null : record.id);
                   }}
                   style={{
-                    padding: "10px 12px", border: isSelected ? "2px solid var(--accent-action)" : canQuickSettle ? "1px solid var(--success)" : "1px solid var(--border)",
+                    padding: "10px 12px", border: isSelected ? "2px solid var(--accent-action)" : canQuickSettle && quickTitle && isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? "1px solid var(--success)" : "1px solid var(--border)",
                     borderRadius: 8, background: isSelected ? "var(--accent-soft)" : "var(--surface)", cursor: "pointer",
                     transition: "all 0.16s ease"
                   }}
@@ -183,7 +193,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <span style={{ fontSize: "13px", fontWeight: 600 }}>{formatDatePtBr(record.date)}</span>
                         <span style={{ fontSize: "12px", color: "var(--muted)" }}>{record.bankName || record.source}</span>
                         {hasMatch && (
-                          <span className="badge badge-green" style={{ fontSize: "12.5px", padding: "2px 6px" }}>
+                          <span className={quickTitle && !isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? "badge badge-yellow" : "badge badge-green"} style={{ fontSize: "12.5px", padding: "2px 6px" }}>
                             {quickTitle ? `${isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? "Pronto" : "Parcial · conferir"} · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
                           </span>
                         )}
@@ -200,7 +210,16 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                       ) : hasMatch ? (
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>Toque para revisar {titleCandidates.length + candidates.length} candidato(s) associados</div>
                       ) : (
-                        <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>Sem título associado</div>
+                        <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>
+                          Sem título associado.{" "}
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={(e) => { e.stopPropagation(); setSelectedBankId(record.id); setExpandedBankId(record.id); setManualTitleQuery(""); }}
+                          >
+                            Buscar título manualmente
+                          </button>
+                        </div>
                       )}
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -222,7 +241,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                             }
                           }}
                         >
-                          {settlingTitleId === quickTitle.title.id ? "Baixando..." : "✓ Baixar agora"}
+                          {settlingTitleId === quickTitle.title.id ? "Baixando..." : isExactMatch(record.amount, quickTitle.title.balance ?? quickTitle.title.amount) ? "✓ Baixar agora" : "Baixar parcial · conferir"}
                         </button>
                       )}
                       <span style={{ fontSize: "16px", color: "var(--muted)" }}>{isExpanded ? "▼" : "▶"}</span>
@@ -274,6 +293,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                 </div>
                               </div>
                               {onConfirmSingleTitleSettlement && (
+                                <span style={{ display: "grid", gap: 4, justifyItems: "end" }}>
                                 <button
                                   type="button"
                                   className="primary-button"
@@ -302,6 +322,14 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                 >
                                   {settlingTitleId === cand.title.id ? "Baixando..." : "✓ Baixar"}
                                 </button>
+                                {!canSettle && (
+                                  <span style={{ fontSize: "12.5px", color: "var(--muted)", maxWidth: 220, textAlign: "right" }}>
+                                    {!canConfirmBankLinkedSettlement(role)
+                                      ? "Baixa permitida para Owner, Admin ou Operador."
+                                      : "O valor deste movimento não cabe no saldo atual do título."}
+                                  </span>
+                                )}
+                                </span>
                               )}
                             </div>
                           );
@@ -362,8 +390,60 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
 
                     {/* Sem sugestões */}
                     {candidates.length === 0 && titleCandidates.length === 0 && (
-                      <div style={{ fontSize: "12px", color: "var(--muted)", padding: 8, textAlign: "center" }}>
-                        Nenhuma sugestão automática. Use a busca manual ou a tabela de lançamentos Omie.
+                      <div style={{ display: "grid", gap: 8 }}>
+                        <p style={{ margin: 0, fontSize: "13px" }}>
+                          Nenhuma sugestão automática para este movimento. Busque o título pelo nome, documento ou valor e baixe vinculado a ele:
+                        </p>
+                        <input
+                          type="search"
+                          value={manualTitleQuery}
+                          onChange={(e) => setManualTitleQuery(e.target.value)}
+                          placeholder="Nome, documento ou valor do título"
+                          aria-label="Buscar título manualmente"
+                          style={{ minHeight: 44, padding: "8px 12px", border: "1px solid var(--border-control)", borderRadius: 8, fontSize: 16, background: "var(--surface)", color: "var(--ink)" }}
+                        />
+                        {manualTitleQuery.trim() && (() => {
+                          const query = manualTitleQuery.trim().toLocaleLowerCase("pt-BR");
+                          const found = titles.filter((title) =>
+                            title.customerName.toLocaleLowerCase("pt-BR").includes(query) ||
+                            (title.documentNumber ?? "").toLocaleLowerCase("pt-BR").includes(query) ||
+                            String(title.balance ?? title.amount).includes(query.replace(",", "."))
+                          ).slice(0, 8);
+                          if (!found.length) return <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhum título encontrado com esse termo. Confira o nome/documento ou sincronize os títulos em Entradas.</p>;
+                          return found.map((title) => {
+                            const canSettle = canConfirmBankLinkedSettlement(role) && canUseTransactionalBankAllocation(title, record);
+                            const reason = !canConfirmBankLinkedSettlement(role)
+                              ? "Baixa permitida para Owner, Admin ou Operador."
+                              : !canUseTransactionalBankAllocation(title, record)
+                                ? "O valor deste movimento não cabe no saldo atual do título."
+                                : null;
+                            return (
+                              <div key={title.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: 8, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 8 }}>
+                                <span style={{ fontSize: 13 }}>
+                                  <strong>{title.customerName}</strong> · {formatCurrency(title.balance ?? title.amount)} · venc. {formatDatePtBr(title.dueDate)} · {title.documentNumber || "sem documento"}
+                                  {reason && <span style={{ display: "block", color: "var(--muted)", marginTop: 2 }}>{reason}</span>}
+                                </span>
+                                {onConfirmSingleTitleSettlement && (
+                                  <button
+                                    type="button"
+                                    className="primary-button"
+                                    disabled={!canSettle || settlingTitleId === title.id}
+                                    title={reason ?? "Confirmar a baixa vinculada a este movimento bancário."}
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      if (settlingTitleId) return;
+                                      setSettlingTitleId(title.id);
+                                      try { await onConfirmSingleTitleSettlement(title.id, record.id); }
+                                      finally { setSettlingTitleId(null); }
+                                    }}
+                                  >
+                                    {settlingTitleId === title.id ? "Baixando..." : "Baixar vinculado"}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          });
+                        })()}
                       </div>
                     )}
                   </div>
@@ -416,6 +496,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
               >
                 ✓ Confirmar
               </button>
+              {(!manualJustification || !canMatch) && (
+                <span role="status" style={{ fontSize: "12.5px", color: "var(--muted)", alignSelf: "center" }}>
+                  {!canMatch ? "Seu perfil não pode confirmar conciliação manual." : "Escolha uma justificativa para liberar o Confirmar."}
+                </span>
+              )}
               <button
                 type="button"
                 className="secondary-button"
@@ -428,6 +513,20 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
           </div>
         );
       })()}
+      {unmatchedOmie.length > 0 && (
+        <details style={{ marginTop: 16 }}>
+          <summary className="disclosure-summary">Lançamentos Omie sem match ({unmatchedOmie.length})</summary>
+          <p style={{ fontSize: 13, color: "var(--muted)" }}>
+            São lançamentos da conta-corrente do Omie ainda sem movimento bancário casado. Eles aparecem como candidatos ao abrir um movimento pendente acima; aqui você confere a lista.
+          </p>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, display: "grid", gap: 4 }}>
+            {unmatchedOmie.slice(0, 20).map((movement) => (
+              <li key={movement.id}>{formatDatePtBr(movement.date)} · {movement.description} · {formatCurrency(movement.amount)}</li>
+            ))}
+          </ul>
+          {unmatchedOmie.length > 20 && <p style={{ fontSize: 13, color: "var(--muted)" }}>Mostrando 20 de {unmatchedOmie.length}. Use a busca da mesa para encontrar um lançamento específico.</p>}
+        </details>
+      )}
     </section>
   );
 }
