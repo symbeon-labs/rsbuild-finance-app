@@ -4,7 +4,8 @@ import { recordAuditEvent } from "@/lib/api/audit";
 
 export const dynamic = "force-dynamic";
 
-const MAX_TITLES = 5000;
+const MAX_TITLES = 20000;
+const PAGE = 1000;
 
 export async function GET(request: Request) {
   const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
@@ -12,13 +13,25 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const { supabase } = guard.ctx;
 
+  // PostgREST devolve no máximo 1000 linhas por consulta: paginar para
+  // enxergar o registro permanente inteiro, sem teto silencioso.
+  const loadAll = async (build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>) => {
+    const rows: any[] = [];
+    for (let from = 0; from < MAX_TITLES; from += PAGE) {
+      const { data, error } = await build(from, from + PAGE - 1);
+      if (error) return { data: null, error };
+      rows.push(...(data ?? []));
+      if (!data || data.length < PAGE) break;
+    }
+    return { data: rows, error: null };
+  };
   const [{ data, error }, { data: payableData, error: payableError }] = await Promise.all([
-    supabase.from("receivable_titles")
+    loadAll((from, to) => supabase.from("receivable_titles")
       .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time")
-      .eq("organization_id", organizationId).is("legacy_migrated_at", null).neq("category", "payable").order("due_date", { ascending: true }).limit(MAX_TITLES),
-    supabase.from("payable_titles")
+      .eq("organization_id", organizationId).is("legacy_migrated_at", null).neq("category", "payable").order("due_date", { ascending: true }).range(from, to)),
+    loadAll((from, to) => supabase.from("payable_titles")
       .select("id, document_number, supplier_name, supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time")
-      .eq("organization_id", organizationId).order("due_date", { ascending: true }).limit(MAX_TITLES)
+      .eq("organization_id", organizationId).order("due_date", { ascending: true }).range(from, to))
   ]);
 
   if (error || payableError) {

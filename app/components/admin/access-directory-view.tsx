@@ -316,7 +316,7 @@ export function AccessDirectoryView() {
       {/* KPI Summary Cards */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
         <div className="card cockpit-card" style={{ padding: "16px 20px" }}>
-          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "var(--muted)", textTransform: "uppercase" }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.08em", color: "var(--muted)", textTransform: "uppercase" }}>
             Organizações
           </div>
           <div style={{ fontSize: 28, fontWeight: 700, color: "var(--ink)", margin: "4px 0" }}>{orgs.length}</div>
@@ -324,7 +324,7 @@ export function AccessDirectoryView() {
         </div>
 
         <div className="card cockpit-card" style={{ padding: "16px 20px" }}>
-          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "var(--muted)", textTransform: "uppercase" }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.08em", color: "var(--muted)", textTransform: "uppercase" }}>
             Membros Ativos
           </div>
           <div style={{ fontSize: 28, fontWeight: 700, color: "var(--ink)", margin: "4px 0" }}>{totalMembers}</div>
@@ -332,7 +332,7 @@ export function AccessDirectoryView() {
         </div>
 
         <div className="card cockpit-card" style={{ padding: "16px 20px" }}>
-          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "var(--muted)", textTransform: "uppercase" }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.08em", color: "var(--muted)", textTransform: "uppercase" }}>
             Convites Pendentes
           </div>
           <div style={{ fontSize: 28, fontWeight: 700, color: totalInvites > 0 ? "var(--rsbuild-terracotta)" : "var(--ink)", margin: "4px 0" }}>
@@ -342,7 +342,7 @@ export function AccessDirectoryView() {
         </div>
 
         <div className="card cockpit-card" style={{ padding: "16px 20px" }}>
-          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "var(--muted)", textTransform: "uppercase" }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.08em", color: "var(--muted)", textTransform: "uppercase" }}>
             Projetos Governados
           </div>
           <div style={{ fontSize: 28, fontWeight: 700, color: "var(--ink)", margin: "4px 0" }}>{projects.length}</div>
@@ -473,7 +473,7 @@ export function AccessDirectoryView() {
                         <strong style={{ fontSize: 15, color: "var(--ink)" }}>{org.displayName}</strong>
                         <span
                           style={{
-                            fontSize: 11,
+                            fontSize: 12.5,
                             padding: "2px 8px",
                             borderRadius: 6,
                             background: "rgba(100, 116, 139, 0.12)",
@@ -492,7 +492,7 @@ export function AccessDirectoryView() {
                     <div style={{ overflowX: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
                         <thead>
-                          <tr style={{ background: "var(--surface)", color: "var(--muted)", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                          <tr style={{ background: "var(--surface)", color: "var(--muted)", fontSize: 12.5, textTransform: "uppercase", letterSpacing: "0.06em" }}>
                             <th style={{ padding: "10px 18px", fontWeight: 600 }}>Operador / E-mail</th>
                             <th style={{ padding: "10px 18px", fontWeight: 600 }}>Papel Institucional</th>
                             <th style={{ padding: "10px 18px", fontWeight: 600 }}>Último Acesso</th>
@@ -526,7 +526,7 @@ export function AccessDirectoryView() {
                                         maxLength={100}
                                         style={{
                                           padding: "4px 8px",
-                                          fontSize: 11,
+                                          fontSize: 12.5,
                                           borderRadius: 6,
                                           border: "1px solid var(--line)",
                                           background: "var(--surface)",
@@ -540,7 +540,7 @@ export function AccessDirectoryView() {
                                         disabled={busy}
                                         style={{
                                           padding: "4px 8px",
-                                          fontSize: 10,
+                                          fontSize: 12,
                                           borderRadius: 6,
                                           background: "var(--accent-action)",
                                           color: "#fff",
@@ -558,7 +558,7 @@ export function AccessDirectoryView() {
                                         }}
                                         style={{
                                           padding: "4px 8px",
-                                          fontSize: 10,
+                                          fontSize: 12,
                                           borderRadius: 6,
                                           background: "var(--surface)",
                                           color: "var(--muted)",
@@ -576,7 +576,7 @@ export function AccessDirectoryView() {
                                           display: "inline-block",
                                           padding: "3px 10px",
                                           borderRadius: 6,
-                                          fontSize: 11,
+                                          fontSize: 12.5,
                                           fontWeight: 600,
                                           background: meta.bg,
                                           color: meta.color,
@@ -593,7 +593,7 @@ export function AccessDirectoryView() {
                                         }}
                                         style={{
                                           padding: "2px 6px",
-                                          fontSize: 10,
+                                          fontSize: 12,
                                           borderRadius: 4,
                                           background: "transparent",
                                           color: "var(--muted)",
@@ -639,7 +639,7 @@ export function AccessDirectoryView() {
                                         gap: 6,
                                         padding: "3px 10px",
                                         borderRadius: 6,
-                                        fontSize: 11,
+                                        fontSize: 12.5,
                                         fontWeight: 600,
                                         background: "rgba(245, 158, 11, 0.12)",
                                         color: "#D97706",
@@ -718,7 +718,7 @@ export function AccessDirectoryView() {
                       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                         <span
                           style={{
-                            fontSize: 11,
+                            fontSize: 12.5,
                             fontWeight: 700,
                             padding: "3px 8px",
                             borderRadius: 6,
@@ -788,7 +788,7 @@ export function AccessDirectoryView() {
                                       style={{
                                         padding: "2px 8px",
                                         borderRadius: 4,
-                                        fontSize: 10,
+                                        fontSize: 12,
                                         fontWeight: 600,
                                         background: meta.bg,
                                         color: meta.color
@@ -803,7 +803,7 @@ export function AccessDirectoryView() {
                                     onClick={() => revokeAccess(p.id, "user", g.userId)}
                                     className="secondary-button"
                                     style={{
-                                      fontSize: 11,
+                                      fontSize: 12.5,
                                       padding: "3px 10px",
                                       borderRadius: 6,
                                       border: "1px solid var(--line)",
@@ -919,7 +919,7 @@ export function AccessDirectoryView() {
                                       style={{
                                         padding: "2px 8px",
                                         borderRadius: 4,
-                                        fontSize: 10,
+                                        fontSize: 12,
                                         fontWeight: 600,
                                         background: meta.bg,
                                         color: meta.color
@@ -934,7 +934,7 @@ export function AccessDirectoryView() {
                                     onClick={() => revokeAccess(p.id, "organization", g.organizationId)}
                                     className="secondary-button"
                                     style={{
-                                      fontSize: 11,
+                                      fontSize: 12.5,
                                       padding: "3px 10px",
                                       borderRadius: 6,
                                       border: "1px solid var(--line)",

@@ -7,6 +7,7 @@ import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { useConciliacao } from "./conciliacao/use-conciliacao";
+import { classifyMovementNature, summarizeMovementNatures, AGGREGATE_NATURES } from "@/lib/movement-nature";
 import { UnmatchedTab } from "./conciliacao/tab-unmatched";
 import { BaixasView } from "./baixas-view";
 import {
@@ -15,6 +16,19 @@ import {
   QUICK_JUSTIFICATIONS,
   type ConciliacaoViewProps
 } from "./conciliacao/shared";
+
+const NATURE_LABELS: Record<string, string> = {
+  tarifa_bancaria: "Tarifas",
+  resumo_cartao: "Resumo de cartão",
+  lote_pagamento: "Lotes",
+  transferencia_interna: "Transf. internas",
+  rendimento: "Rendimentos",
+  pix: "PIX",
+  boleto: "Boletos",
+  ted_doc: "TED/DOC",
+  cheque: "Cheques",
+  outro: "Outros",
+};
 
 export function ConciliacaoView(props: ConciliacaoViewProps) {
   const {
@@ -71,9 +85,8 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
     <div className="reconciliation-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">CONCILIAÇÃO ERP & EXTRATOS</div>
-          <h1>Conciliação bancária</h1>
-          <p>Conferência entre extratos bancários, lançamentos e títulos ERP.</p>
+          <h1>Conciliar</h1>
+          <p>Extrato × título, numa mesa só. Lote é seleção dentro da mesa.</p>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "flex-start", flexWrap: "wrap" }}>
           {onImportTitlesFile && (
@@ -242,6 +255,53 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         </button>
       </div>
 
+      {unmatchedBank.length > 0 && (
+        <div aria-label="Natureza dos movimentos pendentes" style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "12px 0" }}>
+          {summarizeMovementNatures(unmatchedBank.map((record) => record.description)).map((item) => (
+            <span
+              key={item.nature}
+              title={item.aggregate ? "Movimento agregado: trilha própria de conferência, não casa título a título." : "Movimento casável título a título."}
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                padding: "5px 10px",
+                borderRadius: 999,
+                border: "1px solid var(--line)",
+                background: item.aggregate ? "var(--accent-soft)" : "var(--surface)",
+                color: "var(--ink)",
+              }}
+            >
+              {NATURE_LABELS[item.nature] ?? item.nature} · {item.count}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {unmatchedBank.length > 0 && (() => {
+        const aggregates = unmatchedBank.filter((r) => AGGREGATE_NATURES.has(classifyMovementNature(r.description)));
+        if (!aggregates.length) return null;
+        const byNature = new Map<string, { count: number; total: number }>();
+        for (const r of aggregates) {
+          const n = classifyMovementNature(r.description);
+          const cur = byNature.get(n) ?? { count: 0, total: 0 };
+          cur.count += 1; cur.total += Math.abs(Number(r.amount ?? 0));
+          byNature.set(n, cur);
+        }
+        return (
+          <section aria-label="Trilha dos agregados" className="panel" style={{ padding: 14, margin: "12px 0", display: "grid", gap: 8 }}>
+            <strong style={{ fontSize: 13 }}>Trilha dos agregados · {aggregates.length} movimentos</strong>
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>Tarifa, cartão e lote não casam título a título: conferem por natureza contra taxa contratada, liquidação e agrupamento.</span>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {Array.from(byNature.entries()).map(([nature, v]) => (
+                <span key={nature} style={{ fontSize: 12, fontWeight: 600, padding: "5px 10px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--accent-soft)" }}>
+                  {NATURE_LABELS[nature] ?? nature} · {v.count} · {formatCurrency(v.total)}
+                </span>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
+
       <div className="tabs">
         <button
           className={selectedTab === "summary" ? "tab-active" : "tab"}
@@ -259,7 +319,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           className={selectedTab === "unmatched" ? "tab-active" : "tab"}
           onClick={() => setSelectedTab("unmatched")}
         >
-          Pendentes / Não Casados ({unmatchedBank.length + unmatchedOmie.length})
+          Pendentes ({unmatchedBank.length}) · Títulos sem match ({unmatchedOmie.length})
         </button>
         <button
           className={selectedTab === "titulos" ? "tab-active" : "tab"}

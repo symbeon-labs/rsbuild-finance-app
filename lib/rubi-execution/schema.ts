@@ -78,3 +78,30 @@ export function toGeminiParameters(schema: ObjectSchema): Record<string, unknown
     required: [...(schema.required ?? [])]
   };
 }
+
+export function toJsonSchemaParameters(schema: ObjectSchema): Record<string, unknown> {
+  const properties: Record<string, unknown> = {};
+  for (const [key, field] of Object.entries(schema.properties)) {
+    if (field.type === "string") {
+      properties[key] = {
+        type: "string",
+        ...(field.enum ? { enum: [...field.enum] } : {}),
+        ...(field.pattern ? { pattern: field.pattern } : {}),
+        ...(field.minLength !== undefined ? { minLength: field.minLength } : {}),
+        ...(field.maxLength !== undefined ? { maxLength: field.maxLength } : {})
+      };
+    } else {
+      properties[key] = {
+        type: "integer",
+        ...(field.minimum !== undefined ? { minimum: field.minimum } : {}),
+        ...(field.maximum !== undefined ? { maximum: field.maximum } : {})
+      };
+    }
+  }
+  return {
+    type: "object",
+    properties,
+    required: [...(schema.required ?? [])],
+    additionalProperties: false
+  };
+}

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decodeImportText, identifyBank, parseCsv, parseOfx } from "@/lib/finance";
 import { resolveImportSourceIdentity } from "@/lib/bank-identification";
-import { buildOfxDeduplicationIdentity, majorToMinor, normalizeImportCounts } from "@/lib/finance-persistence";
+import { buildCanonicalTransactionIdentity, majorToMinor, normalizeImportCounts } from "@/lib/finance-persistence";
 import { MAX_IMPORT_FILE_BYTES, validateImportFile } from "@/lib/import-validation";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { requireOrgContext } from "@/lib/api/org-guard";
@@ -12,7 +12,7 @@ import { requireOrgContext } from "@/lib/api/org-guard";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const BUCKET = "rsbuild-source-artifacts";
-const MAX_RECORDS = 5000;
+const MAX_RECORDS = 20000;
 
 export async function GET(request: Request) {
   const origin = request.headers.get("origin");
@@ -27,11 +27,19 @@ export async function GET(request: Request) {
   const capabilityGuard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator", "viewer"], "finance");
   if (!capabilityGuard.ok) return capabilityGuard.response;
 
-  const { data, error } = await userClient.from("financial_records")
-    .select("id, organization_id, account_id, data_source_id, import_batch_id, source_record_id, transaction_date, description, amount_minor, direction, category, status, created_by, created_at, financial_accounts(institution,name,external_reference,bank_code,branch_id), data_sources(provider,display_name,configuration), import_batches(metadata)")
-    .eq("organization_id", organizationId)
-    .order("transaction_date", { ascending: false })
-    .order("created_at", { ascending: false }).limit(MAX_RECORDS);
+  // Paginar: PostgREST limita 1000 linhas por consulta.
+  const data: any[] = [];
+  let error: any = null;
+  for (let from = 0; from < MAX_RECORDS; from += 1000) {
+    const page = await userClient.from("financial_records")
+      .select("id, organization_id, account_id, data_source_id, import_batch_id, source_record_id, transaction_date, description, amount_minor, direction, category, status, raw_payload, created_by, created_at, financial_accounts(institution,name,external_reference,bank_code,branch_id), data_sources(provider,display_name,configuration), import_batches(metadata)")
+      .eq("organization_id", organizationId)
+      .order("transaction_date", { ascending: false })
+      .order("created_at", { ascending: false }).range(from, from + 999);
+    if (page.error) { error = page.error; break; }
+    data.push(...(page.data ?? []));
+    if (!page.data || page.data.length < 1000) break;
+  }
   if (error) {
     console.error(JSON.stringify({ event: "rsbuild_financial_records_read_failed", organizationId, code: error.code }));
     return NextResponse.json({ error: "financial_records_unavailable" }, { status: 502 });
@@ -77,7 +85,9 @@ export async function GET(request: Request) {
       bankCode: bankCode ?? undefined,
       branchId: account?.branch_id ??
         (typeof sourceConfiguration.branch_id === "string" ? sourceConfiguration.branch_id : undefined),
-      status: row.status === "conciliado" ? "conciliado" : "pendente", sourceRecordId: row.source_record_id ?? undefined,
+      status: row.status === "conciliado" ? "conciliado" : row.status === "ignorado" ? "ignorado" : "pendente",
+      identityReviewRequired: (row as { identity_review_required?: unknown }).identity_review_required === true,
+      identityReview: row.raw_payload?.transaction_identity?.review ?? undefined, sourceRecordId: row.source_record_id ?? undefined,
       importBatchId: row.import_batch_id ?? undefined,
       accountId: row.account_id ?? undefined, dataSourceId: row.data_source_id ?? undefined,
       createdAt: row.created_at ?? undefined, createdBy: row.created_by ?? undefined
@@ -150,20 +160,23 @@ export async function POST(request: Request) {
     if (!Number.isSafeInteger(amountMinor) || amountMinor < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !row.description.trim()) {
       return NextResponse.json({ error: "server_parser_invalid_record" }, { status: 422 });
     }
-    const identity = row.sourceRecordId
-      ? buildOfxDeduplicationIdentity({
-          institutionCode: sourceIdentity.institutionCode,
-          institutionName: sourceIdentity.institutionName,
-          branchId: sourceIdentity.branchId,
-          accountNumber: sourceIdentity.accountNumber,
-          accountScopeId: sourceIdentity.accountNumber ? null : requestedAccountId,
-          sourceRecordId: row.sourceRecordId,
-          date: row.date,
-          amountMinor,
-          direction: row.direction
-        })
-      : `csv:${fileHash}:${index}:${row.date}|${row.description.trim().toLocaleLowerCase("pt-BR")}|${amountMinor}|${row.direction}`;
-    const deduplicationKey = createHash("sha256").update(identity).digest("hex");
+    const identity = buildCanonicalTransactionIdentity({
+      sourceRecordId: row.sourceRecordId,
+      sourceKind: file.name.toLowerCase().endsWith(".ofx") ? "ofx" : "csv",
+      institutionCode: sourceIdentity.institutionCode,
+      institutionName: sourceIdentity.institutionName,
+      institutionIdentificationStatus: sourceIdentity.identificationStatus,
+      branchId: sourceIdentity.branchId,
+      accountNumber: sourceIdentity.accountNumber,
+      accountScopeId: requestedAccountId,
+      date: row.date,
+      amountMinor,
+      direction: row.direction,
+      description: row.description,
+      artifactSha256: fileHash,
+      rowIndex: index
+    });
+    const deduplicationKey = createHash("sha256").update(identity.identity).digest("hex");
     normalized.push({
       transaction_date: row.date,
       description: row.description.trim().slice(0, 500),
@@ -172,7 +185,7 @@ export async function POST(request: Request) {
       category: (row.category || "Não classificado").slice(0, 120),
       currency: "BRL",
       deduplication_key: deduplicationKey,
-      raw_payload: { source_record_id: row.sourceRecordId ?? null, source_row_index: index, parser_version: "main-finance-parser/2", bank_identity: bankIdentity, selected_account_id: requestedAccountId, import_origin: { source_type: file.name.toLowerCase().endsWith(".ofx") ? "ofx" : "csv", provider: sourceIdentity.institutionName, identification_status: sourceIdentity.identificationStatus } }
+      raw_payload: { source_record_id: row.sourceRecordId ?? null, source_row_index: index, parser_version: "main-finance-parser/2", transaction_identity: { version: 2, status: identity.status, strategy: identity.strategy, evidence: identity.evidence, ...(identity.status === "ambiguous" ? { reason: identity.reason } : {}) }, bank_identity: bankIdentity, selected_account_id: requestedAccountId, import_origin: { source_type: file.name.toLowerCase().endsWith(".ofx") ? "ofx" : "csv", provider: sourceIdentity.institutionName, identification_status: sourceIdentity.identificationStatus } }
     });
   }
 

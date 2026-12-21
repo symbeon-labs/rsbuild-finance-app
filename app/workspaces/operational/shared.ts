@@ -26,7 +26,7 @@ export type OperationalWorkspaceProps = {
 
 export const OPERATIONAL_NAV_SECTIONS: NavSection[] = [
   "workspace", "visao-geral", "torre-controle", "relatorios", "acessos", "auditoria", "movimentacoes",
-  "operacoes-lote", "importacoes", "ciclo-mensal", "integracao-omie", "conciliacao", "baixas", "canhotos", "pedidos-ha"
+  "operacoes-lote", "importacoes", "ciclo-mensal", "integracao-omie", "conciliacao", "baixas", "canhotos", "pedidos-ha", "precificacao"
 ];
 
 export function getOperationalModuleForSection(section: NavSection, organizationSlug: OrganizationId): ModuleType | null {

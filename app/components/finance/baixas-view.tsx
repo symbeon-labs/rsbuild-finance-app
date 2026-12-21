@@ -532,7 +532,7 @@ export function BaixasView({
                             type="button"
                             className={isReady ? "primary-button" : "secondary-button"}
                             disabled={settlingId === m.title.id || !canSettleFromBank}
-                            style={{ fontSize: "11px", padding: "4px 8px" }}
+                            style={{ fontSize: "12.5px", padding: "4px 8px" }}
                             title={canSettleFromBank
                               ? "Confirmar baixa vinculada ao movimento bancário"
                               : "Vincule um movimento pendente cujo valor caiba no saldo do título para confirmar a baixa."}

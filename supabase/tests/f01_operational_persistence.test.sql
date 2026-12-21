@@ -84,11 +84,13 @@ select is(
   'operator lê apenas movimentos ERP do próprio tenant'
 );
 
-select lives_ok(
+select throws_ok(
   $$insert into public.receivable_titles
     (organization_id, document_number, customer_name, amount_minor, due_date)
     values ('11111111-1111-4111-8111-111111111111','NF-9003','Novo Cliente',99000,'2026-12-10')$$,
-  'operator pode inserir título no próprio tenant'
+  '42501',
+  null,
+  'operator não insere título direto (só fronteira trusted)'
 );
 
 select throws_ok(
@@ -106,7 +108,7 @@ select throws_ok(
     values ('11111111-1111-4111-8111-111111111111','NF-9001','Cliente A',150000,'2026-12-02')$$,
   '42501',
   null,
-  'operator não pode registrar baixa (somente owner/admin)'
+  'operator não registra baixa direta (só fronteira trusted)'
 );
 
 -- =====================================================================
@@ -116,7 +118,7 @@ select set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 
 select is(
   (select count(*)::int from public.receivable_titles),
-  2,
+  1,
   'viewer lê títulos do próprio tenant'
 );
 
@@ -134,21 +136,25 @@ select throws_ok(
 -- =====================================================================
 select set_config('request.jwt.claim.sub','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
 
-select lives_ok(
+select throws_ok(
   $$insert into public.settlements
     (organization_id, document_number, customer_name, amount_minor, settlement_date)
     values ('11111111-1111-4111-8111-111111111111','NF-9001','Cliente A',150000,'2026-12-02')$$,
-  'admin pode registrar baixa no próprio tenant'
+  '42501',
+  null,
+  'admin não registra baixa direta (só fronteira trusted)'
 );
 
 -- settlements: DELETE não é permitido — correção é via status 'estornada'
-select lives_ok(
+select throws_ok(
   $$delete from public.settlements where organization_id='11111111-1111-4111-8111-111111111111'$$,
-  'admin não recebe erro ao tentar deletar baixa (RLS filtra)'
+  '42501',
+  null,
+  'admin não deleta baixa direta'
 );
 select is(
   (select count(*)::int from public.settlements),
-  1,
+  0,
   'baixa permanece após tentativa de delete — trilha financeira preservada'
 );
 

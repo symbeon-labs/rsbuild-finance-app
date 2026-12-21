@@ -27,7 +27,6 @@ import {
 } from "@/lib/reconciliation";
 import { generateSettlementErpCsv } from "@/lib/settlement-export";
 import { processReverseImport, type ReverseImportResult } from "@/lib/reverse-import";
-import { MUNDO_DO_SABOR_TITLES, MUNDO_DO_SABOR_BANK_RECORDS } from "@/lib/operational-dataset";
 import {
   DeliveryProof,
   computeDeliveryMetrics,
@@ -87,6 +86,7 @@ export function useOperationalWorkspace({
   const canViewProjectPortfolio = false;
 
   const urlTab = searchParams.get("tab") as NavSection | null;
+  // Abrir o workspace cai sempre na Central; só um link direto com ?tab= abre outra tela.
   const initialSection: NavSection = urlTab && OPERATIONAL_NAV_SECTIONS.includes(urlTab) ? urlTab : "workspace";
 
   const [section, setSection] = useState<NavSection>(initialSection);
@@ -741,16 +741,6 @@ export function useOperationalWorkspace({
     });
   }
 
-  function handleLoadOperationalMdsData() {
-    setTitles(MUNDO_DO_SABOR_TITLES);
-    setRecords((curr) => {
-      const existingIds = new Set(curr.map((r) => r.sourceRecordId || r.id));
-      const toAdd = MUNDO_DO_SABOR_BANK_RECORDS.filter((r) => !existingIds.has(r.sourceRecordId || r.id));
-      return [...curr, ...toAdd];
-    });
-    setNotice(`Insumos operacionais carregados: ${MUNDO_DO_SABOR_TITLES.length} títulos Omie e ${MUNDO_DO_SABOR_BANK_RECORDS.length} extratos Itaú/Safra.`);
-  }
-
   async function handleSyncOmieTitles() {
     if (!isOmieApiSyncEnabledForSlug(organizationSlug)) {
       setNotice("Sincronização direta com a API do Omie está em desenvolvimento e será liberada após validação em QA.");
@@ -761,12 +751,16 @@ export function useOperationalWorkspace({
       const response = await fetch("/api/omie/sync-titles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizationId }),
+        body: JSON.stringify({ organizationId, mode: "incremental" }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail || payload.error || "Não foi possível sincronizar títulos do Omie.");
       await refreshTitlesAndRecordsFromServer();
-      setNotice(`Sincronização Omie concluída: ${payload.payables ?? 0} títulos a pagar e ${payload.receivables ?? 0} a receber atualizados.`);
+      const coverage = (side: { coverage?: { counterpartyCodes: number; counterpartyNamesResolved: number; counterpartyDocsResolved: number; partialTitles: number; partialBalancesResolved: number } }) =>
+        side?.coverage
+          ? ` Contraparte ${side.coverage.counterpartyNamesResolved}/${side.coverage.counterpartyCodes}, documento ${side.coverage.counterpartyDocsResolved}/${side.coverage.counterpartyCodes}, parciais com saldo ${side.coverage.partialBalancesResolved}/${side.coverage.partialTitles}.`
+          : "";
+      setNotice(`${payload.mode === "incremental" ? "Registro local atualizado com alterações do Omie" : "Sincronização completa do Omie"}: ${payload.payables?.synced ?? 0} títulos a pagar e ${payload.receivables?.synced ?? 0} a receber atualizados.${coverage(payload.payables)}${coverage(payload.receivables)}`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Falha na sincronização com API Omie.");
     } finally {
@@ -850,8 +844,11 @@ export function useOperationalWorkspace({
       setNotice("Não há títulos em aberto com correspondência bancária pronta para baixa.");
       return;
     }
+    const total = target.reduce((sum, m) => sum + Math.abs(Number(m.title.amount ?? 0)), 0);
+    if (!window.confirm(`Confirmar baixa de ${target.length} título(s) com casamento exato, total R$ ${total.toFixed(2)}?`)) { setNotice("Baixa cancelada."); return; }
 
     const settledIds = new Set<string>();
+    const failures: string[] = [];
     let transactionalCount = 0;
 
     try {
@@ -862,17 +859,18 @@ export function useOperationalWorkspace({
         const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(buildBankAllocationRequest(m.title, m.statementRecord))
+          body: JSON.stringify({ ...buildBankAllocationRequest(m.title, m.statementRecord), justification: `Match exato: valor, direção e janela de 14 dias entre título ${m.title.documentNumber} e movimento ${m.statementRecord.id}.` })
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) {
-          throw new Error(payload.error || "Falha ao confirmar alocação bancária. Nenhum fallback não transacional foi executado.");
+          failures.push(`${m.title.documentNumber}: ${payload.error || "falha ao confirmar"}`);
+          continue;
         }
         transactionalCount += 1;
         settledIds.add(m.title.id);
       }
 
-      setNotice(`${transactionalCount} baixa(s) conciliada(s) persistida(s) transacionalmente.`);
+      setNotice(`${transactionalCount} baixa(s) conciliada(s) persistida(s) transacionalmente.${failures.length ? ` ${failures.length} falha(s): ${failures.slice(0, 3).join("; ")}` : ""}`);
       await refreshTitlesAndRecordsFromServer();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao persistir baixas.");
@@ -890,9 +888,11 @@ export function useOperationalWorkspace({
     }
     const targetTitle = titles.find((t) => t.id === titleId);
     if (!targetTitle) return;
+    if (!window.confirm(`Confirmar baixa do título ${targetTitle.documentNumber} com casamento exato?`)) { setNotice("Baixa cancelada."); return; }
 
     const match = matches.find((m) => m.title.id === titleId);
     const stRecord = (statementRecordId ? records.find((r) => r.id === statementRecordId) : undefined) || match?.statementRecord;
+    const justification = `Match exato: valor, direção e janela de 14 dias entre título ${targetTitle.documentNumber} e movimento ${stRecord?.id ?? "sem movimento"}.`;
     if (!canUseTransactionalBankAllocation(targetTitle, stRecord)) {
       setNotice("Este título não possui movimento bancário elegível. A baixa manual ou divergente exige justificativa e deve usar o fluxo próprio de baixa manual.");
       return;
@@ -902,7 +902,7 @@ export function useOperationalWorkspace({
       const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildBankAllocationRequest(targetTitle, stRecord))
+        body: JSON.stringify({ ...buildBankAllocationRequest(targetTitle, stRecord), justification })
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -1109,7 +1109,7 @@ export function useOperationalWorkspace({
     matches, matchStats, opsStats,
     cancelImport, handleExportOmie, persistImportedTitles,
     pendingMapperFile, setPendingMapperFile, reverseImportResult, setReverseImportResult,
-    handleLoadOperationalMdsData, handleExportBatchSettlement,
+    handleExportBatchSettlement,
     handleExportBlindageReport, handleParseWhatsApp, handleExportOmieSalesOrders,
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
     handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,

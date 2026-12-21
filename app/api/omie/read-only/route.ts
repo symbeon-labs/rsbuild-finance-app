@@ -3,14 +3,17 @@
  *
  * Consulta somente leitura do Omie com credencial isolada por organização.
  * O cofre é a única fonte, inclusive no Mundo do Sabor. Não há chave global.
- * Exige sessão, membership e capability finance. Não grava no Omie nem no banco.
+ * Exige sessão, membership e capability reconciliation. Não grava no Omie nem no banco.
  */
 import "server-only";
 import { NextResponse } from "next/server";
 import { requireOrgContext, type OrgContext } from "@/lib/api/org-guard";
+import { requireOmieGate } from "@/lib/api/omie-gate";
 import { resolveStoredOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { OmieClientError } from "@/lib/omie/read-only-policy";
-import { fetchOmieConnection, fetchOmieMonthTitles, omieRouteBudget } from "@/lib/omie/read-only-service";
+import { fetchOmieConnection, omieRouteBudget } from "@/lib/omie/read-only-service";
+import { buildOmieMonthPeriod } from "@/lib/omie/read-only-policy";
+import { buildTitleReport, type TitleView } from "@/lib/omie/read-only-report";
 import type { RsbuildBankAccountView } from "@/lib/omie/read-only-report";
 
 export const dynamic = "force-dynamic";
@@ -42,9 +45,11 @@ export async function GET(request: Request) {
     request,
     organizationId,
     ["owner", "admin", "operator", "viewer"],
-    "finance"
+    "reconciliation"
   );
   if (!guard.ok) return guard.response;
+  const gate = await requireOmieGate(guard.ctx, organizationId);
+  if (gate) return gate;
 
   const { data: organization, error: organizationError } = await guard.ctx.supabase
     .from("organizations")
@@ -87,8 +92,43 @@ export async function GET(request: Request) {
 
     const year = Number(url.searchParams.get("year") ?? "2026");
     const month = Number(url.searchParams.get("month") ?? "11");
-    const titles = await fetchOmieMonthTitles(credentials, year, month, budget);
-    return NextResponse.json(titles, { status: 200, headers: { "Cache-Control": "no-store" } });
+    // Registro permanente local é a base: títulos do mês vêm do banco,
+    // sem chamar a API da Omie. A Omie só entra na sincronização.
+    const period = buildOmieMonthPeriod(year, month);
+    const from = `${year}-${String(month).padStart(2, "0")}-01`;
+    const to = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+    const loadSide = async (table: "payable_titles" | "receivable_titles"): Promise<TitleView[]> => {
+      const { data, error } = await guard.ctx.supabase
+        .from(table)
+        .select(table === "payable_titles" ? "document_number, due_date, amount_minor, status, category, source_reference, supplier_name" : "document_number, due_date, amount_minor, status, category, source_reference, customer_name")
+        .eq("organization_id", organizationId)
+        .eq("source_system", "omie_api")
+        .gte("due_date", from)
+        .lte("due_date", to)
+        .order("due_date", { ascending: true })
+        .limit(5000);
+      if (error) throw new OmieClientError("Não foi possível ler os títulos do registro local.", "local_titles_unavailable");
+      return (data ?? []).map((row) => ({
+        id: Number(row.source_reference) || 0,
+        documentNumber: String(row.document_number ?? ""),
+        counterpartyName: String((row as any).supplier_name ?? (row as any).customer_name ?? ""),
+        dueDate: String(row.due_date ?? ""),
+        amount: Number(row.amount_minor) / 100,
+        status: String(row.status ?? ""),
+        accountId: null,
+        categoryCode: String(row.category ?? ""),
+      }));
+    };
+    const [payables, receivables] = await Promise.all([loadSide("payable_titles"), loadSide("receivable_titles")]);
+    const report = (direction: "pagar" | "receber", records: TitleView[]) =>
+      buildTitleReport(direction, { records, reportedTotal: records.length, reportedPages: 1, pagesFetched: 1, truncated: false, stop: null });
+    return NextResponse.json({
+      period,
+      filterNote: "Do registro local permanente, por vencimento. Sincronize as alterações para atualizar.",
+      payables: report("pagar", payables),
+      receivables: report("receber", receivables),
+      readOnly: true,
+    }, { status: 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const code = error instanceof OmieClientError ? error.code : "unknown";
     const detail = error instanceof OmieClientError

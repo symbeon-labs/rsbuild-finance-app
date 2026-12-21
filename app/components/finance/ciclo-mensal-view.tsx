@@ -247,8 +247,7 @@ export function CicloMensalView({
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">FECHAMENTO FINANCEIRO</div>
-          <h1>Ciclo Mensal</h1>
+          <h1>Fechamento</h1>
           <p>Reúna os documentos de cada competência e encaminhe cada arquivo ao fluxo financeiro correspondente.</p>
         </div>
       </div>

@@ -244,7 +244,7 @@ export function AuditTrailView({ organizationId, organizationName }: Props) {
                 <td style={{ padding: "8px 10px" }}>{e.actorEmail ?? (e.actorId ? e.actorId.slice(0, 8) + "…" : e.metadata.actorType === "system" ? "Sistema" : "—")}</td>
                 <td style={{ padding: "8px 10px" }}>
                   <span style={{
-                    display: "inline-block", padding: "2px 8px", borderRadius: 10, fontSize: 11, fontWeight: 600,
+                    display: "inline-block", padding: "2px 8px", borderRadius: 10, fontSize: 12.5, fontWeight: 600,
                     background: e.eventType === "access.denied" ? "#FEF3F2" : "var(--rsbuild-terracotta-soft, #F9F3F1)",
                     color: e.eventType === "access.denied" ? "#B42318" : "var(--rsbuild-terracotta, #B5583C)"
                   }}>
@@ -274,7 +274,7 @@ export function AuditTrailView({ organizationId, organizationName }: Props) {
       </div>
     )}
     {!loading && !error && (
-      <p style={{ color: "var(--muted)", fontSize: 11, margin: 0 }}>
+      <p style={{ color: "var(--muted)", fontSize: 12.5, margin: 0 }}>
         {filtered.length} evento(s) exibido(s) entre {events.length} carregado(s){hasMore ? ". Há registros anteriores disponíveis." : ". Fim do histórico disponível."}
       </p>
     )}

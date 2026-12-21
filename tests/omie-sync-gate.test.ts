@@ -11,7 +11,7 @@ test("Omie API sync is enabled only for QA and sandbox workspaces", () => {
   assert.equal(isOmieApiSyncEnabledForSlug("hub_acai_qa"), true);
   assert.equal(isOmieApiSyncEnabledForSlug("mundo-sabor-sandbox"), true);
 
-  assert.equal(isOmieApiSyncEnabledForSlug("mundo_sabor"), false);
+  assert.equal(isOmieApiSyncEnabledForSlug("mundo_sabor"), true, "operacional promovido após homologação QA");
   assert.equal(isOmieApiSyncEnabledForSlug("hub_acai"), false);
   assert.equal(isOmieApiSyncEnabledForSlug("rsbuild"), false);
   assert.equal(isOmieApiSyncEnabledForSlug(""), false);

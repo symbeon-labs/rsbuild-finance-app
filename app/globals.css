@@ -422,42 +422,66 @@ button { cursor: pointer; }
   margin: 8px 0 0;
 }
 
-/* BotÃµes com identidade RSBUILD */
+/* Botões com identidade RSBUILD — sistema profissional */
 .primary-button, .secondary-button {
-  border: 0;
-  border-radius: 8px;
-  padding: 10px 16px;
-  min-height: 40px;
-  font-size: 14px;
-  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 10px 18px;
+  min-height: 42px;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
   font-family: var(--font-brand);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.primary-button:focus-visible, .secondary-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-action);
+}
+.primary-button:active:not(:disabled), .secondary-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.primary-button:disabled, .secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
 }
 
 .primary-button {
-  background: var(--accent-action);
+  background: linear-gradient(180deg, #C26144 0%, var(--accent-action) 55%, #A34E34 100%);
   color: #fff;
-  box-shadow: 0 4px 12px rgba(43, 44, 46, 0.12);
+  border-color: rgba(120, 52, 32, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(66, 32, 20, 0.18), 0 6px 16px -6px rgba(165, 78, 52, 0.55);
 }
-
-.primary-button:hover {
-  background: var(--accent-action-hover);
+.primary-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #C96A4C 0%, #B5583C 55%, var(--accent-action-hover) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 4px rgba(66, 32, 20, 0.18), 0 10px 22px -8px rgba(165, 78, 52, 0.65);
+  transform: translateY(-1px);
 }
-
 .primary-button span { font-size: 16px; font-weight: 400; }
 
 .secondary-button {
-  background: var(--accent-soft);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--accent-soft) 100%);
   color: var(--accent-text);
-  border: 1px solid var(--border-control);
+  border-color: var(--border-control);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(43, 44, 46, 0.06);
 }
-
-.secondary-button:hover {
-  background: var(--accent-soft);
+.secondary-button:hover:not(:disabled) {
   border-color: var(--accent-action);
+  color: var(--accent-action-hover);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 12px -6px rgba(165, 78, 52, 0.45);
+  transform: translateY(-1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .primary-button, .secondary-button { transition: none; }
+  .primary-button:hover:not(:disabled), .secondary-button:hover:not(:disabled) { transform: none; }
 }
 
 /* Cards e MÃ©tricas */
@@ -9267,3 +9291,139 @@ html:has(.inst-page) {
 .settlement-date-filter input[type="date"] { min-height: 36px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; color: var(--ink); background: var(--surface); }
 .settlement-date-filter input[type="date"]:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent-action); }
 @media (max-width: 760px) { .settlement-date-filter { width: 100%; justify-content: flex-start; } }
+
+/* Barra lateral recolhível: só ícones; expande sobre o conteúdo ao passar o mouse ou focar. */
+.sidebar { transition: width 0.18s ease; }
+.sidebar-toggle {
+  align-self: flex-end;
+  width: 28px; height: 28px;
+  border: 1px solid rgba(217, 204, 181, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #D9CCB5;
+  font-size: 16px; line-height: 1;
+  margin-bottom: 10px;
+}
+.sidebar-toggle:hover { background: rgba(181, 88, 60, 0.22); color: #fff; }
+@media (min-width: 761px) {
+  .sidebar-collapsed { width: 68px; padding-inline: 10px; }
+  .sidebar-collapsed .sidebar-label-text,
+  .sidebar-collapsed .brand-tagline,
+  .sidebar-collapsed .workspace-label,
+  .sidebar-collapsed .nav-group-label { display: none; }
+  .sidebar-collapsed .nav-item,
+  .sidebar-collapsed .module-tab,
+  .sidebar-collapsed .signout-btn { justify-content: center; padding-inline: 0; }
+  .sidebar-collapsed .brand-header { padding-inline: 0; }
+  .sidebar-collapsed .sidebar-user-row { grid-template-columns: 9px; justify-content: center; }
+  .sidebar-collapsed:hover,
+  .sidebar-collapsed:focus-within {
+    width: 256px;
+    margin-right: -188px;
+    z-index: 40;
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.35);
+  }
+  .sidebar-collapsed:hover .sidebar-label-text,
+  .sidebar-collapsed:focus-within .sidebar-label-text { display: revert; }
+  .sidebar-collapsed:hover .brand-tagline,
+  .sidebar-collapsed:focus-within .brand-tagline { display: flex; }
+  .sidebar-collapsed:hover .workspace-label,
+  .sidebar-collapsed:focus-within .workspace-label,
+  .sidebar-collapsed:hover .nav-group-label,
+  .sidebar-collapsed:focus-within .nav-group-label { display: block; }
+  .sidebar-collapsed:hover .nav-item,
+  .sidebar-collapsed:focus-within .nav-item,
+  .sidebar-collapsed:hover .module-tab,
+  .sidebar-collapsed:focus-within .module-tab,
+  .sidebar-collapsed:hover .signout-btn,
+  .sidebar-collapsed:focus-within .signout-btn { justify-content: flex-start; padding-inline: 13px; }
+  .sidebar-collapsed:hover .sidebar-user-row,
+  .sidebar-collapsed:focus-within .sidebar-user-row { grid-template-columns: 9px 1fr; justify-content: initial; }
+}
+
+/* Lote interface profissional — cards e cabeçalho */
+.card, .cockpit-card {
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(43, 44, 46, 0.05), 0 8px 24px -16px rgba(43, 44, 46, 0.25);
+}
+button.card, a.card, .cockpit-card[role="button"] {
+  cursor: pointer;
+}
+button.card:hover, a.card:hover, .cockpit-card[role="button"]:hover {
+  border-color: var(--accent-action);
+  box-shadow: 0 2px 4px rgba(43, 44, 46, 0.06), 0 14px 32px -16px rgba(165, 78, 52, 0.45);
+  transform: translateY(-2px);
+}
+.cockpit-hero {
+  border-radius: 16px;
+  border-left: 4px solid var(--accent-action);
+  box-shadow: 0 1px 2px rgba(43, 44, 46, 0.05), 0 12px 32px -20px rgba(165, 78, 52, 0.5);
+}
+.panel {
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(43, 44, 46, 0.04), 0 8px 24px -18px rgba(43, 44, 46, 0.28);
+}
+@media (prefers-reduced-motion: reduce) {
+  button.card:hover, a.card:hover { transform: none; }
+}
+
+/* Responsividade celular — casa pronta antes da Rubi */
+@media (max-width: 760px) {
+  .page-heading { flex-direction: column; align-items: stretch; gap: 12px; }
+  .page-heading .primary-button, .page-heading .secondary-button { flex: 1 1 auto; }
+  .primary-button, .secondary-button { min-height: 44px; }
+  .cockpit-hero { padding: 18px; }
+  .panel { padding: 16px; }
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs > button { flex: 0 0 auto; white-space: nowrap; }
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  input, select, textarea { font-size: 16px; }
+}
+@media (max-width: 480px) {
+  .reconciliation-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .reconciliation-kpi-value { font-size: 20px; }
+  h1 { font-size: 24px; }
+  .card, .cockpit-card { border-radius: 12px; }
+}
+
+/* Celular: sidebar compacta, conteúdo primeiro */
+@media (max-width: 760px) {
+  .sidebar { padding: 10px 12px 6px; }
+  .brand-header { padding-bottom: 8px; margin-bottom: 8px; }
+  .brand-logo-card { width: min(150px, 55%); }
+  .sidebar-inst-link, .nav-group-label { display: none; }
+  .module-switcher-container { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .module-switcher-container::-webkit-scrollbar { display: none; }
+  .module-tab { flex: 0 0 auto; min-height: 38px; }
+  .sidebar-bottom { margin-top: 2px; padding-top: 2px; }
+  .sidebar-user-row { padding: 6px 4px; }
+  .content { padding-top: 16px; }
+}
+
+/* Legibilidade e fluxo — leitura sem esforço */
+body { line-height: 1.55; }
+.panel p, .card p, .cockpit-card p { line-height: 1.55; }
+.reconciliation-kpi-sub, .reconciliation-kpi-label { font-size: 12.5px; }
+.tab, .tab-active { min-height: 40px; font-size: 13.5px; font-weight: 600; }
+input, select, textarea { min-height: 40px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action); outline-offset: 2px; }
+
+/* Revisão de todas as telas — piso global */
+.content { font-size: 14px; }
+.content small { font-size: 12.5px; }
+.content h1 { letter-spacing: -0.01em; }
+.content h2 { font-size: 17px; letter-spacing: -0.005em; }
+.content h3 { font-size: 15px; }
+.eyebrow { letter-spacing: 0.08em; }
+@media (max-width: 760px) {
+  .content { padding: 16px 14px 64px; }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-grid, .holding-project-grid { grid-template-columns: 1fr; }
+}

@@ -181,14 +181,14 @@ export function LeadInboxView() {
                 style={{ textAlign: "left", padding: 13, borderRadius: 8, border: selectedId === item.id ? "1px solid var(--rsbuild-terracotta, #B5583C)" : "1px solid var(--rsbuild-border, #ded8cf)", background: selectedId === item.id ? "var(--rsbuild-panel-soft, rgba(181,88,60,.07))" : "transparent", color: "inherit", cursor: "pointer" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
                   <strong style={{ fontSize: 13 }}>{item.company_name}</strong>
-                  <span style={{ fontSize: 10, whiteSpace: "nowrap", color: "var(--rsbuild-terracotta, #B5583C)" }}>{STATUS_LABELS[item.status] ?? item.status}</span>
+                  <span style={{ fontSize: 12, whiteSpace: "nowrap", color: "var(--rsbuild-terracotta, #B5583C)" }}>{STATUS_LABELS[item.status] ?? item.status}</span>
                 </div>
                 <div style={{ marginTop: 5, fontSize: 12 }}>{item.contact_name}</div>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 7, alignItems: "center" }}>
-                  <span style={{ fontSize: 11, color: "var(--rsbuild-muted, #8b8580)" }}>{dateTime(item.created_at)}</span>
-                  {!readIds.has(item.id) && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--rsbuild-terracotta, #B5583C)" }}>● NÃO LIDA</span>}
+                  <span style={{ fontSize: 12.5, color: "var(--rsbuild-muted, #8b8580)" }}>{dateTime(item.created_at)}</span>
+                  {!readIds.has(item.id) && <span style={{ fontSize: 12, fontWeight: 700, color: "var(--rsbuild-terracotta, #B5583C)" }}>● NÃO LIDA</span>}
                 </div>
-                {assignments.some((assignment) => assignment.request_id === item.id) && <div style={{ marginTop: 5, fontSize: 10, color: "var(--rsbuild-muted, #8b8580)" }}>Responsável: {memberLabel(assignments.find((assignment) => assignment.request_id === item.id)!.assigned_to)}</div>}
+                {assignments.some((assignment) => assignment.request_id === item.id) && <div style={{ marginTop: 5, fontSize: 12, color: "var(--rsbuild-muted, #8b8580)" }}>Responsável: {memberLabel(assignments.find((assignment) => assignment.request_id === item.id)!.assigned_to)}</div>}
               </button>
             ))}
           </div>
@@ -199,7 +199,7 @@ export function LeadInboxView() {
           {selected && <>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
               <div><div className="eyebrow">SOLICITAÇÃO RECEBIDA</div><h2 style={{ margin: "7px 0 4px" }}>{selected.company_name}</h2><div style={{ color: "var(--rsbuild-muted, #8b8580)", fontSize: 12 }}>{dateTime(selected.created_at)}</div></div>
-              <span style={{ alignSelf: "flex-start", padding: "6px 10px", borderRadius: 999, background: "var(--rsbuild-panel-soft, rgba(181,88,60,.08))", color: "var(--rsbuild-terracotta, #B5583C)", fontSize: 11, fontWeight: 700 }}>{STATUS_LABELS[selected.status] ?? selected.status}</span>
+              <span style={{ alignSelf: "flex-start", padding: "6px 10px", borderRadius: 999, background: "var(--rsbuild-panel-soft, rgba(181,88,60,.08))", color: "var(--rsbuild-terracotta, #B5583C)", fontSize: 12.5, fontWeight: 700 }}>{STATUS_LABELS[selected.status] ?? selected.status}</span>
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 18 }}>
@@ -217,14 +217,14 @@ export function LeadInboxView() {
 
             <div style={{ borderTop: "1px solid var(--rsbuild-border, #ded8cf)", paddingTop: 16, marginTop: 8, display: "grid", gap: 12 }}>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
-                <label style={{ display: "grid", gap: 6, fontSize: 11, fontWeight: 700 }}>
+                <label style={{ display: "grid", gap: 6, fontSize: 12.5, fontWeight: 700 }}>
                   STATUS DO ATENDIMENTO
                   <select value={selected.status} disabled={!canChangeStatus || saving} onChange={(event) => void updateStatus(event.target.value as Status)} className="secondary-button" style={{ width: "100%", textAlign: "left" }}>
                     {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
                   </select>
-                  {!canChangeStatus && <span style={{ fontSize: 10, fontWeight: 400, color: "var(--rsbuild-muted, #8b8580)" }}>Alteração de status restrita a owner/admin.</span>}
+                  {!canChangeStatus && <span style={{ fontSize: 12, fontWeight: 400, color: "var(--rsbuild-muted, #8b8580)" }}>Alteração de status restrita a owner/admin.</span>}
                 </label>
-                <label style={{ display: "grid", gap: 6, fontSize: 11, fontWeight: 700 }}>
+                <label style={{ display: "grid", gap: 6, fontSize: 12.5, fontWeight: 700 }}>
                   RESPONSÁVEL
                   <select value={selectedAssignment?.assigned_to ?? ""} disabled={saving} onChange={(event) => void assignLead(event.target.value)} className="secondary-button" style={{ width: "100%", textAlign: "left" }}>
                     <option value="">Sem responsável</option>
@@ -237,7 +237,7 @@ export function LeadInboxView() {
                 <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
                   {selectedNotes.map((note) => (
                     <div key={note.id} style={{ padding: 12, borderRadius: 8, background: "var(--rsbuild-panel-soft, rgba(0,0,0,.035))", border: "1px solid var(--rsbuild-border, #ded8cf)" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 10, color: "var(--rsbuild-muted, #8b8580)", marginBottom: 6 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 12, color: "var(--rsbuild-muted, #8b8580)", marginBottom: 6 }}>
                         <strong>{memberLabel(note.author_id)}</strong><span>{dateTime(note.created_at)}</span>
                       </div>
                       <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.5, fontSize: 13 }}>{note.body}</div>
@@ -247,7 +247,7 @@ export function LeadInboxView() {
                 </div>
                 <textarea value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} maxLength={4000} rows={3} placeholder="Registre contexto, próximos passos ou informações internas…" style={{ width: "100%", resize: "vertical", padding: 11, borderRadius: 8, border: "1px solid var(--rsbuild-border, #ded8cf)", background: "transparent", color: "inherit", font: "inherit" }} />
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 8 }}>
-                  <span style={{ fontSize: 10, color: "var(--rsbuild-muted, #8b8580)" }}>{noteDraft.length}/4000 caracteres</span>
+                  <span style={{ fontSize: 12, color: "var(--rsbuild-muted, #8b8580)" }}>{noteDraft.length}/4000 caracteres</span>
                   <button className="primary-button" type="button" onClick={() => void addNote()} disabled={saving || !noteDraft.trim()}>{saving ? "Salvando…" : "Adicionar nota"}</button>
                 </div>
               </div>
@@ -260,7 +260,7 @@ export function LeadInboxView() {
           </>}
         </article>
       </div>
-      <p style={{ margin: 0, fontSize: 11, color: "var(--rsbuild-muted, #8b8580)" }}>Leitura é individual por usuário. Status, responsável e notas são compartilhados com a equipe autorizada da RSBUILD.</p>
+      <p style={{ margin: 0, fontSize: 12.5, color: "var(--rsbuild-muted, #8b8580)" }}>Leitura é individual por usuário. Status, responsável e notas são compartilhados com a equipe autorizada da RSBUILD.</p>
     </section>
   );
 }

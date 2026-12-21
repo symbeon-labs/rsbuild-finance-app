@@ -38,7 +38,7 @@ export function VisaoGeralView({
       <div className="page-heading">
         <div>
           <div className="eyebrow">PAINEL FINANCEIRO</div>
-          <h1>Visão financeira</h1>
+          <h1>Caixa</h1>
           <p>Acompanhe a movimentação e a posição financeira da empresa.</p>
         </div>
         <button className="primary-button" onClick={onOpenImport}>

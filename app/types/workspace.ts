@@ -188,6 +188,7 @@ export type NavSection =
   | "visao-geral"
   | "torre-controle"
   | "movimentacoes"
+  | "precificacao"
   | "operacoes-lote"
   | "importacoes"
   | "ciclo-mensal"
@@ -218,27 +219,26 @@ export interface NavItem {
 
 export const ALL_NAV_ITEMS: NavItem[] = [
   // Entrada do workspace operacional
-  { id: "workspace", label: "Início", icon: "control-tower", module: "all", group: "principal" },
+  { id: "workspace", label: "Central", icon: "control-tower", module: "all", group: "principal" },
   // Visão financeira pertence ao módulo de finanças e não troca o módulo ativo ao abrir o início.
-  { id: "visao-geral", label: "Visão financeira", icon: "analytics", module: "finance", group: "principal" },
+  { id: "visao-geral", label: "Caixa", icon: "analytics", module: "finance", group: "principal" },
   { id: "projetos", label: "Projetos e Sprints", icon: "document", module: "all", group: "gestao" },
   { id: "mensagens", label: "Leads", icon: "document", module: "all", group: "gestao" },
 
   // 1. Módulo Financeiro
   { id: "movimentacoes", label: "Lançamentos", icon: "finance", module: "finance" },
+  { id: "precificacao", label: "Precificação", icon: "analytics", module: "finance" },
 
   // 2. Módulo Reconciliação ERP (Independente)
-  // Ordem do processo: títulos (Omie) → extrato (importação) → conciliação → baixas → lote → fechamento
-  { id: "integracao-omie", label: "Integração Omie", icon: "integration", module: "reconciliation" },
-  { id: "importacoes", label: "Importações", icon: "import", module: "reconciliation" },
-  { id: "conciliacao", label: "Conciliação bancária", icon: "reconciliation", module: "reconciliation" },
-  { id: "baixas", label: "Títulos e baixas", icon: "matching", module: "reconciliation" },
-  { id: "operacoes-lote", label: "Operações em lote", icon: "matching", module: "reconciliation" },
-  { id: "ciclo-mensal", label: "Ciclo Mensal", icon: "import", module: "reconciliation" },
+  // Quatro trabalhos: Entradas (títulos Omie + extrato) → Conciliar (mesa única, lote dentro) → Fechamento.
+  // Rotas antigas (importacoes, baixas, operacoes-lote) seguem acessíveis e caem na página do trabalho.
+  { id: "integracao-omie", label: "Entradas", icon: "integration", module: "reconciliation" },
+  { id: "conciliacao", label: "Conciliar", icon: "reconciliation", module: "reconciliation" },
+  { id: "ciclo-mensal", label: "Fechamento", icon: "import", module: "reconciliation" },
 
   // 3. Módulo Logística & Expedição
   { id: "pedidos-ha", label: "Pedidos", icon: "integration", module: "logistics" },
-  { id: "canhotos", label: "Comprovantes e canhotos", icon: "delivery", module: "logistics" },
+  { id: "canhotos", label: "Canhotos", icon: "delivery", module: "logistics" },
 
   // 4. Ambiente de testes — acesso controlado no workspace RSBUILD
   { id: "sandbox", label: "Ambiente de testes", icon: "approval", module: "all", group: "governanca" },

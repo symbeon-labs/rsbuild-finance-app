@@ -15,16 +15,31 @@ export type OmieCompanyView = {
   inactive: boolean;
 };
 
+export type OmieAccountNature =
+  | "bank"
+  | "card_admin"
+  | "cashbox"
+  | "advance"
+  | "credit_book"
+  | "other_financial";
+
 export type OmieAccountView = {
   code: number;
   description: string;
   bankCode: string;
   bankName: string;
+  institutionLabel: string;
   branch: string;
   accountNumber: string;
   inactive: boolean;
   typeCode: string;
   typeLabel: string;
+  nature: OmieAccountNature;
+  natureLabel: string;
+  natureOrder: number;
+  bankDetailsApplicable: boolean;
+  statementReconciliable: boolean;
+  crosswalkEligible: boolean;
 };
 
 export type RsbuildBankAccountView = {
@@ -47,11 +62,13 @@ export type AccountCrosswalk = {
   matched: AccountMatch[];
   onlyOmie: OmieAccountView[];
   onlyRsbuild: RsbuildBankAccountView[];
+  outsideCrosswalk: OmieAccountView[];
 };
 
 export type TitleView = {
   id: number;
   documentNumber: string;
+  counterpartyName?: string;
   dueDate: string;
   amount: number;
   status: string;
@@ -109,6 +126,40 @@ const ACCOUNT_TYPE_LABELS: Record<string, string> = {
   PG: "Conta de pagamento",
 };
 
+export const OMIE_ACCOUNT_NATURE_LABELS: Record<OmieAccountNature, string> = {
+  bank: "Contas bancárias e de pagamento",
+  card_admin: "Administradoras de cartão",
+  cashbox: "Caixinhas",
+  advance: "Adiantamentos",
+  credit_book: "Crediário",
+  other_financial: "Outras contas financeiras",
+};
+
+export const OMIE_ACCOUNT_NATURE_ORDER: Record<OmieAccountNature, number> = {
+  bank: 0,
+  card_admin: 1,
+  cashbox: 2,
+  advance: 3,
+  credit_book: 4,
+  other_financial: 5,
+};
+
+const STATEMENT_RECONCILIABLE_TYPES = new Set(["CC", "PG", "CA", "CP", "CV"]);
+
+export function classifyOmieAccountNature(typeCode: string): OmieAccountNature {
+  const type = typeCode.trim().toUpperCase();
+  if (STATEMENT_RECONCILIABLE_TYPES.has(type)) return "bank";
+  if (type === "AC") return "card_admin";
+  if (type === "CX") return "cashbox";
+  if (type === "AD") return "advance";
+  if (type === "CN") return "credit_book";
+  return "other_financial";
+}
+
+function hasBankDetailsByNature(nature: OmieAccountNature): boolean {
+  return nature === "bank" || nature === "other_financial";
+}
+
 export function canonicalBankCode(value: string | null | undefined): string {
   return (value ?? "").replace(/\D/g, "").replace(/^0+/, "");
 }
@@ -129,8 +180,26 @@ export function formatCnpj(value: string): string {
 
 export function omieBankName(code: string): string {
   const canonical = canonicalBankCode(code);
-  if (!canonical) return "Instituição não informada";
+  if (!canonical || canonical === "999") return "Instituição não informada";
   return BANK_REGISTRY[canonical] ?? `Instituição ${code.trim()}`;
+}
+
+function omieInstitutionLabel(input: {
+  nature: OmieAccountNature;
+  bankCode: string;
+  bankName: string;
+}): string {
+  if (!hasBankDetailsByNature(input.nature) && input.nature !== "card_admin") {
+    return "Não se aplica";
+  }
+  const code = input.bankCode.trim();
+  const canonical = canonicalBankCode(code);
+  if (input.nature === "card_admin") {
+    if (canonical && BANK_REGISTRY[canonical]) return `${input.bankName} (${code})`;
+    return code ? `Código Omie ${code}` : "Não informado";
+  }
+  if (!code || !canonical || canonical === "999") return "Não informado";
+  return `${input.bankName} (${code})`;
 }
 
 function text(value: unknown): string {
@@ -200,16 +269,31 @@ export function mapCheckingAccounts(payload: unknown): OmieAccountView[] {
     const row = record(item);
     const bankCode = text(row?.codigo_banco);
     const typeCode = text(row?.tipo_conta_corrente).toUpperCase();
+    const nature = classifyOmieAccountNature(typeCode);
+    const bankDetailsApplicable = hasBankDetailsByNature(nature);
+    const bankName = bankDetailsApplicable || nature === "card_admin"
+      ? omieBankName(bankCode)
+      : "Não se aplica";
+    const branch = text(row?.codigo_agencia) || text(row?.nome_agencia) || text(row?.nCodAgencia);
+    const accountNumber = text(row?.numero_conta_corrente) || text(row?.nNumConta);
+    const statementReconciliable = nature === "bank";
     return {
       code: integer(row?.nCodCC) ?? 0,
       description: text(row?.descricao) || "Conta sem descrição",
       bankCode,
-      bankName: omieBankName(bankCode),
-      branch: text(row?.codigo_agencia) || text(row?.nome_agencia) || text(row?.nCodAgencia),
-      accountNumber: text(row?.numero_conta_corrente) || text(row?.nNumConta),
+      bankName,
+      institutionLabel: omieInstitutionLabel({ nature, bankCode, bankName }),
+      branch,
+      accountNumber,
       inactive: isOmieInactive(row?.inativo),
       typeCode,
       typeLabel: ACCOUNT_TYPE_LABELS[typeCode] ?? (typeCode || "Tipo não informado"),
+      nature,
+      natureLabel: OMIE_ACCOUNT_NATURE_LABELS[nature],
+      natureOrder: OMIE_ACCOUNT_NATURE_ORDER[nature],
+      bankDetailsApplicable,
+      statementReconciliable,
+      crosswalkEligible: statementReconciliable || (nature === "other_financial" && Boolean(accountNumber)),
     };
   });
 }
@@ -261,23 +345,49 @@ function matchKey(bankCode: string | null | undefined, accountNumber: string | n
   return `${bank}:${account}`;
 }
 
+/**
+ * O cadastro RSBUILD grava agência+conta concatenados (ex.: 7421996567 =
+ * agência 7421 + conta 99656-7) enquanto a Omie separa os campos. Casa quando
+ * o banco é o mesmo e um número termina com o outro, com o prefixo conferindo
+ * com a agência quando ela é conhecida.
+ */
+function accountsMatch(omie: OmieAccountView, rsbuild: RsbuildBankAccountView): boolean {
+  if (canonicalBankCode(omie.bankCode) !== canonicalBankCode(rsbuild.bankCode)) return false;
+  const a = canonicalAccountNumber(omie.accountNumber);
+  const b = canonicalAccountNumber(rsbuild.accountNumber);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  if (shorter.length < 6 || !longer.endsWith(shorter)) return false;
+  const prefix = longer.slice(0, longer.length - shorter.length);
+  const branch = canonicalBankCode(omie.branch) || canonicalBankCode(rsbuild.branchId);
+  return !branch || prefix === branch || prefix.endsWith(branch) || prefix === branch.replace(/0+$/, "");
+}
+
 function branchesDiffer(left: string | null | undefined, right: string | null | undefined): boolean {
   const a = canonicalBankCode(left);
   const b = canonicalBankCode(right);
   return Boolean(a && b && a !== b);
 }
 
-/** Cruza só contas correntes ativas do Omie com as contas cadastradas no RSBUILD. Não grava. */
+/**
+ * Cruza somente contas ativas que podem corresponder a uma conta bancária no
+ * RSBUILD. Caixinhas, adiantamentos, crediário e administradoras ficam fora do
+ * cruzamento por natureza; ausência de agência/conta nelas não é divergência.
+ * Não grava.
+ */
 export function crosswalkBankAccounts(omieAccounts: OmieAccountView[], rsbuildAccounts: RsbuildBankAccountView[]): AccountCrosswalk {
   const pool = rsbuildAccounts.map((account) => ({ account, used: false }));
   const matched: AccountMatch[] = [];
   const onlyOmie: OmieAccountView[] = [];
+  const outsideCrosswalk: OmieAccountView[] = [];
 
   for (const omie of omieAccounts.filter((account) => !account.inactive)) {
-    const key = matchKey(omie.bankCode, omie.accountNumber);
-    const found = key
-      ? pool.find((item) => !item.used && matchKey(item.account.bankCode, item.account.accountNumber) === key)
-      : undefined;
+    if (!omie.crosswalkEligible) {
+      outsideCrosswalk.push(omie);
+      continue;
+    }
+    const found = pool.find((item) => !item.used && accountsMatch(omie, item.account));
     if (!found) {
       onlyOmie.push(omie);
       continue;
@@ -294,6 +404,7 @@ export function crosswalkBankAccounts(omieAccounts: OmieAccountView[], rsbuildAc
     matched,
     onlyOmie,
     onlyRsbuild: pool.filter((item) => !item.used).map((item) => item.account),
+    outsideCrosswalk,
   };
 }
 
@@ -370,7 +481,11 @@ export function connectionView(input: {
   companiesStop?: OmieReadStop | null;
   accountsStop?: OmieReadStop | null;
 }): ConnectionView {
-  const accounts = [...input.accounts].sort((left, right) => Number(left.inactive) - Number(right.inactive) || left.description.localeCompare(right.description, "pt-BR"));
+  const accounts = [...input.accounts].sort((left, right) =>
+    Number(left.inactive) - Number(right.inactive) ||
+    left.natureOrder - right.natureOrder ||
+    left.description.localeCompare(right.description, "pt-BR")
+  );
   return {
     status: "connected",
     checkedAt: input.checkedAt,

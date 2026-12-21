@@ -79,15 +79,15 @@ export function BankAccountsPanel({ organizationId }: { organizationId: string }
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       <div>
         <strong style={{ fontSize: 12, color: "var(--ink)" }}>CONTAS BANCÁRIAS</strong>
-        <p style={{ margin: "4px 0 0", fontSize: 10, color: "var(--muted)" }}>
+        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)" }}>
           {activeCount} ativa{activeCount === 1 ? "" : "s"} de {accounts.length} · usadas para vincular extratos automaticamente
         </p>
       </div>
-      <button type="button" className="primary-button" onClick={() => { setEditing({ ...EMPTY }); setError(""); }} style={{ fontSize: 10, padding: "8px 12px" }}>＋ Nova conta</button>
+      <button type="button" className="primary-button" onClick={() => { setEditing({ ...EMPTY }); setError(""); }} style={{ fontSize: 12, padding: "8px 12px" }}>＋ Nova conta</button>
     </div>
 
-    {notice && <div role="status" style={{ fontSize: 10, color: "var(--green-text,#047857)" }}>{notice}</div>}
-    {error && <div role="alert" style={{ fontSize: 10, color: "var(--red,#B91C1C)" }}>{error}</div>}
+    {notice && <div role="status" style={{ fontSize: 12, color: "var(--green-text,#047857)" }}>{notice}</div>}
+    {error && <div role="alert" style={{ fontSize: 12, color: "var(--red,#B91C1C)" }}>{error}</div>}
 
     <div style={{ display: "grid", gap: 6, maxHeight: 280, overflowY: "auto" }}>
       {!loading && accounts.length === 0 && (
@@ -98,7 +98,7 @@ export function BankAccountsPanel({ organizationId }: { organizationId: string }
       {accounts.map((account) => (
         <article key={account.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 10px", border: "1px solid var(--line)", borderRadius: 7, background: "var(--surface)", opacity: account.is_active ? 1 : 0.55 }}>
           <div style={{ minWidth: 0 }}>
-            <strong style={{ display: "block", fontSize: 11, color: "var(--ink)", overflowWrap: "anywhere" }}>{account.name}</strong>
+            <strong style={{ display: "block", fontSize: 12.5, color: "var(--ink)", overflowWrap: "anywhere" }}>{account.name}</strong>
             <span style={{ display: "block", fontSize: 9, color: "var(--muted)", marginTop: 3 }}>
               {[account.institution, account.bank_code ? `Banco ${account.bank_code}` : null, account.branch_id ? `Ag. ${account.branch_id}` : null, account.external_reference ? `Conta ${account.external_reference}` : "Sem nº de conta"].filter(Boolean).join(" · ")}
             </span>
@@ -149,7 +149,7 @@ export function BankAccountsPanel({ organizationId }: { organizationId: string }
             <label style={labelStyle}>Moeda<input value={editing.currency ?? "BRL"} onChange={(e) => update("currency", e.target.value.toUpperCase())} maxLength={3} style={fieldStyle} /></label>
           </div>
 
-          {error && <div role="alert" style={{ fontSize: 10, color: "var(--red,#B91C1C)" }}>{error}</div>}
+          {error && <div role="alert" style={{ fontSize: 12, color: "var(--red,#B91C1C)" }}>{error}</div>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <button type="button" className="secondary-button" onClick={() => setEditing(null)}>Cancelar</button>
             <button type="submit" className="primary-button" disabled={saving}>{saving ? "Salvando…" : "Salvar conta"}</button>
@@ -160,5 +160,5 @@ export function BankAccountsPanel({ organizationId }: { organizationId: string }
   </section>;
 }
 
-const labelStyle: React.CSSProperties = { display: "grid", gap: 5, fontSize: 10, fontWeight: 650, color: "var(--muted)" };
+const labelStyle: React.CSSProperties = { display: "grid", gap: 5, fontSize: 12, fontWeight: 650, color: "var(--muted)" };
 const fieldStyle: React.CSSProperties = { width: "100%", minWidth: 0, minHeight: 36, padding: "7px 9px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--ink)", fontSize: 11 };

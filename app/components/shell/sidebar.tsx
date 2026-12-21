@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Fragment, useTransition } from "react";
+import { Fragment, useEffect, useState, useTransition } from "react";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 import {
@@ -112,6 +112,16 @@ export function Sidebar({
   onSignOut
 }: SidebarProps) {
   const [isPending, startTransition] = useTransition();
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try { setCollapsed(window.localStorage.getItem("rsbuild-sidebar-collapsed") === "1"); } catch { /* preferência local */ }
+  }, []);
+  function toggleCollapsed() {
+    setCollapsed((current) => {
+      try { window.localStorage.setItem("rsbuild-sidebar-collapsed", current ? "0" : "1"); } catch { /* idem */ }
+      return !current;
+    });
+  }
   const availableModules = modulesReady ? MODULE_CONFIGS.filter((m) => enabledModules[m.id]) : [];
   const currentModuleConfig =
     MODULE_CONFIGS.find((m) => m.id === activeModule) || availableModules[0] || MODULE_CONFIGS[0];
@@ -131,6 +141,7 @@ export function Sidebar({
   ];
 
   const navItems = ALL_NAV_ITEMS.filter((item) => {
+    if (item.id === "workspace") return false; // Início vive fora dos módulos
     if (projectCollaboratorOnly) return item.id === "projetos";
     if (item.id === "projetos" && !showProjectPortfolio) return false;
     // Auditoria e diretório cross-tenant são controles master, não privilégios de workspace.
@@ -169,7 +180,17 @@ export function Sidebar({
   });
 
   return (
-    <aside className="sidebar">
+    <aside className={collapsed ? "sidebar sidebar-collapsed" : "sidebar"}>
+      <button
+        type="button"
+        className="sidebar-toggle"
+        onClick={toggleCollapsed}
+        aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+        aria-expanded={!collapsed}
+        title={collapsed ? "Expandir menu" : "Recolher menu — só ícones"}
+      >
+        {collapsed ? "›" : "‹"}
+      </button>
       <div className="brand-header">
         <div
           className="brand-logo-card"
@@ -237,6 +258,19 @@ export function Sidebar({
         </div>
       </div>
 
+      <button
+        type="button"
+        className={section === "workspace" ? "nav-item active" : "nav-item"}
+        aria-current={section === "workspace" ? "page" : undefined}
+        onClick={() => onSelectSection("workspace")}
+        title="Central — buscar recurso"
+        aria-label="Central"
+        style={{ marginBottom: 12 }}
+      >
+        <span className="nav-icon"><RsbuildIcon name="control-tower" size={19} tone={section === "workspace" ? "accent" : "secondary"} /></span>
+        <span className="sidebar-label-text" style={{ flex: 1 }}>Central</span>
+      </button>
+
       {/* Seletor Dinâmico de Módulos (Finanças · Reconciliação · Logística · Auditoria) —
           na RSBUILD o plano de controle não usa módulos de tenant */}
       {!isRsbuildWorkspace && availableModules.length > 1 ? (
@@ -274,7 +308,7 @@ export function Sidebar({
                 }}
               >
                 <RsbuildIcon name={mod.icon} size={16} tone={isActive ? "accent" : "secondary"} />
-                <span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                <span className="sidebar-label-text" style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {mod.shortLabel || mod.label}
                 </span>
                 {isActive && (
@@ -297,7 +331,7 @@ export function Sidebar({
       ) : !isRsbuildWorkspace && availableModules.length === 1 ? (
         <div className="module-badge-single">
           <RsbuildIcon name={availableModules[0].icon} size={18} tone="secondary" />
-          <span>MÓDULO {availableModules[0].label.toUpperCase()}</span>
+          <span className="sidebar-label-text">MÓDULO {availableModules[0].label.toUpperCase()}</span>
         </div>
       ) : null}
 
@@ -321,9 +355,11 @@ export function Sidebar({
                 className={section === item.id ? "nav-item active" : "nav-item"}
                 aria-current={section === item.id ? "page" : undefined}
                 onClick={() => onSelectSection(item.id)}
+                title={item.label}
+                aria-label={item.label}
               >
                 <span className="nav-icon"><RsbuildIcon name={item.icon} size={19} tone={section === item.id ? "accent" : "secondary"} /></span>
-                <span style={{ flex: 1 }}>{item.label}</span>
+                <span className="sidebar-label-text" style={{ flex: 1 }}>{item.label}</span>
               </button>
             </Fragment>
           );
@@ -353,7 +389,7 @@ export function Sidebar({
             transition: "all 0.18s ease"
           }}
         >
-          <span>Página Institucional RSBUILD</span>
+          <span className="sidebar-label-text">Página Institucional RSBUILD</span>
           <span style={{ fontSize: "12px", opacity: 0.8 }}>↗</span>
         </a>
         {!projectCollaboratorOnly && <button
@@ -363,7 +399,7 @@ export function Sidebar({
           title="Clique para personalizar empresa e logotipo"
         >
           <div className="connection-dot" />
-          <div>
+          <div className="sidebar-label-text">
             <strong>{companyName}</strong>
             <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
               <span>Personalizar workspace</span>
@@ -372,7 +408,7 @@ export function Sidebar({
           </div>
         </button>}
         <a href="/account/security" className="sidebar-inst-link" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", fontSize: "12px", fontWeight: 600, color: "var(--rsbuild-warm-beige, #D9CCB5)", background: "rgba(255, 255, 255, 0.035)", border: "1px solid rgba(217, 204, 181, 0.12)", borderRadius: "6px", padding: "8px 12px", margin: "0 0 8px", textDecoration: "none" }}>
-          <span aria-hidden="true">⌑</span><span>Segurança da conta</span>
+          <span aria-hidden="true">⌑</span><span className="sidebar-label-text">Segurança da conta</span>
         </a>
         <button
           className="signout-btn"
@@ -399,7 +435,7 @@ export function Sidebar({
             <polyline points="16 17 21 12 16 7" />
             <line x1="21" y1="12" x2="9" y2="12" />
           </svg>
-          Sair
+          <span className="sidebar-label-text">Sair</span>
         </button>
       </div>
     </aside>

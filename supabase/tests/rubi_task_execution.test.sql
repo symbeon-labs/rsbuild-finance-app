@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(58);
+select plan(65);
 
 select ok(
   exists (select 1 from public.agents where slug = 'rubi'),
@@ -19,6 +19,7 @@ select is(
   0,
   'migration does not grant rubi to any organization'
 );
+select has_column('public', 'organizations', 'execution_environment', 'organizations carry a provisioned execution environment');
 select has_column('public', 'agent_action_proposals', 'idempotency_key', 'proposals keep an idempotency key');
 select has_column('public', 'agent_action_proposals', 'payload_hash', 'proposals keep a payload hash');
 select has_column('public', 'agent_action_proposals', 'expires_at', 'proposals expire');
@@ -110,10 +111,10 @@ values
   ('f1313131-1313-4313-8313-131313131313', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rubi-viewer@test.invalid', '', now(), now(), now())
 on conflict (id) do nothing;
 
-insert into public.organizations (id, legal_name, display_name, slug)
+insert into public.organizations (id, legal_name, display_name, slug, execution_environment)
 values
-  ('f3333333-3333-4333-8333-333333333333', 'Rubi Exec QA Ltda', 'Rubi Exec QA', 'rubi_exec_qa'),
-  ('f3434343-3434-4343-8343-343434343434', 'Rubi Sem Grant QA Ltda', 'Rubi Sem Grant', 'rubi_sem_grant_qa')
+  ('f3333333-3333-4333-8333-333333333333', 'Rubi Exec QA Ltda', 'Rubi Exec QA', 'rubi_exec_qa', 'qa'),
+  ('f3434343-3434-4343-8343-343434343434', 'Rubi Sem Grant QA Ltda', 'Rubi Sem Grant', 'rubi_sem_grant_qa', 'qa')
 on conflict (id) do nothing;
 
 insert into public.organization_memberships (organization_id, user_id, role)
@@ -155,6 +156,35 @@ select
 from public.agents a
 where a.slug = 'rubi';
 
+select lives_ok(
+  $$insert into public.agent_action_proposals (
+      id, agent_id, organization_id, action_type, title, summary, payload, status,
+    tool_name, capability, approval_roles, idempotency_key, payload_hash,
+    input_fingerprint, preview, expires_at, requested_by
+    )
+    select
+      'f5656565-5656-4565-8565-656565656565',
+      a.id,
+      'f3434343-3434-4343-8343-343434343434',
+      'guardiao_action',
+      'Ação Guardião',
+      'Proposta de outro agente sem grant Rubi',
+      '{}'::jsonb,
+      'pending',
+      'guardiao_action',
+      'guardiao_capability',
+      array['owner']::text[],
+      'guardiao-idempotency-key',
+      repeat('cd', 32),
+      'guardiao-fingerprint',
+      '{}'::jsonb,
+      now() + interval '1 day',
+      'f1111111-1111-4111-8111-111111111111'
+    from public.agents a
+    where a.slug = 'rs-guardiao'$$,
+  'proposal inserts for rs-guardiao do not require a Rubi grant'
+);
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'f1212121-1212-4212-8212-121212121212', true);
 
@@ -181,8 +211,8 @@ select is(
     repeat('ab', 32),
     '{"erpWrite":false}'::jsonb
   ))->>'status',
-  'executed',
-  'owner can confirm a batch settlement proposal'
+  'approved',
+  'owner can approve a batch settlement proposal without claiming execution'
 );
 
 select is(
@@ -195,6 +225,20 @@ select is(
   ))->>'idempotent',
   'true',
   'a second confirmation is idempotent'
+);
+
+select is(
+  (select status::text from public.agent_action_proposals where id = 'f5555555-5555-4555-8555-555555555555'),
+  'approved',
+  'approval-only proposal is persisted with approved status'
+);
+
+select is(
+  (select count(*)::int from public.audit_events
+    where event_type = 'rubi.tool.approved'
+      and metadata->>'proposalId' = 'f5555555-5555-4555-8555-555555555555'),
+  1,
+  'approval is recorded as a distinct audit event'
 );
 
 select throws_ok(
@@ -354,6 +398,48 @@ select ok(
   not has_function_privilege('anon', 'public.rubi_assert_active_grant(uuid,text)', 'EXECUTE'),
   'anon cannot call the grant check directly'
 );
+reset role;
+
+create or replace function public.test_fail_rubi_rejection_audit()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.event_type = 'rubi.tool.rejected' then
+    raise exception 'forced_audit_failure';
+  end if;
+  return new;
+end;
+$$;
+create trigger test_fail_rubi_rejection_audit
+before insert on public.audit_events
+for each row execute function public.test_fail_rubi_rejection_audit();
+
+select throws_ok(
+  $$select public.complete_rubi_action_proposal(
+      (select id from public.agent_action_proposals where idempotency_key = 'chave-idem-rubi' and status = 'pending'),
+      'decline',
+      'fp-1',
+      repeat('ab', 32),
+      '{}'::jsonb
+    )$$,
+  'P0001',
+  null,
+  'audit failure aborts the rejection transaction'
+);
+
+select is(
+  (select status::text from public.agent_action_proposals where idempotency_key = 'chave-idem-rubi' and status = 'pending'),
+  'pending',
+  'proposal remains pending when rejection audit fails'
+);
+
+drop trigger test_fail_rubi_rejection_audit on public.audit_events;
+drop function public.test_fail_rubi_rejection_audit();
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'f1111111-1111-4111-8111-111111111111', true);
+
 select lives_ok(
   $$select public.complete_rubi_action_proposal(
       (select id from public.agent_action_proposals where idempotency_key = 'chave-idem-rubi' and status = 'pending'),
@@ -363,6 +449,14 @@ select lives_ok(
       '{}'::jsonb
     )$$,
   'owner declines the pending proposal'
+);
+
+select is(
+  (select count(*)::int from public.audit_events
+    where event_type = 'rubi.tool.rejected'
+      and metadata->>'decision' = 'decline'),
+  1,
+  'rejection is recorded exactly once by the database transaction'
 );
 select ok(
   public.create_rubi_action_proposal(

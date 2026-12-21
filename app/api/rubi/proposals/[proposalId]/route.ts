@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
-import { canAccessRubiAdvancedChannel } from "@/lib/rubi-context";
 import { confirmRubiProposal, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
-import { resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
+import { parseExecutionEnvironment, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
 import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
 
 export const dynamic = "force-dynamic";
@@ -23,9 +22,6 @@ export async function POST(
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-  if (!canAccessRubiAdvancedChannel(user.email)) {
-    return NextResponse.json({ error: "rubi_channel_restricted" }, { status: 403 });
-  }
   if (!consumeRateLimit(`${user.id}:/api/rubi/proposals`, 30)) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
@@ -51,7 +47,7 @@ export async function POST(
   const port = createRubiPort(db, organizationId);
   const proposal = await port.loadProposal(proposalId).catch(() => null);
   if (!proposal) return NextResponse.json({ error: "proposal_not_found" }, { status: 404 });
-  const organization = await supabase.from("organizations").select("slug").eq("id", organizationId).maybeSingle();
+  const organization = await supabase.from("organizations").select("execution_environment").eq("id", organizationId).maybeSingle();
   const grant = await readRubiGrant(db, organizationId).catch(() => null);
 
   const result = await confirmRubiProposal({
@@ -61,7 +57,7 @@ export async function POST(
     port,
     env: resolveExecutionEnv(process.env),
     grant,
-    organizationSlug: typeof organization.data?.slug === "string" ? organization.data.slug : null,
+    environment: parseExecutionEnvironment(organization.data?.execution_environment),
     audit: (event) => audit(db, event)
   });
   if (!result.ok) {
@@ -81,13 +77,15 @@ export async function POST(
 async function audit(db: RubiUserDb, event: RubiAuditRecord) {
   if (!RUBI_CLIENT_AUDIT_EVENTS.includes(event.eventType as typeof RUBI_CLIENT_AUDIT_EVENTS[number])) return;
   try {
-    await db.rpc("record_rubi_tool_audit", {
+    const result = await db.rpc("record_rubi_tool_audit", {
       p_organization_id: event.organizationId,
       p_event_type: event.eventType,
       p_tool_name: event.tool,
       p_metadata: { params: event.params, result: event.result }
     });
-  } catch {
+    if (result.error) throw new Error(result.error.message);
+  } catch (error) {
     console.error(JSON.stringify({ event: "rubi_audit_failed", tool: event.tool }));
+    throw error;
   }
 }
