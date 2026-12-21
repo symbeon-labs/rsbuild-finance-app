@@ -23,6 +23,7 @@ import {
   fetchOmieEnrichment,
   fetchOpenOmieTitles,
   fetchSettledOmieTitles,
+  fetchOmieMovements,
   preserveLocalTitleState,
   type OmieTitleSide,
   type OmieTitleSyncWindow,
@@ -242,6 +243,21 @@ export async function POST(request: Request) {
         },
         { status: 200, headers: { "Cache-Control": "no-store" } }
       );
+    }
+    if (body?.mode === "movements") {
+      const from = String(body?.from ?? "01/11/2026");
+      const to = String(body?.to ?? "31/12/2026");
+      const movements = await fetchOmieMovements(credentials, from, to);
+      const { data: snapshot, error: snapError } = await admin.from("erp_snapshots")
+        .insert({ organization_id: organizationId, source_label: `Omie movimentos ${from} a ${to}`, record_count: movements.length, created_by: guard.ctx.userId })
+        .select("id").single();
+      if (snapError || !snapshot) throw new Error(`sync_movements_snapshot_${snapError?.code ?? "unknown"}`);
+      for (let i = 0; i < movements.length; i += 500) {
+        const { error } = await admin.from("erp_movements").insert(movements.slice(i, i + 500).map((m) => ({ organization_id: organizationId, snapshot_id: snapshot.id, ...m })));
+        if (error) throw new Error(`sync_movements_insert_${error.code}`);
+      }
+      await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_movements_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { from, to, count: movements.length } });
+      return NextResponse.json({ ok: true, mode: "movements", count: movements.length, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     const requestedFull = body?.mode === "full";
     const window: OmieTitleSyncWindow | null = !requestedFull && lastSync &&
