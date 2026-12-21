@@ -6,7 +6,7 @@ import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
 import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
 import { RubiFaceButton } from "@/app/components/ai/pet-sprite";
 import type { EnabledModulesConfig, ModuleType, NavSection } from "@/app/types/workspace";
-import { assistantAccessibleName, resolveAssistantState } from "@/lib/assistant-motion";
+import { assistantAccessibleName, isRubiDockedInCentral, resolveAssistantState } from "@/lib/assistant-motion";
 import {
   canAccessRubiAdvancedChannel,
   getRubiSectionMeta,
@@ -267,9 +267,21 @@ export function AIPetButton({
       ? `${unreadCount} ${unreadCount === 1 ? "aviso novo" : "avisos novos"}`
       : "Rubi, assistente contextual";
 
+  const dockedInCentral = isRubiDockedInCentral({
+    currentSection,
+    isMenuOpen,
+    isNotificationsOpen,
+    isChannelOpen,
+    isGuidesModalOpen
+  });
+
   const assistant = (
     <>
-      <div className="rs-rubi-anchor">
+      <div
+        className={dockedInCentral ? "rs-rubi-anchor is-docked-central" : "rs-rubi-anchor"}
+        aria-hidden={dockedInCentral || undefined}
+        inert={dockedInCentral || undefined}
+      >
         {showBubble && (
           <div className={isNoticeBubble ? "rs-rubi-bubble is-notice" : "rs-rubi-bubble"} aria-hidden="true">
             {isNoticeBubble && <span className="rs-rubi-bubble-dot" />}

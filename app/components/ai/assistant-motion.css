@@ -7,6 +7,33 @@
   bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px));
   width: 72px;
   height: 72px;
+  opacity: 1;
+  transform: translate(0, 0) scale(1);
+  transition:
+    transform 520ms cubic-bezier(0.22, 0.8, 0.28, 1),
+    opacity 420ms ease,
+    visibility 0s linear 0s;
+}
+
+/* Na Central a Rubi é o núcleo central: o flutuante voa para o meio e some.
+   Fora da Central a transição reversa devolve o botão ao canto. */
+.rs-rubi-anchor.is-docked-central {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-38vw, -38vh) scale(0.55);
+  transition:
+    transform 520ms cubic-bezier(0.22, 0.8, 0.28, 1),
+    opacity 420ms ease,
+    visibility 0s linear 520ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-rubi-anchor,
+  .rs-rubi-anchor.is-docked-central {
+    transition: none;
+    transform: none;
+  }
 }
 
 .rs-rubi-button {

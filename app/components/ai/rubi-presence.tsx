@@ -30,18 +30,19 @@ export function RubiPresence({ state = "observando", size = 120 }: { state?: Rub
   return (
     <div className="rubi-presence" role="img" aria-label={`Rubi — ${STATE_LABEL[state]}`} style={{ width: size, height: size }}>
       <style>{`
-        .rubi-presence{position:relative;display:grid;place-items:center;flex:none}
+        .rubi-presence{position:relative;display:grid;place-items:center;flex:none;animation:rubi-arrive-central 560ms cubic-bezier(.22,.8,.28,1)}
         .rubi-presence svg{width:100%;height:100%;overflow:visible;animation:rubi-float 5s ease-in-out infinite}
         .rubi-presence .rubi-glow{animation:rubi-pulse 3.2s ease-in-out infinite;transform-origin:center}
         .rubi-presence .rubi-eye{animation:rubi-blink 6s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
         .rubi-presence .rubi-ring{animation:rubi-spin 24s linear infinite;transform-origin:center;transform-box:fill-box}
         .rubi-presence .rubi-ring2{animation:rubi-spin-rev 32s linear infinite;transform-origin:center;transform-box:fill-box}
+        @keyframes rubi-arrive-central{from{opacity:0;transform:translate(18vw,18vh) scale(.55)}to{opacity:1;transform:translate(0,0) scale(1)}}
         @keyframes rubi-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
         @keyframes rubi-pulse{0%,100%{opacity:.45}50%{opacity:.9}}
         @keyframes rubi-blink{0%,92%,100%{scale:1 1}95%{scale:1 .15}}
         @keyframes rubi-spin{to{rotate:360deg}}
         @keyframes rubi-spin-rev{to{rotate:-360deg}}
-        @media (prefers-reduced-motion: reduce){.rubi-presence svg,.rubi-presence .rubi-glow,.rubi-presence .rubi-eye,.rubi-presence .rubi-ring,.rubi-presence .rubi-ring2{animation:none}}
+        @media (prefers-reduced-motion: reduce){.rubi-presence{animation:none}.rubi-presence svg,.rubi-presence .rubi-glow,.rubi-presence .rubi-eye,.rubi-presence .rubi-ring,.rubi-presence .rubi-ring2{animation:none}}
       `}</style>
       <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
         {/* plataforma circular de comando */}
