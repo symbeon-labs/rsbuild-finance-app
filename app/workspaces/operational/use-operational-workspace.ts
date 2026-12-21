@@ -840,8 +840,7 @@ export function useOperationalWorkspace({
       return;
     }
     const target = matchStats.ready;
-    const justification = window.prompt(`Confirmar baixa de ${target.length} título(s)? Informe a justificativa da decisão:`)?.trim() ?? "";
-    if (justification.length < 10) { setNotice("Baixa cancelada: justificativa de pelo menos 10 caracteres é obrigatória."); return; }
+    if (!window.confirm(`Confirmar baixa de ${target.length} título(s) com casamento exato?`)) { setNotice("Baixa cancelada."); return; }
     if (!target.length) {
       setNotice("Não há títulos em aberto com correspondência bancária pronta para baixa.");
       return;
@@ -858,7 +857,7 @@ export function useOperationalWorkspace({
         const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...buildBankAllocationRequest(m.title, m.statementRecord), justification })
+          body: JSON.stringify({ ...buildBankAllocationRequest(m.title, m.statementRecord), justification: `Match exato: valor, direção e janela de 14 dias entre título ${m.title.documentNumber} e movimento ${m.statementRecord.id}.` })
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) {
@@ -886,11 +885,11 @@ export function useOperationalWorkspace({
     }
     const targetTitle = titles.find((t) => t.id === titleId);
     if (!targetTitle) return;
-    const justification = window.prompt(`Confirmar baixa do título ${targetTitle.documentNumber}? Informe a justificativa da decisão:`)?.trim() ?? "";
-    if (justification.length < 10) { setNotice("Baixa cancelada: justificativa de pelo menos 10 caracteres é obrigatória."); return; }
+    if (!window.confirm(`Confirmar baixa do título ${targetTitle.documentNumber} com casamento exato?`)) { setNotice("Baixa cancelada."); return; }
 
     const match = matches.find((m) => m.title.id === titleId);
     const stRecord = (statementRecordId ? records.find((r) => r.id === statementRecordId) : undefined) || match?.statementRecord;
+    const justification = `Match exato: valor, direção e janela de 14 dias entre título ${targetTitle.documentNumber} e movimento ${stRecord?.id ?? "sem movimento"}.`;
     if (!canUseTransactionalBankAllocation(targetTitle, stRecord)) {
       setNotice("Este título não possui movimento bancário elegível. A baixa manual ou divergente exige justificativa e deve usar o fluxo próprio de baixa manual.");
       return;
