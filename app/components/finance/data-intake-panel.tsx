@@ -63,6 +63,22 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
   const [newFolder, setNewFolder] = useState("");
   const [extraFolders, setExtraFolders] = useState<string[]>([]);
   const [openBank, setOpenBank] = useState<string>("");
+  const [deletedFolders, setDeletedFolders] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("rsbuild-deleted-folders") ?? "[]"); } catch { return []; } });
+  const [folderNames, setFolderNames] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem("rsbuild-folder-names") ?? "{}"); } catch { return {}; } });
+  const BANK_FOLDERS = ["Itaú", "Safra", "Inter", "Bradesco", "Nubank", "BNB", "Lune", "Omie.CASH", "Outros documentos"];
+  const renameFolder = (key: string, current: string) => {
+    const name = window.prompt("Novo nome da pasta:", current)?.trim();
+    if (!name) return;
+    const next = { ...folderNames, [key]: name };
+    setFolderNames(next); localStorage.setItem("rsbuild-folder-names", JSON.stringify(next));
+  };
+  const deleteMonthFolder = (month: string) => {
+    if (!window.confirm("Apagar esta pasta do mês? Os arquivos arquivados não são excluídos.")) return;
+    const next = Array.from(new Set([...deletedFolders, month]));
+    setDeletedFolders(next); localStorage.setItem("rsbuild-deleted-folders", JSON.stringify(next));
+    setExtraFolders(f => f.filter(m => m !== month));
+    if (folder === month) setFolder("2026-11");
+  };
   const bankOf = (name: string) => {
     const n = name.toUpperCase();
     if (n.includes("ITAU") || n.includes("ITAÚ")) return "Itaú";
@@ -245,13 +261,17 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       {error && <p role="alert" style={{ margin: 0, color: "var(--red,#B91C1C)", fontSize: 12 }}>{error}</p>}
 
       {(() => {
-        const months = Array.from(new Set([...extraFolders, folder, ...documents.map(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7))])).sort().reverse();
+        const months = Array.from(new Set([...extraFolders, ...documents.map(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7))])).filter(m => !deletedFolders.includes(m)).sort().reverse();
         return (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {months.map(m => (
-              <button key={m} type="button" className={m === folder ? "primary-button" : "secondary-button"} onClick={() => setFolder(m)}>
-                📁 {new Date(`${m}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
-              </button>
+              <span key={m} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                <button type="button" className={m === folder ? "primary-button" : "secondary-button"} onClick={() => setFolder(m)}>
+                  📁 {folderNames[m] ?? new Date(`${m}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
+                </button>
+                <button type="button" className="secondary-button" title="Renomear pasta" onClick={() => renameFolder(m, folderNames[m] ?? m)}>✏️</button>
+                <button type="button" className="secondary-button" title="Apagar pasta do mês" onClick={() => deleteMonthFolder(m)}>🗑️</button>
+              </span>
             ))}
             {canWrite && (
               <>
@@ -276,9 +296,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       ) : (
         <>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {Array.from(new Set(documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder).map(d => bankOf(d.original_filename)))).sort().map(bank => (
+          {BANK_FOLDERS.map(bank => (
             <button key={bank} type="button" className={bank === openBank ? "primary-button" : "secondary-button"} onClick={() => setOpenBank(bank === openBank ? "" : bank)}>
-              📁 {bank} · {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder && bankOf(d.original_filename) === bank).length}
+              📁 {folderNames[`${folder}:${bank}`] ?? bank} · {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder && bankOf(d.original_filename) === bank).length}
             </button>
           ))}
         </div>
