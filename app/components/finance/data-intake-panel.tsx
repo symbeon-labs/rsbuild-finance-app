@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DataIntakeDocumentType, FinancialDocumentRole } from "@/lib/data-intake-validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
-import { guardStatementImport } from "@/lib/import-guard";
+import { guardStatementImport, inspectStatement, routeStatementToFolder } from "@/lib/import-guard";
 import { decodeImportText } from "@/lib/finance";
 
 type DocumentItem = {
@@ -53,6 +53,7 @@ function formatBytes(bytes: number): string {
 
 export function DataIntakePanel({ organizationId, canWrite }: { organizationId: string; canWrite: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const routeMonthRef = useRef<string | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [documentType, setDocumentType] = useState<DataIntakeDocumentType>("financial_support");
   const [description, setDescription] = useState("");
@@ -163,7 +164,12 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       const bytes = new Uint8Array(await file.arrayBuffer());
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const sha = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
-      const guard = guardStatementImport({ fileName: file.name, text: decodeImportText(bytes), folderBank: openBank || "Outros documentos", folderMonth: folder, fileSha256: sha, existingSha256: documents.map(d => d.file_sha256) });
+      const text = decodeImportText(bytes);
+      const route = routeStatementToFolder(inspectStatement(file.name, text), mappedBanks);
+      if (!route.ok) { setError(route.error!); if (inputRef.current) inputRef.current.value = ""; return; }
+      if (route.month) { setFolder(route.month); routeMonthRef.current = route.month; }
+      if (route.bank) setOpenBank(route.bank);
+      const guard = guardStatementImport({ fileName: file.name, text, folderBank: route.bank!, folderMonth: route.month ?? folder, fileSha256: sha, existingSha256: documents.map(d => d.file_sha256) });
       if (!guard.ok) { setError(guard.errors.join(" ")); if (inputRef.current) inputRef.current.value = ""; return; }
       const p = guard.preview;
       const ok = window.confirm(`Confirmar importação?\nBanco: ${p.bankName}${p.accountId ? ` · conta ${p.accountId}` : ""}\nPeríodo: ${p.periodStart} a ${p.periodEnd}\nMovimentos: ${p.count}\nEntradas: R$ ${p.totalIn.toFixed(2)} · Saídas: R$ ${p.totalOut.toFixed(2)} · Líquido: R$ ${p.net.toFixed(2)}`);
@@ -182,7 +188,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           fileSize: file.size,
           documentType,
           description,
-          financialCompetence: `${folder}-01`,
+          financialCompetence: `${routeMonthRef.current ?? folder}-01`,
           financialDocumentRole: file.name.toLowerCase().endsWith(".ofx") ? "bank_statement" : "supporting_document"
         })
       });
@@ -216,7 +222,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           fileName: file.name,
           documentType,
           description,
-          financialCompetence: `${folder}-01`,
+          financialCompetence: `${routeMonthRef.current ?? folder}-01`,
           financialDocumentRole: file.name.toLowerCase().endsWith(".ofx") ? "bank_statement" : "supporting_document"
         })
       });

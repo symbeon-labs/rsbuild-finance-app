@@ -52,3 +52,9 @@ export function guardStatementImport(input: {
   if (dup.length) errors.push(`Movimentos duplicados: ${dup.length} lançamento(s) já importados (mesma identidade).`);
   return { ok: errors.length === 0, errors, preview };
 }
+
+export function routeStatementToFolder(preview: ImportPreview, mappedBanks: string[]): { ok: boolean; bank?: string; month?: string; error?: string } {
+  const bank = mappedBanks.find(b => bankMatchesFolder(preview.bankName, b) || (preview.bankCode && bankMatchesFolder(preview.bankCode, b)));
+  if (!bank) return { ok: false, error: `Banco ${preview.bankName} não mapeado neste workspace. Cadastre a conta antes de arquivar — nenhuma pasta foi inventada.` };
+  return { ok: true, bank, month: preview.competence };
+}
