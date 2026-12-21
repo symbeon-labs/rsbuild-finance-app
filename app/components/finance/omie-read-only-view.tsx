@@ -610,8 +610,8 @@ function TitleSide({ report }: { report: TitleReport }) {
         columns={[
           { id: "counterparty", header: "Cliente / Fornecedor", sortValue: (row) => row.counterpartyName ?? "", cell: (row) => row.counterpartyName || "—" },
           { id: "document", header: "Documento", sortValue: (row) => row.documentNumber, cell: (row) => row.documentNumber },
-          { id: "due", header: "Vencimento", sortValue: (row) => row.dueDate, cell: (row) => row.dueDate || "—" },
-          { id: "status", header: "Status", sortValue: (row) => row.status, cell: (row) => <span className={statusClass(row.status)}>{row.status}</span> },
+          { id: "due", header: "Vencimento", sortValue: (row) => row.dueDate, cell: (row) => row.dueDate ? new Date(`${row.dueDate}T12:00:00`).toLocaleDateString("pt-BR") : "—" },
+          { id: "status", header: "Status", sortValue: (row) => row.status, cell: (row) => <span className={statusClass(row.status)}>{{paid:"Pago",open:"Em aberto",baixado:"Baixado",pendente:"Pendente",cancelado:"Cancelado",parcial:"Parcial"}[row.status] ?? row.status}</span> },
           { id: "amount", header: "Valor", sortValue: (row) => row.amount, numeric: true, align: "end", cell: (row) => formatCurrency(row.amount) },
         ]}
       />

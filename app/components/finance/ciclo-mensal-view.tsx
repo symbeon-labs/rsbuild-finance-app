@@ -351,9 +351,9 @@ export function CicloMensalView({
                     {document.financial_document_role ? ROLE_LABELS[document.financial_document_role] : "Documento"} · {formatCompetence(document.financial_competence?.slice(0, 7) ?? "")} · {CYCLE_STATUS_LABELS[document.status] ?? document.status}
                   </span>
                 </div>
-                {canWrite && <button type="button" className="primary-button" disabled={processingId === document.id || document.financial_document_role === "supporting_document"}
+                {canWrite && <button type="button" className="primary-button" disabled={processingId === document.id || document.financial_document_role === "supporting_document"} title={document.financial_document_role === "supporting_document" ? "Documento de apoio: arquivado, sem etapa de processamento" : "Abrir etapa de validação"}
                   onClick={() => void processDocument(document)}>
-                  {processingId === document.id ? "Abrindo..." : "Processar"}
+                  {processingId === document.id ? "Abrindo..." : document.financial_document_role === "supporting_document" ? "Arquivado" : "Processar"}
                 </button>}
               </article>
             ))}
