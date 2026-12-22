@@ -169,18 +169,34 @@ test("Central usa a mesma Rubi do botão, sem personagem redesenhada nem peso ex
   assert.match(motion, /is-paused/);
 });
 
-test("Central: pentágono tecnológico sem peça vermelha, tilt e reduced-motion", () => {
+test("Central: HUD madura sem pentágono/teia, anéis finos, tilt e reduced-motion", () => {
   const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
-  assert.match(presence, /rubi-pentagon/);
-  assert.match(presence, /<polygon/);
-  assert.match(presence, /rubi-circuit/);
-  assert.doesNotMatch(presence, /rubi-crystal|rubi-facet/);
+  // pentágono/teia fora: sem polígono, sem circuitos, sem raios p/ vértices
+  assert.doesNotMatch(presence, /rubi-pentagon|<polygon|rubi-circuit|rubi-crystal|rubi-facet/);
+  // anéis orbitais HUD finos + núcleo negro do botão no centro
+  assert.match(presence, /rubi-hud-ticks/);
+  assert.match(presence, /rubi-hud-arc/);
+  assert.match(presence, /#101012/);
   assert.match(presence, /RubiSprite/);
-  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
-  assert.match(css, /rubi-circuit-pulse/);
-  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.rubi-presence, \.rubi-circuit, \.rubi-node \{ animation: none; \}/);
   const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  // sem arco-íris de gemas; anéis elípticos alinhados à órbita dos nós
+  assert.doesNotMatch(center, /GEM_COLORS|#38bdf8|#a78bfa|#34d399|#fb7185/);
+  assert.match(center, /rubi-hud-rings/);
   assert.match(center, /--rubi-tilt-y/);
+  // órbita lenta, hover desacelera, nó ativo/foco pausa, celular não orbita
+  assert.match(center, /activeRef\.current !== null \? 0 : hoverRef\.current \? 0\.35 : 3/);
+  assert.match(center, /window\.innerWidth <= 760/);
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.doesNotMatch(css, /rubi-pentagon|rubi-circuit|rubi-orbit-module|--gem/);
+  assert.match(css, /\.rubi-hud-ring\.is-orbit \{[^}]*border: 1px solid rgba\(236, 225, 207, 0\.14\)/);
+  // conexão neural limpa: linha fina neutra, ativa em terracota
+  assert.match(css, /\.rubi-neural-line \{[^}]*stroke-width: 1;/);
+  assert.match(css, /\.rubi-neural-line\.is-active \{[^}]*stroke: #c2694a/);
+  // nó profissional: disco grafite, sem gradiente de gema
+  assert.match(css, /\.rubi-node-core \{[^}]*background: rgba\(18, 16, 19, 0\.82\)/);
+  // celular grade estática e reduced-motion parado
+  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?\.rubi-neural, \.rubi-hud-rings \{ display: none; \}/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.rubi-presence, \.rubi-hud-ticks, \.rubi-hud-arc \{ animation: none; \}/);
 });
 
 test("menu da Rubi é grade de núcleos, não lista longa de texto", () => {

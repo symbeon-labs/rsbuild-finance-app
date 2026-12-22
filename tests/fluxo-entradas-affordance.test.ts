@@ -124,19 +124,20 @@ test("chips de natureza filtram e sidebar recolhida mantém rótulo", () => {
   assert.match(entradas, /No dia a dia, use/);
 });
 
-test("Central: palco vinho escuro, texto creme AA e sem anéis atrás da Rubi", () => {
+test("Central: palco grafite sóbrio, texto creme AA e anéis HUD finos", () => {
   const stage = read("app/components/ai/rubi-command-center.tsx");
   assert.doesNotMatch(stage, /className="card rubi-command-center"/);
-  assert.doesNotMatch(stage, /rubi-orbit-ring/);
+  assert.match(stage, /rubi-hud-rings/);
+  assert.doesNotMatch(stage, /GEM_COLORS/);
   assert.match(stage, /rubi-platform/);
   assert.match(stage, /rubi-node-btn/);
   const css = read("app/globals.css");
-  assert.match(css, /\.rubi-command-center\.rubi-command-center \{[^}]*background: #150a10/);
-  assert.match(read("app/components/ai/assistant-motion.css"), /\.rubi-node-btn \{[^}]*color: #f7ead9/);
-  assert.match(css, /\.rubi-command-center \.rubi-orbit-ring \{ display: none; \}/);
+  assert.match(css, /\.rubi-command-center\.rubi-command-center \{[^}]*background: #121013/);
+  assert.match(read("app/components/ai/assistant-motion.css"), /\.rubi-node-btn \{[^}]*color: #ece1cf/);
+  assert.doesNotMatch(css, /rubi-orbit-module|palco escuro vinho/);
 });
 
-test("Central jogo: nos com icone, tooltip, conexao acende e Rubi reage", () => {
+test("Central HUD: nos profissionais com icone, tooltip, conexao acende e Rubi reage", () => {
   const stage = read("app/components/ai/rubi-command-center.tsx");
   assert.match(stage, /RsbuildIcon name=\{mod\.icon/);
   assert.match(stage, /rubi-node-tip" role="tooltip"/);
@@ -144,7 +145,7 @@ test("Central jogo: nos com icone, tooltip, conexao acende e Rubi reage", () => 
   assert.match(stage, /activeModule \? "pensando" : state/);
   assert.match(stage, /activeModule\?\.hint \?\? line/);
   const css = read("app/components/ai/assistant-motion.css");
-  assert.match(css, /\.rubi-node-btn:hover \.rubi-node-link/);
+  assert.match(css, /\.rubi-neural-line\.is-active/);
   assert.match(css, /\.rubi-node-btn:focus-visible \.rubi-node-tip/);
   assert.match(css, /min-height: 44px/);
 });

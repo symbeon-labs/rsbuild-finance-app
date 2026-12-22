@@ -1437,9 +1437,11 @@
   opacity: 1 !important;
 }
 
-/* Central de comandos: Rubi do botão, maior, no pentágono tecnológico. CSS estático
-   no arquivo global — nada de <style> inline recriado a cada render,
-   sem gradiente radial grande nem glow em box-shadow. */
+/* Central de comandos — HUD madura: Rubi do botão, maior, no núcleo negro
+   central, anéis orbitais finos e nós profissionais. Paleta sóbria de
+   instrumento (grafite quente, creme, terracota RSBUILD como único acento);
+   sem pentágono/teia, sem arco-íris de gemas, sem glow infantil.
+   CSS estático no arquivo global; animação só transform/opacity. */
 .rubi-presence {
   position: relative;
   display: grid;
@@ -1447,31 +1449,36 @@
   flex: none;
   animation: rubi-arrive-central 520ms cubic-bezier(0.22, 0.8, 0.28, 1);
 }
-.rubi-pentagon {
+.rubi-hud {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
+/* rotação instrumental muito lenta; pausa fora da tela/aba oculta */
+.rubi-hud-ticks {
+  transform-origin: 60px 60px;
+  animation: rubi-hud-rotate 140s linear infinite;
+}
+.rubi-hud-arc {
+  transform-origin: 60px 60px;
+  animation: rubi-hud-rotate-rev 90s linear infinite;
+}
+@keyframes rubi-hud-rotate { to { transform: rotate(360deg); } }
+@keyframes rubi-hud-rotate-rev { to { transform: rotate(-360deg); } }
 .rubi-presence-core {
   position: relative;
   display: grid;
   place-items: center;
-  transform: translateY(4%);
 }
 .rubi-presence.is-paused .rs-rubi-sway,
 .rubi-presence.is-paused .rs-rubi-breathe,
 .rubi-presence.is-paused .rs-rubi-eye-blink,
 .rubi-presence.is-paused .rs-rubi-pirouette,
-.rubi-presence.is-paused .rubi-circuit,
-.rubi-presence.is-paused .rubi-node {
+.rubi-presence.is-paused .rubi-hud-ticks,
+.rubi-presence.is-paused .rubi-hud-arc {
   animation-play-state: paused;
 }
-/* pulso leve nos circuitos: só opacity, sem repaint pesado */
-.rubi-circuit { stroke-dasharray: 3 4; animation: rubi-circuit-pulse 2.6s linear infinite; }
-.rubi-node { animation: rubi-node-pulse 2.6s ease-in-out infinite; }
-@keyframes rubi-circuit-pulse { to { stroke-dashoffset: -14; } }
-@keyframes rubi-node-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 @keyframes rubi-arrive-central {
   from { opacity: 0; transform: translate(16vw, 16vh) scale(0.6); }
   to { opacity: 1; transform: translate(0, 0) scale(1); }
@@ -1480,79 +1487,13 @@
   position: relative;
   padding: 26px 22px;
   overflow: hidden;
-  /* profundidade ember estática: halo central + monólitos ao fundo,
-     pintados uma vez, sem blur nem animação */
+  /* palco grafite quente, profundidade mínima e estática: um halo
+     terracota quase imperceptível atrás do núcleo, nada de vinho/rosa */
   background:
-    radial-gradient(ellipse 62% 58% at 50% 42%, rgba(225, 29, 72, 0.22), rgba(225, 29, 72, 0) 62%),
-    radial-gradient(ellipse 90% 70% at 50% 115%, rgba(245, 165, 36, 0.10), rgba(245, 165, 36, 0) 55%),
-    repeating-linear-gradient(90deg, rgba(247, 234, 217, 0.025) 0 34px, rgba(0, 0, 0, 0) 34px 86px),
-    linear-gradient(180deg, #1d0b13 0%, #150a10 55%, #10060b 100%);
-  color: #f7ead9;
-  border-color: rgba(251, 113, 133, 0.25);
-}
-.rubi-orbit {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 18px;
-  align-items: center;
-  position: relative;
-}
-.rubi-orbit-ring {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  width: 420px;
-  height: 420px;
-  transform: translate(-50%, -50%);
-  border: 1px dashed rgba(251, 113, 133, 0.4);
-  outline: 1px solid rgba(245, 165, 36, 0.14);
-  outline-offset: 14px;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.rubi-orbit-col { display: grid; gap: 12px; position: relative; }
-.rubi-orbit-col.left { justify-items: end; }
-.rubi-orbit-col.right { justify-items: start; }
-.rubi-orbit-module {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--gem, #fb7185) 45%, transparent);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--gem, #fb7185) 14%, transparent), rgba(247, 234, 217, 0.04) 60%);
-  color: #f7ead9;
-  text-align: left;
-  cursor: pointer;
-  max-width: 230px;
-  width: 100%;
-}
-.rubi-orbit-module:hover { border-color: rgba(181, 88, 60, 0.55); }
-.rubi-orbit-module:focus-visible {
-  outline: 2px solid var(--rsbuild-terracotta, #b5583c);
-  outline-offset: 2px;
-}
-.rubi-orbit-dot {
-  flex: none;
-  width: 18px;
-  height: 22px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--gem, #fb7185) 55%, #ffffff), var(--gem, #fb7185) 55%, color-mix(in srgb, var(--gem, #fb7185) 55%, #000000));
-  clip-path: polygon(50% 0, 100% 32%, 78% 100%, 22% 100%, 0 32%);
-}
-.rubi-orbit-col.left .rubi-orbit-module::after,
-.rubi-orbit-col.right .rubi-orbit-module::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  width: 34px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--gem, #fb7185));
-}
-.rubi-orbit-col.left .rubi-orbit-module::after { left: 100%; }
-.rubi-orbit-col.right .rubi-orbit-module::before {
-  right: 100%;
-  background: linear-gradient(90deg, var(--gem, #fb7185), transparent);
+    radial-gradient(ellipse 46% 44% at 50% 42%, rgba(181, 88, 60, 0.07), rgba(181, 88, 60, 0) 65%),
+    linear-gradient(180deg, #161315 0%, #121013 58%, #0f0d0f 100%);
+  color: #ece1cf;
+  border-color: rgba(236, 225, 207, 0.12);
 }
 .rubi-center {
   display: grid;
@@ -1562,23 +1503,8 @@
   max-width: 340px;
   position: relative;
 }
-@media (max-width: 760px) {
-  .rubi-orbit { grid-template-columns: 1fr; }
-  .rubi-orbit-ring { display: none; }
-  .rubi-orbit-col { grid-template-columns: 1fr 1fr; }
-  .rubi-orbit-col.left, .rubi-orbit-col.right { justify-items: stretch; }
-  .rubi-orbit-module { max-width: none; min-height: 56px; }
-  .rubi-orbit-col.left .rubi-orbit-module::after,
-  .rubi-orbit-col.right .rubi-orbit-module::before { display: none; }
-  .rubi-center { order: -1; margin: 0 auto; }
-  .rubi-presence { width: 168px !important; height: 168px !important; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rubi-presence, .rubi-circuit, .rubi-node { animation: none; }
-  .rubi-orbit-ring { border-style: solid; }
-}
 
-/* Tilt da Central: Rubi rotaciona com o mouse, gemas reagem sutil */
+/* Tilt da Central: Rubi rotaciona com o mouse, nós reagem sutil */
 .rubi-command-center { --rubi-tilt-x: 0deg; --rubi-tilt-y: 0deg; --rubi-shift-x: 0px; --rubi-shift-y: 0px; perspective: 900px; }
 .rubi-command-center .rubi-stage {
   transform: rotateX(var(--rubi-tilt-x)) rotateY(var(--rubi-tilt-y)) translate(var(--rubi-shift-x), var(--rubi-shift-y));
@@ -1586,81 +1512,73 @@
   transform-style: preserve-3d;
   will-change: transform;
 }
-.rubi-command-center .rubi-orbit-module {
-  transform: translate(calc(var(--rubi-shift-x) * -0.35), calc(var(--rubi-shift-y) * -0.35));
-  transition: transform .35s ease-out, border-color .2s ease;
-}
 @media (prefers-reduced-motion: reduce) {
-  .rubi-command-center .rubi-stage, .rubi-command-center .rubi-orbit-module { transform: none; transition: none; }
+  .rubi-command-center .rubi-stage { transform: none; transition: none; }
+  .rubi-presence, .rubi-hud-ticks, .rubi-hud-arc { animation: none; }
 }
 
-/* Nós de jogo da Central: ícone manda, rótulo curto, descrição no tooltip.
-   Conexão até a Rubi acende no hover/foco; animação só transform/opacity. */
-.rubi-orbit-col { gap: 18px; }
+/* Nós profissionais: disco grafite, ícone creme, rótulo curto.
+   Terracota só aparece no hover/foco/ativo — acento, não decoração. */
 .rubi-node-btn {
-  position: relative; display: grid; justify-items: center; gap: 7px;
+  position: relative; display: grid; justify-items: center; gap: 8px;
   min-width: 92px; min-height: 44px; padding: 4px 6px;
-  background: none; border: 0; color: #f7ead9; cursor: pointer;
-  transform: translate(calc(var(--rubi-shift-x) * -0.35), calc(var(--rubi-shift-y) * -0.35));
-  transition: transform .35s ease-out;
+  background: none; border: 0; color: #ece1cf; cursor: pointer;
 }
-.rubi-orbit-col.left .rubi-node-btn:nth-child(2) { margin-right: 34px; }
-.rubi-orbit-col.right .rubi-node-btn:nth-child(2) { margin-left: 34px; }
 .rubi-node-core {
   position: relative; display: grid; place-items: center;
-  width: 72px; height: 72px; border-radius: 50%;
-  color: var(--gem, #fb7185);
-  border: 1.5px solid color-mix(in srgb, var(--gem, #fb7185) 55%, transparent);
-  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--gem, #fb7185) 22%, transparent), rgba(21,10,16,.72) 72%);
-  transition: transform .22s ease, border-color .22s ease, background .22s ease;
+  width: 64px; height: 64px; border-radius: 50%;
+  color: rgba(236, 225, 207, 0.88);
+  border: 1px solid rgba(236, 225, 207, 0.22);
+  background: rgba(18, 16, 19, 0.82);
+  transition: transform .22s ease, border-color .22s ease, color .22s ease, background .22s ease;
 }
 .rubi-node-btn:hover .rubi-node-core, .rubi-node-btn:focus-visible .rubi-node-core, .rubi-node-btn.is-active .rubi-node-core {
-  transform: scale(1.09);
-  border-color: var(--gem, #fb7185);
-  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--gem, #fb7185) 38%, transparent), rgba(21,10,16,.72) 74%);
+  transform: scale(1.05);
+  color: #d98a68;
+  border-color: rgba(194, 105, 74, 0.75);
+  background: rgba(24, 19, 19, 0.92);
 }
-.rubi-node-btn:focus-visible { outline: 2px solid var(--gem, #fb7185); outline-offset: 4px; border-radius: 18px; }
-.rubi-node-label { font-size: 13.5px; font-weight: 700; line-height: 1.25; text-align: center; }
+.rubi-node-btn:focus-visible { outline: 2px solid rgba(194, 105, 74, 0.9); outline-offset: 4px; border-radius: 18px; }
+.rubi-node-label { font-size: 13px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.25; text-align: center; color: rgba(236, 225, 207, 0.92); }
 .rubi-node-badge {
   position: absolute; top: -4px; right: -4px; min-width: 24px; height: 24px; padding: 0 7px;
-  border-radius: 999px; background: #e11d48; color: #fff; font-size: 12.5px; font-weight: 800;
+  border-radius: 999px; background: #b5583c; color: #fff; font-size: 12.5px; font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.rubi-node-link {
-  position: absolute; top: 40px; width: 52px; height: 2px; opacity: .28;
-  background: linear-gradient(90deg, transparent, var(--gem, #fb7185));
-  transition: opacity .22s ease;
-}
-.rubi-orbit-col.left .rubi-node-link { left: calc(50% + 40px); }
-.rubi-orbit-col.right .rubi-node-link { right: calc(50% + 40px); background: linear-gradient(90deg, var(--gem, #fb7185), transparent); }
-.rubi-node-btn:hover .rubi-node-link, .rubi-node-btn:focus-visible .rubi-node-link, .rubi-node-btn.is-active .rubi-node-link { opacity: 1; }
 .rubi-node-tip {
   position: absolute; bottom: calc(100% + 2px); left: 50%; z-index: 3;
-  width: max-content; max-width: 190px; padding: 7px 10px; border-radius: 10px;
-  background: rgba(16,6,11,.94); border: 1px solid color-mix(in srgb, var(--gem, #fb7185) 45%, transparent);
-  color: #f7ead9; font-size: 12.5px; line-height: 1.4; text-align: center;
+  width: max-content; max-width: 190px; padding: 7px 10px; border-radius: 8px;
+  background: rgba(15, 13, 15, 0.96); border: 1px solid rgba(236, 225, 207, 0.18);
+  color: #ece1cf; font-size: 12.5px; line-height: 1.4; text-align: center;
   opacity: 0; pointer-events: none; transform: translate(-50%, 4px);
   transition: opacity .18s ease, transform .18s ease;
 }
 .rubi-node-btn:hover .rubi-node-tip, .rubi-node-btn:focus-visible .rubi-node-tip { opacity: 1; transform: translate(-50%, 0); }
-@media (max-width: 760px) {
-  .rubi-orbit-col { grid-template-columns: repeat(3, 1fr); gap: 14px 6px; }
-  .rubi-orbit-col.left .rubi-node-btn:nth-child(2), .rubi-orbit-col.right .rubi-node-btn:nth-child(2) { margin: 0; }
-  .rubi-node-core { width: 62px; height: 62px; }
-  .rubi-node-link, .rubi-node-tip { display: none; }
-  .rubi-node-btn { min-width: 0; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .rubi-node-btn, .rubi-node-core, .rubi-node-link, .rubi-node-tip { transition: none; }
-  .rubi-node-btn { transform: none; }
+  .rubi-node-core, .rubi-node-tip { transition: none; }
 }
 
-/* Órbita neural: nós giram devagar ao redor da Rubi, pulsos viajam nas
-   conexões centro-nó. Desktop orbita; celular grade estática. */
+/* Órbita HUD: anéis elípticos finos alinhados à trajetória dos nós,
+   conexões neurais limpas (linha fina neutra; ativa em terracota) e
+   pulso discreto. Desktop orbita devagar; celular grade estática. */
 .rubi-orbit-stage { position: relative; height: 520px; }
+.rubi-hud-rings { position: absolute; inset: 0; pointer-events: none; }
+.rubi-hud-ring {
+  position: absolute; left: 50%; top: 46%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+.rubi-hud-ring.is-orbit {
+  width: min(584px, calc(100% - 128px)); height: 392px;
+  border: 1px solid rgba(236, 225, 207, 0.14);
+}
+.rubi-hud-ring.is-inner {
+  width: min(420px, calc(100% - 220px)); height: 282px;
+  border: 1px solid rgba(236, 225, 207, 0.07);
+}
 .rubi-neural { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.rubi-neural-line { stroke-width: 1.5; opacity: .30; stroke-dasharray: 3 6; transition: opacity .22s ease; }
-.rubi-neural-line.is-active { opacity: 1; stroke-width: 2.5; stroke-dasharray: none; }
+.rubi-neural-line { stroke: rgba(236, 225, 207, 0.55); stroke-width: 1; opacity: .28; transition: opacity .22s ease, stroke .22s ease; }
+.rubi-neural-line.is-active { stroke: #c2694a; opacity: .85; }
 .rubi-orbit-stage .rubi-center {
   position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
   max-width: none;
@@ -1675,9 +1593,13 @@
 }
 @media (max-width: 760px) {
   .rubi-orbit-stage { height: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 6px; justify-items: center; }
-  .rubi-neural { display: none; }
+  .rubi-neural, .rubi-hud-rings { display: none; }
   .rubi-orbit-stage .rubi-center { position: static; transform: none; grid-column: 1 / -1; }
   .rubi-orbit-node { position: static; transform: none !important; }
+  .rubi-node-core { width: 58px; height: 58px; }
+  .rubi-node-tip { display: none; }
+  .rubi-node-btn { min-width: 0; }
+  .rubi-presence { width: 168px !important; height: 168px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rubi-neural-line { transition: none; }
