@@ -10,11 +10,22 @@ test("banner da empresa preservado recolhida e expandida, sem corte", () => {
   assert.match(sidebar, /companyLogoUrl/);
   assert.doesNotMatch(sidebar, /scale\(1\.16\)/);
   assert.match(css, /\.sidebar \.brand-logo-card \{ background: #ffffff; \}/);
-  assert.match(css, /sidebar-collapsed:not\(:hover\):not\(:focus-within\) \.brand-logo-img/);
+  assert.match(css, /sidebar-collapsed:not\(:hover\):not\(:has\(:focus-visible\)\) \.brand-logo-img/);
 });
 
 test("sidebar só mostra módulos ativos/licenciados do workspace", () => {
   assert.match(sidebar, /MODULE_CONFIGS\.filter\(\(m\) => enabledModules\[m\.id\]\)/);
   assert.match(sidebar, /if \(!enabledModules\[item\.module\]\) return false;/);
   assert.match(sidebar, /modulesReady && enabledModules\[activeModule\]/);
+});
+
+test("recolhimento fiel ao protótipo: rail padrão, sem pin persistido", () => {
+  assert.match(sidebar, /useState\(true\)/);
+  assert.doesNotMatch(sidebar, /localStorage\.getItem\("rsbuild-sidebar-collapsed"\)/);
+  assert.doesNotMatch(sidebar, /localStorage\.setItem\("rsbuild-sidebar-collapsed"/);
+  assert.match(css, /\.sidebar-collapsed \{ width: 76px/);
+  assert.match(css, /\.sidebar-collapsed:hover/);
+  // clique de mouse não prende expandida; teclado (focus-visible) expande
+  assert.doesNotMatch(css, /\.sidebar-collapsed:focus-within/);
+  assert.match(css, /\.sidebar-collapsed:has\(:focus-visible\)/);
 });

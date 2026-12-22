@@ -9493,18 +9493,11 @@ html:has(.inst-page) {
   .sidebar-collapsed { width: 76px; padding-inline: 8px; }
   /* Recolhida, o rótulo continua visível sob o ícone (toque não tem hover):
      quem entra pela primeira vez lê "Conciliar", não adivinha o ícone. */
-  .sidebar-collapsed:not(:hover):not(:focus-within) .nav-item {
-    flex-direction: column;
-    gap: 3px;
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .nav-item {
+    justify-content: center;
     padding: 8px 2px;
     min-height: 52px;
     text-align: center;
-  }
-  .sidebar-collapsed:not(:hover):not(:focus-within) .nav-item .sidebar-label-text {
-    display: block;
-    font-size: 10px;
-    line-height: 1.15;
-    font-weight: 600;
   }
   .sidebar-collapsed .sidebar-label-text,
   .sidebar-collapsed .brand-tagline,
@@ -9516,28 +9509,28 @@ html:has(.inst-page) {
   .sidebar-collapsed .brand-header { padding-inline: 0; }
   .sidebar-collapsed .sidebar-user-row { grid-template-columns: 9px; justify-content: center; }
   .sidebar-collapsed:hover,
-  .sidebar-collapsed:focus-within {
+  .sidebar-collapsed:has(:focus-visible) {
     width: 256px;
     margin-right: -180px;
     z-index: 40;
     box-shadow: 12px 0 32px rgba(0, 0, 0, 0.35);
   }
   .sidebar-collapsed:hover .sidebar-label-text,
-  .sidebar-collapsed:focus-within .sidebar-label-text { display: revert; }
+  .sidebar-collapsed:has(:focus-visible) .sidebar-label-text { display: revert; }
   .sidebar-collapsed:hover .brand-tagline,
-  .sidebar-collapsed:focus-within .brand-tagline { display: flex; }
+  .sidebar-collapsed:has(:focus-visible) .brand-tagline { display: flex; }
   .sidebar-collapsed:hover .workspace-label,
-  .sidebar-collapsed:focus-within .workspace-label,
+  .sidebar-collapsed:has(:focus-visible) .workspace-label,
   .sidebar-collapsed:hover .nav-group-label,
-  .sidebar-collapsed:focus-within .nav-group-label { display: block; }
+  .sidebar-collapsed:has(:focus-visible) .nav-group-label { display: block; }
   .sidebar-collapsed:hover .nav-item,
-  .sidebar-collapsed:focus-within .nav-item,
+  .sidebar-collapsed:has(:focus-visible) .nav-item,
   .sidebar-collapsed:hover .module-tab,
-  .sidebar-collapsed:focus-within .module-tab,
+  .sidebar-collapsed:has(:focus-visible) .module-tab,
   .sidebar-collapsed:hover .signout-btn,
-  .sidebar-collapsed:focus-within .signout-btn { justify-content: flex-start; padding-inline: 13px; }
+  .sidebar-collapsed:has(:focus-visible) .signout-btn { justify-content: flex-start; padding-inline: 13px; }
   .sidebar-collapsed:hover .sidebar-user-row,
-  .sidebar-collapsed:focus-within .sidebar-user-row { grid-template-columns: 9px 1fr; justify-content: initial; }
+  .sidebar-collapsed:has(:focus-visible) .sidebar-user-row { grid-template-columns: 9px 1fr; justify-content: initial; }
 }
 
 /* Lote interface profissional — cards e cabeçalho */
@@ -9635,13 +9628,13 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
   .sidebar-collapsed .sidebar-user-row > div:last-child,
   .sidebar-collapsed .sidebar-bottom { display: none; }
   .sidebar-collapsed:hover .sidebar-inst-link,
-  .sidebar-collapsed:focus-within .sidebar-inst-link { display: flex; }
+  .sidebar-collapsed:has(:focus-visible) .sidebar-inst-link { display: flex; }
   .sidebar-collapsed:hover .sidebar-bottom,
-  .sidebar-collapsed:focus-within .sidebar-bottom { display: block; }
+  .sidebar-collapsed:has(:focus-visible) .sidebar-bottom { display: block; }
   .sidebar-collapsed:hover .sidebar-user-row > div:last-child,
-  .sidebar-collapsed:focus-within .sidebar-user-row > div:last-child { display: block; }
+  .sidebar-collapsed:has(:focus-visible) .sidebar-user-row > div:last-child { display: block; }
   .sidebar { overflow-x: hidden; }
-  .sidebar-collapsed:hover, .sidebar-collapsed:focus-within { overflow-x: visible; }
+  .sidebar-collapsed:hover, .sidebar-collapsed:has(:focus-visible) { overflow-x: visible; }
 }
 @media (max-width: 760px) {
   .sidebar .nav-item, .sidebar .module-tab { min-height: 44px; }
@@ -9733,7 +9726,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
 .sidebar .nav-icon .rsbuild-icon { width: 22px; height: 22px; }
 .sidebar-toggle { border-radius: 12px; }
 @media (min-width: 761px) {
-  .sidebar-collapsed:hover, .sidebar-collapsed:focus-within {
+  .sidebar-collapsed:hover, .sidebar-collapsed:has(:focus-visible) {
     width: 248px;
     margin-right: -172px;
     box-shadow: 24px 0 48px rgba(0, 0, 0, 0.45);
@@ -9750,7 +9743,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
 .sidebar .brand-logo-card { background: #ffffff; }
 .sidebar .brand-logo-img { object-fit: contain; transform: none; }
 @media (min-width: 761px) {
-  .sidebar-collapsed:not(:hover):not(:focus-within) .brand-header { padding: 2px 0 12px; margin-bottom: 12px; }
-  .sidebar-collapsed:not(:hover):not(:focus-within) .brand-logo-card { width: 100%; border-radius: 10px; padding: 4px; }
-  .sidebar-collapsed:not(:hover):not(:focus-within) .brand-logo-img { width: 100%; height: auto; max-height: 40px; }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .brand-header { padding: 2px 0 12px; margin-bottom: 12px; }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .brand-logo-card { width: 100%; border-radius: 10px; padding: 4px; }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .brand-logo-img { width: 100%; height: auto; max-height: 40px; }
 }
