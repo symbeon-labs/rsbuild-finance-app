@@ -34,6 +34,7 @@ import { ProductTourModal } from "@/app/components/shell/product-tour-modal";
 import { FinanceEvaluationGuide } from "@/app/components/finance/finance-evaluation-guide";
 import { useOperationalWorkspace } from "./operational/use-operational-workspace";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
+import { SettlementConfirmDialog } from "@/app/components/finance/settlement-confirm-dialog";
 import { formatOperationalNotice, type OperationalWorkspaceProps } from "./operational/shared";
 import type { RubiWorkspaceContext } from "@/lib/rubi-context";
 
@@ -80,7 +81,8 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
     handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,
     handleImportTitlesFileData, handleLoadSampleProofs, handleLogoUploadFile,
-    handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles
+    handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles,
+    pendingSettlement, setPendingSettlement, confirmPendingSettlement
   } = useOperationalWorkspace(props);
   return (
     <main className="app-shell">
@@ -490,6 +492,13 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
 
       {/* Suggestion Rewards Badge */}
       <SuggestionRewardsBadge organizationId={organizationId} />
+
+      <SettlementConfirmDialog
+        pending={pendingSettlement}
+        onChange={setPendingSettlement}
+        onConfirm={confirmPendingSettlement}
+        onClose={() => setPendingSettlement(null)}
+      />
 
       <ConfirmDialog
         open={confirmReset}

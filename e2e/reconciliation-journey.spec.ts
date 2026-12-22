@@ -37,4 +37,32 @@ test.describe("conciliação — jornada Entradas até o modal (QA)", () => {
       await page.getByRole("button", { name: /cancelar/i }).click();
     }
   });
+
+  test("modal da baixa: valor editável e justificativa de exceção, sem confirmar", async ({ page }) => {
+    await page.goto("/login");
+    await page.locator('input[name="email"]').fill(email!);
+    await page.locator('input[name="password"]').fill(password!);
+    await page.getByRole("button", { name: /entrar no rsbuild/i }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
+
+    await page.goto(`/?organizationId=${organizationId}&tab=integracao-omie`);
+    await page.getByRole("button", { name: /conciliar agora/i }).click();
+    await expect(page.getByLabel(/filtros da mesa/i)).toBeVisible({ timeout: 30_000 });
+
+    // Em dado real o teste para no modal e cancela: quem baixa é o operador.
+    const baixar = page.getByRole("button", { name: /baixar agora|baixar parcial/i }).first();
+    if (await baixar.isVisible().catch(() => false)) {
+      await baixar.click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText(/confirmar baixa/i);
+      const valor = dialog.getByLabel(/valor da baixa/i);
+      await expect(valor).toBeVisible();
+      // Editar para parcial revela a justificativa obrigatória da exceção.
+      await valor.fill("1,00");
+      await expect(dialog.getByLabel(/justificativa da baixa parcial/i)).toBeVisible();
+      await expect(dialog.getByRole("button", { name: /confirmar baixa parcial/i })).toBeDisabled();
+      await page.getByRole("button", { name: /cancelar/i }).click();
+      await expect(dialog).toBeHidden();
+    }
+  });
 });

@@ -27,7 +27,9 @@ test("financial import, reconciliation and settlement handlers hold the PWA relo
     ["async function persistImportedTitles", "Persistência de títulos Omie"],
     ["async function handleImportTitlesFileData", "Leitura de planilha de títulos"],
     ["async function handleConfirmSettlementInSession", "Baixa em lote de títulos"],
-    ["async function handleConfirmSingleTitleSettlement", "Baixa individual de título"]
+    // handleConfirmSingleTitleSettlement só abre o modal; quem persiste
+    // (e segura o guard) é confirmPendingSettlement.
+    ["async function confirmPendingSettlement", "Baixa individual de título"]
   ];
 
   for (const [signature, label] of handlers) {
