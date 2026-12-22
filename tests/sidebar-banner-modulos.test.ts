@@ -23,9 +23,11 @@ test("recolhimento fiel ao protótipo: rail padrão, sem pin persistido", () => 
   assert.match(sidebar, /useState\(true\)/);
   assert.doesNotMatch(sidebar, /localStorage\.getItem\("rsbuild-sidebar-collapsed"\)/);
   assert.doesNotMatch(sidebar, /localStorage\.setItem\("rsbuild-sidebar-collapsed"/);
-  assert.match(css, /\.sidebar-collapsed \{ width: 76px/);
+  assert.match(css, /\.sidebar-collapsed \{ width: 84px/);
   assert.match(css, /\.sidebar-collapsed:hover/);
   // clique de mouse não prende expandida; teclado (focus-visible) expande
   assert.doesNotMatch(css, /\.sidebar-collapsed:focus-within/);
   assert.match(css, /\.sidebar-collapsed:has\(:focus-visible\)/);
 });
+
+// Rail recolhido: icone 30px e alvo >=44px (print JX 22/12)
