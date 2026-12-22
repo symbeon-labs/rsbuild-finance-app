@@ -1278,7 +1278,7 @@
   opacity: 1 !important;
 }
 
-/* Central de comandos: Rubi do botão, maior, no cristal. CSS estático
+/* Central de comandos: Rubi do botão, maior, no pentágono tecnológico. CSS estático
    no arquivo global — nada de <style> inline recriado a cada render,
    sem gradiente radial grande nem glow em box-shadow. */
 .rubi-presence {
@@ -1288,7 +1288,7 @@
   flex: none;
   animation: rubi-arrive-central 520ms cubic-bezier(0.22, 0.8, 0.28, 1);
 }
-.rubi-crystal {
+.rubi-pentagon {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1303,9 +1303,16 @@
 .rubi-presence.is-paused .rs-rubi-sway,
 .rubi-presence.is-paused .rs-rubi-breathe,
 .rubi-presence.is-paused .rs-rubi-eye-blink,
-.rubi-presence.is-paused .rs-rubi-pirouette {
+.rubi-presence.is-paused .rs-rubi-pirouette,
+.rubi-presence.is-paused .rubi-circuit,
+.rubi-presence.is-paused .rubi-node {
   animation-play-state: paused;
 }
+/* pulso leve nos circuitos: só opacity, sem repaint pesado */
+.rubi-circuit { stroke-dasharray: 3 4; animation: rubi-circuit-pulse 2.6s linear infinite; }
+.rubi-node { animation: rubi-node-pulse 2.6s ease-in-out infinite; }
+@keyframes rubi-circuit-pulse { to { stroke-dashoffset: -14; } }
+@keyframes rubi-node-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 @keyframes rubi-arrive-central {
   from { opacity: 0; transform: translate(16vw, 16vh) scale(0.6); }
   to { opacity: 1; transform: translate(0, 0) scale(1); }
@@ -1408,7 +1415,7 @@
   .rubi-presence { width: 168px !important; height: 168px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rubi-presence { animation: none; }
+  .rubi-presence, .rubi-circuit, .rubi-node { animation: none; }
   .rubi-orbit-ring { border-style: solid; }
 }
 
