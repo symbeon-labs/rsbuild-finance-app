@@ -112,9 +112,9 @@ export function Sidebar({
   onSignOut
 }: SidebarProps) {
   const [isPending, startTransition] = useTransition();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   useEffect(() => {
-    try { setCollapsed(window.localStorage.getItem("rsbuild-sidebar-collapsed") === "1"); } catch { /* preferência local */ }
+    try { setCollapsed(window.localStorage.getItem("rsbuild-sidebar-collapsed") !== "0"); } catch { /* preferência local */ }
   }, []);
   function toggleCollapsed() {
     setCollapsed((current) => {
@@ -185,9 +185,9 @@ export function Sidebar({
         type="button"
         className="sidebar-toggle"
         onClick={toggleCollapsed}
-        aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+        aria-label={collapsed ? "Fixar menu aberto" : "Recolher menu para ícones"}
         aria-expanded={!collapsed}
-        title={collapsed ? "Expandir menu" : "Recolher menu — só ícones"}
+        title={collapsed ? "Fixar menu aberto" : "Recolher menu — só ícones, expande no hover"}
       >
         {collapsed ? "›" : "‹"}
       </button>

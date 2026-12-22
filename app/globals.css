@@ -9702,3 +9702,44 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
   .desk-filters-more{display:none}
   .desk-filters-more.is-open{display:grid}
 }
+
+/* Barra lateral do protótipo Central de Comandos, adaptada: rail escuro
+   recolhido em ícones, expande sobre o conteúdo no hover/foco, item ativo
+   em gradiente ember com filete. Nomes, rotas e ordem da plataforma
+   intocados; rótulo curto sob o ícone permanece (legibilidade > conceito). */
+.sidebar {
+  background-color: #171013;
+  background-image: linear-gradient(180deg, #1d1218, #140b10);
+  border-right: 1px solid rgba(251, 191, 163, 0.12);
+  transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.sidebar .nav-item, .sidebar .module-tab, .sidebar .signout-btn {
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #b9a08d;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.sidebar .nav-item:hover, .sidebar .module-tab:hover {
+  background: rgba(251, 191, 163, 0.08);
+  color: #f7ead9;
+}
+.sidebar .nav-item.active, .sidebar .module-tab.active {
+  background: linear-gradient(90deg, rgba(234, 88, 12, 0.32), rgba(225, 29, 72, 0.18));
+  color: #ffd9c2;
+  box-shadow: inset 2px 0 0 #ea580c;
+}
+.sidebar .nav-icon { width: 22px; height: 22px; flex-basis: 22px; }
+.sidebar .nav-icon .rsbuild-icon { width: 22px; height: 22px; }
+.sidebar-toggle { border-radius: 12px; }
+@media (min-width: 761px) {
+  .sidebar-collapsed:hover, .sidebar-collapsed:focus-within {
+    width: 248px;
+    margin-right: -172px;
+    box-shadow: 24px 0 48px rgba(0, 0, 0, 0.45);
+  }
+  .sidebar-collapsed .brand-logo-card { border-radius: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .sidebar .nav-item, .sidebar .module-tab { transition: none; }
+}
