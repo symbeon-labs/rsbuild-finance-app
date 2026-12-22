@@ -1464,6 +1464,19 @@
   transform-origin: 60px 60px;
   animation: rubi-hud-rotate-rev 90s linear infinite;
 }
+/* Raciocinando: anel de instrumento acelera e acende, núcleo respira —
+   ligado ao estado real (pensando/propondo), sem fingir execução. */
+.rubi-presence.is-pensando .rubi-hud-arc, .rubi-presence.is-propondo .rubi-hud-arc {
+  stroke: rgba(217, 138, 104, .95); stroke-width: 2; animation-duration: 16s;
+}
+.rubi-presence.is-pensando .rubi-hud-ticks, .rubi-presence.is-propondo .rubi-hud-ticks { animation-duration: 42s; }
+.rubi-presence.is-pensando .rubi-presence-core, .rubi-presence.is-propondo .rubi-presence-core {
+  animation: rubi-reasoning-breathe 2.4s ease-in-out infinite alternate;
+}
+@keyframes rubi-reasoning-breathe { from { transform: scale(1); } to { transform: scale(1.025); } }
+@media (prefers-reduced-motion: reduce) {
+  .rubi-presence.is-pensando .rubi-presence-core, .rubi-presence.is-propondo .rubi-presence-core { animation: none; }
+}
 @keyframes rubi-hud-rotate { to { transform: rotate(360deg); } }
 @keyframes rubi-hud-rotate-rev { to { transform: rotate(-360deg); } }
 .rubi-presence-core {
@@ -1476,6 +1489,7 @@
 .rubi-presence.is-paused .rs-rubi-eye-blink,
 .rubi-presence.is-paused .rs-rubi-pirouette,
 .rubi-presence.is-paused .rubi-hud-ticks,
+.rubi-presence.is-paused .rubi-presence-core,
 .rubi-presence.is-paused .rubi-hud-arc {
   animation-play-state: paused;
 }
@@ -1563,6 +1577,16 @@
   transition: opacity .18s ease, transform .18s ease;
 }
 .rubi-node-btn:hover .rubi-node-tip, .rubi-node-btn:focus-visible .rubi-node-tip { opacity: 1; transform: translate(-50%, 0); }
+/* Tooltip nunca corta no painel: arco de cima abre para baixo, laterais para dentro */
+.rubi-node-btn.is-tip-below .rubi-node-tip { bottom: auto; top: calc(100% + 2px); transform: translate(-50%, -4px); }
+.rubi-node-btn.is-tip-below:hover .rubi-node-tip, .rubi-node-btn.is-tip-below:focus-visible .rubi-node-tip { transform: translate(-50%, 0); }
+.rubi-node-btn.is-tip-align-end .rubi-node-tip { left: auto; right: 0; transform: translate(0, 4px); }
+.rubi-node-btn.is-tip-align-end:hover .rubi-node-tip, .rubi-node-btn.is-tip-align-end:focus-visible .rubi-node-tip { transform: translate(0, 0); }
+.rubi-node-btn.is-tip-align-start .rubi-node-tip { left: 0; transform: translate(0, 4px); }
+.rubi-node-btn.is-tip-align-start:hover .rubi-node-tip, .rubi-node-btn.is-tip-align-start:focus-visible .rubi-node-tip { transform: translate(0, 0); }
+.rubi-node-btn.is-tip-below.is-tip-align-end .rubi-node-tip, .rubi-node-btn.is-tip-below.is-tip-align-start .rubi-node-tip { transform: translate(0, -4px); }
+.rubi-node-btn.is-tip-below.is-tip-align-end:hover .rubi-node-tip, .rubi-node-btn.is-tip-below.is-tip-align-start:hover .rubi-node-tip,
+.rubi-node-btn.is-tip-below.is-tip-align-end:focus-visible .rubi-node-tip, .rubi-node-btn.is-tip-below.is-tip-align-start:focus-visible .rubi-node-tip { transform: translate(0, 0); }
 @media (prefers-reduced-motion: reduce) {
   .rubi-node-core, .rubi-node-tip { transition: none; }
 }
@@ -1571,31 +1595,33 @@
    conexões neurais na cor de cada módulo e pulso viajando até o núcleo.
    Sem interação os núcleos giram ao redor da Rubi; hover desacelera,
    núcleo ativo pausa e acende. Celular grade estática. */
-.rubi-orbit-stage { position: relative; height: 520px; }
+.rubi-orbit-stage { position: relative; height: 462px; }
 .rubi-hud-rings { position: absolute; inset: 0; pointer-events: none; }
 .rubi-hud-ring {
-  position: absolute; left: 50%; top: 46%;
+  position: absolute; left: 50%; top: 50%;
   transform: translate(-50%, -50%);
   border-radius: 50%;
 }
 .rubi-hud-ring.is-orbit {
-  width: min(584px, calc(100% - 128px)); height: 392px;
+  width: min(584px, calc(100% - 128px)); height: 336px;
   border: 1px solid rgba(236, 225, 207, 0.14);
 }
 .rubi-hud-ring.is-inner {
-  width: min(420px, calc(100% - 220px)); height: 282px;
+  width: min(420px, calc(100% - 220px)); height: 240px;
   border: 1px solid rgba(236, 225, 207, 0.07);
 }
 .rubi-neural { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .rubi-neural-line { stroke: color-mix(in srgb, var(--node-color, #ece1cf) 55%, rgba(236, 225, 207, 0.4)); stroke-width: 1; opacity: .3; transition: opacity .22s ease, stroke .22s ease, stroke-width .22s ease; }
+/* Raciocinando (pensando/propondo, estado real): rede neural acende */
+.rubi-command-center.is-reasoning .rubi-neural-line { opacity: .48; }
 .rubi-neural-line.is-active { stroke: var(--node-color, #c2694a); stroke-width: 1.8; opacity: .95; }
 .rubi-command-center.has-active-node .rubi-neural-line:not(.is-active) { opacity: .1; }
 .rubi-orbit-stage .rubi-center {
-  position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   max-width: none;
 }
 .rubi-orbit-node {
-  position: absolute; left: 50%; top: 46%; z-index: 2;
+  position: absolute; left: 50%; top: 50%; z-index: 2;
   transition: none; will-change: transform;
 }
 .rubi-center-copy {

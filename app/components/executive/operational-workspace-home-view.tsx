@@ -344,9 +344,10 @@ export function OperationalWorkspaceHomeView({
       </header>
 
 
-      <section aria-label="Buscar recurso" style={{ display: "grid", gap: 10 }}>
-        <label style={{ display: "grid", gap: 8 }}>
-          <span style={{ fontSize: 15, fontWeight: 650, color: "var(--ink)" }}>O que você procura?</span>
+      <section aria-label="Buscar recurso" style={{ display: "grid", gap: 12, justifyItems: "center", textAlign: "center" }}>
+        <label style={{ display: "grid", gap: 10, width: "min(100%, 760px)", justifyItems: "center" }}>
+          <span style={{ fontSize: "clamp(24px, 3.4vw, 32px)", fontWeight: 750, letterSpacing: "-0.02em", lineHeight: 1.15, color: "var(--ink)" }}>O que você procura?</span>
+          <span style={{ fontSize: 14, lineHeight: 1.5, color: "var(--muted)" }}>Pergunte do seu jeito — a gente encontra o caminho na plataforma.</span>
           <input
             type="search"
             value={resourceQuery}
@@ -356,34 +357,12 @@ export function OperationalWorkspaceHomeView({
             }}
             placeholder="Ex.: baixar um título, importar extrato, ver o saldo…"
             aria-label="Buscar recurso da plataforma em linguagem natural"
-            style={{ padding: "14px 18px", borderRadius: 999, boxShadow: "0 8px 28px rgba(0,0,0,.08)", border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 15 }}
+            style={{ width: "100%", minHeight: 56, padding: "15px 22px", borderRadius: 999, boxShadow: "0 10px 32px rgba(0,0,0,.09)", border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16, textAlign: "center" }}
           />
         </label>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))", gap: 8 }}>
-          {resourceResults.map((resource) => (
-            <button
-              key={`${resource.section}-${resource.title}`}
-              type="button"
-              onClick={() => onNavigateToSection(resource.section)}
-              className="card cockpit-card"
-              style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 56, padding: "10px 14px", borderRadius: 14, color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
-            >
-              <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ display: "grid", placeItems: "center", width: 42, height: 42, borderRadius: 10, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
-                  <RsbuildIcon name={resource.icon} size={22} tone="accent" />
-                </span>
-                <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
-              </span>
-              <span style={{ display: "grid", gap: 4 }}>
-                <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>
-                {resourceQuery && <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>}
-              </span>
-            </button>
-          ))}
           {resourceQuery && resourceResults.length === 0 && (
             <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>Nada encontrado para “{resourceQuery}”. Tente “extrato”, “título” ou “saldo”.</p>
           )}
-        </div>
       </section>
 
       <RubiCommandCenter
@@ -394,6 +373,32 @@ export function OperationalWorkspaceHomeView({
         onPrimary={() => setRubiOpen(true)}
         modules={rubiModules}
       />
+
+      <section aria-label={resourceQuery ? "Resultados da busca" : "Atalhos"} style={{ display: "grid", gap: 10 }}>
+        <div className="eyebrow">{resourceQuery ? "RESULTADOS" : "ATALHOS"}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
+          {resourceResults.map((resource) => (
+            <button
+              key={`${resource.section}-${resource.title}`}
+              type="button"
+              onClick={() => onNavigateToSection(resource.section)}
+              className="card cockpit-card"
+              style={{ display: "grid", alignContent: "start", gap: 12, minHeight: 124, padding: 18, borderRadius: 16, color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
+            >
+              <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ display: "grid", placeItems: "center", width: 48, height: 48, borderRadius: 12, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
+                  <RsbuildIcon name={resource.icon} size={24} tone="accent" />
+                </span>
+                <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
+              </span>
+              <span style={{ display: "grid", gap: 4 }}>
+                <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>
+                {resourceQuery && <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
       <RubiChannelDrawer
         isOpen={rubiOpen}
         onClose={() => setRubiOpen(false)}
