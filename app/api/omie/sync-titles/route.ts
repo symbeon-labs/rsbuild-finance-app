@@ -32,6 +32,8 @@ import {
   fetchOmieMovements,
   fetchOmieProductsPage,
   fetchOmieProductCostsPage,
+  fetchOmiePriceTables,
+  fetchOmiePriceTableItemsPage,
   preserveLocalTitleState,
   type OmieTitleSide,
   type OmieTitleSyncWindow,
@@ -251,7 +253,7 @@ export async function POST(request: Request) {
     const lastSync = await lastSuccessfulSync(admin, organizationId);
     // Histórico em blocos: cada bloco grava auditoria e o cooldown mataria
     // o bloco seguinte. Cooldown vale para sync normal, não para history.
-    if (!["history", "products", "movements", "products-costs"].includes(body?.mode) && lastSync && syncStartedAt.getTime() - lastSync.occurredAt.getTime() < SYNC_COOLDOWN_MS) {
+    if (!["history", "products", "movements", "products-costs", "products-price-tables", "products-prices"].includes(body?.mode) && lastSync && syncStartedAt.getTime() - lastSync.occurredAt.getTime() < SYNC_COOLDOWN_MS) {
       return jsonError(
         429,
         "omie_sync_cooldown",
@@ -352,6 +354,26 @@ export async function POST(request: Request) {
       const done = page >= result.totalPages || result.rows.length === 0;
       if (done) await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_product_costs_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { snapshotId, totalRecords: result.totalRecords, pages: result.totalPages } });
       return NextResponse.json({ ok: true, mode: "products-costs", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, updated, withCost, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
+    }
+    if (body?.mode === "products-price-tables") {
+      const tables = await fetchOmiePriceTables(credentials);
+      return NextResponse.json({ ok: true, mode: "products-price-tables", tables: tables.map((t) => ({ code: t.table_code, name: t.table_name, active: t.active })), syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
+    }
+    if (body?.mode === "products-prices") {
+      const page = Math.max(1, Math.floor(Number(body?.page ?? 1)) || 1);
+      const snapshotId = typeof body?.snapshotId === "string" ? body.snapshotId : null;
+      const tableCode = typeof body?.tableCode === "string" ? body.tableCode.trim() : "";
+      const tableName = typeof body?.tableName === "string" ? body.tableName.trim() : "";
+      if (!snapshotId || !tableCode || !tableName) return jsonError(400, "price_table_required", "Sincronize os produtos e informe a tabela de preço.");
+      const result = await fetchOmiePriceTableItemsPage(credentials, { table_code: tableCode, table_name: tableName, active: body?.tableActive !== false }, page);
+      if (result.rows.length) {
+        const { error } = await admin.from("erp_product_prices")
+          .upsert(result.rows.map((m) => ({ organization_id: organizationId, snapshot_id: snapshotId, ...m })), { onConflict: "organization_id,snapshot_id,table_code,omie_code" });
+        if (error) throw new Error(`sync_product_prices_insert_${error.code ?? "unknown"}`);
+      }
+      const done = page >= result.totalPages || result.rows.length === 0;
+      if (done) await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_product_prices_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { snapshotId, tableCode, tableName, totalRecords: result.totalRecords, pages: result.totalPages } });
+      return NextResponse.json({ ok: true, mode: "products-prices", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, tableCode, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     const requestedFull = body?.mode === "full";
     const window: OmieTitleSyncWindow | null = !requestedFull && lastSync &&

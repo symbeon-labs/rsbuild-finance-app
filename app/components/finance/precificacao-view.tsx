@@ -8,12 +8,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * Custo CMC/última compra da posição de estoque Omie; sem custo
  * sinalizado, margem nunca inventada — nada inventado, nada escrito no Omie.
  */
-type Product = { omieCode: string; description: string; unitPriceMinor: number; unit: string | null; ncm: string | null; ean: string | null; familyCode: string | null; familyName: string | null; hasCost: boolean; costCmcMinor: number | null; lastPurchaseMinor: number | null };
+type Product = { omieCode: string; description: string; unitPriceMinor: number; unit: string | null; ncm: string | null; ean: string | null; familyCode: string | null; familyName: string | null; tablePriceMinor?: number | null; hasCost: boolean; costCmcMinor: number | null; lastPurchaseMinor: number | null };
 type ProductsPage = {
   products: Product[]; page: number; pageSize: number; total: number; totalPages: number;
   snapshot: { id: string; recordCount: number; createdAt: string } | null; snapshotTotal: number;
   registry: { totalRows: number; snapshotCount: number }; costAvailable: boolean; withCost?: number;
   families?: Array<{ name: string; code: string | null; count: number }>; withFamily?: number; withoutFamily?: number; family?: string;
+  priceTables?: Array<{ code: string; name: string; active: boolean; count: number }>; priceTable?: string;
 };
 const brl = (minor: number) => (minor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtDate = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -47,11 +48,12 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
   const [family, setFamily] = useState("");
+  const [priceTable, setPriceTable] = useState("");
   const requestRef = useRef(0);
 
   useEffect(() => { const t = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [query]);
 
-  const load = useCallback(async (targetPage: number, search: string, familyFilter = "") => {
+  const load = useCallback(async (targetPage: number, search: string, familyFilter = "", priceTableFilter = "") => {
     if (!organizationId) { setData(null); return; }
     const request = ++requestRef.current;
     setLoading(true); setLoadError(null);
@@ -59,6 +61,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
       const params = new URLSearchParams({ organizationId, page: String(targetPage), pageSize: "50" });
       if (search) params.set("q", search);
       if (familyFilter) params.set("family", familyFilter);
+      if (priceTableFilter) params.set("priceTable", priceTableFilter);
       const response = await fetch(`/api/omie/products?${params}`, { cache: "no-store" });
       const body = await response.json().catch(() => null) as (ProductsPage & { detail?: string; error?: string }) | null;
       if (!response.ok || !body) throw new Error(body?.detail || body?.error || `Não foi possível ler os produtos (HTTP ${response.status}).`);
@@ -69,7 +72,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
     } finally { if (requestRef.current === request) setLoading(false); }
   }, [organizationId]);
 
-  useEffect(() => { void load(page, debouncedQuery, family); }, [load, page, debouncedQuery, family]);
+  useEffect(() => { void load(page, debouncedQuery, family, priceTable); }, [load, page, debouncedQuery, family, priceTable]);
   async function syncProducts() {
     if (!organizationId) return;
     setSyncing(true); setSyncMessage(null);
@@ -94,8 +97,24 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
         if (data.done) break;
         costPage = data.page + 1;
       }
-      setSyncMessage(`Produtos e custo do Omie sincronizados: ${synced} produto(s), ${withCost} com custo CMC, somente leitura.`);
-      setPage(1); await load(1, debouncedQuery, family);
+      const tablesResponse: Response = await fetch("/api/omie/sync-titles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, mode: "products-price-tables" }) });
+      const tablesData: { detail?: string; error?: string; tables: Array<{ code: string; name: string; active: boolean }> } | null = await tablesResponse.json().catch(() => null);
+      if (!tablesResponse.ok || !tablesData) throw new Error(tablesData?.detail || tablesData?.error || `Produtos e custo sincronizados, mas as tabelas de preço falharam (HTTP ${tablesResponse.status}).`);
+      let priced = 0;
+      for (const table of tablesData.tables.filter((t) => t.active)) {
+        let pricePage = 1;
+        for (;;) {
+          const response: Response = await fetch("/api/omie/sync-titles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, mode: "products-prices", page: pricePage, snapshotId, tableCode: table.code, tableName: table.name, tableActive: table.active }) });
+          const data: { detail?: string; error?: string; page: number; totalPages: number; count: number; done: boolean } | null = await response.json().catch(() => null);
+          if (!response.ok || !data) throw new Error(data?.detail || data?.error || `Tabela ${table.name} falhou (HTTP ${response.status}, página ${pricePage}).`);
+          priced += data.count;
+          setSyncMessage(`Sincronizando tabela ${table.name}: página ${data.page} de ${data.totalPages} · ${priced} preço(s)…`);
+          if (data.done) break;
+          pricePage = data.page + 1;
+        }
+      }
+      setSyncMessage(`Produtos, custo e tabelas de preço sincronizados: ${synced} produto(s), ${withCost} com custo CMC, ${tablesData.tables.filter((t) => t.active).length} tabela(s) ativa(s), somente leitura.`);
+      setPage(1); await load(1, debouncedQuery, family, priceTable);
     } catch (error) { setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os produtos."); }
     finally { setSyncing(false); }
   }
@@ -138,7 +157,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
             <p role="status" style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
               {!organizationId ? "Selecione uma organização para ver os produtos."
                 : loading && !data ? "Lendo o registro local…"
-                : data?.snapshot ? `${data.snapshotTotal.toLocaleString("pt-BR")} produto(s) no snapshot mais recente (${fmtDate(data.snapshot.createdAt)}) · ${data.registry.snapshotCount} snapshot(s), ${data.registry.totalRows.toLocaleString("pt-BR")} linha(s) no registro · ${data.withCost ?? 0} com custo CMC · ${(data.families?.length ?? 0)} família(s), ${data.withFamily ?? 0} produto(s) com família`
+                : data?.snapshot ? `${data.snapshotTotal.toLocaleString("pt-BR")} produto(s) no snapshot mais recente (${fmtDate(data.snapshot.createdAt)}) · ${data.registry.snapshotCount} snapshot(s), ${data.registry.totalRows.toLocaleString("pt-BR")} linha(s) no registro · ${data.withCost ?? 0} com custo CMC · ${(data.families?.length ?? 0)} família(s), ${data.withFamily ?? 0} produto(s) com família · ${(data.priceTables?.length ?? 0)} tabela(s) de preço`
                 : data ? "Nenhum produto no registro local desta organização (0). Sincronize os produtos do Omie para preencher."
                 : "—"}
             </p>
@@ -149,6 +168,14 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
             )}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+          <label style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
+            Tabela de preço
+            <select value={priceTable} onChange={(e) => { setPriceTable(e.target.value); setPage(1); }} aria-label="Filtrar por tabela de preço"
+              style={{ minHeight: 44, minWidth: 220, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }}>
+              <option value="">Preço de cadastro</option>
+              {(data?.priceTables ?? []).map((t) => <option key={t.code} value={t.code}>{t.name} ({t.count.toLocaleString("pt-BR")}){t.active ? "" : " · inativa"}</option>)}
+            </select>
+          </label>
           <label style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
             Família
             <select value={family} onChange={(e) => { setFamily(e.target.value); setPage(1); }} aria-label="Filtrar por família"
@@ -169,23 +196,23 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
         {loadError ? (
           <div role="alert" style={{ display: "grid", gap: 8, justifyItems: "start" }}>
             <p style={{ margin: 0, fontSize: 14 }}>{loadError}</p>
-            <button type="button" className="primary-action" style={{ minHeight: 44 }} onClick={() => void load(page, debouncedQuery, family)}>Tentar de novo</button>
+            <button type="button" className="primary-action" style={{ minHeight: 44 }} onClick={() => void load(page, debouncedQuery, family, priceTable)}>Tentar de novo</button>
           </div>
         ) : loading && !data ? (
           <p role="status" style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>Carregando produtos…</p>
         ) : data && data.total === 0 ? (
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>
-            {debouncedQuery || family ? `Nenhum produto encontrado${family ? ` na família “${family === "__sem_familia__" ? "Sem família" : family}”` : ""}${debouncedQuery ? ` para “${debouncedQuery}”` : ""} no snapshot mais recente.` : "Registro vazio: nenhum produto sincronizado ainda. Use “Sincronizar produtos do Omie” acima."}
+            {debouncedQuery || family || priceTable ? `Nenhum produto encontrado${family ? ` na família “${family === "__sem_familia__" ? "Sem família" : family}”` : ""}${debouncedQuery ? ` para “${debouncedQuery}”` : ""} no snapshot mais recente.` : "Registro vazio: nenhum produto sincronizado ainda. Use “Sincronizar produtos do Omie” acima."}
           </p>
         ) : data ? (
           <>
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead><tr>{["Código", "Descrição", "Família", "Un.", "NCM", "EAN", "Preço Omie", "Custo CMC", "Últ. compra", "Margem", "Sinal"].map((h) => (
-                  <th key={h} scope="col" style={{ textAlign: ["Preço Omie","Custo CMC","Últ. compra","Margem"].includes(h) ? "right" : "left", padding: "8px 10px", borderBottom: "1px solid var(--line)", color: "var(--muted)", whiteSpace: "nowrap" }}>{h}</th>))}
+                <thead><tr>{["Código", "Descrição", "Família", "Un.", "NCM", "EAN", priceTable ? "Preço da tabela" : "Preço Omie", "Custo CMC", "Últ. compra", "Margem", "Sinal"].map((h) => (
+                  <th key={h} scope="col" style={{ textAlign: ["Preço Omie","Preço da tabela","Custo CMC","Últ. compra","Margem"].includes(h) ? "right" : "left", padding: "8px 10px", borderBottom: "1px solid var(--line)", color: "var(--muted)", whiteSpace: "nowrap" }}>{h}</th>))}
                 </tr></thead>
                 <tbody>
-                  {data.products.map((p) => (
+                  {data.products.map((p) => { const effectivePrice = p.tablePriceMinor ?? p.unitPriceMinor; return (
                     <tr key={p.omieCode}>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.omieCode}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)" }}>{p.description}</td>
@@ -193,19 +220,19 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)" }}>{p.unit ?? "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.ncm ?? "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.ean ?? "—"}</td>
-                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{brl(p.unitPriceMinor)}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{brl(effectivePrice)}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null ? brl(p.costCmcMinor) : "sem custo"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.lastPurchaseMinor != null ? brl(p.lastPurchaseMinor) : "—"}</td>
-                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null && p.unitPriceMinor > 0 ? `${(((p.unitPriceMinor - p.costCmcMinor) / p.unitPriceMinor) * 100).toFixed(1).replace(".", ",")}%` : "—"}</td>
-                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.costCmcMinor == null ? "sem custo" : p.unitPriceMinor <= p.costCmcMinor ? "abaixo do custo" : ((p.unitPriceMinor - p.costCmcMinor) / p.unitPriceMinor) * 100 < 20 ? "margem baixa" : "ok"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null && effectivePrice > 0 ? `${(((effectivePrice - p.costCmcMinor) / effectivePrice) * 100).toFixed(1).replace(".", ",")}%` : "—"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.costCmcMinor == null ? "sem custo" : effectivePrice <= p.costCmcMinor ? "abaixo do custo" : ((effectivePrice - p.costCmcMinor) / effectivePrice) * 100 < 20 ? "margem baixa" : "ok"}</td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
               </table>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
               <span role="status" style={{ fontSize: 13, color: "var(--muted)" }}>
-                {data.total.toLocaleString("pt-BR")} produto(s){family ? ` · família ${family === "__sem_familia__" ? "Sem família" : family}` : ""}{debouncedQuery ? ` para “${debouncedQuery}”` : ""} · página {data.page} de {data.totalPages} · 50 por página{loading ? " · atualizando…" : ""}
+                {data.total.toLocaleString("pt-BR")} produto(s){priceTable ? ` · tabela ${(data.priceTables ?? []).find((t) => t.code === priceTable)?.name ?? priceTable}` : ""}{family ? ` · família ${family === "__sem_familia__" ? "Sem família" : family}` : ""}{debouncedQuery ? ` para “${debouncedQuery}”` : ""} · página {data.page} de {data.totalPages} · 50 por página{loading ? " · atualizando…" : ""}
               </span>
               <div style={{ display: "flex", gap: 8 }}>
                 <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={loading || page <= 1} onClick={() => setPage((v) => Math.max(1, v - 1))}>Anterior</button>

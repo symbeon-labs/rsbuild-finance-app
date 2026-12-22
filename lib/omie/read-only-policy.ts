@@ -52,6 +52,8 @@ export const OMIE_READ_ENDPOINTS = {
   movements: { path: "financas/mf", call: "ListarMovimentos" },
   products: { path: "geral/produtos", call: "ListarProdutos" },
   stockPosition: { path: "estoque/consulta", call: "ListarPosEstoque" },
+  priceTables: { path: "produtos/tabelaprecos", call: "ListarTabelasPreco" },
+  priceTableItems: { path: "produtos/tabelaprecos", call: "ListarTabelaItens" },
 } as const;
 
 /**
@@ -68,6 +70,8 @@ export const OMIE_READ_ONLY_ALLOWLIST = [
   OMIE_READ_ENDPOINTS.movements,
   OMIE_READ_ENDPOINTS.products,
   OMIE_READ_ENDPOINTS.stockPosition,
+  OMIE_READ_ENDPOINTS.priceTables,
+  OMIE_READ_ENDPOINTS.priceTableItems,
   { path: "financas/contareceber", call: "ListarResumo" },
 ] as const;
 

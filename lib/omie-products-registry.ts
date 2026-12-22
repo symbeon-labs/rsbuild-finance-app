@@ -4,11 +4,11 @@ export const PRODUCTS_PAGE_SIZE = 50;
 export const PRODUCTS_SNAPSHOT_LABEL = "Omie produtos";
 
 export const PRODUCTS_NO_FAMILY = "__sem_familia__";
-export function parseProductsQuery(params: URLSearchParams): { page: number; pageSize: number; query: string; family: string } {
+export function parseProductsQuery(params: URLSearchParams): { page: number; pageSize: number; query: string; family: string; priceTable: string } {
   const page = Math.max(1, Math.floor(Number(params.get("page") ?? 1)) || 1);
   const rawSize = Math.floor(Number(params.get("pageSize") ?? PRODUCTS_PAGE_SIZE)) || PRODUCTS_PAGE_SIZE;
   const pageSize = Math.min(100, Math.max(1, rawSize));
-  return { page, pageSize, query: (params.get("q") ?? "").trim().slice(0, 120), family: (params.get("family") ?? "").trim().slice(0, 120) };
+  return { page, pageSize, query: (params.get("q") ?? "").trim().slice(0, 120), family: (params.get("family") ?? "").trim().slice(0, 120), priceTable: (params.get("priceTable") ?? "").trim().slice(0, 60) };
 }
 
 /** Escapa curingas do ilike e separadores do filtro `or` do PostgREST. */
@@ -40,4 +40,16 @@ export function summarizeProductFamilies(rows: Array<{ family_name: string | nul
   }
   const families = [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "pt-BR"));
   return { families, withFamily: rows.length - withoutFamily, withoutFamily };
+}
+
+export type PriceTableSummary = { code: string; name: string; active: boolean; count: number };
+/** Agrupa tabelas de preço do snapshot com contagem de produtos, nome A-Z. */
+export function summarizePriceTables(rows: Array<{ table_code: string; table_name: string; table_active: boolean }>): PriceTableSummary[] {
+  const map = new Map<string, PriceTableSummary>();
+  for (const row of rows) {
+    const cur = map.get(row.table_code) ?? { code: row.table_code, name: row.table_name, active: row.table_active, count: 0 };
+    cur.count++;
+    map.set(row.table_code, cur);
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }

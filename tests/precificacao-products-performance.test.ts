@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { PRODUCTS_NO_FAMILY, escapeIlikeTerm, parseProductsQuery, productsSearchFilter, summarizeProductFamilies, totalPagesFor } from "../lib/omie-products-registry";
+import { PRODUCTS_NO_FAMILY, escapeIlikeTerm, parseProductsQuery, productsSearchFilter, summarizePriceTables, summarizeProductFamilies, totalPagesFor } from "../lib/omie-products-registry";
 
 const root = process.cwd();
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 test("produtos: paginação 50/página com teto e busca saneada", () => {
-  assert.deepEqual(parseProductsQuery(new URLSearchParams("")), { page: 1, pageSize: 50, query: "", family: "" });
-  assert.deepEqual(parseProductsQuery(new URLSearchParams("page=-3&pageSize=9999&q= açaí &family=Açaí")), { page: 1, pageSize: 100, query: "açaí", family: "Açaí" });
+  assert.deepEqual(parseProductsQuery(new URLSearchParams("")), { page: 1, pageSize: 50, query: "", family: "", priceTable: "" });
+  assert.deepEqual(parseProductsQuery(new URLSearchParams("page=-3&pageSize=9999&q= açaí &family=Açaí")), { page: 1, pageSize: 100, query: "açaí", family: "Açaí", priceTable: "" });
   assert.equal(totalPagesFor(2120, 50), 43);
   assert.equal(totalPagesFor(0, 50), 1);
   assert.equal(escapeIlikeTerm("100%_x,(y)"), "100\\%\\_x  y");
@@ -37,7 +37,7 @@ test("PrecificacaoView: tabela 50/página, busca, estados honestos, recarrega ap
   assert.match(view, /Snapshot parcial/);
   assert.match(view, /Custo CMC/);
   assert.match(view, /sem custo/);
-  assert.match(view, /setPage\(1\); await load\(1, debouncedQuery, family\)/);
+  assert.match(view, /setPage\(1\); await load\(1, debouncedQuery, family, priceTable\)/);
   assert.match(view, /Anterior/); assert.match(view, /Próxima/);
 });
 
@@ -87,4 +87,30 @@ test("famílias: agrupamento com contagem, sem família separado, filtro na rota
   assert.match(view, /Filtrar por família/); assert.match(view, /Todas as famílias/);
   assert.match(view, /params\.set\("family", familyFilter\)/);
   assert.match(read("supabase/migrations/20261228000000_erp_products_family.sql"), /family_name text/);
+});
+
+test("tabelas de preço: agrupamento Varejo/Atacado, filtro combinado e margem da tabela", () => {
+  const tables = summarizePriceTables([
+    { table_code: "2", table_name: "Atacado", table_active: true },
+    { table_code: "1", table_name: "Varejo", table_active: true },
+    { table_code: "1", table_name: "Varejo", table_active: true },
+  ]);
+  assert.deepEqual(tables, [
+    { code: "2", name: "Atacado", active: true, count: 1 },
+    { code: "1", name: "Varejo", active: true, count: 2 },
+  ]);
+  assert.equal(parseProductsQuery(new URLSearchParams("priceTable=2")).priceTable, "2");
+  const route = read("app/api/omie/products/route.ts");
+  assert.match(route, /erp_product_prices/); assert.match(route, /summarizePriceTables/);
+  assert.match(route, /tablePriceMinor/);
+  const view = read("app/components/finance/precificacao-view.tsx");
+  assert.match(view, /Filtrar por tabela de preço/); assert.match(view, /Preço de cadastro/);
+  assert.match(view, /params\.set\("priceTable", priceTableFilter\)/);
+  assert.match(view, /effectivePrice = p\.tablePriceMinor \?\? p\.unitPriceMinor/);
+  assert.match(view, /mode: "products-prices"/);
+  const policy = read("lib/omie/read-only-policy.ts");
+  assert.match(policy, /produtos\/tabelaprecos", call: "ListarTabelasPreco"/);
+  assert.match(policy, /produtos\/tabelaprecos", call: "ListarTabelaItens"/);
+  assert.doesNotMatch(policy, /AlterarPrecoItem|IncluirTabelaPreco/);
+  assert.match(read("supabase/migrations/20261229000000_erp_product_prices.sql"), /create table public\.erp_product_prices/);
 });

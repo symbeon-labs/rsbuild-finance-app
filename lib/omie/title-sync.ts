@@ -736,3 +736,59 @@ export async function fetchOmieProductCostsPage(
   }
   return { rows, page, totalPages: Math.max(1, Number(payload.nTotPaginas ?? page)), totalRecords: Number(payload.nTotRegistros ?? rows.length) };
 }
+
+
+export type OmiePriceTable = { table_code: string; table_name: string; active: boolean };
+export type OmieProductPriceRow = { table_code: string; table_name: string; table_active: boolean; omie_code: string; price_minor: number; original_minor: number | null; manual: boolean };
+/** Tabelas de preço Omie (Varejo/Atacado etc.) somente leitura:
+ * ListarTabelasPreco lista as tabelas; ListarTabelaItens traz o preço
+ * praticado por produto (nValorTabela). Nada é escrito no Omie. */
+export async function fetchOmiePriceTables(
+  credentials: OmieEnvCredentials,
+  deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<OmiePriceTable[]> {
+  const tables: OmiePriceTable[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const payload = await executeOmieCall<Record<string, unknown>>({
+      credentials, path: OMIE_READ_ENDPOINTS.priceTables.path, call: OMIE_READ_ENDPOINTS.priceTables.call,
+      param: [{ nPagina: page, nRegPorPagina: 100 }],
+      fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+    });
+    const list = (payload.listaTabelasPreco ?? []) as Array<Record<string, unknown>>;
+    if (!Array.isArray(list) || !list.length) break;
+    for (const t of list) {
+      const code = String(t.nCodTabPreco ?? "").trim();
+      const name = String(t.cNome ?? "").trim();
+      if (!code || code === "0" || !name) continue;
+      tables.push({ table_code: code, table_name: name, active: String(t.cAtiva ?? "S").toUpperCase() !== "N" });
+    }
+    if (page >= Math.max(1, Number(payload.nTotPaginas ?? page))) break;
+  }
+  return tables;
+}
+export async function fetchOmiePriceTableItemsPage(
+  credentials: OmieEnvCredentials, table: OmiePriceTable, page: number,
+  deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<{ rows: OmieProductPriceRow[]; page: number; totalPages: number; totalRecords: number }> {
+  const payload = await executeOmieCall<Record<string, unknown>>({
+    credentials, path: OMIE_READ_ENDPOINTS.priceTableItems.path, call: OMIE_READ_ENDPOINTS.priceTableItems.call,
+    param: [{ nPagina: page, nRegPorPagina: 100, nCodTabPreco: Number(table.table_code) }],
+    fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+  });
+  const holder = (payload.listaTabelaPreco ?? {}) as Record<string, unknown>;
+  const list = (holder.itensTabela ?? []) as Array<Record<string, unknown>>;
+  const rows: OmieProductPriceRow[] = [];
+  if (Array.isArray(list)) for (const item of list) {
+    const code = String(item.cCodigoProduto ?? "").trim();
+    const price = Number(item.nValorTabela ?? 0);
+    if (!code || !Number.isFinite(price) || price <= 0) continue;
+    const original = Number(item.nValorOriginal ?? 0);
+    rows.push({
+      table_code: table.table_code, table_name: table.table_name, table_active: table.active,
+      omie_code: code, price_minor: Math.round(price * 100),
+      original_minor: Number.isFinite(original) && original > 0 ? Math.round(original * 100) : null,
+      manual: String(item.cManual ?? "N").toUpperCase() === "S",
+    });
+  }
+  return { rows, page, totalPages: Math.max(1, Number(payload.nTotPaginas ?? page)), totalRecords: Number(payload.nTotRegistros ?? rows.length) };
+}
