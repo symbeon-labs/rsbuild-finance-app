@@ -15,6 +15,8 @@ interface ConfirmDialogProps {
   children?: ReactNode;
   /** Enquanto confirma: botões travados e fechar bloqueado. */
   busy?: boolean;
+  /** Confirmação ainda não liberada (ex.: justificativa pendente). */
+  confirmDisabled?: boolean;
   /** Erro visível dentro do modal; ele permanece aberto para tentar de novo. */
   error?: string;
   onConfirm: () => void;
@@ -31,6 +33,7 @@ export function ConfirmDialog({
   destructive = true,
   children,
   busy = false,
+  confirmDisabled = false,
   error,
   onConfirm,
   onClose
@@ -53,7 +56,7 @@ export function ConfirmDialog({
         ) : null}
         <Button
           variant={destructive ? "destructive" : "primary"}
-          disabled={busy}
+          disabled={busy || confirmDisabled}
           aria-busy={busy || undefined}
           onClick={() => {
             onConfirm();

@@ -59,8 +59,14 @@ import {
   buildBankAllocationRequest,
   canConfirmBankLinkedSettlement,
   canUseTransactionalBankAllocation,
-  getReadyToSettleMatches
+  evaluateSettlementAmount,
+  formatMinorInput,
+  getReadyToSettleMatches,
+  parseSettlementAmountInput,
+  titleBalanceMinor,
+  toMinor
 } from "@/lib/title-settlement";
+import { matchMemory } from "@/lib/match-memory";
 import {
   OPERATIONAL_NAV_SECTIONS,
   getOperationalModuleForSection,
@@ -167,6 +173,16 @@ export function useOperationalWorkspace({
   const [theme, setTheme] = useState<"sand" | "dark">(preferredTheme || "sand");
   const [brandColor, setBrandColor] = useState<string>("#B5583C");
   const [confirmReset, setConfirmReset] = useState(false);
+  // Baixa individual aguardando confirmação no modal da plataforma:
+  // valor editável + justificativa (exceção) ou memória automática (exato).
+  const [pendingSettlement, setPendingSettlement] = useState<{
+    title: ReceivableTitle;
+    record: FinancialRecord;
+    amountText: string;
+    justification: string;
+    busy: boolean;
+    error: string;
+  } | null>(null);
 
   function toggleTheme() {
     const next = theme === "sand" ? "dark" : "sand";
@@ -870,7 +886,7 @@ export function useOperationalWorkspace({
         const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...buildBankAllocationRequest(m.title, m.statementRecord), justification: `Match exato: valor, direção e janela de 14 dias entre título ${m.title.documentNumber} e movimento ${m.statementRecord.id}.` })
+          body: JSON.stringify(buildBankAllocationRequest(m.title, m.statementRecord, { justification: matchMemory(m.statementRecord, m.title) }))
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) {
@@ -892,41 +908,79 @@ export function useOperationalWorkspace({
   }
 
   async function handleConfirmSingleTitleSettlement(titleId: string, statementRecordId?: string) {
-    return withCriticalOperation("Baixa individual de título", async () => {
     if (!canConfirmBankLinkedSettlement(membershipRole)) {
       setNotice("Ação bloqueada: apenas Owner, Admin ou Operador pode confirmar baixas vinculadas ao extrato.");
       return;
     }
     const targetTitle = titles.find((t) => t.id === titleId);
     if (!targetTitle) return;
-    if (!window.confirm(`Confirmar baixa do título ${targetTitle.documentNumber} com casamento exato?`)) { setNotice("Baixa cancelada."); return; }
-
     const match = matches.find((m) => m.title.id === titleId);
     const stRecord = (statementRecordId ? records.find((r) => r.id === statementRecordId) : undefined) || match?.statementRecord;
-    const justification = `Match exato: valor, direção e janela de 14 dias entre título ${targetTitle.documentNumber} e movimento ${stRecord?.id ?? "sem movimento"}.`;
     if (!canUseTransactionalBankAllocation(targetTitle, stRecord)) {
       setNotice("Este título não possui movimento bancário elegível. A baixa manual ou divergente exige justificativa e deve usar o fluxo próprio de baixa manual.");
       return;
     }
+    setPendingSettlement({
+      title: targetTitle,
+      record: stRecord,
+      amountText: formatMinorInput(Math.min(titleBalanceMinor(targetTitle), toMinor(stRecord.amount))),
+      justification: "",
+      busy: false,
+      error: ""
+    });
+  }
 
+  async function confirmPendingSettlement() {
+    if (!pendingSettlement || pendingSettlement.busy) return;
+    const { title, record } = pendingSettlement;
+    const amountMinor = parseSettlementAmountInput(pendingSettlement.amountText);
+    const evaluation = evaluateSettlementAmount({
+      amountMinor,
+      balanceMinor: titleBalanceMinor(title),
+      movementMinor: toMinor(record.amount)
+    });
+    if (!evaluation.ok || amountMinor === null) {
+      setPendingSettlement({ ...pendingSettlement, error: evaluation.error ?? "Valor inválido." });
+      return;
+    }
+    // Exato: memória automática do motor, sem texto manual. Exceção
+    // (parcial/editado): justificativa do operador, persistida na alocação.
+    const justification = evaluation.exception
+      ? pendingSettlement.justification.trim()
+      : matchMemory(record, title);
+    if (evaluation.exception && justification.length < 10) {
+      setPendingSettlement({ ...pendingSettlement, error: "Baixa parcial é exceção: informe a justificativa (mínimo 10 caracteres)." });
+      return;
+    }
+    setPendingSettlement({ ...pendingSettlement, busy: true, error: "" });
     try {
-      const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...buildBankAllocationRequest(targetTitle, stRecord), justification })
+      await withCriticalOperation("Baixa individual de título", async () => {
+        const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildBankAllocationRequest(title, record, { amountMinor, justification }))
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(
+            payload.error === "editable_amount_migration_pending"
+              ? "Valor editado ainda não liberado neste ambiente (migration pendente). Nada foi baixado."
+              : payload.error === "justification_required"
+                ? "Justificativa obrigatória para esta baixa. Nada foi baixado."
+                : "Falha ao persistir baixa conciliada. Nenhum fallback não transacional foi executado."
+          );
+        }
       });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(payload.error || "Falha ao persistir baixa conciliada. Nenhum fallback não transacional foi executado.");
-      }
-
-      setNotice(`Baixa conciliada do título ${targetTitle.documentNumber} persistida transacionalmente.`);
+      setPendingSettlement(null);
+      setNotice(evaluation.exception
+        ? `Baixa parcial do título ${title.documentNumber} persistida com justificativa. Saldo restante do título: R$ ${(evaluation.remainingTitleMinor / 100).toFixed(2).replace(".", ",")}.`
+        : `Baixa conciliada do título ${title.documentNumber} persistida transacionalmente.`);
       await refreshTitlesAndRecordsFromServer();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Falha ao persistir baixa.");
+      setPendingSettlement((current) => current
+        ? { ...current, busy: false, error: error instanceof Error ? error.message : "Falha ao persistir baixa." }
+        : current);
     }
-  
-    });
   }
 
   async function handleImportProofsFileData(file: File) {
@@ -1125,6 +1179,7 @@ export function useOperationalWorkspace({
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
     handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,
     handleImportTitlesFileData, handleLoadSampleProofs, handleLogoUploadFile,
-    handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles
+    handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles,
+    pendingSettlement, setPendingSettlement, confirmPendingSettlement
   };
 }
