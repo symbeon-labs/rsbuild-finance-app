@@ -10,6 +10,12 @@
  * importado. Upsert idempotente por deduplication_key omie:<lado>:<id>.
  * Títulos omie_api que saíram da lista de abertos são fechados localmente
  * apenas quando a leitura veio completa.
+ *
+ * Proveniência (sucessora da PR #274): a sincronização de títulos abertos
+ * abre um integration_runs antes de chamar o Omie (falha fechada se não
+ * conseguir), grava integration_records por título normalizado e vincula
+ * o título via source_extraction_id. Modos history/movements/products
+ * mantêm a auditoria própria e ficam fora desta trilha por ora.
  */
 import "server-only";
 import { NextResponse } from "next/server";
@@ -30,6 +36,12 @@ import {
   type OmieTitleSyncWindow,
   type SyncedTitleRow,
 } from "@/lib/omie/title-sync";
+import {
+  OMIE_PROVENANCE_ADAPTER_VERSION,
+  buildProvenanceEvidence,
+  isMissingColumnError,
+  provenanceRunStatus,
+} from "@/lib/omie/extraction-provenance";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -98,7 +110,8 @@ async function upsertSide(
   organizationId: string,
   side: OmieTitleSide,
   rows: SyncedTitleRow[],
-  complete: boolean
+  complete: boolean,
+  extractionId: string | null = null
 ) {
   const table = side === "payable" ? "payable_titles" : "receivable_titles";
   const nameColumn = side === "payable" ? "supplier_name" : "customer_name";
@@ -131,16 +144,46 @@ async function upsertSide(
   );
   const payload = preservedRows.map((row) => {
     const { counterparty_code: _code, counterparty_name, counterparty_doc, installment, ...rest } = row;
+    const common = extractionId ? { ...rest, source_extraction_id: extractionId } : rest;
     return side === "payable"
-      ? { ...rest, supplier_name: counterparty_name, supplier_document: counterparty_doc, currency: "BRL" }
-      : { ...rest, customer_name: counterparty_name, customer_doc: counterparty_doc };
+      ? { ...common, supplier_name: counterparty_name, supplier_document: counterparty_doc, currency: "BRL" }
+      : { ...common, customer_name: counterparty_name, customer_doc: counterparty_doc };
   });
 
+  // Migration de source_extraction_id pode ainda não estar aplicada quando
+  // este código subir: nesse caso regrava sem o vínculo (sinalizado no
+  // resumo do run) em vez de quebrar o sync operacional. Qualquer outro
+  // erro continua fatal.
+  let sourceExtractionLinked = Boolean(extractionId);
   for (let i = 0; i < payload.length; i += 500) {
+    const chunk = payload.slice(i, i + 500);
     const { error } = await admin
       .from(table)
-      .upsert(payload.slice(i, i + 500), { onConflict: "organization_id,deduplication_key" });
-    if (error) throw new Error(`sync_upsert_failed:${side}:${error.code ?? "unknown"}`);
+      .upsert(chunk, { onConflict: "organization_id,deduplication_key" });
+    if (!error) continue;
+    if (extractionId && isMissingColumnError(error)) {
+      sourceExtractionLinked = false;
+      const stripped = chunk.map((row) => {
+        const { source_extraction_id: _link, ...rest } = row as typeof row & { source_extraction_id?: string };
+        return rest;
+      });
+      const { error: retryError } = await admin
+        .from(table)
+        .upsert(stripped, { onConflict: "organization_id,deduplication_key" });
+      if (retryError) throw new Error(`sync_upsert_failed:${side}:${retryError.code ?? "unknown"}`);
+      continue;
+    }
+    throw new Error(`sync_upsert_failed:${side}:${error.code ?? "unknown"}`);
+  }
+
+  let evidenceRecords = 0;
+  if (extractionId) {
+    const evidence = buildProvenanceEvidence(organizationId, extractionId, side, rows);
+    for (let i = 0; i < evidence.length; i += 500) {
+      const { error } = await admin.from("integration_records").insert(evidence.slice(i, i + 500));
+      if (error) throw new Error(`sync_evidence_insert_failed:${side}:${error.code ?? "unknown"}`);
+    }
+    evidenceRecords = evidence.length;
   }
 
   let closed = 0;
@@ -175,7 +218,7 @@ async function upsertSide(
     }
     closed = staleIds.length;
   }
-  return { synced: rows.length, closed };
+  return { synced: rows.length, closed, evidenceRecords, sourceExtractionLinked };
 }
 
 export async function POST(request: Request) {
@@ -201,8 +244,9 @@ export async function POST(request: Request) {
   }
 
   const syncStartedAt = new Date();
+  const admin = createAdminClient();
+  let extractionId: string | null = null;
   try {
-    const admin = createAdminClient();
     const lastSync = await lastSuccessfulSync(admin, organizationId);
     // Histórico em blocos: cada bloco grava auditoria e o cooldown mataria
     // o bloco seguinte. Cooldown vale para sync normal, não para history.
@@ -300,11 +344,48 @@ export async function POST(request: Request) {
         }
       : null;
     const mode = window ? "incremental" : "full";
+    // Trilha de proveniência aberta antes de qualquer chamada ao Omie:
+    // sem run durável, a extração não acontece (falha fechada).
+    const { data: run, error: runError } = await admin.from("integration_runs").insert({
+      organization_id: organizationId,
+      target_system: "omie",
+      adapter_version: OMIE_PROVENANCE_ADAPTER_VERSION,
+      mode: "read_only",
+      status: "running",
+      started_at: syncStartedAt.toISOString(),
+      created_by: guard.ctx.userId,
+      summary: { extraction_type: "open_titles", sync_mode: mode, window, requested_by: guard.ctx.userId },
+    }).select("id").single();
+    if (runError || !run?.id) {
+      return jsonError(503, "omie_extraction_audit_unavailable", "Não foi possível iniciar a extração com trilha de auditoria. Nenhuma consulta foi enviada ao Omie.");
+    }
+    extractionId = String(run.id);
     const enrichment = await fetchOmieEnrichment(credentials);
     const payables = await fetchOpenOmieTitles(credentials, organizationId, "payable", enrichment.counterpartyNames, undefined, enrichment, window);
     const receivables = await fetchOpenOmieTitles(credentials, organizationId, "receivable", enrichment.counterpartyNames, undefined, enrichment, window);
-    const payableResult = await upsertSide(admin, organizationId, "payable", payables.rows, payables.complete);
-    const receivableResult = await upsertSide(admin, organizationId, "receivable", receivables.rows, receivables.complete);
+    const payableResult = await upsertSide(admin, organizationId, "payable", payables.rows, payables.complete, extractionId);
+    const receivableResult = await upsertSide(admin, organizationId, "receivable", receivables.rows, receivables.complete, extractionId);
+
+    const complete = payables.complete && receivables.complete;
+    const extractionStatus = provenanceRunStatus(complete);
+    const summary = {
+      extraction_type: "open_titles",
+      sync_mode: mode,
+      window,
+      endpoints: ["financas/contapagar.ListarContasPagar", "financas/contareceber.ListarContasReceber"],
+      payables: { ...payableResult, reportedTotal: payables.reportedTotal, pagesFetched: payables.pagesFetched, complete: payables.complete },
+      receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, pagesFetched: receivables.pagesFetched, complete: receivables.complete },
+      records_received: payables.reportedTotal + receivables.reportedTotal,
+      records_normalized: payables.rows.length + receivables.rows.length,
+      records_rejected_by_mapper: Math.max(0, payables.reportedTotal - payables.rows.length) + Math.max(0, receivables.reportedTotal - receivables.rows.length),
+      source_extraction_linked: payableResult.sourceExtractionLinked && receivableResult.sourceExtractionLinked,
+    };
+    const { error: finishError } = await admin.from("integration_runs").update({
+      status: extractionStatus,
+      finished_at: new Date().toISOString(),
+      summary,
+    }).eq("id", extractionId).eq("organization_id", organizationId);
+    if (finishError) throw new Error("sync_run_finalize_failed");
 
     await recordAuditEvent({
       organizationId,
@@ -316,10 +397,12 @@ export async function POST(request: Request) {
       metadata: {
         mode,
         window,
+        extractionId,
+        extractionStatus,
         watermarkAt: syncStartedAt.toISOString(),
         payables: { ...payableResult, coverage: payables.coverage },
         receivables: { ...receivableResult, coverage: receivables.coverage },
-        complete: payables.complete && receivables.complete,
+        complete,
       },
     });
 
@@ -328,6 +411,8 @@ export async function POST(request: Request) {
         ok: true,
         mode,
         window,
+        extractionId,
+        extractionStatus,
         payables: { ...payableResult, reportedTotal: payables.reportedTotal, complete: payables.complete, coverage: payables.coverage },
         receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, complete: receivables.complete, coverage: receivables.coverage },
         syncedAt: syncStartedAt.toISOString(),
@@ -336,6 +421,19 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     const code = error instanceof OmieClientError ? error.code : "unknown";
+    if (extractionId) {
+      // Fecha o run como failed (best effort): título já gravado não é
+      // desfeito, mas a trilha não fica presa em running.
+      await admin.from("integration_runs").update({
+        status: "failed",
+        finished_at: new Date().toISOString(),
+        summary: {
+          extraction_type: "open_titles",
+          failure_code: code,
+          failure_detail: error instanceof Error ? error.message.slice(0, 300) : "unknown",
+        },
+      }).eq("id", extractionId).eq("organization_id", organizationId);
+    }
     console.error(JSON.stringify({ event: "omie_title_sync_failed", organizationId, code, message: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300) }));
     const detail = error instanceof OmieClientError
       ? error.message
