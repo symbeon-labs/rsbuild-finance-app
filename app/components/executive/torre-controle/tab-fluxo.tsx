@@ -1,6 +1,7 @@
 "use client";
 
 import { formatCurrency } from "@/lib/finance";
+import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 import type { TorreContext } from "./use-torre-controle";
 
 export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
@@ -16,12 +17,11 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
       <div className="panel-heading">
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "16px" }}>📈</span>
-            <h2>Fluxo de Caixa Projetado (7 / 15 / 30 / 60 dias)</h2>
+            <RsbuildIcon name="analytics" size={20} aria-hidden="true" />
+            <h2>Fluxo projetado 7–60d</h2>
           </div>
           <p>
-            Projeção de liquidez calculada a partir do saldo bancário atual ({formatCurrency(cashFlowProjection.currentBalance)})
-            somado aos recebíveis ({receivableTitles.length}) e contas a pagar ({payableTitles.length}) em aberto.
+            Saldo {formatCurrency(cashFlowProjection.currentBalance)} · {receivableTitles.length} a receber · {payableTitles.length} a pagar
           </p>
         </div>
         {cashFlowProjection.hasNegativeBalanceRisk ? (
@@ -33,7 +33,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
               fontWeight: 700
             }}
           >
-            ⚠ ALERTA: RISCO DE SALDO NEGATIVO (D+{cashFlowProjection.firstNegativeHorizonDays})
+            Saldo negativo em D+{cashFlowProjection.firstNegativeHorizonDays}
           </span>
         ) : (
           <span
@@ -44,7 +44,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
               fontWeight: 700
             }}
           >
-            ✓ COBERTURA DE LIQUIDEZ PRESERVADA
+            Liquidez preservada
           </span>
         )}
       </div>
@@ -68,7 +68,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
           }}
         >
           <span>
-            <strong>Atenção operacional:</strong>{" "}
+            <strong>Vencidos:</strong>{" "}
             {cashFlowProjection.overdueReceivablesCount > 0 && (
               <>
                 <strong>{cashFlowProjection.overdueReceivablesCount} título(s) vencido(s) a receber</strong> (
@@ -82,7 +82,6 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
                 <strong>{formatCurrency(cashFlowProjection.overduePayables)}</strong>)
               </>
             )}{" "}
-            anteriores à data base.
           </span>
           <button
             type="button"
@@ -90,7 +89,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
             style={{ padding: "4px 10px", fontSize: "12px" }}
             onClick={() => onNavigateToTab("baixas")}
           >
-            Ver Títulos →
+            Ver títulos
           </button>
         </div>
       )}
@@ -165,14 +164,12 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
       <div style={{ marginTop: "14px", fontSize: "12px", color: "var(--muted)" }}>
         {cashFlowProjection.hasPayablesData ? (
           <>
-            ✓ <em>Nota de governança:</em> Projeção consolidada considerando{" "}
-            <strong>{payableTitles.length} título(s) a pagar</strong> e{" "}
-            <strong>{receivableTitles.length} título(s) a receber</strong> em aberto na organização.
+            Projeção sobre <strong>{payableTitles.length} a pagar</strong> e{" "}
+            <strong>{receivableTitles.length} a receber</strong> em aberto.
           </>
         ) : (
           <>
-            ℹ <em>Nota de governança:</em> Nenhum título de Contas a Pagar em aberto encontrado na organização. O cálculo atual
-            considera apenas entradas de recebíveis.
+            Sem contas a pagar em aberto — projeção só com recebíveis.
           </>
         )}
       </div>

@@ -10,7 +10,6 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
   onNavigateToTab: (tab: any) => void;
 }) {
   const {
-    companyName,
     copiedMemo,
     handleCopyMemo,
     omieStatus,
@@ -26,24 +25,14 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
       {/* Cabeçalho Executivo estilo Command Center */}
       <div className="page-heading torre-page-heading">
         <div>
-          <div className="eyebrow" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span
-              style={{
-                display: "inline-block",
-                width: "7px",
-                height: "7px",
-                borderRadius: "50%",
-                background: "var(--green)"
-              }}
-            />
+          <div className="eyebrow torre-eyebrow">
+            <span className="torre-live-dot" aria-hidden="true" />
             <span>PAINEL DE GOVERNANÇA</span>
           </div>
           <h1>Torre de controle</h1>
-          <p>
-            Resumo executivo, pendências e auditoria de <strong>{companyName}</strong>.
-          </p>
+          <p>Resumo executivo, pendências e auditoria.</p>
         </div>
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+        <div className="torre-header-actions">
           <button
             className="secondary-button"
             type="button"
@@ -58,41 +47,29 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
           </button>
           {omieApiSyncAvailable ? (
             <button
-              className="secondary-button"
+              className={`secondary-button torre-icon-button${omieStatus?.status === "verified" ? " torre-icon-button--ok" : ""}`}
               type="button"
               onClick={() => setActiveSubTab("sincronizacao")}
-              style={
-                omieStatus?.status === "verified"
-                  ? { borderColor: "var(--green)", color: "var(--green)", background: "var(--green-soft)" }
-                  : undefined
-              }
+              aria-label={omieStatus?.status === "verified" ? "Omie conectada — abrir integrações" : omieStatus?.configured ? "Omie configurada — abrir integrações" : "Configurar Omie"}
+              title={omieStatus?.status === "verified" ? "Omie conectada" : omieStatus?.configured ? "Omie configurada" : "Configurar Omie"}
             >
-              <RsbuildIcon name="integration" size={16} tone={omieStatus?.status === "verified" ? "accent" : "primary"} aria-hidden="true" />
-              <span>
-                {omieStatus?.status === "verified"
-                  ? "Omie Conectada"
-                  : omieStatus?.configured
-                  ? "Omie Configurada"
-                  : "Configurar Omie ERP"}
-              </span>
+              <RsbuildIcon name="integration" size={18} tone={omieStatus?.status === "verified" ? "accent" : "primary"} aria-hidden="true" />
             </button>
           ) : (
             <button
-              className="secondary-button"
+              className="secondary-button torre-icon-button"
               type="button"
               disabled
               aria-disabled="true"
-              title="Integração direta com a API do Omie em desenvolvimento — aguardando validação no ambiente QA."
-              style={{ opacity: 0.72, cursor: "not-allowed" }}
+              aria-label="API Omie em desenvolvimento"
+              title="API Omie em desenvolvimento — aguardando validação em QA."
             >
-              <RsbuildIcon name="integration" size={16} tone="muted" aria-hidden="true" />
-              <span>API Omie · Em desenvolvimento</span>
+              <RsbuildIcon name="integration" size={18} tone="muted" aria-hidden="true" />
             </button>
           )}
         </div>
       </div>
 
-      <div className="torre-section-label"><span>AMBIENTE DE DECISÃO</span><span>Visão consolidada</span></div>
       {/* Subseletor Evidente de Comando Executivo */}
       <div className="torre-command-tabs" role="tablist" aria-label="Sub-abas da Torre de Controle">
         <TorreTabButton
@@ -105,7 +82,7 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
         <TorreTabButton
           active={activeSubTab === "fluxo"}
           icon="analytics"
-          label="Fluxo de Caixa 7/15/30/60d"
+          label="Fluxo 7–60d"
           onClick={() => setActiveSubTab("fluxo")}
         />
 
@@ -129,7 +106,7 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
           className={`torre-command-tab${activeSubTab === "sincronizacao" ? " torre-command-tab--active" : ""}`}
         >
           <RsbuildIcon name="matching" size={16} tone={activeSubTab === "sincronizacao" ? "accent" : "secondary"} aria-hidden="true" />
-          <span>Evidências &amp; Integrações ERP</span>
+          <span>Evidências &amp; ERP</span>
           <span className="torre-command-badge">{documentaryReviewCount}</span>
         </button>
 
@@ -150,11 +127,10 @@ export function TorreHeader({ ctx, hasSprintZone, onNavigateToTab }: {
             onClick={() => {
               window.location.href = "/?organizationId=0269fe05-0990-41a8-a2c9-a4ca27bd8cac&tab=projetos";
             }}
-            className="torre-command-tab"
-            style={{ marginLeft: "auto" }}
+            className="torre-command-tab torre-command-tab--end"
           >
             <RsbuildIcon name="control-tower" size={16} tone="secondary" aria-hidden="true" />
-            <span>Zona das Sprints</span>
+            <span>Sprints</span>
           </button>
         )}
       </div>

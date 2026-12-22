@@ -1,6 +1,7 @@
 "use client";
 
 import { formatCurrency } from "@/lib/finance";
+import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 import { OmieIntegrationCard } from "@/app/components/admin/omie-integration-card";
 import type { TorreContext } from "./use-torre-controle";
 
@@ -29,11 +30,11 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
       <section className="panel" style={{ marginBottom: "24px" }}>
         <div className="panel-heading" style={{ marginBottom: "18px" }}>
           <div>
-            <h2>Integrações ERP &amp; Exportações</h2>
+            <h2>Integrações &amp; exportações</h2>
             <p>
               {omieStatus?.status === "verified"
-                ? "Integração Omie ativa e verificada. Os lotes preparados abaixo exigem revisão humana antes da importação."
-                : "Conecte a API do Omie abaixo para consultar títulos em aberto em tempo real e preparar lotes de baixa."}
+                ? "Omie verificada. Lotes exigem revisão antes da importação."
+                : "Conecte a Omie para consultar títulos e preparar baixas."}
             </p>
           </div>
           <span
@@ -58,12 +59,12 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
             }}
           >
             {!omieApiSyncAvailable
-              ? "🔒 Em desenvolvimento"
+              ? "Em desenvolvimento"
               : omieStatus?.status === "verified"
-              ? "● Omie Verificada"
+              ? "Omie verificada"
               : omieStatus?.configured
-              ? "● Omie Configurada"
-              : "○ Omie Não Conectada"}
+              ? "Omie configurada"
+              : "Omie não conectada"}
           </span>
         </div>
 
@@ -84,58 +85,58 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px", marginTop: "16px" }}>
           {isHubAcai ? (
             <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
-              <div style={{ fontSize: "20px", marginBottom: "8px" }}>📦</div>
-              <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Pedidos de Venda Decifrados</strong>
+              <div className="torre-card-icon"><RsbuildIcon name="logistics" size={22} aria-hidden="true" /></div>
+              <strong className="torre-card-title">Pedidos de venda</strong>
               <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
-                {orders.length} pedidos estruturados ({hubAcaiMetrics.totalBoxes} caixas) prontos para envio.
+                {orders.length} pedidos · {hubAcaiMetrics.totalBoxes} caixas
               </p>
               <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("pedidos-ha")}>
-                Revisar Pedidos WhatsApp
+                Revisar pedidos
               </button>
             </div>
           ) : (
             <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
-              <div style={{ fontSize: "20px", marginBottom: "8px" }}>⇄</div>
-              <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Conciliação Bancária &amp; Extratos</strong>
+              <div className="torre-card-icon"><RsbuildIcon name="reconciliation" size={22} aria-hidden="true" /></div>
+              <strong className="torre-card-title">Conciliação bancária</strong>
               <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
-                {records.length} lançamento(s) bancário(s) e {titles.length} título(s) carregados para conferência.
+                {records.length} lançamento(s) · {titles.length} título(s)
               </p>
               <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("conciliacao")}>
-                Abrir Conciliação Bancária
+                Abrir conciliação
               </button>
             </div>
           )}
 
           <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
-            <div style={{ fontSize: "20px", marginBottom: "8px" }}>📊</div>
-            <strong style={{ fontSize: "13px", color: "var(--ink)" }}>DRE Gerencial</strong>
+            <div className="torre-card-icon"><RsbuildIcon name="analytics" size={22} aria-hidden="true" /></div>
+            <strong className="torre-card-title">Resultado de Caixa</strong>
             <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
-              Demonstrativo de resultado de caixa por competência e classificação financeira.
+              Entradas, saídas e resultado — base de caixa.
             </p>
             <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("relatorios")}>
-              Abrir DRE Gerencial
+              Abrir resultado
             </button>
           </div>
 
           <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
-            <div style={{ fontSize: "20px", marginBottom: "8px" }}>✓</div>
-            <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Lote de Baixas Bancárias</strong>
+            <div className="torre-card-icon"><RsbuildIcon name="approval" size={22} aria-hidden="true" /></div>
+            <strong className="torre-card-title">Baixas bancárias</strong>
             <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
               {readySettlements} títulos com correspondência pronta.
             </p>
             <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("baixas")}>
-              Revisar Baixas &amp; Liquidações
+              Revisar baixas
             </button>
           </div>
 
           <div style={{ border: "1px solid var(--line)", borderRadius: "8px", padding: "16px", background: "var(--surface)" }}>
-            <div style={{ fontSize: "20px", marginBottom: "8px" }}>🛡</div>
-            <strong style={{ fontSize: "13px", color: "var(--ink)" }}>Registro de Evidências de Entrega</strong>
+            <div className="torre-card-icon"><RsbuildIcon name="delivery" size={22} aria-hidden="true" /></div>
+            <strong className="torre-card-title">Evidências de entrega</strong>
             <p style={{ fontSize: "12px", color: "var(--muted)", margin: "4px 0 12px" }}>
-              {evaluations.length} notas auditadas contra a Lei de Duplicatas Mercantis.
+              {evaluations.length} nota(s) auditada(s).
             </p>
             <button className="secondary-button" style={{ fontSize: "12px", width: "100%" }} onClick={() => onNavigateToTab("canhotos")}>
-              Revisar Protocolo de Canhotos
+              Revisar canhotos
             </button>
           </div>
         </div>
@@ -145,8 +146,7 @@ export function TorreSincronizacaoTab({ ctx }: { ctx: TorreContext }) {
       <section className="panel" style={{ marginBottom: "24px" }}>
         <div className="panel-heading">
           <div>
-            <h2>Revisão de evidências de entrega</h2>
-            <p>Registros que exigem conferência humana de metadados e evidências de entrega.</p>
+            <h2>Evidências para revisar</h2>
           </div>
           <button className="secondary-button" onClick={() => onNavigateToTab("canhotos")}>
             Ir para Protocolo de Canhotos →
