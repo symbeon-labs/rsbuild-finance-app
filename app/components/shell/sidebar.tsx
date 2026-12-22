@@ -202,7 +202,7 @@ export function Sidebar({
             minWidth: 0,
             overflow: "hidden",
             padding: currentOrgId === "rsbuild" ? undefined : 0,
-            background: currentOrgId === "rsbuild" ? undefined : "rgba(255,255,255,0.04)",
+            background: currentOrgId === "rsbuild" ? undefined : "#ffffff",
             border: currentOrgId === "rsbuild" ? undefined : "1px solid var(--line)",
             borderRadius: currentOrgId === "rsbuild" ? undefined : "8px",
             boxShadow: currentOrgId === "rsbuild" ? undefined : "none",
@@ -234,7 +234,7 @@ export function Sidebar({
                 objectFit: "contain",
                 padding: 0,
                 objectPosition: "center",
-                transform: currentOrgId === "rsbuild" ? undefined : "scale(1.16)",
+                transform: undefined,
                 flex: "0 1 auto"
               }}
             />
@@ -335,7 +335,7 @@ export function Sidebar({
         </div>
       ) : null}
 
-      {!isRsbuildWorkspace && <div className="workspace-label">
+      {!isRsbuildWorkspace && modulesReady && enabledModules[activeModule] && <div className="workspace-label">
         {currentModuleConfig.menuLabel}
       </div>}
 
