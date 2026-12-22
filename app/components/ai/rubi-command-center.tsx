@@ -11,8 +11,30 @@ export type RubiOrbitModule = {
   hint?: string;
   icon?: RsbuildIconName;
   badge?: number;
+  /** Cor de identidade do núcleo (sóbria); padrão vem do mapa por módulo. */
+  color?: string;
   onClick: () => void;
 };
+
+/** Identidade cromática sóbria por módulo: cor própria sem virar arco-íris.
+ *  Em repouso aparece tingida; no hover/foco o núcleo acende na cor cheia. */
+const MODULE_COLORS: Record<string, string> = {
+  Documentos: "#7fa3c0",
+  Conciliar: "#d98a68",
+  "Finanças": "#d9a441",
+  "Precificação": "#a58ac2",
+  "Logística": "#8ab08a",
+  "Governança": "#6fb3a6",
+  Empresas: "#c98a5a",
+  Auditoria: "#8f9bb3",
+  Sandbox: "#7fb3b0",
+  "Notificações": "#d97a7a",
+  Feedback: "#b3a67f"
+};
+
+function moduleColor(mod: RubiOrbitModule) {
+  return mod.color ?? MODULE_COLORS[mod.label] ?? "#d98a68";
+}
 
 type Props = {
   eyebrow: string;
@@ -30,11 +52,12 @@ const RADIUS_Y = 196;
 
 /**
  * Central de comandos: Rubi no núcleo negro central, módulos orbitando
- * devagar sobre anéis HUD finos, com conexões neurais limpas (linha fina
- * neutra, acento terracota só no nó ativo) e pulso discreto até cada nó.
- * Paleta sóbria de instrumento profissional — sem pentágono/teia, sem
- * arco-íris de gemas, sem brilho infantil.
- * Hover desacelera, foco/nó ativo pausa (alvo não foge do teclado),
+ * ao redor dela sobre anéis HUD finos, cada núcleo com cor própria sóbria
+ * e conexão neural limpa na cor do módulo. Sem interação os núcleos
+ * giram; hover na Central desacelera e hover/foco num núcleo acende
+ * núcleo + conexão + pulso na cor dele, com os demais recuando.
+ * Paleta de instrumento profissional — sem pentágono/teia, sem brilho infantil.
+ * Foco/nó ativo pausa (alvo não foge do teclado),
  * celular vira grade estática e reduced-motion fica parado.
  * Posições via refs + transform, sem re-render por frame.
  */
@@ -55,6 +78,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let raf = 0;
     let angle = 0;
+    let speed = 0;
     let last = performance.now();
     let visible = true;
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0.05 });
@@ -64,8 +88,11 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       const dt = Math.min(now - last, 100);
       last = now;
       if (!visible || document.hidden || window.innerWidth <= 760) return;
-      // Pausa com nó ativo/foco; desacelera no hover para clicar sem perseguir.
-      const speed = activeRef.current !== null ? 0 : hoverRef.current ? 0.35 : 3; // graus/s, volta em ~2min
+      // Sem interação os núcleos giram (volta em ~60s); hover na Central
+      // desacelera para mirar; nó ativo/foco pausa (alvo não foge).
+      // Velocidade suavizada: entra e sai da pausa sem tranco.
+      const target = activeRef.current !== null ? 0 : hoverRef.current ? 1.2 : 6; // graus/s
+      speed += (target - speed) * Math.min(1, dt / 450);
       angle = (angle + (speed * dt) / 1000) % 360;
       const rect = stage.getBoundingClientRect();
       const cx = rect.width / 2;
@@ -83,7 +110,9 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           const pp = pulsePoint(p, t);
           pulse.setAttribute("cx", String(cx + pp.x));
           pulse.setAttribute("cy", String(cy + pp.y));
-          pulse.setAttribute("opacity", String(Math.sin(t * Math.PI) * 0.55));
+          const isActive = activeRef.current === i;
+          pulse.setAttribute("opacity", String(Math.sin(t * Math.PI) * (isActive ? 0.95 : 0.4)));
+          pulse.setAttribute("r", isActive ? "3.4" : "2.2");
         }
       });
     };
@@ -117,7 +146,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     <section
       ref={sectionRef}
       aria-label="Central de comandos da Rubi"
-      className="rubi-command-center"
+      className={`rubi-command-center${activeNode !== null ? " has-active-node" : ""}`}
       onPointerMove={handlePointerMove}
       onPointerEnter={() => { hoverRef.current = true; }}
       onPointerLeave={() => { hoverRef.current = false; resetTilt(); }}
@@ -134,6 +163,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
               <g key={mod.label}>
                 <line
                   ref={(el) => { lineRefs.current[i] = el; }}
+                  style={{ "--node-color": moduleColor(mod) } as React.CSSProperties}
                   className={`rubi-neural-line${activeNode === i ? " is-active" : ""}`}
                   x1="50%" y1="46%"
                   x2="50%" y2="46%"
@@ -142,7 +172,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
                   ref={(el) => { pulseRefs.current[i] = el; }}
                   className="rubi-neural-pulse"
                   r="2.2"
-                  fill="#c2694a"
+                  fill={moduleColor(mod)}
                   cx="50%" cy="46%" opacity="0"
                 />
               </g>
@@ -177,6 +207,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
               onBlur={() => setActiveNode(null)}
               aria-label={mod.hint ? `${mod.label} — ${mod.hint}` : mod.label}
               style={{
+                "--node-color": moduleColor(mod),
                 transform: `translate(-50%, -50%) translate(${p.x}px, ${p.y}px)`
               } as React.CSSProperties}
             >
