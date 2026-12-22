@@ -35,6 +35,8 @@ import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rew
 import { FeedbackAdminPanel } from "@/app/components/feedback/feedback-admin-panel";
 import { PetNotificationsAdmin } from "@/app/components/ai/pet-notifications-admin";
 import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { rubiCentralState, rubiPanelAttention, rubiPanelLine, type RubiPanelStatus } from "@/lib/rubi-panel-status";
 
 type ControlTowerWorkspaceProps = {
   organizationId: string;
@@ -108,9 +110,31 @@ export default function ControlTowerWorkspace({
   const clientOrganizations = availableOrganizations.filter((org) => org.slug !== "rsbuild");
   const qaCount = clientOrganizations.filter((org) => org.slug.endsWith("_qa")).length;
   const operationalCount = clientOrganizations.length - qaCount;
-  const rubiLine = clientOrganizations.length === 0
+  const [rubiPanelStatus, setRubiPanelStatus] = useState<RubiPanelStatus>({ unreadNotifications: null, pendingProposals: null });
+  useEffect(() => {
+    if (isProjectCollaborator) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createSupabaseBrowserClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        const [notif, proposals] = await Promise.all([
+          user ? supabase.from("pet_notifications").select("id", { count: "exact", head: true }).eq("organization_id", organizationId).eq("user_id", user.id).eq("is_read", false) : Promise.resolve({ count: null, error: null }),
+          supabase.from("agent_action_proposals").select("id", { count: "exact", head: true }).eq("status", "pending")
+        ]);
+        if (!cancelled) setRubiPanelStatus({
+          unreadNotifications: notif.error ? null : notif.count ?? null,
+          pendingProposals: proposals.error ? null : proposals.count ?? null
+        });
+      } catch { /* estado honesto: sem contagem inventada */ }
+    })();
+    return () => { cancelled = true; };
+  }, [organizationId, isProjectCollaborator, section]);
+  const rubiAttention = rubiPanelAttention(rubiPanelStatus);
+  const rubiBaseLine = clientOrganizations.length === 0
     ? "Estou observando a holding. Nenhuma empresa integrada carregada nesta sessão — governança e auditoria seguem aqui, nada executa sem sua aprovação."
     : `Estou observando ${clientOrganizations.length} ${clientOrganizations.length === 1 ? "organização integrada" : "organizações integradas"} (${operationalCount} ${operationalCount === 1 ? "operacional" : "operacionais"} · ${qaCount} QA). Propostas só executam com sua aprovação.`;
+  const rubiLine = `${rubiBaseLine} ${rubiPanelLine(rubiPanelStatus)} Toque na Rubi para abrir o painel.`;
 
   const currentOrgId = organizationSlug;
   const [companyName, setCompanyName] = useState(organizationName);
@@ -368,15 +392,17 @@ export default function ControlTowerWorkspace({
               <RubiCommandCenter
                 eyebrow="RUBI · CENTRAL DE CONTROLE RSBUILD"
                 line={rubiLine}
-                state="observando"
+                state={rubiCentralState(rubiPanelStatus)}
                 primaryLabel="Agentes & IA"
                 onPrimary={() => navigateTo("agentes")}
+                onCenterClick={() => navigateTo("notificacoes")}
+                centerLabel="Abrir painel da Rubi — notificações"
                 modules={[
                   { label: "Empresas", hint: "Cockpit das organizações", onClick: () => navigateTo("visao-geral") },
                   { label: "Governança", hint: "Grants e integrações de agentes", onClick: () => navigateTo("agentes") },
                   ...(isMasterIdentity ? [{ label: "Auditoria", hint: "Trilha de ações da plataforma", onClick: () => navigateTo("auditoria") }] : []),
                   { label: "Sandbox", hint: "Ambientes de homologação QA", onClick: () => navigateTo("sandbox") },
-                  { label: "Notificações", hint: "Avisos enviados pela Rubi", onClick: () => navigateTo("notificacoes") },
+                  { label: "Notificações", hint: "Painel da Rubi · avisos e propostas", badge: rubiAttention ?? undefined, onClick: () => navigateTo("notificacoes") },
                   { label: "Feedback", hint: "Canal direto com os clientes", onClick: () => navigateTo("feedback") }
                 ]}
               />
@@ -391,7 +417,7 @@ export default function ControlTowerWorkspace({
           {section === "projetos" && canViewProjectPortfolio && <ProjectPortfolioView />}
           {!isProjectCollaborator && section === "mensagens" && <LeadInboxView />}
           {!isProjectCollaborator && section === "feedback" && <FeedbackAdminPanel />}
-          {!isProjectCollaborator && section === "notificacoes" && <PetNotificationsAdmin />}
+          {!isProjectCollaborator && section === "notificacoes" && <PetNotificationsAdmin onBack={() => navigateTo("workspace")} />}
           {!isProjectCollaborator && section === "visao-geral" && (
             <HoldingOverviewCockpit
               onNavigateToTab={navigateTo}
