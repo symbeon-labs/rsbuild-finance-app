@@ -129,9 +129,22 @@ test("Central: palco vinho escuro, texto creme AA e sem anéis atrás da Rubi", 
   assert.doesNotMatch(stage, /className="card rubi-command-center"/);
   assert.doesNotMatch(stage, /rubi-orbit-ring/);
   assert.match(stage, /rubi-platform/);
-  assert.match(stage, /rgba\(247,234,217,\.88\)/);
+  assert.match(stage, /rubi-node-btn/);
   const css = read("app/globals.css");
   assert.match(css, /\.rubi-command-center\.rubi-command-center \{[^}]*background: #150a10/);
-  assert.match(css, /\.rubi-command-center \.rubi-orbit-module \{[^}]*color: #f7ead9/);
+  assert.match(read("app/components/ai/assistant-motion.css"), /\.rubi-node-btn \{[^}]*color: #f7ead9/);
   assert.match(css, /\.rubi-command-center \.rubi-orbit-ring \{ display: none; \}/);
+});
+
+test("Central jogo: nos com icone, tooltip, conexao acende e Rubi reage", () => {
+  const stage = read("app/components/ai/rubi-command-center.tsx");
+  assert.match(stage, /RsbuildIcon name=\{mod\.icon/);
+  assert.match(stage, /rubi-node-tip" role="tooltip"/);
+  assert.match(stage, /aria-label=\{mod\.hint/);
+  assert.match(stage, /activeModule \? "pensando" : state/);
+  assert.match(stage, /activeModule\?\.hint \?\? line/);
+  const css = read("app/components/ai/assistant-motion.css");
+  assert.match(css, /\.rubi-node-btn:hover \.rubi-node-link/);
+  assert.match(css, /\.rubi-node-btn:focus-visible \.rubi-node-tip/);
+  assert.match(css, /min-height: 44px/);
 });

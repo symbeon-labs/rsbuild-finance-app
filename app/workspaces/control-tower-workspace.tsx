@@ -398,12 +398,12 @@ export default function ControlTowerWorkspace({
                 onCenterClick={() => navigateTo("notificacoes")}
                 centerLabel="Abrir painel da Rubi — notificações"
                 modules={[
-                  { label: "Empresas", hint: "Cockpit das organizações", onClick: () => navigateTo("visao-geral") },
-                  { label: "Governança", hint: "Grants e integrações de agentes", onClick: () => navigateTo("agentes") },
-                  ...(isMasterIdentity ? [{ label: "Auditoria", hint: "Trilha de ações da plataforma", onClick: () => navigateTo("auditoria") }] : []),
-                  { label: "Sandbox", hint: "Ambientes de homologação QA", onClick: () => navigateTo("sandbox") },
-                  { label: "Notificações", hint: "Painel da Rubi · avisos e propostas", badge: rubiAttention ?? undefined, onClick: () => navigateTo("notificacoes") },
-                  { label: "Feedback", hint: "Canal direto com os clientes", onClick: () => navigateTo("feedback") }
+                  { label: "Empresas", icon: "control-tower" as const, hint: "Cockpit das organizações", onClick: () => navigateTo("visao-geral") },
+                  { label: "Governança", icon: "guardian" as const, hint: "Grants e integrações de agentes", onClick: () => navigateTo("agentes") },
+                  ...(isMasterIdentity ? [{ label: "Auditoria", icon: "audit" as const, hint: "Trilha de ações da plataforma", onClick: () => navigateTo("auditoria") }] : []),
+                  { label: "Sandbox", icon: "integration" as const, hint: "Ambientes de homologação QA", onClick: () => navigateTo("sandbox") },
+                  { label: "Notificações", icon: "alert" as const, hint: "Painel da Rubi · avisos e propostas", badge: rubiAttention ?? undefined, onClick: () => navigateTo("notificacoes") },
+                  { label: "Feedback", icon: "users" as const, hint: "Canal direto com os clientes", onClick: () => navigateTo("feedback") }
                 ]}
               />
             </div>

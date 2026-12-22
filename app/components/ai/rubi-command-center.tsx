@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
+import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 
 export type RubiOrbitModule = {
   label: string;
   hint?: string;
+  icon?: RsbuildIconName;
   badge?: number;
   onClick: () => void;
 };
@@ -29,6 +31,7 @@ type Props = {
  */
 export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, onPrimary, onCenterClick, centerLabel = "Abrir painel da Rubi", modules }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
+  const [activeNode, setActiveNode] = useState<number | null>(null);
   const half = Math.ceil(modules.length / 2);
   // Tilt leve seguindo mouse/toque: rotateX/rotateY limitados via CSS vars,
   // sem re-render; retorno suave ao sair. Reduced-motion desliga no CSS.
@@ -55,16 +58,29 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   const right = modules.slice(half);
 
   const GEM_COLORS = ["#38bdf8", "#e11d48", "#f5a524", "#a78bfa", "#34d399", "#fb7185"];
+  const activeModule = activeNode === null ? null : modules[activeNode];
+  // Nós de jogo: ícone grande + rótulo curto; descrição só no tooltip
+  // (hover/foco) e na linha da Rubi, que reage ao nó ativo.
   const renderModule = (mod: RubiOrbitModule, index: number) => (
-    <button key={mod.label} type="button" className="rubi-orbit-module" onClick={mod.onClick} style={{ "--gem": GEM_COLORS[index % GEM_COLORS.length] } as React.CSSProperties}>
-      <span className="rubi-orbit-dot" aria-hidden="true" />
-      <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
-        <strong style={{ fontSize: 14, lineHeight: 1.3 }}>{mod.label}</strong>
-        {mod.hint && <span style={{ color: "rgba(247,234,217,.88)", fontSize: 12.5, lineHeight: 1.45 }}>{mod.hint}</span>}
+    <button
+      key={mod.label}
+      type="button"
+      className={`rubi-node-btn${activeNode === index ? " is-active" : ""}`}
+      onClick={mod.onClick}
+      onPointerEnter={() => setActiveNode(index)}
+      onPointerLeave={() => setActiveNode(null)}
+      onFocus={() => setActiveNode(index)}
+      onBlur={() => setActiveNode(null)}
+      aria-label={mod.hint ? `${mod.label} — ${mod.hint}` : mod.label}
+      style={{ "--gem": GEM_COLORS[index % GEM_COLORS.length] } as React.CSSProperties}
+    >
+      <span className="rubi-node-link" aria-hidden="true" />
+      <span className="rubi-node-core" aria-hidden="true">
+        <RsbuildIcon name={mod.icon ?? "matching"} size={30} />
+        {typeof mod.badge === "number" && mod.badge > 0 && <span className="rubi-node-badge">{mod.badge}</span>}
       </span>
-      {typeof mod.badge === "number" && mod.badge > 0 && (
-        <span aria-label={`${mod.badge} pendente(s)`} style={{ marginLeft: "auto", minWidth: 24, height: 24, padding: "0 7px", borderRadius: 999, background: "#e11d48", color: "#fff", fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{mod.badge}</span>
-      )}
+      <span className="rubi-node-label">{mod.label}</span>
+      {mod.hint && <span className="rubi-node-tip" role="tooltip">{mod.hint}</span>}
     </button>
   );
 
@@ -75,17 +91,17 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         <div className="rubi-center">
           {onCenterClick ? (
             <button type="button" className="rubi-stage" onClick={onCenterClick} aria-label={centerLabel} title={centerLabel} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", minHeight: 44 }}>
-              <RubiPresence state={state} size={196} />
+              <RubiPresence state={activeModule ? "pensando" : state} size={196} />
               <div className="rubi-platform" aria-hidden="true" />
             </button>
           ) : (
             <div className="rubi-stage">
-              <RubiPresence state={state} size={196} />
+              <RubiPresence state={activeModule ? "pensando" : state} size={196} />
               <div className="rubi-platform" aria-hidden="true" />
             </div>
           )}
           <div className="eyebrow">{eyebrow}</div>
-          <p style={{ margin: 0, color: "#f7ead9", fontSize: 15, lineHeight: 1.55 }}>{line}</p>
+          <p style={{ margin: 0, color: "#f7ead9", fontSize: 15, lineHeight: 1.55 }}>{activeModule?.hint ?? line}</p>
           <button type="button" className="primary-button" onClick={onPrimary} style={{ minHeight: 44 }}>
             {primaryLabel}
           </button>

@@ -291,12 +291,12 @@ export function OperationalWorkspaceHomeView({
         ? `${opsStats.attentionCount} ${opsStats.attentionCount === 1 ? "item pede" : "itens pedem"} revisão na conciliação.`
         : `${opsStats.pendingReviewCount} pendentes na mesa · ${opsStats.titlesOpenCount} títulos em aberto no registro. Sem proposta aguardando agora.`;
   const rubiModules: RubiOrbitModule[] = [
-    ...(hasFinance ? [{ label: "Documentos", hint: "Extratos e arquivos do mês", onClick: () => onNavigateToSection("importacoes") }] : []),
-    ...(hasReconciliation ? [{ label: "Conciliar", hint: "Entradas, mesa e fechamento", onClick: () => onNavigateToSection("conciliacao") }] : []),
-    ...(hasFinance ? [{ label: "Finanças", hint: "Caixa e movimentações", onClick: () => onNavigateToSection("movimentacoes") }] : []),
-    ...(hasFinance ? [{ label: "Precificação", hint: "Preço com margem protegida", onClick: () => onNavigateToSection("precificacao") }] : []),
-    ...(hasLogistics ? [{ label: "Logística", hint: "Pedidos e canhotos", onClick: () => onNavigateToSection("pedidos-ha") }] : []),
-    ...(enabledModules.audit ? [{ label: "Governança", hint: "Auditoria e acessos", onClick: () => onNavigateToSection("auditoria") }] : [])
+    ...(hasFinance ? [{ label: "Documentos", icon: "document" as const, hint: "Extratos e arquivos do mês", onClick: () => onNavigateToSection("importacoes") }] : []),
+    ...(hasReconciliation ? [{ label: "Conciliar", icon: "matching" as const, hint: "Entradas, mesa e fechamento", onClick: () => onNavigateToSection("conciliacao") }] : []),
+    ...(hasFinance ? [{ label: "Finanças", icon: "finance" as const, hint: "Caixa e movimentações", onClick: () => onNavigateToSection("movimentacoes") }] : []),
+    ...(hasFinance ? [{ label: "Precificação", icon: "analytics" as const, hint: "Preço com margem protegida", onClick: () => onNavigateToSection("precificacao") }] : []),
+    ...(hasLogistics ? [{ label: "Logística", icon: "delivery" as const, hint: "Pedidos e canhotos", onClick: () => onNavigateToSection("pedidos-ha") }] : []),
+    ...(enabledModules.audit ? [{ label: "Governança", icon: "guardian" as const, hint: "Auditoria e acessos", onClick: () => onNavigateToSection("auditoria") }] : [])
   ];
   const resourceResults = useMemo(
     () => searchPlatformResources(resourceQuery, enabledModules, 8),
