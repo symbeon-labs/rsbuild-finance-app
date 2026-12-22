@@ -30,7 +30,7 @@ const PRIORITIES = [
   { value: "urgent", label: "Urgente", color: "var(--red)" }
 ];
 
-export function PetNotificationsAdmin() {
+export function PetNotificationsAdmin({ onBack }: { onBack?: () => void } = {}) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [selectedOrg, setSelectedOrg] = useState<string>("");
   const [users, setUsers] = useState<User[]>([]);
@@ -146,6 +146,11 @@ export function PetNotificationsAdmin() {
 
   return (
     <div style={{ padding: "24px" }}>
+      {onBack && (
+        <button type="button" className="secondary-button" onClick={onBack} style={{ minHeight: 44, marginBottom: 16 }}>
+          ← Voltar à Central
+        </button>
+      )}
       <div style={{ marginBottom: "24px" }}>
         <h1 style={{ fontSize: "24px", fontWeight: 700, marginBottom: "8px" }}>
           Notificações da Rubi
