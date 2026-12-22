@@ -148,6 +148,9 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               organizationSlug={organizationSlug}
               organizationName={companyName}
               organizationDescription={organizationPreset?.description}
+              companyLogoUrl={companyLogoUrl}
+              brandColor={brandColor}
+              tagline={organizationPreset?.tagline}
               enabledModules={enabledModules}
               opsStats={opsStats}
               onImportFile={() => inputRef.current?.click()}
