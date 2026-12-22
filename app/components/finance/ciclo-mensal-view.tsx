@@ -82,11 +82,14 @@ function formatCompetence(value: string): string {
 export function CicloMensalView({
   organizationId,
   canWrite,
-  onProcessFile
+  onProcessFile,
+  competence
 }: {
   organizationId: string;
   canWrite: boolean;
   onProcessFile: ProcessHandler;
+  /** Competência (`YYYY-MM`) do Ciclo Mensal transversal; `null` = sem recorte de um mês. */
+  competence?: string | null;
 }) {
   const [selectedFiles, setSelectedFiles] = useState<CycleFile[]>([]);
   const [documents, setDocuments] = useState<CycleDocument[]>([]);
@@ -98,6 +101,9 @@ export function CicloMensalView({
   const [dragOver, setDragOver] = useState(false);
   const [processingId, setProcessingId] = useState("");
   const [competenceFilter, setCompetenceFilter] = useState("");
+  // O período do topo atravessa até aqui: trocar o Ciclo Mensal recorta os
+  // documentos; ajuste manual local vale até o período mudar de novo.
+  useEffect(() => { setCompetenceFilter(competence ?? ""); }, [competence]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
