@@ -26,10 +26,9 @@ export function TorreControleView(props: TorreControleViewProps) {
       {ctx.activeSubTab === "sincronizacao" && <TorreSincronizacaoTab ctx={ctx} />}
       {ctx.activeSubTab === "dre" && <TorreDreTab ctx={ctx} />}
 
-      <div className="inline-note torre-governance-footnote">
-        <strong>Diretriz de governança:</strong> os resultados exibidos são cálculos auxiliares sobre os registros disponíveis nesta
-        sessão. Não substituem revisão profissional, revisão especializada ou integração com sistemas de origem.
-      </div>
+      <p className="torre-governance-footnote">
+        Cálculos auxiliares da sessão — não substituem revisão profissional.
+      </p>
     </div>
   );
 }

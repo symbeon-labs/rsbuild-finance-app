@@ -3,6 +3,7 @@
 import { formatCurrency } from "@/lib/finance";
 import { Metric } from "@/app/components/finance/common";
 import type { TorreContext } from "./use-torre-controle";
+import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 
 export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
   const {
@@ -28,14 +29,14 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
   return (
     <>
       <section className="torre-overview-section" aria-label="Indicadores disponíveis">
-      <div className="torre-section-heading"><div><span>01 / LEITURA DO AMBIENTE</span><h2>Indicadores e sinais disponíveis</h2></div><p>Valores apresentados conforme a cobertura atual das fontes.</p></div>
+      <div className="torre-section-heading"><div><h2>Indicadores</h2></div><p>Conforme a cobertura das fontes.</p></div>
       <div className="metric-grid torre-metric-grid">
         <Metric
           label="Indicador experimental"
           value={healthScore === null ? "—" : `${healthScore}%`}
           tone={healthScore === null ? "neutral" : healthScore >= 75 ? "positive" : healthScore >= 50 ? "neutral" : "negative"}
-          detail={`Faixa provisória: ${rsGuardiaoDiagnosis.status}. Critérios ainda não homologados.`}
-          icon="⎈"
+          detail={`Faixa provisória: ${rsGuardiaoDiagnosis.status}`}
+          icon={<RsbuildIcon name="guardian" size={18} aria-hidden="true" />}
         />
         {isHubAcai ? (
           <>
@@ -45,10 +46,10 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               tone="neutral"
               detail={
                 hubAcaiMetrics.totalOrders > 0
-                  ? `${hubAcaiMetrics.totalBoxes} caixas em ${hubAcaiMetrics.totalOrders} pedidos temporários`
+                  ? `${hubAcaiMetrics.totalBoxes} caixas · ${hubAcaiMetrics.totalOrders} pedidos`
                   : "Nenhum pedido processado nesta sessão"
               }
-              icon="💰"
+              icon={<RsbuildIcon name="finance" size={18} aria-hidden="true" />}
             />
             <Metric
               label="Ocupação estimada da HR"
@@ -56,21 +57,21 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               tone={hubAcaiMetrics.totalOrders > 0 ? (hubAcaiMetrics.hrOccupancy > 90 ? "negative" : "neutral") : "neutral"}
               detail={
                 hubAcaiMetrics.totalOrders > 0
-                  ? `${hubAcaiMetrics.totalBoxes} / 350 caixas; capacidade precisa ser validada`
+                  ? `${hubAcaiMetrics.totalBoxes} / 350 caixas (a validar)`
                   : "Sem pedidos para estimar ocupação"
               }
-              icon="🚚"
+              icon={<RsbuildIcon name="logistics" size={18} aria-hidden="true" />}
             />
             <Metric
-              label="Exposição documental estimada"
+              label="Exposição documental"
               value={formatCurrency(deliveryMetrics.atRiskProtestAmount)}
               tone={proofs.length > 0 ? (deliveryMetrics.atRiskProtestAmount > 0 ? "negative" : "neutral") : "neutral"}
               detail={
                 proofs.length > 0
-                  ? `${documentaryReviewCount} registro(s) para revisão humana; nenhuma ação externa é executada`
+                  ? `${documentaryReviewCount} registro(s) para revisão`
                   : "Sem comprovantes para avaliar exposição"
               }
-              icon="🛡"
+              icon={<RsbuildIcon name="guardian" size={18} aria-hidden="true" />}
             />
           </>
         ) : (
@@ -84,39 +85,38 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   ? `${records.filter((r) => r.direction === "entrada").length} crédito(s) no período`
                   : "Nenhum movimento importado"
               }
-              icon="↗"
+              icon={<RsbuildIcon name="analytics" size={18} aria-hidden="true" />}
             />
             <Metric
               label="Saldo calculado dos registros"
               value={records.length > 0 ? formatCurrency(totals.balance) : "—"}
               tone={records.length > 0 ? (totals.balance >= 0 ? "neutral" : "negative") : "neutral"}
               detail="Posição consolidada multibanco"
-              icon="🏦"
+              icon={<RsbuildIcon name="finance" size={18} aria-hidden="true" />}
             />
             <Metric
               label="Correspondências bancárias"
               value={`${readySettlements} títulos`}
               tone="positive"
-              detail="Candidatas à revisão humana; sem envio ao ERP"
-              icon="✓"
+              detail="Candidatas à revisão; sem envio ao ERP"
+              icon={<RsbuildIcon name="approval" size={18} aria-hidden="true" />}
             />
           </>
         )}
       </div>
 
-      <div className="inline-note torre-experimental-note" style={{ marginTop: "12px" }}>
+      <p className="torre-experimental-note" role="note">
         {scoreCompositionText}
-      </div>
+      </p>
       </section>
 
           {/* Cockpit Matinal de Ação Imediata (Requisitos Gestão Raquel) */}
           <section className="torre-morning-cockpit" aria-label="Cockpit Matinal de Ação">
             <div className="torre-section-heading">
               <div>
-                <span>OPERAÇÃO MATINAL · GESTÃO EXECUTIVA</span>
-                <h2>Cockpit de Ação Imediata</h2>
+                <h2>Ação imediata</h2>
               </div>
-              <p>Fila priorizada de intervenções operacionais para sanear o caixa, conciliação e blindagem de entrega do dia.</p>
+              <p>Fila priorizada do dia.</p>
             </div>
             <div className="torre-cockpit-grid">
               {/* Card 1: Vencimentos a Pagar */}
@@ -124,7 +124,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                 <div>
                   <div className="torre-action-card-header">
                     <span className="torre-action-card-eyebrow">1. Contas a Pagar</span>
-                    <span className="torre-action-card-icon" aria-hidden="true">🔴</span>
+                    <span className="torre-action-card-icon torre-action-card-icon--alert" aria-hidden="true"><RsbuildIcon name="alert" size={18} /></span>
                   </div>
                   <div className="torre-action-card-title">
                     {morningCockpit.payableCount > 0
@@ -133,7 +133,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   </div>
                   <p className="torre-action-card-detail">
                     {morningCockpit.payableCount > 0
-                      ? `${morningCockpit.payableCount} título(s) cadastrados no contas a pagar aguardando liquidação e baixa.`
+                      ? "Aguardando liquidação e baixa."
                       : "Nenhum compromisso financeiro pendente na carteira."}
                   </p>
                 </div>
@@ -152,7 +152,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                 <div>
                   <div className="torre-action-card-header">
                     <span className="torre-action-card-eyebrow">2. Conciliação ERP</span>
-                    <span className="torre-action-card-icon" aria-hidden="true">🟢</span>
+                    <span className="torre-action-card-icon torre-action-card-icon--ok" aria-hidden="true"><RsbuildIcon name="approval" size={18} /></span>
                   </div>
                   <div className="torre-action-card-title">
                     {readySettlements > 0
@@ -161,7 +161,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   </div>
                   <p className="torre-action-card-detail">
                     {readySettlements > 0
-                      ? `${readySettlements} título(s) identificados e casados com o extrato pelo motor pericial; prontos para homologação.`
+                      ? "Prontas para homologação na mesa."
                       : "Nenhuma correspondência pendente de homologação na mesa."}
                   </p>
                 </div>
@@ -180,7 +180,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                 <div>
                   <div className="torre-action-card-header">
                     <span className="torre-action-card-eyebrow">3. Blindagem de Entrega</span>
-                    <span className="torre-action-card-icon" aria-hidden="true">⚠️</span>
+                    <span className="torre-action-card-icon torre-action-card-icon--warn" aria-hidden="true"><RsbuildIcon name="delivery" size={18} /></span>
                   </div>
                   <div className="torre-action-card-title">
                     {deliveryMetrics.atRiskProtestAmount > 0
@@ -189,7 +189,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   </div>
                   <p className="torre-action-card-detail">
                     {deliveryMetrics.atRiskProtestAmount > 0
-                      ? `${documentaryReviewCount} registro(s) sem comprovante assinado ou metadados SEFAZ completos; bloqueia protesto.`
+                      ? "Sem comprovante ou metadados completos."
                       : "Nenhum título com risco de execução jurídica ou falta de canhoto."}
                   </p>
                 </div>
@@ -221,7 +221,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               <span className="torre-governance-spark" aria-hidden="true">✦</span>
               <h2>Síntese de Governança</h2>
             </div>
-            <p className="torre-governance-deck">Leitura executiva das regras de negócio, exposição operacional e proteção patrimonial da organização.</p>
+            
           </div>
           <span
             className="status-pill torre-governance-status"
@@ -259,7 +259,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
             onClick={() => onNavigateToTab("conciliacao")}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <span className="torre-action-tile-icon" aria-hidden="true">⇄</span>
+              <span className="torre-action-tile-icon" aria-hidden="true"><RsbuildIcon name="reconciliation" size={18} /></span>
               <div>
                 <strong style={{ display: "block", fontSize: "13px" }}>Ir para Conciliação</strong>
                 <span style={{ fontSize: "12px", color: "var(--muted)" }}>
@@ -276,7 +276,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
             onClick={() => onNavigateToTab("baixas")}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <span className="torre-action-tile-icon" aria-hidden="true">✓</span>
+              <span className="torre-action-tile-icon" aria-hidden="true"><RsbuildIcon name="approval" size={18} /></span>
               <div>
                 <strong style={{ display: "block", fontSize: "13px" }}>Revisar Baixas &amp; Títulos</strong>
                 <span style={{ fontSize: "12px", color: "var(--muted)" }}>
@@ -293,7 +293,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
             onClick={() => onNavigateToTab("canhotos")}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <span className="torre-action-tile-icon" aria-hidden="true">🛡</span>
+              <span className="torre-action-tile-icon" aria-hidden="true"><RsbuildIcon name="delivery" size={18} /></span>
               <div>
                 <strong style={{ display: "block", fontSize: "13px" }}>Protocolo de Canhotos</strong>
                 <span style={{ fontSize: "12px", color: "var(--muted)" }}>
@@ -306,8 +306,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
         </div>
 
         <div className="torre-recommendations-heading">
-          <span>PRÓXIMAS DECISÕES</span>
-          <h3>Recomendações e diretrizes imediatas</h3>
+          <h3>Próximas decisões</h3>
         </div>
 
         <div className="torre-recommendations-grid">
@@ -352,11 +351,9 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
           <section className="torre-liquidity-panel" aria-label="Termômetro de Liquidez Real">
             <div className="torre-liquidity-header">
               <div>
-                <div className="eyebrow">ANÁLISE PERICIAL DE DISPONIBILIDADE</div>
-                <h2>Termômetro de Liquidez Real de Caixa</h2>
-                <p>Segregação patrimonial entre caixa livre para giro diário, reserva estratégica e contas com destinação vinculada por contrato (BNB).</p>
+                <h2>Liquidez do caixa</h2>
+                <p>Livre, reserva e vinculado (BNB).</p>
               </div>
-              <span className="subtle-tag">SEGURANÇA FINANCEIRA MDS</span>
             </div>
 
             {/* Barra visual proporcional de liquidez */}
@@ -389,7 +386,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   <span className="subtle-tag" style={{ fontSize: "12px" }}>{liquidityClassification.freePercentage}%</span>
                 </div>
                 <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.operationalFree)}</div>
-                <div className="torre-liquidity-box-sub">Disponível para pagamentos imediatos de fornecedores e despesas (Itaú, Inter, Caixinha e Safra).</div>
+                <div className="torre-liquidity-box-sub">Giro diário (Itaú, Inter, Caixinha, Safra).</div>
               </div>
 
               <div className="torre-liquidity-box torre-liquidity-box--reserve">
@@ -401,7 +398,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   <span className="subtle-tag" style={{ fontSize: "12px" }}>{liquidityClassification.reservePercentage}%</span>
                 </div>
                 <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.strategicReserve)}</div>
-                <div className="torre-liquidity-box-sub">Fundo de liquidez e aplicações protegidas para contingências patrimoniais e folha.</div>
+                <div className="torre-liquidity-box-sub">Contingências e folha.</div>
               </div>
 
               <div className="torre-liquidity-box torre-liquidity-box--locked">
@@ -413,9 +410,9 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   <span className="subtle-tag" style={{ fontSize: "12px" }}>{liquidityClassification.lockedPercentage}%</span>
                 </div>
                 <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.lockedFinancing)}</div>
-                <div className="torre-liquidity-box-sub">Destinação restrita aos financiamentos L2P e RRT. Não movimentar para o giro diário.</div>
+                <div className="torre-liquidity-box-sub">Financiamentos L2P e RRT — fora do giro.</div>
                 <div className="torre-liquidity-badge-locked">
-                  <span aria-hidden="true">🔒</span> TRAVA DE CONTRATO (NÃO MEXER)
+                  <RsbuildIcon name="guardian" size={14} aria-hidden="true" /> Vinculado por contrato
                 </div>
               </div>
             </div>
@@ -429,8 +426,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
             <>
               <div className="panel-heading">
                 <div>
-                  <h2>Distribuição de Demanda por Sabor (Curva ABC)</h2>
-                  <p>Volumes físicos consolidados a partir das mensagens do WhatsApp.</p>
+                  <h2>Demanda por sabor (ABC)</h2>
                 </div>
                 <span className="subtle-tag">CAIXAS FÍSICAS</span>
               </div>
@@ -471,8 +467,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
             <>
               <div className="panel-heading">
                 <div>
-                  <h2>Movimentações por Carteira Bancária</h2>
-                  <p>Distribuição dos lançamentos importados por conta financeira.</p>
+                  <h2>Movimentações por conta</h2>
                 </div>
                 <span className="subtle-tag">MULTIBANCO</span>
               </div>
@@ -516,8 +511,8 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <h2>Cobertura de metadados de entrega</h2>
-              <p>Proporção de registros com metadados de entrega completos; autenticidade não verificada.</p>
+              <h2>Metadados de entrega</h2>
+              <p>Autenticidade não verificada.</p>
             </div>
             <span className="subtle-tag">SEFAZ / CANHOTOS</span>
           </div>
@@ -525,7 +520,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
           <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
-                <span style={{ color: "var(--green)", fontWeight: 600 }}>✓ Metadados de entrega completos</span>
+                <span className="torre-coverage-ok"><RsbuildIcon name="approval" size={15} aria-hidden="true" /> Metadados completos</span>
                 <strong>{formatCurrency(deliveryMetrics.provenAmount)}</strong>
               </div>
               <div style={{ width: "100%", height: "10px", background: "var(--surface-raised)", borderRadius: "5px", overflow: "hidden", border: "1px solid var(--line)" }}>
@@ -539,13 +534,13 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                 />
               </div>
               <span style={{ fontSize: "12px", color: "var(--muted)", marginTop: "3px", display: "block" }}>
-                {deliveryMetrics.provenCount} de {deliveryMetrics.totalInvoices} registros com metadados completos; arquivos não autenticados.
+                {deliveryMetrics.provenCount} de {deliveryMetrics.totalInvoices} registros completos.
               </span>
             </div>
 
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
-                <span style={{ color: "var(--red)", fontWeight: 600 }}>⛔ Valor sem metadados completos de entrega</span>
+                <span className="torre-coverage-risk"><RsbuildIcon name="alert" size={15} aria-hidden="true" /> Sem metadados completos</span>
                 <strong>{formatCurrency(deliveryMetrics.atRiskProtestAmount)}</strong>
               </div>
               <div style={{ width: "100%", height: "10px", background: "var(--surface-raised)", borderRadius: "5px", overflow: "hidden", border: "1px solid var(--line)" }}>
@@ -559,7 +554,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                 />
               </div>
               <span style={{ fontSize: "12px", color: "var(--muted)", marginTop: "3px", display: "block" }}>
-                {incompleteEvidenceCount} registro(s) sem metadados completos; revisar antes de qualquer decisão operacional.
+                {incompleteEvidenceCount} registro(s) para revisar.
               </span>
             </div>
           </div>

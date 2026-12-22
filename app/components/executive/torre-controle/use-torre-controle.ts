@@ -139,7 +139,7 @@ export function useTorreControle({
       return {
         healthScore: null,
         scoreCompositionText:
-          "Indicador experimental: importe extratos bancários ou títulos financeiros para calcular o índice modular."
+          "Indicador experimental — importe extratos ou títulos para calcular."
       };
     }
 
@@ -153,7 +153,7 @@ export function useTorreControle({
 
     return {
       healthScore: score,
-      scoreCompositionText: `Indicador experimental: cálculo modular ponderado por ${breakdown}. Pesos e critérios provisórios; não utilizar como KPI oficial.`
+      scoreCompositionText: `Indicador experimental (${breakdown}) — pesos provisórios, não é KPI oficial.`
     };
   }, [records.length, totals.balance, totals.incoming, titles.length, readySettlements, proofs.length, deliveryMetrics.coverageRate, isHubAcai, orders.length, hubAcaiMetrics.hrOccupancy]);
 

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
+import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 import type { SeverityFilter } from "./types";
 import type { TorreContext } from "./use-torre-controle";
 
@@ -19,13 +20,10 @@ export function TorreControladoriaTab({ ctx }: { ctx: TorreContext }) {
       <div className="panel-heading">
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "16px" }}>⚖</span>
-            <h2>Painel de Controladoria &amp; Integridade Operacional</h2>
+            <RsbuildIcon name="guardian" size={20} aria-hidden="true" />
+            <h2>Controladoria</h2>
           </div>
-          <p>
-            Monitoramento contínuo de exceções: descontos concedidos, alterações de valores, baixas manuais, estornos e tentativas
-            fora de alçada.
-          </p>
+          <p>Exceções: descontos, alterações, baixas, estornos e alçada.</p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
           <span
@@ -36,10 +34,10 @@ export function TorreControladoriaTab({ ctx }: { ctx: TorreContext }) {
               fontWeight: 700
             }}
           >
-            {controllershipSummary.totalAlerts} OCORRÊNCIA(S) AUDITADA(S)
+            {controllershipSummary.totalAlerts} ocorrência(s)
           </span>
           <button type="button" className="secondary-button" onClick={() => onNavigateToTab("auditoria")}>
-            Abrir Trilha Completa →
+            Abrir trilha
           </button>
         </div>
       </div>

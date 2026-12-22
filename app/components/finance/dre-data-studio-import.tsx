@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
+import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 
 type StructuredRow = {
   date: string;
@@ -111,21 +112,21 @@ export function DreDataStudioImport() {
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = "dre-dataset-normalizado.csv"; anchor.click(); URL.revokeObjectURL(url);
   }
 
-  return <section className="panel dre-import-panel" style={{ marginTop: 18 }}>
-    <div className="panel-heading"><div><span className="dre-section-kicker">DRE GERENCIAL · IMPORTAÇÃO DE DADOS</span><h2>Importar dados estruturados</h2><p>Traga conjuntos CSV ou JSON, mapeie os campos e valide a qualidade antes de compor relatórios.</p></div><span className="subtle-tag">Processamento local</span></div>
+  return <section className="panel dre-import-panel">
+    <div className="panel-heading"><div><h2>Importar dados (CSV/JSON)</h2><p>Mapeie os campos e valide antes de usar.</p></div><span className="subtle-tag">Processamento local</span></div>
     <label className="dre-upload-zone">
       <input type="file" accept=".csv,.json,text/csv,application/json" onChange={event => loadFile(event.target.files?.[0])} />
-      <span className="dre-upload-symbol">↥</span><strong>{fileName || "Selecionar arquivo CSV ou JSON"}</strong>
-      <small>O arquivo é analisado no navegador. A importação não altera os lançamentos financeiros.</small>
+      <span className="dre-upload-symbol"><RsbuildIcon name="import" size={18} aria-hidden="true" /></span><strong>{fileName || "Selecionar arquivo CSV ou JSON"}</strong>
+      <small>Análise local — não altera os lançamentos.</small>
     </label>
     {error && <p className="dre-import-error" role="alert">{error}</p>}
     {notice && <p className="dre-import-notice" role="status">{notice}</p>}
     {headers.length > 0 && <>
       <div className="dre-mapping-grid">{(Object.keys(ALIASES) as Field[]).map(field => <label key={field}><span>{({date:"Data",description:"Descrição",amount:"Valor",direction:"Natureza",category:"Categoria"})[field]}</span><select className="filter-select" value={mapping[field]} onChange={event => setMapping(current => ({ ...current, [field]: event.target.value }))}><option value="">Não mapeado</option>{headers.map(header => <option key={header} value={header}>{header}</option>)}</select></label>)}</div>
       <div className="dre-import-summary"><div><small>Válidos</small><strong>{validRows.length}</strong></div><div><small>Com inconsistências</small><strong>{invalidRows.length}</strong></div><div><small>Entradas válidas</small><strong className="positive">{formatCurrency(totals.incoming)}</strong></div><div><small>Saídas válidas</small><strong className="negative">{formatCurrency(totals.outgoing)}</strong></div></div>
-      <div className="panel-heading" style={{ marginTop: 18 }}><div><h3 style={{ margin: 0, fontSize: 13 }}>Prévia do conjunto</h3><p>Até 8 registros · {fileName}</p></div><button type="button" className="secondary-button" onClick={exportNormalized} disabled={!validRows.length}>Exportar normalizado</button></div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Natureza</th><th>Categoria</th><th style={{textAlign:"right"}}>Valor</th><th>Validação</th></tr></thead><tbody>{mapped.slice(0,8).map(row=><tr key={row.sourceIndex}><td>{row.date || "—"}</td><td>{row.description || "—"}</td><td>{row.direction}</td><td>{row.category || "—"}</td><td style={{textAlign:"right"}}>{Number.isFinite(row.amount) ? formatCurrency(row.amount) : "—"}</td><td>{row.issues.length ? row.issues.join(", ") : "Válido"}</td></tr>)}</tbody></table></div>
-      <p className="quality-footnote">O conjunto importado permanece isolado da base financeira. Nesta primeira entrega, a saída normalizada pode ser exportada para análise; persistência, histórico de datasets e templates de relatórios serão etapas seguintes.</p>
+      <div className="panel-heading dre-preview-heading"><div><h3>Prévia</h3><p>Até 8 registros · {fileName}</p></div><button type="button" className="secondary-button" onClick={exportNormalized} disabled={!validRows.length}>Exportar normalizado</button></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Natureza</th><th>Categoria</th><th scope="col" className="dre-num">Valor</th><th>Validação</th></tr></thead><tbody>{mapped.slice(0,8).map(row=><tr key={row.sourceIndex}><td>{row.date || "—"}</td><td>{row.description || "—"}</td><td>{row.direction}</td><td>{row.category || "—"}</td><td className="dre-num">{Number.isFinite(row.amount) ? formatCurrency(row.amount) : "—"}</td><td>{row.issues.length ? row.issues.join(", ") : "Válido"}</td></tr>)}</tbody></table></div>
+      <p className="quality-footnote">Conjunto isolado da base financeira — exporte o normalizado para análise.</p>
     </>}
   </section>;
 }
