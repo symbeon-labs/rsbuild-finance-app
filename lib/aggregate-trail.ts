@@ -1,5 +1,12 @@
 import { expectedFeeMinor, identifyBankFee, type BankFeeSchedule } from "./bank-fees";
 import {
+  bindAdministratorToOmieAccount,
+  identifyCardAdministrator,
+  type AdministratorAccountLike,
+  type AdministratorBinding,
+  type CardAdministrator
+} from "./card-administrator";
+import {
   AGGREGATE_NATURES,
   classifyMovementNature,
   type MovementNature
@@ -46,6 +53,14 @@ export type AggregateGroup = {
   pattern: string;
   direction: string;
   bankLabel: string;
+  /** Extratos onde o grupo apareceu (conta de destino, não a administradora). */
+  statementBankLabels: string[];
+  /**
+   * Administradora amarrada pelo movimento (resumo/tarifa), quando houver.
+   * O grupo de administradora agrupa pela administradora, não pelo extrato:
+   * resumo SafraPay caindo no Safra ou no Itaú é a mesma trilha.
+   */
+  administrator: CardAdministrator | null;
   recordIds: string[];
   count: number;
   total: number;
@@ -136,12 +151,18 @@ export function groupAggregates(
     if (!AGGREGATE_NATURES.has(nature)) continue;
     const pattern = aggregatePattern(record.description);
     const bankLabel = record.bankName?.trim() || record.accountId?.trim() || "Banco não identificado";
-    const key = [nature, pattern, record.direction, bankLabel].join("|");
+    const administrator = identifyCardAdministrator(record.description);
+    const key = administrator
+      ? [nature, pattern, record.direction, `administradora:${administrator.id}`].join("|")
+      : [nature, pattern, record.direction, bankLabel].join("|");
     const current = groups.get(key);
     if (current) {
       current.records.push(record);
       current.group.recordIds.push(record.id);
       current.group.count += 1;
+      if (!current.group.statementBankLabels.includes(bankLabel)) {
+        current.group.statementBankLabels.push(bankLabel);
+      }
       current.group.total += Math.abs(Number(record.amount ?? 0));
       if (record.date < current.group.minDate) current.group.minDate = record.date;
       if (record.date > current.group.maxDate) current.group.maxDate = record.date;
@@ -154,6 +175,8 @@ export function groupAggregates(
           pattern,
           direction: record.direction,
           bankLabel,
+          statementBankLabels: [bankLabel],
+          administrator,
           recordIds: [record.id],
           count: 1,
           total: Math.abs(Number(record.amount ?? 0)),
@@ -181,4 +204,115 @@ export function isAcknowledgedAggregate(record: AggregateRecord): boolean {
     (record.category ?? "").startsWith(AGGREGATE_CATEGORY_PREFIX) &&
     AGGREGATE_NATURES.has(classifyMovementNature(record.description))
   );
+}
+
+export type AdministratorTrail = {
+  administrator: Omit<CardAdministrator, "via">;
+  /** Resumo de vendas: o crédito agregado da administradora no extrato. */
+  summaryCount: number;
+  summaryTotal: number;
+  /** Tarifa da operação (ex.: PIX QR SafraPay), conferida à parte. */
+  feeCount: number;
+  feeTotal: number;
+  statementBankLabels: string[];
+  minDate: string;
+  maxDate: string;
+  /** Vínculo com a conta Omie AC; null quando as contas não foram informadas. */
+  binding: AdministratorBinding | null;
+  feeConference: FeeConference | null;
+  /**
+   * Estado da conferência — nunca "conciliado": resumo só confere contra a
+   * liquidação da administradora e tarifa só contra taxa contratada.
+   */
+  conferenceState: "aguardando_liquidacao" | "aguardando_taxa_contratada" | "diverge";
+  conferenceLabel: string;
+  nextEvidence: string;
+};
+
+/**
+ * Trilha de conferência por administradora: junta resumo de vendas e tarifa
+ * da mesma administradora (todas as bandeiras, todos os extratos de destino)
+ * numa linha só. Não baixa título, não liquida cartão e não inventa conta
+ * corrente — o par é a conta administradora (AC) do Omie, quando cadastrada.
+ */
+export function administratorTrail(
+  records: AggregateRecord[],
+  schedules: BankFeeSchedule[] = [],
+  omieAccounts?: AdministratorAccountLike[]
+): AdministratorTrail[] {
+  const byAdmin = new Map<
+    string,
+    { trail: AdministratorTrail; feeRecords: AggregateRecord[] }
+  >();
+  for (const record of records) {
+    const administrator = identifyCardAdministrator(record.description);
+    if (!administrator) continue;
+    const bankLabel =
+      record.bankName?.trim() || record.accountId?.trim() || "Banco não identificado";
+    let entry = byAdmin.get(administrator.id);
+    if (!entry) {
+      entry = {
+        feeRecords: [],
+        trail: {
+          administrator: {
+            id: administrator.id,
+            name: administrator.name,
+            institutionCode: administrator.institutionCode
+          },
+          summaryCount: 0,
+          summaryTotal: 0,
+          feeCount: 0,
+          feeTotal: 0,
+          statementBankLabels: [],
+          minDate: record.date,
+          maxDate: record.date,
+          binding: omieAccounts
+            ? bindAdministratorToOmieAccount(administrator, omieAccounts)
+            : null,
+          feeConference: null,
+          conferenceState: "aguardando_liquidacao",
+          conferenceLabel: "",
+          nextEvidence: "Liquidação/resumo de vendas da administradora"
+        }
+      };
+      byAdmin.set(administrator.id, entry);
+    }
+    const { trail } = entry;
+    if (!trail.statementBankLabels.includes(bankLabel)) {
+      trail.statementBankLabels.push(bankLabel);
+    }
+    if (record.date < trail.minDate) trail.minDate = record.date;
+    if (record.date > trail.maxDate) trail.maxDate = record.date;
+    if (administrator.via === "resumo_vendas") {
+      trail.summaryCount += 1;
+      trail.summaryTotal += Math.abs(Number(record.amount ?? 0));
+    } else {
+      trail.feeCount += 1;
+      trail.feeTotal += Math.abs(Number(record.amount ?? 0));
+      entry.feeRecords.push(record);
+    }
+  }
+  return [...byAdmin.values()]
+    .map(({ trail, feeRecords }) => {
+      const feeConference = feeRecords.length ? feeConferenceFor(feeRecords, schedules) : null;
+      const name = trail.administrator.name;
+      let conferenceState: AdministratorTrail["conferenceState"];
+      let conferenceLabel: string;
+      if (feeConference?.state === "diverge") {
+        conferenceState = "diverge";
+        conferenceLabel = `${name}: tarifa fora da taxa contratada — ${feeConference.label}`;
+      } else if (trail.summaryCount > 0) {
+        conferenceState = "aguardando_liquidacao";
+        conferenceLabel =
+          `${name}: ${trail.summaryCount} resumo(s) de vendas aguardando liquidação da administradora` +
+          (feeConference && feeConference.state !== "confere"
+            ? `; tarifa ainda não conferida (${feeConference.label})`
+            : "");
+      } else {
+        conferenceState = "aguardando_taxa_contratada";
+        conferenceLabel = `${name}: só tarifa no período — ${feeConference?.label ?? "sem tabela"}`;
+      }
+      return { ...trail, feeConference, conferenceState, conferenceLabel };
+    })
+    .sort((a, b) => b.summaryTotal + b.feeTotal - (a.summaryTotal + a.feeTotal));
 }

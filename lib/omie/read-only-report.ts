@@ -4,6 +4,12 @@
  */
 
 import { BANK_REGISTRY } from "../bank-identification";
+import {
+  accountNatureBinding,
+  cardAdministratorFromAccount,
+  type AccountNatureBinding,
+  type CardAdministrator
+} from "../card-administrator";
 import { OMIE_PERIOD_FILTER_NOTE, OMIE_TITLE_LIST_LIMIT, type OmieMonthPeriod } from "./read-only-policy";
 
 export type OmieCompanyView = {
@@ -40,6 +46,10 @@ export type OmieAccountView = {
   bankDetailsApplicable: boolean;
   statementReconciliable: boolean;
   crosswalkEligible: boolean;
+  /** Como a conta se amarra: extrato, resumo da administradora ou sem par bancário. */
+  binding: AccountNatureBinding;
+  /** Administradora identificada (só natureza AC); nunca conta corrente fictícia. */
+  administrator: Omit<CardAdministrator, "via"> | null;
 };
 
 export type RsbuildBankAccountView = {
@@ -195,6 +205,10 @@ function omieInstitutionLabel(input: {
   const code = input.bankCode.trim();
   const canonical = canonicalBankCode(code);
   if (input.nature === "card_admin") {
+    // Código de administradora (ex.: SafraPay 886) não é código COMPE de
+    // banco: o nome vem do cadastro de administradoras, não do BANK_REGISTRY.
+    const administrator = cardAdministratorFromAccount({ description: "", bankCode: code });
+    if (administrator) return `${administrator.name} (${code})`;
     if (canonical && BANK_REGISTRY[canonical]) return `${input.bankName} (${code})`;
     return code ? `Código Omie ${code}` : "Não informado";
   }
@@ -294,6 +308,11 @@ export function mapCheckingAccounts(payload: unknown): OmieAccountView[] {
       bankDetailsApplicable,
       statementReconciliable,
       crosswalkEligible: statementReconciliable || (nature === "other_financial" && Boolean(accountNumber)),
+      binding: accountNatureBinding(nature),
+      administrator:
+        nature === "card_admin"
+          ? cardAdministratorFromAccount({ description: text(row?.descricao), bankCode })
+          : null,
     };
   });
 }

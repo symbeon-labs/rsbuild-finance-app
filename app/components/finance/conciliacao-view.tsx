@@ -8,7 +8,7 @@ import { getGuide } from "@/lib/guides";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { useConciliacao } from "./conciliacao/use-conciliacao";
 import { summarizeMovementNatures } from "@/lib/movement-nature";
-import { groupAggregates, isAcknowledgedAggregate, AGGREGATE_CATEGORY_PREFIX, type AggregateGroup } from "@/lib/aggregate-trail";
+import { administratorTrail, groupAggregates, isAcknowledgedAggregate, AGGREGATE_CATEGORY_PREFIX, type AggregateGroup } from "@/lib/aggregate-trail";
 import type { BankFeeSchedule } from "@/lib/bank-fees";
 import { UnmatchedTab } from "./conciliacao/tab-unmatched";
 import { BaixasView } from "./baixas-view";
@@ -354,7 +354,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
             <div style={{ minWidth: 260, flex: 1 }}>
               <strong style={{ fontSize: 13 }}>{NATURE_LABELS[group.nature] ?? group.nature} · {group.count} movimento(s) · {formatCurrency(group.total)}</strong>
               <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>
-                {group.pattern} · {group.direction} · {group.bankLabel} · {formatDatePtBr(group.minDate)} a {formatDatePtBr(group.maxDate)}
+                {group.pattern} · {group.direction} · {group.administrator ? `Administradora ${group.administrator.name} · extrato ${group.statementBankLabels.join(", ")}` : group.bankLabel} · {formatDatePtBr(group.minDate)} a {formatDatePtBr(group.maxDate)}
               </span>
               <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>
                 {group.feeConference ? group.feeConference.label : `Conferência exige: ${group.nextEvidence}.`}
@@ -383,6 +383,11 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
               Tarifa, cartão, lote e rendimento não casam título a título. Reconhecer o grupo só tira ele dessa fila e registra a decisão — não é baixa, não confere taxa e não liquida cartão/lote.
             </span>
             {aggregateFeedback && <p role="status" style={{ margin: 0, fontSize: 13 }}>{aggregateFeedback}</p>}
+            {administratorTrail(unmatchedBank, feeSchedules).map((trail) => (
+              <span key={trail.administrator.id} style={{ display: "block", fontSize: 12.5, color: "var(--muted)" }}>
+                {trail.conferenceLabel} · resumo {formatCurrency(trail.summaryTotal)} · tarifa {formatCurrency(trail.feeTotal)} · extrato {trail.statementBankLabels.join(", ")}
+              </span>
+            ))}
             {groups.map((group) => renderGroup(group, "acknowledge"))}
             {acknowledged.length > 0 && (
               <>

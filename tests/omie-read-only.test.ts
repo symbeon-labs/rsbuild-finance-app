@@ -58,6 +58,14 @@ function account(partial: Partial<OmieAccountView> & Pick<OmieAccountView, "code
     bankDetailsApplicable: true,
     statementReconciliable: true,
     crosswalkEligible: true,
+    binding: {
+      nature: "bank",
+      binding: "extrato_bancario",
+      bankPairExpected: true,
+      reason: "Conciliável por extrato bancário.",
+      nextEvidence: "Extrato OFX da conta",
+    },
+    administrator: null,
     ...partial,
   };
 }
@@ -506,7 +514,7 @@ test("classifica contas Omie por natureza e não trata placeholder como banco", 
   assert.equal(byCode.get(2)?.nature, "advance");
   assert.equal(byCode.get(2)?.institutionLabel, "Não se aplica");
   assert.equal(byCode.get(3)?.nature, "card_admin");
-  assert.equal(byCode.get(3)?.institutionLabel, "Código Omie 886");
+  assert.equal(byCode.get(3)?.institutionLabel, "SafraPay (886)");
   assert.equal(byCode.get(3)?.crosswalkEligible, false);
   assert.equal(byCode.get(4)?.nature, "bank");
   assert.equal(byCode.get(4)?.institutionLabel, "Itaú Unibanco (341)");

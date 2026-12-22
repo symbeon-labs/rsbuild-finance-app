@@ -13,6 +13,7 @@ import type {
   TitlesView,
 } from "@/lib/omie/read-only-report";
 import { DEFAULT_OMIE_READ_MONTH } from "@/lib/omie/read-only-policy";
+import { accountNatureBinding } from "@/lib/card-administrator";
 import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 
 type LoadError = { detail: string; code: string };
@@ -54,13 +55,16 @@ function statusClass(status: string): string {
   return "fin-status-badge fin-status-badge--pendente";
 }
 
+// Nota por natureza vem do modelo de amarração (lib/card-administrator):
+// administradora amarra por resumo/tarifa; caixinha/adiantamento/crediário
+// não têm par bancário por natureza — ausência de agência/conta não é erro.
 const ACCOUNT_NATURE_NOTES: Record<OmieAccountNature, string> = {
-  bank: "Conciliáveis por extrato bancário.",
-  card_admin: "Conciliação por resumo de vendas, não por agência/conta.",
-  cashbox: "Sem agência/conta por natureza.",
-  advance: "Sem agência/conta por natureza.",
-  credit_book: "Sem agência/conta por natureza.",
-  other_financial: "Contas financeiras fora do grupo bancário principal.",
+  bank: accountNatureBinding("bank").reason,
+  card_admin: accountNatureBinding("card_admin").reason,
+  cashbox: accountNatureBinding("cashbox").reason,
+  advance: accountNatureBinding("advance").reason,
+  credit_book: accountNatureBinding("credit_book").reason,
+  other_financial: accountNatureBinding("other_financial").reason,
 };
 
 function accountColumns(nature: OmieAccountNature): DataTableColumn<OmieAccountView>[] {
