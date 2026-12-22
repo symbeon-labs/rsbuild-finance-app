@@ -6,9 +6,14 @@ const css = readFileSync("app/fluidez.css", "utf8");
 test("busca acima do painel da Rubi", () => {
   assert.ok(view.indexOf("Buscar recurso") < view.indexOf("<RubiCommandCenter"));
 });
-test("atalhos em lista curta, sem quadrados", () => {
-  assert.ok(!view.includes('aspectRatio: "1 / 1"'));
-  assert.ok(view.includes("minHeight: 56"));
+test("blocos de atalho abaixo do painel da Rubi", () => {
+  assert.ok(view.indexOf("<RubiCommandCenter") < view.indexOf("ATALHOS"));
+  assert.ok(view.includes("minHeight: 124"));
+});
+test("título da busca maior, convidativo e centralizado acima da barra", () => {
+  assert.ok(view.includes('clamp(24px, 3.4vw, 32px)'));
+  assert.ok(view.indexOf("O que você procura?") < view.indexOf('type="search"'));
+  assert.ok(view.includes('justifyItems: "center", textAlign: "center"'));
 });
 test("painel compacto mantendo órbita", () => {
   assert.ok(css.includes(".rubi-orbit-stage { height: 462px; }")); // mínima sem cortar núcleo do topo
