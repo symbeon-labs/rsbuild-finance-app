@@ -182,3 +182,26 @@ test("Central: pentágono tecnológico sem peça vermelha, tilt e reduced-motion
   const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
   assert.match(center, /--rubi-tilt-y/);
 });
+
+test("menu da Rubi é grade de núcleos, não lista longa de texto", () => {
+  const button = source("app/components/ai/ai-pet-button.tsx");
+  const css = source("app/components/ai/assistant-motion.css");
+  // grade de nós com rótulo curto; nome completo no aria-label
+  assert.match(button, /rs-rubi-nodes/);
+  assert.match(button, /data-rubi-node/);
+  for (const label of ["Canal", "Guias", "Mapa", "Feedback", "Avisos"]) {
+    assert.match(button, new RegExp(`rs-rubi-node-label">${label}<`));
+  }
+  assert.match(button, /"Auditar DRE gerencial": "Auditar DRE"/);
+  assert.match(button, /aria-label="Canal Operacional"/);
+  // sem subtítulos por item nem rodapé de texto
+  assert.doesNotMatch(button, /Sua opinião ajuda|Conte-nos sua experiência|Skills, JEV/);
+  // teclado: setas entre nós, foco visível, toque >= 44px, painel compacto
+  assert.match(button, /ArrowDown/);
+  assert.match(css, /\.rs-rubi-nodes \{[^}]*grid-template-columns: repeat\(3, 1fr\)/);
+  assert.match(css, /\.rs-rubi-node \{[^}]*min-height: 84px/);
+  assert.match(css, /\.rs-rubi-node:focus-visible/);
+  assert.match(css, /\.rs-rubi-menu \{[^}]*width: min\(300px, calc\(100vw - 32px\)\)/);
+  // identidade: núcleo negro da Rubi nos nós
+  assert.match(css, /\.rs-rubi-node-core \{[^}]*#17181B/);
+});

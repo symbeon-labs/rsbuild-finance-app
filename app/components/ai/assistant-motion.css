@@ -652,7 +652,166 @@
 }
 
 .rs-rubi-menu {
-  width: min(260px, calc(100vw - 40px));
+  /* Grade de núcleos: compacta no celular, nunca cobre a tela toda. */
+  width: min(300px, calc(100vw - 32px));
+  max-height: min(420px, calc(100dvh - 120px));
+  border-radius: 18px;
+  padding: 12px;
+}
+
+.rs-rubi-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 12px;
+}
+
+/* Núcleo negro com os dois olhos da Rubi — mesma identidade do botão. */
+.rs-rubi-menu-core {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #2E3036 0%, #17181B 72%);
+  border: 1px solid rgba(181, 88, 60, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.rs-rubi-menu-eye {
+  width: 5px;
+  height: 9px;
+  border-radius: 999px;
+  background: #F0C2A4;
+}
+
+.rs-rubi-menu-context {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.rs-rubi-menu-context strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.rs-rubi-menu-context span {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rs-rubi-nodes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.rs-rubi-node {
+  min-width: 44px;
+  min-height: 84px;
+  padding: 10px 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 160ms cubic-bezier(0.22, 0.8, 0.28, 1), background 160ms ease, border-color 160ms ease;
+}
+
+.rs-rubi-node:hover {
+  background: var(--bg);
+  border-color: var(--line);
+  transform: translateY(-2px);
+}
+
+.rs-rubi-node:active {
+  transform: translateY(0) scale(0.96);
+}
+
+.rs-rubi-node:focus {
+  outline: none;
+}
+
+.rs-rubi-node:focus-visible {
+  outline: 2px solid var(--rsbuild-terracotta);
+  outline-offset: 2px;
+  background: var(--bg);
+}
+
+/* Cada ação é um núcleo: esfera negra, anel terracota, ícone luminoso. */
+.rs-rubi-node-core {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #2E3036 0%, #17181B 72%);
+  border: 1px solid rgba(181, 88, 60, 0.45);
+  color: #F0C2A4;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 14px rgba(23, 24, 27, 0.28);
+}
+
+.rs-rubi-node.is-primary .rs-rubi-node-core {
+  border-color: var(--rsbuild-terracotta);
+  color: #FFF4EC;
+  box-shadow: 0 4px 16px rgba(181, 88, 60, 0.45);
+}
+
+.rs-rubi-node-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.rs-rubi-node-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #C96547 0%, #B5583C 100%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  display: grid;
+  place-items: center;
+}
+
+.rs-rubi-node-badge[data-tone="urgent"] {
+  background: linear-gradient(135deg, #E0523C 0%, #B53B28 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-rubi-node {
+    transition: none;
+  }
+
+  .rs-rubi-node:hover,
+  .rs-rubi-node:active {
+    transform: none;
+  }
 }
 
 .rs-rubi-notices {

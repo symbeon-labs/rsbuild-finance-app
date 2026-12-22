@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
 import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
@@ -30,6 +30,23 @@ interface AIPetButtonProps {
   onOpenFeedback?: () => void;
   onOpenGuides?: () => void;
   onOpenTour?: () => void;
+}
+
+/** Rótulo curto do nó; o nome completo da skill fica no aria-label. */
+const SHORT_SKILL_LABELS: Record<string, string> = {
+  "Auditar DRE gerencial": "Auditar DRE",
+  "Briefing da Torre de Controle": "Torre",
+  "Checklist de importação OFX/ERP": "Importação",
+  "Auditar conciliação & transferências": "Conciliação",
+  "Assistente de baixas & match": "Baixas",
+  "Conferir canhotos e entregas": "Canhotos",
+  "Revisar identidades e auditoria": "Auditoria",
+  "Orquestrar JEV & IAs conectadas": "JEV & IAs",
+  "Pulso executivo da Holding": "Pulso"
+};
+
+function shortSkillLabel(title: string): string {
+  return SHORT_SKILL_LABELS[title] ?? title.split(" ").slice(0, 2).join(" ");
 }
 
 interface PetNotification {
@@ -65,6 +82,7 @@ export function AIPetButton({
   const [isFocused, setIsFocused] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [isGuidesModalOpen, setIsGuidesModalOpen] = useState(false);
   const [isChannelOpen, setIsChannelOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -94,7 +112,6 @@ export function AIPetButton({
 
   const sectionMeta = useMemo(() => getRubiSectionMeta(currentSection), [currentSection]);
   const contextualSkills = useMemo(() => resolveContextualSkills(workspaceContext), [workspaceContext]);
-  const topSkill = contextualSkills[0];
   const strategicShortcut = useMemo(
     () => contextualSkills.find((item) => item.targetSection && item.targetSection !== currentSection),
     [contextualSkills, currentSection]
@@ -165,6 +182,33 @@ export function AIPetButton({
     const interval = setInterval(loadNotifications, 30000);
     return () => clearInterval(interval);
   }, [organizationId, supabase]);
+
+  // Teclado: ao abrir, o foco entra no primeiro nó (anel só em :focus-visible).
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    menuRef.current?.querySelector<HTMLButtonElement>("[data-rubi-node]")?.focus();
+  }, [isMenuOpen]);
+
+  const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const keys = ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    const nodes = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>("[data-rubi-node]") ?? []
+    );
+    if (nodes.length === 0) return;
+    const current = nodes.indexOf(document.activeElement as HTMLButtonElement);
+    if (current < 0) return;
+    event.preventDefault();
+    const columns = 3;
+    const next =
+      event.key === "Home" ? 0
+      : event.key === "End" ? nodes.length - 1
+      : event.key === "ArrowRight" ? Math.min(current + 1, nodes.length - 1)
+      : event.key === "ArrowLeft" ? Math.max(current - 1, 0)
+      : event.key === "ArrowDown" ? Math.min(current + columns, nodes.length - 1)
+      : Math.max(current - columns, 0);
+    nodes[next]?.focus();
+  };
 
   const handleClick = () => {
     if (isNotificationsOpen) {
@@ -305,242 +349,95 @@ export function AIPetButton({
           onFocusChange={setIsFocused}
         />
 
-        {/* Menu */}
+        {/* Menu: grade de núcleos (ícone + rótulo curto), sem lista de texto. */}
         {isMenuOpen && (
-          <div id="rubi-actions-panel" className="rs-rubi-menu" role="group" aria-label="Ações da Rubi">
-            <div
-              style={{
-                padding: "12px 16px",
-                background: "linear-gradient(135deg, rgba(181, 88, 60, 0.12) 0%, rgba(181, 88, 60, 0.04) 100%)",
-                borderBottom: "1px solid var(--line)",
-                fontSize: "13px",
-                fontWeight: 600,
-                color: "var(--ink)"
-              }}
-            >
-              <div>Rubi</div>
-              <div style={{ fontSize: "11.5px", fontWeight: 500, color: "var(--muted)", marginTop: "2px" }}>
-                {companyLabel} · {sectionMeta.title}
-              </div>
+          <div
+            id="rubi-actions-panel"
+            ref={menuRef}
+            className="rs-rubi-menu"
+            role="group"
+            aria-label="Ações da Rubi"
+            onKeyDown={handleMenuKeyDown}
+          >
+            <div className="rs-rubi-menu-head">
+              <span className="rs-rubi-menu-core" aria-hidden="true">
+                <span className="rs-rubi-menu-eye" />
+                <span className="rs-rubi-menu-eye" />
+              </span>
+              <span className="rs-rubi-menu-context">
+                <strong>Rubi</strong>
+                <span>{companyLabel} · {sectionMeta.title}</span>
+              </span>
             </div>
 
-            {canUseAdvancedChannel && (
+            <div className="rs-rubi-nodes">
+              {canUseAdvancedChannel && (
+                <button type="button" data-rubi-node className="rs-rubi-node is-primary" onClick={handleChannel} aria-label="Canal Operacional">
+                  <span className="rs-rubi-node-core" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M19.8 7.5 17.2 9M6.8 15l-2.6 1.5"/><circle cx="12" cy="12" r="4"/></svg>
+                  </span>
+                  <span className="rs-rubi-node-label">Canal</span>
+                </button>
+              )}
+
+              <button type="button" data-rubi-node className="rs-rubi-node" onClick={handleGuides} aria-label={`Guias de Ajuda — roteiro de ${sectionMeta.domain}`}>
+                <span className="rs-rubi-node-core" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H20v16H5.5A2.5 2.5 0 0 0 3 21.5z"/><path d="M3 5.5v16M7 7h9M7 11h9M7 15h6"/></svg>
+                </span>
+                <span className="rs-rubi-node-label">Guias</span>
+              </button>
+
+              {onOpenTour && (
+                <button type="button" data-rubi-node className="rs-rubi-node" onClick={handleTour} aria-label="Mapa do Workspace">
+                  <span className="rs-rubi-node-core" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="5" cy="12" r="2.2"/><circle cx="18.5" cy="5" r="2.2"/><circle cx="18.5" cy="19" r="2.2"/><path d="m7 11 9.4-5M7 13l9.4 5"/></svg>
+                  </span>
+                  <span className="rs-rubi-node-label">Mapa</span>
+                </button>
+              )}
+
+              {canUseAdvancedChannel && strategicShortcut && onNavigateToSection && (
+                <button
+                  type="button"
+                  data-rubi-node
+                  className="rs-rubi-node"
+                  onClick={handleStrategicShortcut}
+                  aria-label={`${strategicShortcut.title} — ${strategicShortcut.statusLabel}`}
+                >
+                  <span className="rs-rubi-node-core" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
+                  </span>
+                  <span className="rs-rubi-node-label">{shortSkillLabel(strategicShortcut.title)}</span>
+                </button>
+              )}
+
+              <button type="button" data-rubi-node className="rs-rubi-node" onClick={handleFeedback} aria-label="Feedback e Sugestões">
+                <span className="rs-rubi-node-core" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2v-9.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"/><path d="M7.5 10h9M7.5 13.5h6"/></svg>
+                </span>
+                <span className="rs-rubi-node-label">Feedback</span>
+              </button>
+
               <button
                 type="button"
-                onClick={handleChannel}
-                style={{
-                  width: "100%",
-                  padding: "12px 16px",
-                  background: "transparent",
-                  border: "none",
-                  borderBottom: "1px solid var(--line)",
-                  textAlign: "left",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                  fontSize: "13px",
-                  color: "var(--ink)",
-                  transition: "background 0.2s"
+                data-rubi-node
+                className="rs-rubi-node"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setIsNotificationsOpen(true);
                 }}
-                onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
-                onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+                aria-label={unreadCount > 0 ? `Avisos da Rubi — ${unreadCount} pendente${unreadCount === 1 ? "" : "s"}` : "Avisos da Rubi — nenhum pendente"}
               >
-                <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
-                  <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M19.8 7.5 17.2 9M6.8 15l-2.6 1.5"/><circle cx="12" cy="12" r="4"/></svg>
-                </span>
-                <div>
-                  <div style={{ fontWeight: 600 }}>Canal Operacional</div>
-                  <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                    {topSkill ? `Skills & JEV · ${topSkill.title}` : "Skills, JEV & LLM gratuito"}
-                  </div>
-                </div>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleGuides}
-              style={{
-                width: "100%",
-                padding: "12px 16px",
-                background: "transparent",
-                border: "none",
-                textAlign: "left",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                fontSize: "13px",
-                color: "var(--ink)",
-                transition: "background 0.2s"
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
-              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
-            >
-              <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
-                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H20v16H5.5A2.5 2.5 0 0 0 3 21.5z"/><path d="M3 5.5v16M7 7h9M7 11h9M7 15h6"/></svg>
-              </span>
-              <div>
-                <div>Guias de Ajuda</div>
-                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                  Roteiro de {sectionMeta.domain}
-                </div>
-              </div>
-            </button>
-
-            {onOpenTour && (
-              <button
-                type="button"
-                onClick={handleTour}
-                style={{
-                  width: "100%",
-                  padding: "12px 16px",
-                  background: "transparent",
-                  border: "none",
-                  textAlign: "left",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                  fontSize: "13px",
-                  color: "var(--ink)",
-                  transition: "background 0.2s"
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
-                onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
-              >
-                <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
-                  <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="5" cy="12" r="2.2"/><circle cx="18.5" cy="5" r="2.2"/><circle cx="18.5" cy="19" r="2.2"/><path d="m7 11 9.4-5M7 13l9.4 5"/></svg>
-                </span>
-                <div>
-                  <div>Mapa do Workspace</div>
-                  <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                    Fluxo ativo em {companyLabel}
-                  </div>
-                </div>
-              </button>
-            )}
-
-            {canUseAdvancedChannel && strategicShortcut && onNavigateToSection && (
-              <button
-                type="button"
-                onClick={handleStrategicShortcut}
-                style={{
-                  width: "100%",
-                  padding: "12px 16px",
-                  background: "transparent",
-                  border: "none",
-                  textAlign: "left",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                  fontSize: "13px",
-                  color: "var(--ink)",
-                  transition: "background 0.2s"
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
-                onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
-              >
-                <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
-                  <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-                </span>
-                <div>
-                  <div>{strategicShortcut.title}</div>
-                  <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                    {strategicShortcut.statusLabel}
-                  </div>
-                </div>
-              </button>
-            )}
-
-            <button
-              onClick={handleFeedback}
-              style={{
-                width: "100%",
-                padding: "12px 16px",
-                background: "transparent",
-                border: "none",
-                textAlign: "left",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                fontSize: "13px",
-                color: "var(--ink)",
-                transition: "background 0.2s"
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
-              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
-            >
-              <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
-                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2v-9.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"/><path d="M7.5 10h9M7.5 13.5h6"/></svg>
-              </span>
-              <div>
-                <div>Feedback e Sugestões</div>
-                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                  Conte-nos sua experiência
-                </div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsMenuOpen(false);
-                setIsNotificationsOpen(true);
-              }}
-              style={{
-                width: "100%",
-                padding: "12px 16px",
-                background: "transparent",
-                border: "none",
-                borderTop: "1px solid var(--line)",
-                textAlign: "left",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                fontSize: "13px",
-                color: "var(--ink)",
-                transition: "background 0.2s"
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg)"}
-              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
-            >
-              <span aria-hidden="true" style={{ width: "38px", height: "38px", flexShrink: 0, display: "grid", placeItems: "center", color: "var(--rsbuild-terracotta)" }}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-              </span>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                  <span>Avisos da Rubi</span>
+                <span className="rs-rubi-node-core" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                   {unreadCount > 0 && (
-                    <span className="rs-rubi-notice-pill" data-tone={hasUrgentNotice ? "urgent" : undefined}>
+                    <span className="rs-rubi-node-badge" data-tone={hasUrgentNotice ? "urgent" : undefined}>
                       {unreadCount}
                     </span>
                   )}
-                </div>
-                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                  {unreadCount > 0 ? "Ver alertas pendentes" : "Nenhum aviso pendente"}
-                </div>
-              </div>
-            </button>
-
-            <div
-              style={{
-                padding: "12px 16px",
-                borderTop: "1px solid var(--line)",
-                background: "rgba(181, 88, 60, 0.05)",
-                fontSize: "12px",
-                color: "var(--muted)",
-                textAlign: "center"
-              }}
-            >
-              <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4z"/><path d="m8 8 4-2.3 4 2.3v8l-4 2.3-4-2.3z"/><path d="m9 10 3-1.7 3 1.7M9 14l3 1.7 3-1.7"/></svg>
-                <span>Sua opinião ajuda a melhorar o RSBUILD</span>
-              </span>
+                </span>
+                <span className="rs-rubi-node-label">Avisos</span>
+              </button>
             </div>
           </div>
         )}
