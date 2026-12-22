@@ -29,6 +29,8 @@ export function HeroAmbientAtmosphere() {
     let mouseX = -1000;
     let mouseY = -1000;
     let mouseActive = false;
+    let visible = true;
+    let running = false;
 
     // Verificar se o usuário solicitou menos movimento
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -190,18 +192,34 @@ export function HeroAmbientAtmosphere() {
         ctx.fill();
       }
 
-      if (!prefersReducedMotion) {
+      if (!prefersReducedMotion && visible && !document.hidden) {
         animId = requestAnimationFrame(render);
+      } else {
+        running = false;
       }
     }
+
+    function start() {
+      if (running || prefersReducedMotion || !visible || document.hidden) return;
+      running = true;
+      animId = requestAnimationFrame(render);
+    }
+    function stop() { running = false; cancelAnimationFrame(animId); }
+    const observer = typeof IntersectionObserver === "undefined" ? null
+      : new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) start(); else stop(); }, { threshold: 0.05 });
+    observer?.observe(canvas);
+    const onVisibility = () => { if (document.hidden) stop(); else start(); };
+    document.addEventListener("visibilitychange", onVisibility);
 
     if (prefersReducedMotion) {
       render();
     } else {
-      animId = requestAnimationFrame(render);
+      start();
     }
 
     return () => {
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("resize", resize);
       if (parent) {
         parent.removeEventListener("mousemove", handleMouseMove);

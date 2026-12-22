@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { FinancialRecord, formatDate, formatCurrency } from "./finance";
 import { DRE_ACCOUNTS, type DreClassification, type DreUnit } from "./dre-engine";
 
@@ -6,11 +5,12 @@ import { DRE_ACCOUNTS, type DreClassification, type DreUnit } from "./dre-engine
  * Exporta DRE classificado em formato Excel com múltiplas abas por unidade.
  * Estrutura similar ao modelo DRE_SOURCE_MODEL.
  */
-export function generateDreExcel(
+export async function generateDreExcel(
   classifications: DreClassification[],
   organizationName: string,
   periodLabel: string
-): Uint8Array {
+): Promise<Uint8Array> {
+  const XLSX = await import("xlsx");
   const workbook = XLSX.utils.book_new();
 
   // Agrupar por unidade
@@ -78,11 +78,12 @@ export function generateDreExcel(
 /**
  * Exporta movimentações financeiras em formato Excel com múltiplas abas por conta bancária.
  */
-export function generateFinancialRecordsExcel(
+export async function generateFinancialRecordsExcel(
   records: FinancialRecord[],
   organizationName: string,
   periodLabel: string
-): Uint8Array {
+): Promise<Uint8Array> {
+  const XLSX = await import("xlsx");
   const workbook = XLSX.utils.book_new();
 
   // Agrupar por conta bancária

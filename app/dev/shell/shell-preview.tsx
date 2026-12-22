@@ -21,7 +21,7 @@ export function ShellPreview() {
     <main className="app-shell">
       <Sidebar
         companyName="Mundo do Sabor QA"
-        companyLogoUrl="/branding/qa/mundo_do_sabor.png"
+        companyLogoUrl="/brand-assets/mundo-sabor-banner.webp"
         activeModule={module}
         section={section}
         enabledModules={{ finance: true, reconciliation: true, logistics: false, audit: true }}

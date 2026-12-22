@@ -1,14 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * Apresentação do módulo de Precificação em Finanças.
- *
- * A camada está sendo criada separadamente e ainda será integrada ao fluxo
- * da plataforma. Esta página apresenta o módulo, onde ele se conecta e o
- * que falta para acoplar — sem dado inventado.
+ * Precificação em Finanças: lê os produtos Omie do registro local
+ * (GET /api/omie/products, snapshot mais recente, 50/página com busca).
+ * Sem fonte de custo ainda: preço é do Omie, custo/margem sinalizados
+ * como sem fonte — nada inventado, nada escrito no Omie.
  */
+type Product = { omieCode: string; description: string; unitPriceMinor: number; unit: string | null; ncm: string | null; ean: string | null; hasCost: boolean };
+type ProductsPage = {
+  products: Product[]; page: number; pageSize: number; total: number; totalPages: number;
+  snapshot: { id: string; recordCount: number; createdAt: string } | null; snapshotTotal: number;
+  registry: { totalRows: number; snapshotCount: number }; costAvailable: boolean;
+};
+const brl = (minor: number) => (minor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmtDate = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 const FLOW = [
   { step: "1", title: "Custo", description: "Produto, impostos, frete e despesas que compõem o preço." },
   { step: "2", title: "Margem", description: "Margem alvo por produto, cliente ou canal de venda." },
@@ -24,14 +31,42 @@ const INTEGRATIONS = [
 ];
 
 const ROADMAP = [
-  { phase: "Agora", text: "Bloco reservado em Finanças, nomeado na biblioteca da plataforma e encontrável pela Central." },
-  { phase: "Acoplamento", text: "A camada externa entra neste bloco, com os dados da organização ativa." },
+  { phase: "Agora", text: "Produtos e preços do Omie lidos do registro local, paginados e buscáveis nesta tela." },
+  { phase: "Acoplamento", text: "Fonte de custo entra neste bloco; até lá, custo e margem ficam sinalizados como sem fonte." },
   { phase: "Integração", text: "Custo e preço passam a conversar com Omie, Caixa e Conciliar no mesmo fluxo." },
 ];
 
 export function PrecificacaoView({ organizationId }: { organizationId?: string }) {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [data, setData] = useState<ProductsPage | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const requestRef = useRef(0);
+
+  useEffect(() => { const t = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [query]);
+
+  const load = useCallback(async (targetPage: number, search: string) => {
+    if (!organizationId) { setData(null); return; }
+    const request = ++requestRef.current;
+    setLoading(true); setLoadError(null);
+    try {
+      const params = new URLSearchParams({ organizationId, page: String(targetPage), pageSize: "50" });
+      if (search) params.set("q", search);
+      const response = await fetch(`/api/omie/products?${params}`, { cache: "no-store" });
+      const body = await response.json().catch(() => null) as (ProductsPage & { detail?: string; error?: string }) | null;
+      if (!response.ok || !body) throw new Error(body?.detail || body?.error || `Não foi possível ler os produtos (HTTP ${response.status}).`);
+      if (requestRef.current !== request) return;
+      setData(body);
+    } catch (error) {
+      if (requestRef.current === request) setLoadError(error instanceof Error ? error.message : "Não foi possível ler os produtos do registro local.");
+    } finally { if (requestRef.current === request) setLoading(false); }
+  }, [organizationId]);
+
+  useEffect(() => { void load(page, debouncedQuery); }, [load, page, debouncedQuery]);
   async function syncProducts() {
     if (!organizationId) return;
     setSyncing(true); setSyncMessage(null);
@@ -47,6 +82,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
         page = data.page + 1;
       }
       setSyncMessage(`Produtos do Omie sincronizados para o registro local: ${synced} produto(s), somente leitura.`);
+      setPage(1); await load(1, debouncedQuery);
     } catch (error) { setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os produtos."); }
     finally { setSyncing(false); }
   }
@@ -74,13 +110,83 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           </p>
         </div>
         <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
-          <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>EM INTEGRAÇÃO</span>
+          <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{data?.snapshot ? "REGISTRO LOCAL" : "SEM REGISTRO"}</span>
           <button type="button" className="primary-action" disabled={!organizationId || syncing} onClick={syncProducts} style={{ minHeight: 44 }}>
             {syncing ? "Sincronizando produtos…" : "Sincronizar produtos do Omie"}
           </button>
           {syncMessage && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)", maxWidth: 360, textAlign: "right" }}>{syncMessage}</p>}
         </div>
       </header>
+
+      <section aria-label="Produtos do registro local" className="panel" style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end", justifyContent: "space-between" }}>
+          <div style={{ display: "grid", gap: 4 }}>
+            <h2 style={{ margin: 0, color: "var(--ink)", fontSize: 18 }}>Produtos Omie</h2>
+            <p role="status" style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
+              {!organizationId ? "Selecione uma organização para ver os produtos."
+                : loading && !data ? "Lendo o registro local…"
+                : data?.snapshot ? `${data.snapshotTotal.toLocaleString("pt-BR")} produto(s) no snapshot mais recente (${fmtDate(data.snapshot.createdAt)}) · ${data.registry.snapshotCount} snapshot(s), ${data.registry.totalRows.toLocaleString("pt-BR")} linha(s) no registro · custo sem fonte`
+                : data ? "Nenhum produto no registro local desta organização (0). Sincronize os produtos do Omie para preencher."
+                : "—"}
+            </p>
+            {data?.snapshot && data.snapshot.recordCount > 0 && data.snapshotTotal < data.snapshot.recordCount && (
+              <p role="alert" style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
+                Snapshot parcial: {data.snapshotTotal.toLocaleString("pt-BR")} de {data.snapshot.recordCount.toLocaleString("pt-BR")} produto(s) esperados — sincronize de novo para completar.
+              </p>
+            )}
+          </div>
+          <label style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
+            Buscar produto
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Descrição, código, EAN ou NCM" aria-label="Buscar produto"
+              style={{ minHeight: 44, minWidth: 260, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)" }} />
+          </label>
+        </div>
+
+        {loadError ? (
+          <div role="alert" style={{ display: "grid", gap: 8, justifyItems: "start" }}>
+            <p style={{ margin: 0, fontSize: 14 }}>{loadError}</p>
+            <button type="button" className="primary-action" style={{ minHeight: 44 }} onClick={() => void load(page, debouncedQuery)}>Tentar de novo</button>
+          </div>
+        ) : loading && !data ? (
+          <p role="status" style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>Carregando produtos…</p>
+        ) : data && data.total === 0 ? (
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>
+            {debouncedQuery ? `Nenhum produto encontrado para “${debouncedQuery}” no snapshot mais recente.` : "Registro vazio: nenhum produto sincronizado ainda. Use “Sincronizar produtos do Omie” acima."}
+          </p>
+        ) : data ? (
+          <>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead><tr>{["Código", "Descrição", "Un.", "NCM", "EAN", "Preço Omie", "Custo"].map((h) => (
+                  <th key={h} scope="col" style={{ textAlign: h === "Preço Omie" ? "right" : "left", padding: "8px 10px", borderBottom: "1px solid var(--line)", color: "var(--muted)", whiteSpace: "nowrap" }}>{h}</th>))}
+                </tr></thead>
+                <tbody>
+                  {data.products.map((p) => (
+                    <tr key={p.omieCode}>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.omieCode}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)" }}>{p.description}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)" }}>{p.unit ?? "—"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.ncm ?? "—"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.ean ?? "—"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{brl(p.unitPriceMinor)}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap", color: "var(--muted)" }}>{p.hasCost ? "—" : "sem fonte"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
+              <span role="status" style={{ fontSize: 13, color: "var(--muted)" }}>
+                {data.total.toLocaleString("pt-BR")} produto(s){debouncedQuery ? ` para “${debouncedQuery}”` : ""} · página {data.page} de {data.totalPages} · 50 por página{loading ? " · atualizando…" : ""}
+              </span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={loading || page <= 1} onClick={() => setPage((v) => Math.max(1, v - 1))}>Anterior</button>
+                <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={loading || page >= data.totalPages} onClick={() => setPage((v) => v + 1)}>Próxima</button>
+              </div>
+            </div>
+          </>
+        ) : null}
+      </section>
 
       <section aria-label="Como o módulo funciona" style={{ display: "grid", gap: 12 }}>
         <h2 style={{ margin: 0, color: "var(--ink)", fontSize: 18 }}>Como funciona</h2>
