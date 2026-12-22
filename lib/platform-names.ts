@@ -25,7 +25,7 @@ export const PLATFORM_NAMES = {
   "torre-controle": { label: "Torre de controle", purpose: "Exceções e acompanhamento da operação", aliases: "torre excecoes risco diretoria" },
   relatorios: { label: "Resultado", purpose: "Resultado de caixa do período", aliases: "dre resultado caixa relatorio lucro" },
   auditoria: { label: "Auditoria", purpose: "Quem fez o quê, com evidência", aliases: "trilha auditoria historico evidencia" },
-  acessos: { label: "Equipe", purpose: "Usuários, papéis e acessos", aliases: "equipe usuarios acessos permissoes identidades" },
+  acessos: { label: "Equipe", purpose: "Usuários, papéis, acessos e taxas bancárias", aliases: "equipe usuarios acessos permissoes identidades taxas tarifas bancarias safrapay percentual contratado" },
   "pedidos-ha": { label: "Pedidos", purpose: "Pedidos e expedição", aliases: "pedidos whatsapp expedicao" },
   canhotos: { label: "Canhotos", purpose: "Comprovantes de entrega", aliases: "canhotos comprovantes entrega" },
 } as const satisfies Record<string, PlatformName>;
