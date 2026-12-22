@@ -168,3 +168,17 @@ test("Central usa a mesma Rubi do botão, sem personagem redesenhada nem peso ex
   assert.match(presence, /IntersectionObserver/);
   assert.match(motion, /is-paused/);
 });
+
+test("Central: pentágono tecnológico sem peça vermelha, tilt e reduced-motion", () => {
+  const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
+  assert.match(presence, /rubi-pentagon/);
+  assert.match(presence, /<polygon/);
+  assert.match(presence, /rubi-circuit/);
+  assert.doesNotMatch(presence, /rubi-crystal|rubi-facet/);
+  assert.match(presence, /RubiSprite/);
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.match(css, /rubi-circuit-pulse/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.rubi-presence, \.rubi-circuit, \.rubi-node \{ animation: none; \}/);
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  assert.match(center, /--rubi-tilt-y/);
+});

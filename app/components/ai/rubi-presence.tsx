@@ -17,8 +17,8 @@ const STATE_LABEL: Record<RubiPresenceState, string> = {
 /**
  * Identidade única: a Rubi da Central é a mesma do botão flutuante —
  * mesmo núcleo circular, mesma silhueta, mesmos padrões de olhos e de
- * animação (RubiSprite). Aqui ela só está maior, encaixada num cristal
- * rubi mais detalhado ao redor. Nada de personagem redesenhada.
+ * animação (RubiSprite). Aqui ela só está maior, no centro de um pentágono
+ * tecnológico com circuitos para os módulos. Nada de personagem redesenhada.
  */
 const SPRITE_STATE: Record<RubiPresenceState, AssistantState> = {
   observando: "idle",
@@ -54,7 +54,7 @@ export function RubiPresence({ state = "observando", size = 128 }: { state?: Rub
     };
   }, []);
 
-  const spriteSize = Math.round(size * 0.58);
+  const spriteSize = Math.round(size * 0.62);
   return (
     <div
       ref={ref}
@@ -63,51 +63,48 @@ export function RubiPresence({ state = "observando", size = 128 }: { state?: Rub
       aria-label={`Rubi — ${STATE_LABEL[state]}`}
       style={{ width: size, height: size }}
     >
-      {/* Cristal rubi detalhado onde ela se encaixa: estático, sem
-          animação própria — quem anima é a Rubi, como no botão. */}
-      <svg className="rubi-crystal" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+      {/* Pentágono tecnológico: ela no centro, circuitos saindo dos
+          vértices para os módulos. Sem peça vermelha atrás — só linhas
+          luminosas discretas e pulsos leves (opacity/transform). */}
+      <svg className="rubi-pentagon" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
         <defs>
-          <radialGradient id={`${uid}-rubi-crystal-glow`} cx="50%" cy="46%" r="55%">
-            <stop offset="0%" stopColor="#fb7185" stopOpacity=".34" />
-            <stop offset="55%" stopColor="#e11d48" stopOpacity=".14" />
+          <radialGradient id={`${uid}-rubi-pent-glow`} cx="50%" cy="48%" r="55%">
+            <stop offset="0%" stopColor="#fb7185" stopOpacity=".16" />
+            <stop offset="60%" stopColor="#e11d48" stopOpacity=".06" />
             <stop offset="100%" stopColor="#e11d48" stopOpacity="0" />
           </radialGradient>
-          <linearGradient id={`${uid}-rubi-facet-l`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#fb7185" />
-            <stop offset="55%" stopColor="#be123c" />
-            <stop offset="100%" stopColor="#881337" />
-          </linearGradient>
-          <linearGradient id={`${uid}-rubi-facet-r`} x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#fda4af" />
-            <stop offset="45%" stopColor="#e11d48" />
-            <stop offset="100%" stopColor="#9f1239" />
-          </linearGradient>
         </defs>
-        <circle cx="60" cy="58" r="56" fill={`url(#${uid}-rubi-crystal-glow)`} />
-        {/* plataforma circular com anéis e raios gravados */}
-        <ellipse cx="60" cy="107" rx="36" ry="7" fill="rgba(225,29,72,.20)" />
-        <ellipse cx="60" cy="106" rx="32" ry="6" fill="none" stroke="rgba(245,165,36,.55)" strokeWidth="1.1" />
-        <ellipse cx="60" cy="106" rx="24" ry="4.4" fill="none" stroke="rgba(251,113,133,.5)" strokeWidth="1" />
-        <ellipse cx="60" cy="106" rx="15" ry="2.8" fill="none" stroke="rgba(247,234,217,.35)" strokeWidth=".8" />
-        <path d="M28 106h64M36 103.5l48 5M36 108.5l48-5" stroke="rgba(245,165,36,.28)" strokeWidth=".8" />
-        {/* dois anéis orbitais */}
-        <ellipse cx="60" cy="58" rx="55" ry="17" fill="none" stroke="rgba(251,113,133,.5)" strokeWidth="1" strokeDasharray="3 5" transform="rotate(-14 60 58)" />
-        <ellipse cx="60" cy="58" rx="58" ry="21" fill="none" stroke="rgba(245,165,36,.38)" strokeWidth="1" strokeDasharray="2 6" transform="rotate(12 60 58)" />
-        {/* cristal gota/capuz facetado onde ela se encaixa */}
-        <path d="M60 2 C80 22 95 42 93 66 C91 88 77 103 60 103 C43 103 29 88 27 66 C25 42 40 22 60 2 Z" fill="rgba(225,29,72,.10)" stroke="rgba(251,113,133,.45)" strokeWidth="1.2" />
-        <path d="M60 2 C80 22 95 42 93 66 C92 78 87 89 80 95 L60 54 Z" fill={`url(#${uid}-rubi-facet-r)`} opacity=".28" />
-        <path d="M60 2 C40 22 25 42 27 66 C28 78 33 89 40 95 L60 54 Z" fill={`url(#${uid}-rubi-facet-l)`} opacity=".22" />
-        <path d="M60 2 L60 54 L40 95 C33 89 28 78 27 66 C25 42 40 22 60 2 Z" fill="#be123c" opacity=".14" />
-        <path d="M60 2 C69 13 77 25 83 38 L60 54 Z" fill="#fecdd3" opacity=".20" />
-        <path d="M60 2 C51 13 43 25 37 38 L60 54 Z" fill="#881337" opacity=".18" />
-        <path d="M37 38 L60 54 L83 38 L80 95 L40 95 Z" fill="#e11d48" opacity=".07" />
-        <path d="M40 95 L80 95 C74 100 67 103 60 103 C53 103 46 100 40 95 Z" fill="rgba(76,5,25,.55)" />
-        <path d="M60 2 C80 22 95 42 93 66" fill="none" stroke="rgba(254,205,211,.75)" strokeWidth="1.4" strokeLinecap="round" />
-        <path d="M48 16 C42 24 37 33 34 43" fill="none" stroke="rgba(254,205,211,.5)" strokeWidth="2" strokeLinecap="round" />
-        <circle cx="110" cy="44" r="2.6" fill="#fb7185" />
-        <circle cx="9" cy="72" r="2.2" fill="#f5a524" />
-        <path d="M98 24l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1Z" fill="#f7ead9" opacity=".8" />
-        <path d="M20 30l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z" fill="#f5a524" opacity=".8" />
+        <circle cx="60" cy="58" r="56" fill={`url(#${uid}-rubi-pent-glow)`} />
+        {/* circuitos dos vértices para fora, com dobra e nó terminal */}
+        <g fill="none" stroke="rgba(251,113,133,.55)" strokeWidth="1">
+          <path className="rubi-circuit" d="M60 10 V2" />
+          <path className="rubi-circuit" d="M105.6 43.2 H114 L118 39" />
+          <path className="rubi-circuit" d="M88.2 96.8 L96 104.6 H104" />
+          <path className="rubi-circuit" d="M31.8 96.8 L24 104.6 H16" />
+          <path className="rubi-circuit" d="M14.4 43.2 H6 L2 39" />
+        </g>
+        <g fill="#f5a524">
+          <circle className="rubi-node" cx="60" cy="2" r="1.8" />
+          <circle className="rubi-node" cx="118" cy="39" r="1.8" />
+          <circle className="rubi-node" cx="104" cy="104.6" r="1.8" />
+          <circle className="rubi-node" cx="16" cy="104.6" r="1.8" />
+          <circle className="rubi-node" cx="2" cy="39" r="1.8" />
+        </g>
+        {/* pentágono externo e interno */}
+        <polygon points="60,10 105.6,43.2 88.2,96.8 31.8,96.8 14.4,43.2" fill="rgba(225,29,72,.05)" stroke="rgba(251,113,133,.75)" strokeWidth="1.3" strokeLinejoin="round" />
+        <polygon points="60,24 92.3,47.5 80,85.5 40,85.5 27.7,47.5" fill="none" stroke="rgba(245,165,36,.4)" strokeWidth="1" strokeLinejoin="round" />
+        {/* raios centro -> vértices */}
+        <g stroke="rgba(247,234,217,.18)" strokeWidth=".8">
+          <path d="M60 58 L60 10M60 58 L105.6 43.2M60 58 L88.2 96.8M60 58 L31.8 96.8M60 58 L14.4 43.2" />
+        </g>
+        <g fill="#fb7185">
+          <circle cx="60" cy="10" r="2.4" /><circle cx="105.6" cy="43.2" r="2.4" />
+          <circle cx="88.2" cy="96.8" r="2.4" /><circle cx="31.8" cy="96.8" r="2.4" />
+          <circle cx="14.4" cy="43.2" r="2.4" />
+        </g>
+        {/* plataforma */}
+        <ellipse cx="60" cy="110" rx="30" ry="5" fill="none" stroke="rgba(245,165,36,.45)" strokeWidth="1" />
+        <ellipse cx="60" cy="110" rx="19" ry="3.2" fill="none" stroke="rgba(251,113,133,.4)" strokeWidth=".8" />
       </svg>
       <span className="rubi-presence-core">
         <RubiSprite state={SPRITE_STATE[state]} size={spriteSize} />
