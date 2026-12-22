@@ -24,6 +24,7 @@ interface TopbarProps {
   onResetSession: () => void;
   onOpenConfig: () => void;
   onOpenTour?: () => void;
+  onBackToControl?: () => void;
 }
 
 export function Topbar({
@@ -42,7 +43,8 @@ export function Topbar({
   onToggleTheme,
   onResetSession,
   onOpenConfig,
-  onOpenTour
+  onOpenTour,
+  onBackToControl
 }: TopbarProps) {
   const currentLabel = ALL_NAV_ITEMS.find((item) => item.id === section)?.label || "Visão Geral";
   const roleMeta = getRoleMetadata(userRole);
@@ -58,32 +60,21 @@ export function Topbar({
     <header className="topbar">
       <div className="topbar-left">
         <div className="topbar-greeting">{greeting}{firstName ? `, ${firstName}` : ""}!</div>
+        <div className="topbar-context">{companyName} <span aria-hidden="true">·</span> {currentLabel}</div>
       </div>
-      <div className="topbar-right" style={{ position: "relative" }}>
+      <div className="topbar-right">
         {/* Badge de Nível de Alçada do Integrante */}
         {userRole && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "4px 10px",
-              background: "var(--surface-raised, rgba(255,255,255,0.06))",
-              borderRadius: "4px",
-              border: "1px solid var(--line)",
-              fontSize: "12px"
-            }}
-            title={userFullTitle}
-          >
-            <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta)" }}>
+          <div className="topbar-role-chip" title={userFullTitle}>
+            <span>
               {roleMeta.badge}
             </span>
 
           </div>
         )}
         {showPeriodSelector && (
-          <>
-            
+          <label className="topbar-period">
+            <span className="topbar-period-icon" aria-hidden="true">◷</span>
             <select
               value={period}
               onChange={(e) => onPeriodChange(e.target.value, startDate, endDate)}
@@ -115,9 +106,15 @@ export function Topbar({
                 />
               </div>
             )}
-          </>
+          </label>
         )}
 
+        <div className="topbar-actions" role="group" aria-label="Ações da barra superior">
+        {onBackToControl && (
+          <button type="button" className="topbar-back-btn" onClick={onBackToControl} title="Voltar à Central de Controle RSBUILD" aria-label="Voltar à Central de Controle RSBUILD">
+            <span aria-hidden="true">←</span><span className="topbar-back-label">Central RSBUILD</span>
+          </button>
+        )}
         {/* Botão Discreto de Instalar Aplicativo (PWA) */}
         <PwaInstallButton />
 
@@ -155,28 +152,11 @@ export function Topbar({
           title={`Trocar workspace e consultar módulos disponíveis — ${companyName}`}
           aria-label={`Workspaces e módulos. Workspace atual: ${companyName}. Abrir seletor.`}
           aria-haspopup="dialog"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "8px",
-            minHeight: "36px",
-            padding: "0 12px",
-            marginLeft: "8px",
-            borderRadius: "8px",
-            border: "1px solid var(--line)",
-            background: "var(--surface-raised)",
-            color: "var(--ink)",
-            cursor: "pointer",
-            fontSize: "12px",
-            fontWeight: 700,
-            letterSpacing: "0.02em",
-            transition: "border-color 160ms ease, background 160ms ease"
-          }}
         >
           <RsbuildIcon name="integration" size={16} tone="accent" aria-hidden="true" />
           <span aria-hidden="true" style={{ fontSize: "12px", lineHeight: 1, color: "var(--muted)" }}>⌄</span>
         </button>
+        </div>
       </div>
     </header>
   );

@@ -1,0 +1,39 @@
+/* Barra superior moderna (referência Muse): compacta, translúcida,
+   ações agrupadas em pílula, saudação como âncora humana. */
+.topbar{position:sticky;top:0;z-index:60;height:auto;min-height:58px;padding:8px 22px;gap:16px;background:color-mix(in srgb,var(--surface) 86%,transparent);backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);border-bottom:1px solid color-mix(in srgb,var(--line) 72%,transparent)}
+.topbar-left{gap:1px;min-width:0}
+.topbar-greeting{font-size:15.5px;font-weight:720;letter-spacing:-.02em}
+.topbar-context{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-right{display:flex;align-items:center;gap:8px;min-width:0}
+.topbar-role-chip{display:inline-flex;align-items:center;min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--surface-raised) 82%,transparent);font-size:12px;font-weight:750;letter-spacing:.04em;color:var(--rsbuild-terracotta);white-space:nowrap}
+.topbar-period{display:inline-flex;align-items:center;gap:2px;min-height:38px;padding-left:11px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--surface-raised) 82%,transparent);transition:border-color var(--dur-fast) ease,box-shadow var(--dur-med) var(--ease-out)}
+.topbar-period:focus-within{border-color:var(--rsbuild-terracotta);box-shadow:0 0 0 3px color-mix(in srgb,var(--rsbuild-terracotta) 18%,transparent)}
+.topbar-period-icon{color:var(--muted);font-size:15px}
+.topbar-period select{border:0;background-color:transparent;box-shadow:none;padding:8px 28px 8px 6px;font-size:13px;font-weight:650;border-radius:999px}
+.topbar-period select:hover{border-color:transparent;background-color:transparent;box-shadow:none}
+.topbar-actions{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--surface-raised) 82%,transparent)}
+.topbar-actions button{min-width:36px;min-height:36px;border:0!important;border-radius:999px;background:transparent;box-shadow:none;cursor:pointer;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 9px;font-size:12.5px;font-weight:650}
+.topbar-actions button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.topbar-actions button:focus-visible,.topbar-period select:focus-visible{outline:2px solid var(--rsbuild-terracotta);outline-offset:2px}
+.topbar-back-btn{color:var(--rsbuild-terracotta)!important;white-space:nowrap}
+.workspace-switcher-trigger{margin-left:0!important}
+.date-range-container{display:inline-flex;align-items:center;gap:6px}
+@media(max-width:900px){.topbar-context{display:none}.topbar-role-chip{display:none}}
+@media(max-width:760px){
+  .topbar{padding:10px 12px;flex-wrap:wrap;align-items:center}
+  .topbar-left{flex:1 1 auto}.topbar-greeting{font-size:15px}
+  .topbar-right{flex:1 1 100%;flex-wrap:wrap;justify-content:space-between}
+  .topbar-period{flex:1 1 170px}.topbar-period select{flex:1;min-height:44px;font-size:16px}
+  .topbar-actions{margin-left:auto}.topbar-actions button{min-width:44px;min-height:44px}
+  .topbar-back-label{display:none}
+  .date-range-container{flex:1 1 100%}
+  /* Auditoria mobile: navegação em faixa rolável, nunca parede vertical */
+  .sidebar{max-height:100dvh;overflow:visible}
+  .sidebar .module-switcher-container{flex-direction:row!important;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
+  .sidebar .module-switcher-container .module-tab{width:auto!important;flex:0 0 auto;min-height:44px}
+  .sidebar .nav-list{flex-direction:row}
+  .sidebar .sidebar-bottom{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sidebar .sidebar-inst-link{min-height:44px}
+  .content{padding-top:16px}
+}
+@media(prefers-reduced-motion:reduce){.topbar{backdrop-filter:none}}

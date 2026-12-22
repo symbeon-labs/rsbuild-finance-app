@@ -136,21 +136,11 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           onResetSession={resetSession}
           onOpenConfig={() => setIsConfigOpen(true)}
           onOpenTour={() => setIsTourOpen(true)}
+          onBackToControl={holdingOrganizationId ? () => {
+            document.cookie = `rsbuild_selected_org=${encodeURIComponent(holdingOrganizationId)}; path=/; max-age=31536000; SameSite=Lax`;
+            window.location.href = `/?organizationId=${encodeURIComponent(holdingOrganizationId)}&tab=visao-geral`;
+          } : undefined}
         />
-        {holdingOrganizationId ? (
-          <div className="holding-context-band" style={{ justifyContent: "flex-end" }}>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => {
-                document.cookie = `rsbuild_selected_org=${encodeURIComponent(holdingOrganizationId)}; path=/; max-age=31536000; SameSite=Lax`;
-                window.location.href = `/?organizationId=${encodeURIComponent(holdingOrganizationId)}&tab=visao-geral`;
-              }}
-            >
-              Voltar à Central de Controle RSBUILD
-            </button>
-          </div>
-        ) : null}
         <div className="content">
           {!modulesResolved ? <div className="inline-note" role="status">Validando as permissões dos módulos deste ambiente...</div> : <>
           {section === "workspace" ? (
