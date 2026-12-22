@@ -1,4 +1,5 @@
 begin;
+-- Baixa com valor editavel (20261226000000): assinatura de 8 args.
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
