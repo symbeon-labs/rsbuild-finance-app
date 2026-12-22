@@ -63,7 +63,7 @@ test("performance: polling Rubi e animações pausam oculto/fora de tela; cache 
   assert.match(pet, /visibilitychange/);
   assert.match(read("app/institucional/hero-ambient.tsx"), /IntersectionObserver/);
   assert.match(read("app/institucional/hero-ambient.tsx"), /visibilitychange/);
-  assert.match(read("app/components/ai/rubi-command-center.tsx"), /if \(!visible \|\| document\.hidden\) \{ running = false; return; \}/);
+  assert.match(read("app/components/ai/rubi-command-center.tsx"), /if \(!visible \|\| document\.hidden \|\| window\.innerWidth <= 760\) \{ running = false; return; \}/);
   const config = read("next.config.ts");
   assert.match(config, /brand-assets\|brand\|icons\|templates/);
   assert.match(config, /public, max-age=86400, stale-while-revalidate=604800/);
