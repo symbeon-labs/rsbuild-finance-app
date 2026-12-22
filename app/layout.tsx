@@ -6,6 +6,7 @@ import "./responsive-shell.css";
 import "./pwa.css";
 import "./pwa-install.css";
 import "./fluidez.css";
+import "./topbar-modern.css";
 import { PwaServiceWorker } from "./components/pwa/pwa-service-worker";
 import { PwaInstallPrompt } from "./components/pwa/pwa-install-prompt";
 
