@@ -165,18 +165,6 @@ export function BaixasView({
 
   return (
     <>
-      {/* Hidden Input para upload de planilhas (.xlsx, .xls ou .csv) */}
-      <input
-        type="file"
-        ref={titlesInputRef}
-        style={{ display: "none" }}
-        accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onImportTitlesFile(file);
-          if (e.target) e.target.value = "";
-        }}
-      />
 
       <div className="page-heading">
         <div>
@@ -210,7 +198,7 @@ export function BaixasView({
                 className="secondary-button"
                 disabled
                 aria-disabled="true"
-                title="Sincronização direta com a API do Omie em desenvolvimento — aguardando validação em QA. Use 'Importar Títulos (.xlsx/.csv)'."
+                title="Título só vem do Omie — sincronize em Entradas."
                 style={{ opacity: 0.72, cursor: "not-allowed" }}
               >
                 🔒 Omie
@@ -218,14 +206,6 @@ export function BaixasView({
             )
           )}
 
-          <button
-            className="secondary-button"
-            onClick={() => titlesInputRef.current?.click()}
-            title="Importa planilha de títulos do Omie ou ERP (.xlsx ou .csv) — suporta contas a receber e contas a pagar"
-            style={{ fontWeight: 600 }}
-          >
-            ＋ Importar
-          </button>
         </div>
       </div>
 
@@ -238,7 +218,7 @@ export function BaixasView({
           detail={
             summary.payableValue > 0
               ? `${summary.totalTitles} títulos · 📥 ${formatCurrency(summary.receivableValue)} · 📤 ${formatCurrency(summary.payableValue)}`
-              : `${summary.totalTitles} títulos importados do ERP`
+              : `${summary.totalTitles} títulos do Omie`
           }
           icon="💼"
         />

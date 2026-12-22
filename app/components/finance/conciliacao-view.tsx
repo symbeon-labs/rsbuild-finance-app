@@ -135,73 +135,21 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
   } = ctx;
   return (
     <div className="reconciliation-page">
-      <div className="page-heading">
+      <div className="page-heading conciliar-heading">
         <div>
           <h1>Conciliar</h1>
-          <p>Conciliar = casar o extrato com o título e baixar no Omie. Comece pelos prontos na mesa de Pendentes.</p>
+          <p>Conciliar = casar o extrato com o título e baixar. Comece pelos exatos na mesa.</p>
         </div>
-        <div style={{ display: "flex", gap: "8px", alignItems: "flex-start", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="primary-button"
-            style={{ minHeight: 48, fontSize: 15 }}
-            onClick={() => {
-              setSelectedTab("unmatched");
-              document.getElementById("mesa-pendentes")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          >
-            Conciliar agora
-          </button>
-          {onImportTitlesFile && (
-            <div>
-              <input
-                ref={titlesInputRef}
-                type="file"
-                accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                style={{ display: "none" }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onImportTitlesFile(file);
-                  if (e.target) e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => titlesInputRef.current?.click()}
-                title="Importa títulos a receber ou a pagar do Omie ou ERP (.xlsx ou .csv)"
-                style={{ fontWeight: 600 }}
-              >
-                ＋ Importar Títulos (Receber/Pagar)
-              </button>
-            </div>
-          )}
-
-          {(onImportOmieRecords || onImportOmieRecordsPersist) && (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "6px" }}>
-              <input
-                ref={omieInputRef}
-                type="file"
-                accept=".csv,.txt,text/csv"
-                className="hidden-input"
-                onChange={handleOmieFile}
-              />
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => omieInputRef.current?.click()}
-                title="Importa exportação de movimentos do Omie (CSV) e persiste como novo snapshot no servidor."
-              >
-                Importar lançamentos Omie (CSV)
-              </button>
-              {omieImportFeedback && (
-                <span style={{ fontSize: "12px", color: "var(--muted)", maxWidth: "320px", textAlign: "right" }}>
-                  {omieImportFeedback}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          className="primary-button"
+          onClick={() => {
+            setSelectedTab("unmatched");
+            document.getElementById("mesa-pendentes")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        >
+          Conciliar agora
+        </button>
       </div>
 
       {batchSelectionFeedback && <div className="panel" role="status" aria-live="polite" style={{ padding: 12, marginBottom: 12 }}>{batchSelectionFeedback}{batchQueue.length > 0 && <strong style={{ display: "block", marginTop: 4 }}>Fila ativa: {batchQueue.length} movimentação(ões).</strong>}</div>}
@@ -213,114 +161,31 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           <button type="button" className="secondary-button" onClick={() => void loadDecisionHistory().catch(() => undefined)}>Tentar novamente</button>
         </div>
       )}
-      {omieRecords.length === 0 && (ctx.titles?.length ?? 0) === 0 && <div className="panel" role="status" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 13, color: "var(--muted)" }}>Nenhum título do Omie carregado ainda — sincronize em Entradas para cruzar com o extrato. CSV de lançamentos é só um caminho alternativo.</div>}
-      <div className="reconciliation-kpi-grid" aria-label="Indicadores de conciliação">
-        <button
-          type="button"
-          className={`reconciliation-kpi-card reconciliation-kpi-card--green${selectedTab === "matched" ? " reconciliation-kpi-card--active" : ""}`}
-          onClick={() => setSelectedTab("matched")}
-        >
-          <span className="reconciliation-kpi-label">
-            <span>Total Conciliado ({kpis.matchedPercentage}%)</span>
-            <span className="reconciliation-kpi-icon" aria-hidden="true">✓</span>
-          </span>
-          <strong className="reconciliation-kpi-value">{formatCurrency(kpis.matchedAmount)}</strong>
-          <div className="reconciliation-progress-track" aria-hidden="true">
-            <div className="reconciliation-progress-fill" style={{ width: `${kpis.matchedPercentage}%` }} />
-          </div>
-          <span className="reconciliation-kpi-sub">
-            {kpis.matchedCount} de {kpis.totalBankCount} lançamento(s) casados
-          </span>
-          <span className="reconciliation-kpi-cta">
-            <span>Ver casados</span>
-            <span aria-hidden="true">→</span>
-          </span>
+      {omieRecords.length === 0 && (ctx.titles?.length ?? 0) === 0 && <div className="panel" role="status" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 13, color: "var(--muted)" }}>Nenhum título do Omie ainda — sincronize em Entradas. Título só vem do Omie; manual, só o extrato.</div>}
+      <div className="conciliar-indicators" aria-label="Indicadores de conciliação">
+        <button type="button" className={selectedTab === "unmatched" ? "is-active" : ""} onClick={() => setSelectedTab("unmatched")}>
+          <span>Pendentes</span><strong>{kpis.unmatchedBankCount}</strong><small>{formatCurrency(kpis.unmatchedBankAmount)}</small>
         </button>
-
-        <button
-          type="button"
-          className={`reconciliation-kpi-card reconciliation-kpi-card--terracotta${selectedTab === "unmatched" ? " reconciliation-kpi-card--active" : ""}`}
-          onClick={() => setSelectedTab("unmatched")}
-        >
-          <span className="reconciliation-kpi-label">
-            <span>Extratos Pendentes</span>
-            <span className="reconciliation-kpi-icon" aria-hidden="true">⏳</span>
-          </span>
-          <strong className="reconciliation-kpi-value">{kpis.unmatchedBankCount}</strong>
-          <span className="reconciliation-kpi-sub">
-            {formatCurrency(kpis.unmatchedBankAmount)} aguardando conferência
-          </span>
-          <span className="reconciliation-kpi-cta">
-            <span>Abrir mesa de conferência</span>
-            <span aria-hidden="true">→</span>
-          </span>
+        <button type="button" onClick={() => { setSortBy("suggestions"); setSelectedTab("unmatched"); }}>
+          <span>Com sugestão</span><strong>{kpis.suggestedCount}</strong><small>priorizar na mesa</small>
         </button>
-
-        <button
-          type="button"
-          className="reconciliation-kpi-card reconciliation-kpi-card--blue"
-          onClick={() => {
-            setSortBy("suggestions");
-            setSelectedTab("unmatched");
-          }}
-        >
-          <span className="reconciliation-kpi-label">
-            <span>Movimentos com sugestão</span>
-            <span className="reconciliation-kpi-icon" aria-hidden="true">✦</span>
-          </span>
-          <strong className="reconciliation-kpi-value">{kpis.suggestedCount}</strong>
-          <span className="reconciliation-kpi-sub">
-            Movimento(s) do extrato com título ou lançamento candidato
-          </span>
-          <span className="reconciliation-kpi-cta">
-            <span>Priorizar sugestões</span>
-            <span aria-hidden="true">→</span>
-          </span>
+        <button type="button" className={selectedTab === "titulos" ? "is-active" : ""} onClick={() => setSelectedTab("titulos")}>
+          <span>Exatos · conferir</span><strong>{kpis.titlesConferenceCount}</strong><small>já liquidado no Omie</small>
         </button>
-
-        <button
-          type="button"
-          className={`reconciliation-kpi-card reconciliation-kpi-card--violet${selectedTab === "transfers" ? " reconciliation-kpi-card--active" : ""}`}
-          onClick={() => setSelectedTab("transfers")}
-        >
-          <span className="reconciliation-kpi-label">
-            <span>Transferências entre contas (pares)</span>
-            <span className="reconciliation-kpi-icon" aria-hidden="true">⇄</span>
-          </span>
-          <strong className="reconciliation-kpi-value">{kpis.internalTransfersCount}</strong>
-          <span className="reconciliation-kpi-sub">
-            {kpis.suggestedTransfersCount} par(es) candidato(s) · {ctx.ambiguousTransfers.length} ambíguo(s)
-          </span>
-          <span className="reconciliation-kpi-cta">
-            <span>Revisar entre contas</span>
-            <span aria-hidden="true">→</span>
-          </span>
+        <button type="button" onClick={() => setSelectedTab("titulos")}>
+          <span>Prontos · baixar</span><strong>{kpis.titlesReadyCount}</strong><small>{formatCurrency(kpis.titlesReadyAmount)}</small>
         </button>
-
-        <button
-          type="button"
-          className={`reconciliation-kpi-card reconciliation-kpi-card--green${selectedTab === "titulos" ? " reconciliation-kpi-card--active" : ""}`}
-          onClick={() => setSelectedTab("titulos")}
-          style={{ borderColor: selectedTab === "titulos" ? "#059669" : undefined }}
-        >
-          <span className="reconciliation-kpi-label">
-            <span>Títulos Omie (Receber &amp; Pagar)</span>
-            <span className="reconciliation-kpi-icon" aria-hidden="true">📑</span>
-          </span>
-          <strong className="reconciliation-kpi-value">{kpis.titlesCount}</strong>
-          <span className="reconciliation-kpi-sub">
-            {kpis.titlesReadyCount} exato(s) p/ baixar ({formatCurrency(kpis.titlesReadyAmount)}) · {kpis.titlesConferenceCount} exato(s) p/ conferir, já liquidado ({formatCurrency(kpis.titlesConferenceAmount)})
-          </span>
-          <span className="reconciliation-kpi-cta">
-            <span>Mesa de títulos &amp; baixas</span>
-            <span aria-hidden="true">→</span>
-          </span>
+        <button type="button" className={selectedTab === "transfers" ? "is-active" : ""} onClick={() => setSelectedTab("transfers")}>
+          <span>Entre contas</span><strong>{kpis.internalTransfersCount}</strong><small>{kpis.suggestedTransfersCount} pares · {ctx.ambiguousTransfers.length} ambíguos</small>
+        </button>
+        <button type="button" className={selectedTab === "matched" ? "is-active" : ""} onClick={() => setSelectedTab("matched")}>
+          <span>Conciliado</span><strong>{kpis.matchedPercentage}%</strong><small>{kpis.matchedCount} de {kpis.totalBankCount} · {formatCurrency(kpis.matchedAmount)}</small>
         </button>
       </div>
 
       {unmatchedBank.length > 0 && (
-        <div aria-label="Filtrar pendentes por natureza do movimento" style={{ display: "flex", gap: 6, flexWrap: "nowrap", overflowX: "auto", alignItems: "center", margin: "10px 0", paddingBottom: 4 }}>
-          <span style={{ fontSize: 13, fontWeight: 650 }}>Filtrar por natureza:</span>
+        <div className="conciliar-nature-filter" aria-label="Filtrar pendentes por natureza do movimento">
+          <span>Natureza</span>
           <button
             type="button"
             className={ctx.natureFilter === "all" ? "primary-button" : "secondary-button"}
@@ -371,42 +236,21 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         )}
       </ConfirmDialog>
 
-      <div className="tabs">
-        <button
-          className={selectedTab === "summary" ? "tab-active" : "tab"}
-          onClick={() => setSelectedTab("summary")}
-        >
-          Resumo por Conta
+      <div className="tabs conciliar-tabs">
+        <button className={selectedTab === "unmatched" ? "tab-active" : "tab"} onClick={() => setSelectedTab("unmatched")}>
+          Pendentes ({unmatchedBank.length})
         </button>
-        <button
-          className={selectedTab === "matched" ? "tab-active" : "tab"}
-          onClick={() => setSelectedTab("matched")}
-        >
-          Casados / Conciliados ({matched.length})
+        <button className={selectedTab === "titulos" ? "tab-active" : "tab"} onClick={() => setSelectedTab("titulos")}>
+          Títulos Omie ({ctx.titles?.length ?? 0}){kpis.titlesReadyCount > 0 ? ` · ${kpis.titlesReadyCount} p/ baixar` : ""}
         </button>
-        <button
-          className={selectedTab === "unmatched" ? "tab-active" : "tab"}
-          onClick={() => setSelectedTab("unmatched")}
-        >
-          Pendentes ({unmatchedBank.length} movimentos) · Lançamentos Omie sem match ({unmatchedOmie.length})
+        <button className={selectedTab === "matched" ? "tab-active" : "tab"} onClick={() => setSelectedTab("matched")}>
+          Casados ({matched.length})
         </button>
-        <button
-          className={selectedTab === "titulos" ? "tab-active" : "tab"}
-          onClick={() => setSelectedTab("titulos")}
-          style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
-        >
-          <span>📑 Títulos Omie ({ctx.titles?.length ?? 0})</span>
-          {kpis.titlesReadyCount > 0 && (
-            <span className="badge badge-green" style={{ fontSize: "12px", padding: "1px 6px" }}>
-              {kpis.titlesReadyCount} exatos p/ baixar
-            </span>
-          )}
+        <button className={selectedTab === "transfers" ? "tab-active" : "tab"} onClick={() => setSelectedTab("transfers")}>
+          Entre contas ({internalTransfers.length})
         </button>
-        <button
-          className={selectedTab === "transfers" ? "tab-active" : "tab"}
-          onClick={() => setSelectedTab("transfers")}
-        >
-          Transferências sugeridas ({internalTransfers.length} pares)
+        <button className={selectedTab === "summary" ? "tab-active" : "tab"} onClick={() => setSelectedTab("summary")}>
+          Resumo por conta
         </button>
       </div>
 
