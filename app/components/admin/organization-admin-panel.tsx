@@ -13,7 +13,15 @@ type Props = {
   currentUserEmail?: string;
 };
 
-type ActiveTab = "members" | "branding" | "integrations";
+type ActiveTab = "members" | "branding" | "integrations" | "fees";
+type FeeScheduleRow = {
+  institutionCode: string;
+  operation: string;
+  feeKind: string;
+  feePercent: number | null;
+  source: string | null;
+  notes: string | null;
+};
 type InvitationRow = { id: string; email: string; role: string; status: string; expires_at: string };
 
 const ROLE_DESCRIPTIONS: Record<string, { label: string; desc: string; badgeBg: string; badgeColor: string }> = {
@@ -72,6 +80,83 @@ export function OrganizationAdminPanel({
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [invitations, setInvitations] = useState<InvitationRow[]>([]);
+
+  // Taxas bancárias contratadas (governança da conferência)
+  const [feeSchedules, setFeeSchedules] = useState<FeeScheduleRow[] | null>(null);
+  const [safraPayPercent, setSafraPayPercent] = useState("");
+  const [feeBusy, setFeeBusy] = useState(false);
+  const safraPaySchedule = feeSchedules?.find(
+    (item) => item.institutionCode === "886" && item.operation === "pix_qr_code"
+  );
+  const safraPayContracted =
+    safraPaySchedule?.source === "contract" &&
+    safraPaySchedule.feePercent != null &&
+    safraPaySchedule.feePercent > 0;
+
+  useEffect(() => {
+    if (activeTab !== "fees" || feeSchedules !== null) return;
+    let active = true;
+    fetch(`/api/reconciliation/fee-schedules?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active) return;
+        const schedules: FeeScheduleRow[] = Array.isArray(data?.schedules) ? data.schedules : [];
+        setFeeSchedules(schedules);
+        const current = schedules.find(
+          (item) => item.institutionCode === "886" && item.operation === "pix_qr_code"
+        );
+        if (current?.source === "contract" && current.feePercent != null) {
+          setSafraPayPercent(String(current.feePercent).replace(".", ","));
+        }
+      })
+      .catch(() => { if (active) setFeeSchedules([]); });
+    return () => { active = false; };
+  }, [activeTab, feeSchedules, organizationId]);
+
+  async function saveSafraPayPercent(feePercent: string | null) {
+    setFeeBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch("/api/reconciliation/fee-schedules", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId,
+          institutionCode: "886",
+          operation: "pix_qr_code",
+          feePercent
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          data.error === "invalid_fee_schedule"
+            ? "Percentual inválido. Informe o percentual contratado, ex.: 0,99."
+            : "Não foi possível salvar a taxa. Nada foi alterado."
+        );
+      }
+      setFeeSchedules((current) => {
+        const rest = (current ?? []).filter(
+          (item) => !(item.institutionCode === "886" && item.operation === "pix_qr_code")
+        );
+        return [...rest, data.schedule];
+      });
+      if (feePercent === null) setSafraPayPercent("");
+      setMessage({
+        text: feePercent === null
+          ? "Percentual contratado removido: taxa SafraPay PIX QR voltou a observada e a conferência desligou."
+          : "Percentual contratado salvo: a trilha de agregados passa a conferir a taxa SafraPay PIX QR e sinalizar divergência.",
+        type: "success"
+      });
+    } catch (error) {
+      setMessage({
+        text: error instanceof Error ? error.message : "Não foi possível salvar a taxa.",
+        type: "error"
+      });
+    } finally {
+      setFeeBusy(false);
+    }
+  }
 
   // Live preview para arquivo selecionado localmente
   const previewUrl = useMemo(() => {
@@ -271,6 +356,14 @@ export function OrganizationAdminPanel({
         >
           <span>🔌</span>
           <span>Integrações ERP</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("fees")}
+          className={`admin-tab-btn ${activeTab === "fees" ? "active" : ""}`}
+        >
+          <span>％</span>
+          <span>Taxas bancárias</span>
         </button>
       </div>
 
@@ -668,6 +761,86 @@ export function OrganizationAdminPanel({
             </p>
           )}
         </form>
+      )}
+
+      {/* 7. ABA 4: TAXAS BANCÁRIAS CONTRATADAS */}
+      {activeTab === "fees" && (
+        <div
+          style={{
+            padding: "20px",
+            borderRadius: "10px",
+            background: "var(--surface-raised)",
+            border: "1px solid var(--line)",
+            display: "grid",
+            gap: "12px",
+            maxWidth: "560px"
+          }}
+        >
+          <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+            <h3 style={{ fontSize: "15px", fontWeight: 700, margin: 0, color: "var(--ink)" }}>
+              Taxa PIX QR Code SafraPay
+            </h3>
+            <span
+              style={{
+                fontSize: "12px",
+                fontWeight: 700,
+                padding: "3px 10px",
+                borderRadius: "20px",
+                background: safraPayContracted ? "rgba(16, 185, 129, 0.14)" : "rgba(245, 158, 11, 0.16)",
+                color: safraPayContracted ? "#059669" : "#B45309"
+              }}
+            >
+              {feeSchedules === null
+                ? "Carregando…"
+                : safraPayContracted
+                  ? `✓ Contratada · ${String(safraPaySchedule?.feePercent).replace(".", ",")}%`
+                  : "⚠ Observada · sem contrato"}
+            </span>
+          </div>
+          <p style={{ fontSize: "13px", color: "var(--muted)", margin: 0, lineHeight: 1.55 }}>
+            Sem percentual contratado a conferência não roda: a taxa é só observada no extrato.
+            Com o percentual do contrato, a trilha de agregados confere o total cobrado contra
+            esse percentual sobre os créditos PIX RECEBIDO SAFRAPAY da mesma conta e período, e
+            sinaliza divergência sem bloquear a operação.
+          </p>
+          {canAdmin ? (
+            <form
+              onSubmit={(event) => { event.preventDefault(); void saveSafraPayPercent(safraPayPercent); }}
+              style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "flex-end" }}
+            >
+              <label style={{ display: "grid", gap: "6px", fontSize: "13px", fontWeight: 600 }}>
+                Percentual contratado (%)
+                <input
+                  value={safraPayPercent}
+                  onChange={(event) => setSafraPayPercent(event.target.value)}
+                  placeholder="Ex.: 0,99"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  aria-label="Percentual contratado da taxa PIX QR Code SafraPay"
+                  style={{ minHeight: "44px", padding: "8px 12px", fontSize: "16px", width: "160px" }}
+                />
+              </label>
+              <button type="submit" disabled={feeBusy || !safraPayPercent.trim()} className="primary-button" style={{ minHeight: "44px", padding: "0 20px" }}>
+                {feeBusy ? "Salvando…" : "Salvar percentual contratado"}
+              </button>
+              {safraPayContracted && (
+                <button
+                  type="button"
+                  disabled={feeBusy}
+                  onClick={() => void saveSafraPayPercent(null)}
+                  className="secondary-button"
+                  style={{ minHeight: "44px", padding: "0 16px" }}
+                >
+                  Remover contrato (voltar a observada)
+                </button>
+              )}
+            </form>
+          ) : (
+            <p style={{ color: "var(--muted)", fontSize: "13px", margin: 0 }}>
+              🔒 Somente Proprietário ou Administrador informa o percentual contratado.
+            </p>
+          )}
+        </div>
       )}
 
       {/* 6. ABA 3: INTEGRAÇÕES ERP (OMIE) */}

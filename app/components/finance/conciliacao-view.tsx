@@ -345,8 +345,8 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
       )}
 
       {(() => {
-        const groups = groupAggregates(unmatchedBank, feeSchedules);
-        const acknowledged = groupAggregates(bankRecords.filter(isAcknowledgedAggregate), feeSchedules);
+        const groups = groupAggregates(unmatchedBank, feeSchedules, bankRecords);
+        const acknowledged = groupAggregates(bankRecords.filter(isAcknowledgedAggregate), feeSchedules, bankRecords);
         if (!groups.length && !acknowledged.length && !aggregateFeedback) return null;
         const totalCount = groups.reduce((acc, g) => acc + g.count, 0);
         const renderGroup = (group: AggregateGroup, decision: "acknowledge" | "reopen") => (
@@ -356,7 +356,21 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
               <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>
                 {group.pattern} · {group.direction} · {group.bankLabel} · {formatDatePtBr(group.minDate)} a {formatDatePtBr(group.maxDate)}
               </span>
-              <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>
+              <span
+                role={group.feeConference?.state === "diverge" ? "alert" : undefined}
+                style={{
+                  display: "block",
+                  fontSize: 12.5,
+                  fontWeight: group.feeConference?.state === "diverge" ? 700 : 400,
+                  color:
+                    group.feeConference?.state === "diverge"
+                      ? "var(--rsbuild-terracotta)"
+                      : group.feeConference?.state === "confere"
+                        ? "#059669"
+                        : "var(--muted)"
+                }}
+              >
+                {group.feeConference?.state === "diverge" ? "⚠ " : group.feeConference?.state === "confere" ? "✓ " : ""}
                 {group.feeConference ? group.feeConference.label : `Conferência exige: ${group.nextEvidence}.`}
               </span>
             </div>

@@ -57,7 +57,7 @@ test("tarifa observada não confere; sem tabela também não", () => {
 });
 
 test("tarifa fixa contratada confere e diverge por cobrança", () => {
-  const schedule = [{ institutionCode: "886", operation: "pix_qr_code", feeKind: "fixed" as const, feeAmountMinor: 15, feePercent: null, feeCapMinor: null }];
+  const schedule = [{ institutionCode: "886", operation: "pix_qr_code", feeKind: "fixed" as const, feeAmountMinor: 15, feePercent: null, feeCapMinor: null, source: "contract" as const }];
   const ok = groupAggregates([rec("1", "TAR PIX QR CODE SAFRAPAY", -0.15)] as any, schedule);
   assert.equal(ok[0].feeConference?.state, "confere");
   const bad = groupAggregates(
@@ -66,6 +66,57 @@ test("tarifa fixa contratada confere e diverge por cobrança", () => {
   );
   assert.equal(bad[0].feeConference?.state, "diverge");
   assert.equal((bad[0].feeConference as any).divergentCount, 1);
+});
+
+const safraPayPercent = (source: "contract" | "observed") => [
+  {
+    institutionCode: "886",
+    operation: "pix_qr_code",
+    feeKind: "percent" as const,
+    feeAmountMinor: null,
+    feePercent: 1,
+    feeCapMinor: null,
+    source
+  }
+];
+
+test("percentual observado não confere; contratado confere sobre créditos PIX SafraPay", () => {
+  const fees = [
+    rec("f1", "TAR PIX QR CODE SAFRAPAY", -1),
+    rec("f2", "TAR PIX QR CODE SAFRAPAY", -2, { date: "2026-11-11" })
+  ] as any;
+  const all = [
+    ...fees,
+    rec("b1", "PIX RECEBIDO SAFRAPAY LOJA", 100),
+    rec("b2", "PIX RECEBIDO SAFRAPAY LOJA", 200, { date: "2026-11-11" }),
+    // Fora da base: outro banco e fora do período das tarifas.
+    rec("b3", "PIX RECEBIDO SAFRAPAY LOJA", 999, { bankName: "Itaú" }),
+    rec("b4", "PIX RECEBIDO SAFRAPAY LOJA", 999, { date: "2026-11-20" })
+  ] as any;
+  const observed = groupAggregates(fees, safraPayPercent("observed"), all);
+  assert.equal(observed[0].feeConference?.state, "observada");
+  const contractedGroup = groupAggregates(fees, safraPayPercent("contract"), all);
+  assert.equal(contractedGroup[0].feeConference?.state, "confere");
+  const conference = contractedGroup[0].feeConference as any;
+  assert.equal(conference.contractedPercent, 1);
+  assert.equal(conference.expectedMinor, 300);
+  assert.equal(conference.chargedMinor, 300);
+  assert.equal(conference.baseCount, 2);
+});
+
+test("percentual contratado sinaliza divergência com diferença em centavos", () => {
+  const fees = [rec("f1", "TAR PIX QR CODE SAFRAPAY", -1.5)] as any;
+  const all = [...fees, rec("b1", "PIX RECEBIDO SAFRAPAY LOJA", 100)] as any;
+  const groups = groupAggregates(fees, safraPayPercent("contract"), all);
+  assert.equal(groups[0].feeConference?.state, "diverge");
+  assert.equal((groups[0].feeConference as any).differenceMinor, 50);
+  assert.match(groups[0].feeConference!.label, /DIVERGE/);
+});
+
+test("percentual contratado sem crédito base não confere nem estima", () => {
+  const fees = [rec("f1", "TAR PIX QR CODE SAFRAPAY", -1)] as any;
+  const groups = groupAggregates(fees, safraPayPercent("contract"), fees);
+  assert.equal(groups[0].feeConference?.state, "percentual_sem_base");
 });
 
 test("transferência interna não é decidível pelo grupo", () => {
