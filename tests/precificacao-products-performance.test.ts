@@ -23,7 +23,8 @@ test("rota GET produtos: guard finance, latest snapshot, count, sem custo sinali
   assert.match(route, /from\("erp_snapshots"\)[\s\S]*PRODUCTS_SNAPSHOT_LABEL[\s\S]*order\("created_at", \{ ascending: false \}\)\.limit\(1\)/);
   assert.match(route, /count: "exact"/);
   assert.match(route, /costAvailable: false/);
-  assert.match(route, /hasCost: false/);
+  assert.match(route, /cost_cmc_minor/);
+  assert.match(route, /withCost/);
   assert.match(route, /const registry = \{ totalRows:/);
   assert.doesNotMatch(route, /fetchOmie/);
 });
@@ -34,7 +35,8 @@ test("PrecificacaoView: tabela 50/página, busca, estados honestos, recarrega ap
   assert.match(view, /pageSize: "50"/);
   assert.match(view, /Nenhum produto no registro local desta organização \(0\)/);
   assert.match(view, /Snapshot parcial/);
-  assert.match(view, /sem fonte/);
+  assert.match(view, /Custo CMC/);
+  assert.match(view, /sem custo/);
   assert.match(view, /setPage\(1\); await load\(1, debouncedQuery\)/);
   assert.match(view, /Anterior/); assert.match(view, /Próxima/);
 });

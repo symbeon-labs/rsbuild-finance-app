@@ -31,6 +31,7 @@ import {
   fetchSettledOmieTitles,
   fetchOmieMovements,
   fetchOmieProductsPage,
+  fetchOmieProductCostsPage,
   preserveLocalTitleState,
   type OmieTitleSide,
   type OmieTitleSyncWindow,
@@ -250,7 +251,7 @@ export async function POST(request: Request) {
     const lastSync = await lastSuccessfulSync(admin, organizationId);
     // Histórico em blocos: cada bloco grava auditoria e o cooldown mataria
     // o bloco seguinte. Cooldown vale para sync normal, não para history.
-    if (!["history", "products", "movements"].includes(body?.mode) && lastSync && syncStartedAt.getTime() - lastSync.occurredAt.getTime() < SYNC_COOLDOWN_MS) {
+    if (!["history", "products", "movements", "products-costs"].includes(body?.mode) && lastSync && syncStartedAt.getTime() - lastSync.occurredAt.getTime() < SYNC_COOLDOWN_MS) {
       return jsonError(
         429,
         "omie_sync_cooldown",
@@ -334,6 +335,23 @@ export async function POST(request: Request) {
         await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_products_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { count: result.totalRecords, pages: result.totalPages, snapshotId } });
       }
       return NextResponse.json({ ok: true, mode: "products", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
+    }
+    if (body?.mode === "products-costs") {
+      const page = Math.max(1, Math.floor(Number(body?.page ?? 1)) || 1);
+      const snapshotId = typeof body?.snapshotId === "string" ? body.snapshotId : null;
+      if (!snapshotId) return jsonError(400, "snapshot_required", "Sincronize os produtos antes do custo.");
+      const result = await fetchOmieProductCostsPage(credentials, page, omieDate(syncStartedAt));
+      let updated = 0, withCost = 0;
+      for (const row of result.rows) {
+        const { data, error } = await admin.from("erp_products")
+          .update({ cost_cmc_minor: row.cost_cmc_minor, last_purchase_minor: row.last_purchase_minor, stock_balance: row.stock_balance, cost_synced_at: syncStartedAt.toISOString() })
+          .eq("organization_id", organizationId).eq("snapshot_id", snapshotId).eq("omie_code", row.omie_code).select("id");
+        if (error) throw new Error(`sync_product_costs_update_${error.code ?? "unknown"}`);
+        if (data?.length) { updated += data.length; if (row.cost_cmc_minor || row.last_purchase_minor) withCost += data.length; }
+      }
+      const done = page >= result.totalPages || result.rows.length === 0;
+      if (done) await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_product_costs_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { snapshotId, totalRecords: result.totalRecords, pages: result.totalPages } });
+      return NextResponse.json({ ok: true, mode: "products-costs", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, updated, withCost, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     const requestedFull = body?.mode === "full";
     const window: OmieTitleSyncWindow | null = !requestedFull && lastSync &&

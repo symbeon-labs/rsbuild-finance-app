@@ -31,3 +31,23 @@ test("produtos em blocos: uma página por chamada com total", async () => {
   assert.equal(result.totalRecords, 650);
   assert.equal(result.rows.length, 1);
 });
+
+import { fetchOmieProductCostsPage } from "../lib/omie/title-sync";
+test("custo Omie: nCMC e última compra em centavos, zero vira null", async () => {
+  const result = await fetchOmieProductCostsPage({ appKey: "k", appSecret: "s" } as never, 1, "22/12/2026", {
+    fetchImpl: (async (_u: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      assert.equal(body.call, "ListarPosEstoque");
+      assert.equal(body.param[0].cExibeTodos, "S");
+      return new Response(JSON.stringify({ nTotPaginas: 3, nTotRegistros: 250, produtos: [
+        { cCodigo: "P1", nCMC: 12.345, nPrecoUltComp: 11.1, nSaldo: 5 },
+        { cCodigo: "P2", nCMC: 0, nPrecoUltComp: 0, nSaldo: 0 },
+      ] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as never, sleep: async () => {},
+  });
+  assert.equal(result.totalPages, 3);
+  assert.deepEqual(result.rows, [
+    { omie_code: "P1", cost_cmc_minor: 1235, last_purchase_minor: 1110, stock_balance: 5 },
+    { omie_code: "P2", cost_cmc_minor: null, last_purchase_minor: null, stock_balance: 0 },
+  ]);
+});
