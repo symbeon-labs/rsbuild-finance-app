@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
+import { orbitPoint, pulsePoint } from "@/lib/rubi-orbit";
 
 export type RubiOrbitModule = {
   label: string;
@@ -24,17 +25,70 @@ type Props = {
   modules: RubiOrbitModule[];
 };
 
+const GEM_COLORS = ["#38bdf8", "#e11d48", "#f5a524", "#a78bfa", "#34d399", "#fb7185"];
+const RADIUS_X = 292;
+const RADIUS_Y = 196;
+
 /**
- * Central de comandos: Rubi no centro, módulos ao redor em órbita leve
- * ligados por conexões sutis. Sem 3D pesado; no celular a Rubi fica no
- * topo e os módulos viram grade organizada abaixo.
+ * Central de comandos: Rubi no centro do pentágono, módulos orbitando
+ * devagar ao redor com conexões neurais e pulsos viajando até cada nó.
+ * Hover desacelera, foco/nó ativo pausa (alvo não foge do teclado),
+ * celular vira grade estática e reduced-motion fica parado.
+ * Posições via refs + transform, sem re-render por frame.
  */
 export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, onPrimary, onCenterClick, centerLabel = "Abrir painel da Rubi", modules }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const lineRefs = useRef<Array<SVGLineElement | null>>([]);
+  const pulseRefs = useRef<Array<SVGCircleElement | null>>([]);
   const [activeNode, setActiveNode] = useState<number | null>(null);
-  const half = Math.ceil(modules.length / 2);
-  // Tilt leve seguindo mouse/toque: rotateX/rotateY limitados via CSS vars,
-  // sem re-render; retorno suave ao sair. Reduced-motion desliga no CSS.
+  const activeRef = useRef<number | null>(null);
+  const hoverRef = useRef(false);
+  activeRef.current = activeNode;
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    let angle = 0;
+    let last = performance.now();
+    let visible = true;
+    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0.05 });
+    observer.observe(stage);
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(now - last, 100);
+      last = now;
+      if (!visible || document.hidden || window.innerWidth <= 760) return;
+      // Pausa com nó ativo/foco; desacelera no hover para clicar sem perseguir.
+      const speed = activeRef.current !== null ? 0 : hoverRef.current ? 0.35 : 3; // graus/s, volta em ~2min
+      angle = (angle + (speed * dt) / 1000) % 360;
+      const rect = stage.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height * 0.46;
+      const rx = Math.min(RADIUS_X, rect.width / 2 - 64);
+      modules.forEach((_, i) => {
+        const p = orbitPoint(i, modules.length, angle, rx, RADIUS_Y);
+        const node = nodeRefs.current[i];
+        if (node) node.style.transform = `translate(-50%, -50%) translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+        const lineEl = lineRefs.current[i];
+        if (lineEl) { lineEl.setAttribute("x1", String(cx)); lineEl.setAttribute("y1", String(cy)); lineEl.setAttribute("x2", String(cx + p.x)); lineEl.setAttribute("y2", String(cy + p.y)); }
+        const pulse = pulseRefs.current[i];
+        if (pulse) {
+          const t = ((now / 2600) + i / modules.length) % 1;
+          const pp = pulsePoint(p, t);
+          pulse.setAttribute("cx", String(cx + pp.x));
+          pulse.setAttribute("cy", String(cy + pp.y));
+          pulse.setAttribute("opacity", String(Math.sin(t * Math.PI) * 0.9));
+        }
+      });
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); observer.disconnect(); };
+  }, [modules]);
+
   function handlePointerMove(event: React.PointerEvent) {
     const el = sectionRef.current;
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -54,40 +108,42 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     el.style.setProperty("--rubi-shift-x", "0px");
     el.style.setProperty("--rubi-shift-y", "0px");
   }
-  const left = modules.slice(0, half);
-  const right = modules.slice(half);
 
-  const GEM_COLORS = ["#38bdf8", "#e11d48", "#f5a524", "#a78bfa", "#34d399", "#fb7185"];
   const activeModule = activeNode === null ? null : modules[activeNode];
-  // Nós de jogo: ícone grande + rótulo curto; descrição só no tooltip
-  // (hover/foco) e na linha da Rubi, que reage ao nó ativo.
-  const renderModule = (mod: RubiOrbitModule, index: number) => (
-    <button
-      key={mod.label}
-      type="button"
-      className={`rubi-node-btn${activeNode === index ? " is-active" : ""}`}
-      onClick={mod.onClick}
-      onPointerEnter={() => setActiveNode(index)}
-      onPointerLeave={() => setActiveNode(null)}
-      onFocus={() => setActiveNode(index)}
-      onBlur={() => setActiveNode(null)}
-      aria-label={mod.hint ? `${mod.label} — ${mod.hint}` : mod.label}
-      style={{ "--gem": GEM_COLORS[index % GEM_COLORS.length] } as React.CSSProperties}
-    >
-      <span className="rubi-node-link" aria-hidden="true" />
-      <span className="rubi-node-core" aria-hidden="true">
-        <RsbuildIcon name={mod.icon ?? "matching"} size={30} />
-        {typeof mod.badge === "number" && mod.badge > 0 && <span className="rubi-node-badge">{mod.badge}</span>}
-      </span>
-      <span className="rubi-node-label">{mod.label}</span>
-      {mod.hint && <span className="rubi-node-tip" role="tooltip">{mod.hint}</span>}
-    </button>
-  );
 
   return (
-    <section ref={sectionRef} aria-label="Central de comandos da Rubi" className="rubi-command-center" onPointerMove={handlePointerMove} onPointerLeave={resetTilt}>
-      <div className="rubi-orbit">
-        <div className="rubi-orbit-col left">{left.map((mod, i) => renderModule(mod, i))}</div>
+    <section
+      ref={sectionRef}
+      aria-label="Central de comandos da Rubi"
+      className="rubi-command-center"
+      onPointerMove={handlePointerMove}
+      onPointerEnter={() => { hoverRef.current = true; }}
+      onPointerLeave={() => { hoverRef.current = false; resetTilt(); }}
+    >
+      <div ref={stageRef} className="rubi-orbit-stage">
+        <svg className="rubi-neural" aria-hidden="true">
+          {modules.map((mod, i) => {
+            const p = orbitPoint(i, modules.length, 0, RADIUS_X, RADIUS_Y);
+            return (
+              <g key={mod.label}>
+                <line
+                  ref={(el) => { lineRefs.current[i] = el; }}
+                  className={`rubi-neural-line${activeNode === i ? " is-active" : ""}`}
+                  x1="50%" y1="46%"
+                  x2="50%" y2="46%"
+                  stroke={GEM_COLORS[i % GEM_COLORS.length]}
+                />
+                <circle
+                  ref={(el) => { pulseRefs.current[i] = el; }}
+                  className="rubi-neural-pulse"
+                  r="3.5"
+                  fill={GEM_COLORS[i % GEM_COLORS.length]}
+                  cx="50%" cy="46%" opacity="0"
+                />
+              </g>
+            );
+          })}
+        </svg>
         <div className="rubi-center">
           {onCenterClick ? (
             <button type="button" className="rubi-stage" onClick={onCenterClick} aria-label={centerLabel} title={centerLabel} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", minHeight: 44 }}>
@@ -100,13 +156,42 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
               <div className="rubi-platform" aria-hidden="true" />
             </div>
           )}
-          <div className="eyebrow">{eyebrow}</div>
-          <p style={{ margin: 0, color: "#f7ead9", fontSize: 15, lineHeight: 1.55 }}>{activeModule?.hint ?? line}</p>
-          <button type="button" className="primary-button" onClick={onPrimary} style={{ minHeight: 44 }}>
-            {primaryLabel}
-          </button>
         </div>
-        <div className="rubi-orbit-col right">{right.map((mod, i) => renderModule(mod, half + i))}</div>
+        {modules.map((mod, i) => {
+          const p = orbitPoint(i, modules.length, 0, RADIUS_X, RADIUS_Y);
+          return (
+            <button
+              key={mod.label}
+              ref={(el) => { nodeRefs.current[i] = el; }}
+              type="button"
+              className={`rubi-node-btn rubi-orbit-node${activeNode === i ? " is-active" : ""}`}
+              onClick={mod.onClick}
+              onPointerEnter={() => setActiveNode(i)}
+              onPointerLeave={() => setActiveNode(null)}
+              onFocus={() => setActiveNode(i)}
+              onBlur={() => setActiveNode(null)}
+              aria-label={mod.hint ? `${mod.label} — ${mod.hint}` : mod.label}
+              style={{
+                "--gem": GEM_COLORS[i % GEM_COLORS.length],
+                transform: `translate(-50%, -50%) translate(${p.x}px, ${p.y}px)`
+              } as React.CSSProperties}
+            >
+              <span className="rubi-node-core" aria-hidden="true">
+                <RsbuildIcon name={mod.icon ?? "matching"} size={30} />
+                {typeof mod.badge === "number" && mod.badge > 0 && <span className="rubi-node-badge">{mod.badge}</span>}
+              </span>
+              <span className="rubi-node-label">{mod.label}</span>
+              {mod.hint && <span className="rubi-node-tip" role="tooltip">{mod.hint}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="rubi-center-copy">
+        <div className="eyebrow">{eyebrow}</div>
+        <p style={{ margin: 0, color: "#f7ead9", fontSize: 15, lineHeight: 1.55 }}>{activeModule?.hint ?? line}</p>
+        <button type="button" className="primary-button" onClick={onPrimary} style={{ minHeight: 44 }}>
+          {primaryLabel}
+        </button>
       </div>
     </section>
   );
