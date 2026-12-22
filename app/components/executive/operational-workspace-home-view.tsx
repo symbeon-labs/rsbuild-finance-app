@@ -344,21 +344,6 @@ export function OperationalWorkspaceHomeView({
       </header>
 
 
-      <RubiCommandCenter
-        eyebrow="RUBI · CENTRAL DE COMANDOS"
-        line={rubiLine}
-        state={rubiState}
-        primaryLabel="Falar com a Rubi"
-        onPrimary={() => setRubiOpen(true)}
-        modules={rubiModules}
-      />
-      <RubiChannelDrawer
-        isOpen={rubiOpen}
-        onClose={() => setRubiOpen(false)}
-        workspaceContext={{ organizationSlug, companyName: organizationName, currentSection: "workspace", enabledModules }}
-        onNavigateToSection={onNavigateToSection}
-      />
-
       <section aria-label="Buscar recurso" style={{ display: "grid", gap: 10 }}>
         <label style={{ display: "grid", gap: 8 }}>
           <span style={{ fontSize: 15, fontWeight: 650, color: "var(--ink)" }}>O que você procura?</span>
@@ -371,17 +356,17 @@ export function OperationalWorkspaceHomeView({
             }}
             placeholder="Ex.: baixar um título, importar extrato, ver o saldo…"
             aria-label="Buscar recurso da plataforma em linguagem natural"
-            style={{ padding: "14px 16px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 15 }}
+            style={{ padding: "14px 18px", borderRadius: 999, boxShadow: "0 8px 28px rgba(0,0,0,.08)", border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 15 }}
           />
         </label>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 168px), 1fr))", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))", gap: 8 }}>
           {resourceResults.map((resource) => (
             <button
               key={`${resource.section}-${resource.title}`}
               type="button"
               onClick={() => onNavigateToSection(resource.section)}
               className="card cockpit-card"
-              style={{ display: "grid", alignContent: "space-between", gap: 14, aspectRatio: "1 / 1", minHeight: 168, padding: 18, borderRadius: 18, boxShadow: "0 6px 24px rgba(0,0,0,.06)", color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
+              style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 56, padding: "10px 14px", borderRadius: 14, color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
             >
               <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
                 <span style={{ display: "grid", placeItems: "center", width: 42, height: 42, borderRadius: 10, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
@@ -400,6 +385,21 @@ export function OperationalWorkspaceHomeView({
           )}
         </div>
       </section>
+
+      <RubiCommandCenter
+        eyebrow="RUBI · CENTRAL DE COMANDOS"
+        line={rubiLine}
+        state={rubiState}
+        primaryLabel="Falar com a Rubi"
+        onPrimary={() => setRubiOpen(true)}
+        modules={rubiModules}
+      />
+      <RubiChannelDrawer
+        isOpen={rubiOpen}
+        onClose={() => setRubiOpen(false)}
+        workspaceContext={{ organizationSlug, companyName: organizationName, currentSection: "workspace", enabledModules }}
+        onNavigateToSection={onNavigateToSection}
+      />
 
       {opsStats && (
         <section style={{ display: "grid", gap: 12 }}>

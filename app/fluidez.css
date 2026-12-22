@@ -88,3 +88,10 @@ img { max-width: 100%; }
   .rubi-node-core, .rubi-node-label, .rubi-neural-line { transition: none; }
   .rubi-node-btn:hover .rubi-node-core { transform: none; }
 }
+
+/* Central compacta: painel ocupa menos, órbita inteira, busca HUD acima */
+.rubi-command-center { padding-block: 10px 14px; }
+.rubi-orbit-stage { height: 430px; }
+.rubi-hud-ring.is-orbit { height: 330px; }
+.rubi-hud-ring.is-inner { height: 238px; }
+@media (max-width: 760px) { .rubi-orbit-stage { height: auto; } }
