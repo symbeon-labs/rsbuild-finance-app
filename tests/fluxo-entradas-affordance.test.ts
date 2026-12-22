@@ -84,10 +84,10 @@ test("contadores com fonte única e unidade honesta", () => {
   assert.match(tab, /titleCandidatesByBankId\.keys\(\), \.\.\.suggestionsByBankId\.keys\(\)/);
   assert.match(tab, /movimentos pendentes/);
   const view = read("app/components/finance/conciliacao-view.tsx");
-  assert.match(view, /Movimentos com sugestão/);
-  assert.match(view, /exato\(s\) p\/ baixar/); assert.match(view, /exato\(s\) p\/ conferir, já liquidado/);
-  assert.match(view, /Transferências entre contas \(pares\)/);
-  assert.match(view, /Lançamentos Omie sem match/);
+  assert.match(view, /Com sugestão/);
+  assert.match(view, /Prontos · baixar/); assert.match(view, /Exatos · conferir/);
+  assert.match(view, /Entre contas/);
+  assert.match(view, /Pendentes \(\{unmatchedBank\.length\}\)/);
   // Aviso de CSV some quando já há títulos sincronizados.
   assert.match(view, /omieRecords\.length === 0 && \(ctx\.titles\?\.length \?\? 0\) === 0/);
   const baixas = read("app/components/finance/baixas-view.tsx");
@@ -112,7 +112,7 @@ test("parcial não é verde, desabilitado explica e linha sem título tem saída
 
 test("chips de natureza filtram e sidebar recolhida é rail de ícones do protótipo", () => {
   const view = read("app/components/finance/conciliacao-view.tsx");
-  assert.match(view, /Filtrar por natureza:/);
+  assert.match(view, /conciliar-nature-filter/);
   assert.match(view, /setNatureFilter/);
   assert.match(view, /aria-pressed=\{ctx\.natureFilter === item\.nature\}/);
   const hook = read("app/components/finance/conciliacao/use-conciliacao.ts");
@@ -148,4 +148,15 @@ test("Central HUD: nos profissionais com icone, tooltip, conexao acende e Rubi r
   assert.match(css, /\.rubi-neural-line\.is-active/);
   assert.match(css, /\.rubi-node-btn:focus-visible \.rubi-node-tip/);
   assert.match(css, /min-height: 44px/);
+});
+
+test("topo Conciliar: sem importar título, indicadores compactos, QA em uma linha", () => {
+  const view = read("app/components/finance/conciliacao-view.tsx");
+  assert.doesNotMatch(view, /Importar Títulos|Importar lançamentos Omie/);
+  assert.match(view, /conciliar-indicators/);
+  assert.doesNotMatch(view, /reconciliation-kpi-grid/);
+  const baixas = read("app/components/finance/baixas-view.tsx");
+  assert.doesNotMatch(baixas, /＋ Importar/);
+  const guide = read("app/components/finance/finance-evaluation-guide.tsx");
+  assert.match(guide, /qa-guide-compact-title/);
 });

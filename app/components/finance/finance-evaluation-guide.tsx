@@ -121,7 +121,7 @@ export function FinanceEvaluationGuide({
     <section className="qa-evaluation-guide" aria-labelledby="qa-guide-title">
       <div className={`qa-guide-header${expanded ? " is-expanded" : " is-compact"}`}>
         <div className="qa-guide-heading">
-          <div className="qa-guide-kicker"><span className="qa-guide-kicker-dot" /> QA</div>
+          <div className="qa-guide-kicker"><span className="qa-guide-kicker-dot" /> QA{!expanded && <span className="qa-guide-compact-title">{item.title}</span>}</div>
           {expanded && <>
             <h2 id="qa-guide-title">{item.title}</h2>
             <p>Registre evidências observáveis da operação comparando com os critérios abaixo.</p>
