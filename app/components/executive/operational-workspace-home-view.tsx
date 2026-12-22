@@ -200,6 +200,8 @@ export type OpsCenterStats = {
   titlesRegistryCount?: number;
   readyToSettleCount: number;
   readyToSettleAmount: number;
+  readyToConferenceCount?: number;
+  readyToConferenceAmount?: number;
   suggestedCount?: number;
   attentionCount: number;
   proofsPendingCount: number;
@@ -423,7 +425,7 @@ export function OperationalWorkspaceHomeView({
                 icon="reconciliation"
                 label="prontos para baixa"
                 value={String(opsStats.readyToSettleCount)}
-                hint={`${brl.format(opsStats.readyToSettleAmount)} identificados · ${opsStats.suggestedCount ?? 0} com sugestão na mesa`}
+                hint={`${brl.format(opsStats.readyToSettleAmount)} p/ baixar · ${opsStats.readyToConferenceCount ?? 0} exato(s) p/ conferir (já liquidado) · ${opsStats.suggestedCount ?? 0} com sugestão`}
                 alert={opsStats.attentionCount > 0}
                 onClick={() => onNavigateToSection("conciliacao")}
               />

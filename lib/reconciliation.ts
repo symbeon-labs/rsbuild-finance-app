@@ -1,6 +1,8 @@
 import * as XLSX from "xlsx";
 import { FinancialRecord, formatCurrency, formatDate } from "./finance";
 import { suggestBankTitleMatches } from "./bank-title-reconciliation";
+import { isEligibleForTitleMatch, isExactAmount, RECONCILIATION_RULE, withinWindow } from "./reconciliation-rule";
+import { titleComparisonAmount } from "./match-memory";
 
 export type ReceivableTitle = {
   id: string;
@@ -116,9 +118,12 @@ export function matchTitlesWithRecords(
   statementRecords: FinancialRecord[],
   _options: { maxDaysTolerance?: number; interestDiscountTolerance?: number } = {}
 ): ReconciliationMatch[] {
+  // P0: agregado (resumo SafraPay, tarifa, lote...) nunca casa título a
+  // título neste motor — nem documental, nem exato, nem provável.
+  const eligibleRecords = statementRecords.filter((r) => isEligibleForTitleMatch(r.description));
   // Entradas para contas a receber; saídas para contas a pagar
-  const incomingRecords = statementRecords.filter((r) => r.direction === "entrada");
-  const outgoingRecords = statementRecords.filter((r) => r.direction === "saída");
+  const incomingRecords = eligibleRecords.filter((r) => r.direction === "entrada");
+  const outgoingRecords = eligibleRecords.filter((r) => r.direction === "saída");
   const matchedRecordIds = new Set<string>();
   const results: ReconciliationMatch[] = [];
 
@@ -145,7 +150,7 @@ export function matchTitlesWithRecords(
     const cleanCustomer = cleanString(title.customerName);
     const customerTokens = cleanCustomer
       .split(/[^a-z0-9]+/)
-      .filter((w) => w.length >= 4 && !["ltda", "eireli", "alimentos", "comercio", "atacado", "varejo", "varejista", "distribuidora"].includes(w));
+      .filter((w) => w.length >= 4 && !(RECONCILIATION_RULE.ignoredIdentityTokens as readonly string[]).includes(w) && w !== "varejista");
 
     for (const record of candidatePool) {
       if (matchedRecordIds.has(record.id)) continue;
@@ -164,8 +169,7 @@ export function matchTitlesWithRecords(
         break;
       }
 
-      const daysFromDue = Math.abs(Date.parse(`${record.date}T00:00:00Z`) - Date.parse(`${title.dueDate}T00:00:00Z`)) / 86_400_000;
-      if (isCustomerMatch && Math.abs(record.amount - title.amount) < 0.01 && daysFromDue <= 14) {
+      if (isCustomerMatch && isExactAmount(record.amount, titleComparisonAmount(title)) && withinWindow(record.date, title.dueDate)) {
         bestMatch = record;
         bestConfidence = "exato";
         notes.push("Correspondência exata de valor e nome/razão social");
@@ -177,7 +181,9 @@ export function matchTitlesWithRecords(
     if (bestMatch) {
       matchedRecordIds.add(bestMatch.id);
       const diff = Math.round((bestMatch.amount - title.amount) * 100) / 100;
-      const suggestedStatus = Math.abs(diff) < 0.01 || bestConfidence === "documental"
+      // Documental identifica, mas só vira pronto com valor exato contra o
+      // saldo comparável e dentro da janela — juros/desconto é divergente.
+      const suggestedStatus = isExactAmount(bestMatch.amount, titleComparisonAmount(title)) && withinWindow(bestMatch.date, title.dueDate)
         ? "pronto_para_baixa"
         : "divergente";
 
@@ -214,7 +220,7 @@ export function matchTitlesWithRecords(
         amountMinor: Math.round(r.title.amount * 100),
         remainingMinor: Math.round((r.title.balance ?? r.title.amount) * 100),
       })),
-      statementRecords
+      eligibleRecords
         .filter(r => !matchedRecordIds.has(r.id))
         .map(r => ({
           id: r.id, transactionDate: r.date, description: r.description,

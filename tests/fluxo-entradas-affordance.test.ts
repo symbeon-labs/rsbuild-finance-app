@@ -85,7 +85,7 @@ test("contadores com fonte única e unidade honesta", () => {
   assert.match(tab, /movimentos pendentes/);
   const view = read("app/components/finance/conciliacao-view.tsx");
   assert.match(view, /Movimentos com sugestão/);
-  assert.match(view, /movimento\(s\) com título exato p\/ baixar agora/);
+  assert.match(view, /exato\(s\) p\/ baixar/); assert.match(view, /exato\(s\) p\/ conferir, já liquidado/);
   assert.match(view, /Transferências entre contas \(pares\)/);
   assert.match(view, /Lançamentos Omie sem match/);
   // Aviso de CSV some quando já há títulos sincronizados.

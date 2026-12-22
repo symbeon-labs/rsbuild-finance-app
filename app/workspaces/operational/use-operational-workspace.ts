@@ -26,6 +26,7 @@ import {
   type SpreadsheetSheetPreview
 } from "@/lib/reconciliation";
 import { reconciliationIndicators } from "@/lib/reconciliation-indicators";
+import { matchMemory } from "@/lib/match-memory";
 import { suggestionSummary, tenantConfigFromJson, tenantConfigStorageKey } from "@/lib/reconciliation-candidates";
 import { generateSettlementErpCsv } from "@/lib/settlement-export";
 import { processReverseImport, type ReverseImportResult } from "@/lib/reverse-import";
@@ -503,21 +504,23 @@ export function useOperationalWorkspace({
     try { config = tenantConfigFromJson(localStorage.getItem(tenantConfigStorageKey(organizationId))); } catch {}
     return suggestionSummary(records.filter((r) => r.status === "pendente"), titles, omieRecords, matches, config);
   }, [records, titles, omieRecords, matches, organizationId]);
-  const indicators = reconciliationIndicators(records, titles, suggestion.readyCount);
+  const indicators = reconciliationIndicators(records, titles, suggestion.settleCount);
   const opsStats = useMemo(() => ({
     movementsCount: filteredRecords.length,
     pendingReviewCount: indicators.pendingCount,
     periodBalance: totals.balance,
     titlesOpenCount: indicators.titlesOpenCount,
     titlesRegistryCount: indicators.titlesRegistryCount,
-    readyToSettleCount: indicators.readyCount,
-    readyToSettleAmount: suggestion.readyAmount,
+    readyToSettleCount: suggestion.settleCount,
+    readyToSettleAmount: suggestion.settleAmount,
+    readyToConferenceCount: suggestion.conferenceCount,
+    readyToConferenceAmount: suggestion.conferenceAmount,
     suggestedCount: suggestion.suggestedCount,
     attentionCount: matchStats.divergent.length + matchStats.pending.length,
     proofsPendingCount: proofs.filter((p) => p.status === "pendente_entrega").length,
     ordersCount: orders.length,
     totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0)
-  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, indicators.readyCount, suggestion.readyAmount, suggestion.suggestedCount]);
+  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, suggestion.settleCount, suggestion.settleAmount, suggestion.conferenceCount, suggestion.conferenceAmount, suggestion.suggestedCount]);
 
   async function handleFile(input: ChangeEvent<HTMLInputElement> | File) {
     return withCriticalOperation("Leitura de arquivo bancário", async () => {
@@ -870,7 +873,7 @@ export function useOperationalWorkspace({
         const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...buildBankAllocationRequest(m.title, m.statementRecord), justification: `Match exato: valor, direção e janela de 14 dias entre título ${m.title.documentNumber} e movimento ${m.statementRecord.id}.` })
+          body: JSON.stringify({ ...buildBankAllocationRequest(m.title, m.statementRecord), justification: matchMemory(m.statementRecord, m.title) })
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) {
@@ -903,7 +906,7 @@ export function useOperationalWorkspace({
 
     const match = matches.find((m) => m.title.id === titleId);
     const stRecord = (statementRecordId ? records.find((r) => r.id === statementRecordId) : undefined) || match?.statementRecord;
-    const justification = `Match exato: valor, direção e janela de 14 dias entre título ${targetTitle.documentNumber} e movimento ${stRecord?.id ?? "sem movimento"}.`;
+    const justification = stRecord ? matchMemory(stRecord, targetTitle) : `Baixa do título ${targetTitle.documentNumber} confirmada pelo operador.`;
     if (!canUseTransactionalBankAllocation(targetTitle, stRecord)) {
       setNotice("Este título não possui movimento bancário elegível. A baixa manual ou divergente exige justificativa e deve usar o fluxo próprio de baixa manual.");
       return;

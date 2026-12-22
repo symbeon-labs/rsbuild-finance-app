@@ -60,14 +60,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   );
   const totalItems = batchQueue.length > 0 ? batchProgress.pendingCount : unmatchedBank.length;
   const withSuggestions = batchQueue.length > 0 ? batchProgress.suggestedCount : suggestedBankIds.length;
-  const exactReadyCount = unmatchedBank.filter((record) => {
-    const candidates = titleCandidatesByBankId.get(record.id) ?? [];
-    return candidates.length === 1 && isExactMatch(record.amount, titleComparisonAmount(candidates[0].title));
-  }).length;
-  const exactConferenceCount = unmatchedBank.filter((record) => {
-    const candidates = titleCandidatesByBankId.get(record.id) ?? [];
-    return candidates.length === 1 && candidates[0].title.status === "baixado" && isExactMatch(record.amount, titleComparisonAmount(candidates[0].title));
-  }).length;
+  // Fonte única: contadores do suggestionSummary (conferir ≠ baixar).
+  const exactConferenceCount = ctx.kpis.titlesConferenceCount;
+  const exactReadyCount = ctx.kpis.titlesReadyCount + exactConferenceCount;
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
 
   return (
