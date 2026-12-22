@@ -25,13 +25,15 @@ type Props = {
   modules: RubiOrbitModule[];
 };
 
-const GEM_COLORS = ["#38bdf8", "#e11d48", "#f5a524", "#a78bfa", "#34d399", "#fb7185"];
 const RADIUS_X = 292;
 const RADIUS_Y = 196;
 
 /**
- * Central de comandos: Rubi no centro do pentágono, módulos orbitando
- * devagar ao redor com conexões neurais e pulsos viajando até cada nó.
+ * Central de comandos: Rubi no núcleo negro central, módulos orbitando
+ * devagar sobre anéis HUD finos, com conexões neurais limpas (linha fina
+ * neutra, acento terracota só no nó ativo) e pulso discreto até cada nó.
+ * Paleta sóbria de instrumento profissional — sem pentágono/teia, sem
+ * arco-íris de gemas, sem brilho infantil.
  * Hover desacelera, foco/nó ativo pausa (alvo não foge do teclado),
  * celular vira grade estática e reduced-motion fica parado.
  * Posições via refs + transform, sem re-render por frame.
@@ -77,11 +79,11 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         if (lineEl) { lineEl.setAttribute("x1", String(cx)); lineEl.setAttribute("y1", String(cy)); lineEl.setAttribute("x2", String(cx + p.x)); lineEl.setAttribute("y2", String(cy + p.y)); }
         const pulse = pulseRefs.current[i];
         if (pulse) {
-          const t = ((now / 2600) + i / modules.length) % 1;
+          const t = ((now / 3600) + i / modules.length) % 1;
           const pp = pulsePoint(p, t);
           pulse.setAttribute("cx", String(cx + pp.x));
           pulse.setAttribute("cy", String(cy + pp.y));
-          pulse.setAttribute("opacity", String(Math.sin(t * Math.PI) * 0.9));
+          pulse.setAttribute("opacity", String(Math.sin(t * Math.PI) * 0.55));
         }
       });
     };
@@ -121,6 +123,10 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       onPointerLeave={() => { hoverRef.current = false; resetTilt(); }}
     >
       <div ref={stageRef} className="rubi-orbit-stage">
+        <div className="rubi-hud-rings" aria-hidden="true">
+          <span className="rubi-hud-ring is-orbit" />
+          <span className="rubi-hud-ring is-inner" />
+        </div>
         <svg className="rubi-neural" aria-hidden="true">
           {modules.map((mod, i) => {
             const p = orbitPoint(i, modules.length, 0, RADIUS_X, RADIUS_Y);
@@ -131,13 +137,12 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
                   className={`rubi-neural-line${activeNode === i ? " is-active" : ""}`}
                   x1="50%" y1="46%"
                   x2="50%" y2="46%"
-                  stroke={GEM_COLORS[i % GEM_COLORS.length]}
                 />
                 <circle
                   ref={(el) => { pulseRefs.current[i] = el; }}
                   className="rubi-neural-pulse"
-                  r="3.5"
-                  fill={GEM_COLORS[i % GEM_COLORS.length]}
+                  r="2.2"
+                  fill="#c2694a"
                   cx="50%" cy="46%" opacity="0"
                 />
               </g>
@@ -172,12 +177,11 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
               onBlur={() => setActiveNode(null)}
               aria-label={mod.hint ? `${mod.label} — ${mod.hint}` : mod.label}
               style={{
-                "--gem": GEM_COLORS[i % GEM_COLORS.length],
                 transform: `translate(-50%, -50%) translate(${p.x}px, ${p.y}px)`
               } as React.CSSProperties}
             >
               <span className="rubi-node-core" aria-hidden="true">
-                <RsbuildIcon name={mod.icon ?? "matching"} size={30} />
+                <RsbuildIcon name={mod.icon ?? "matching"} size={26} />
                 {typeof mod.badge === "number" && mod.badge > 0 && <span className="rubi-node-badge">{mod.badge}</span>}
               </span>
               <span className="rubi-node-label">{mod.label}</span>
@@ -188,7 +192,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       </div>
       <div className="rubi-center-copy">
         <div className="eyebrow">{eyebrow}</div>
-        <p style={{ margin: 0, color: "#f7ead9", fontSize: 15, lineHeight: 1.55 }}>{activeModule?.hint ?? line}</p>
+        <p style={{ margin: 0, color: "#ece1cf", fontSize: 15, lineHeight: 1.55 }}>{activeModule?.hint ?? line}</p>
         <button type="button" className="primary-button" onClick={onPrimary} style={{ minHeight: 44 }}>
           {primaryLabel}
         </button>
