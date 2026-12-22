@@ -106,11 +106,11 @@ export function MovimentacoesView({
     setSelectedDay("all");
   }
 
-  function onExportFormat(format:ExportFormat,erpFormat?:ErpFormat) {
+  async function onExportFormat(format:ExportFormat,erpFormat?:ErpFormat) {
     if (!filteredRecords.length) return;
     
     if(format==="excel"){
-      const data=generateFinancialRecordsExcel(filteredRecords,"Movimentações Financeiras","período selecionado");
+      const data=await generateFinancialRecordsExcel(filteredRecords,"Movimentações Financeiras","período selecionado");
       downloadExcelFile(data,`movimentacoes-${new Date().toISOString().slice(0,10)}.xlsx`);
     } else if(format==="csv"&&erpFormat){
       const csv=generateErpCsv(filteredRecords,{format:erpFormat,organizationId:"",organizationName:"Movimentações Financeiras",periodLabel:"período selecionado"});

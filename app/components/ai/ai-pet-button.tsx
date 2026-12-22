@@ -177,10 +177,12 @@ export function AIPetButton({
       }
     }
 
-    loadNotifications();
-    // Refresh every 30 seconds
-    const interval = setInterval(loadNotifications, 30000);
-    return () => clearInterval(interval);
+    if (!document.hidden) loadNotifications();
+    // Polling pausa com a aba oculta; ao voltar, atualiza na hora.
+    const interval = setInterval(() => { if (!document.hidden) loadNotifications(); }, 30000);
+    const onVisibility = () => { if (!document.hidden) loadNotifications(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { clearInterval(interval); document.removeEventListener("visibilitychange", onVisibility); };
   }, [organizationId, supabase]);
 
   // Teclado: ao abrir, o foco entra no primeiro nó (anel só em :focus-visible).

@@ -30,10 +30,10 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
  const totals=useMemo<Totals>(()=>rows.reduce((a,r)=>{if(r.direction==="entrada")a.incoming+=Math.abs(r.amount);else a.outgoing+=Math.abs(r.amount);a.count++;a.result=a.incoming-a.outgoing;return a;},{incoming:0,outgoing:0,result:0,count:0}),[rows]);
  const categories=useMemo(()=>{const map=new Map<string,{direction:string;category:string;amount:number;count:number}>();rows.forEach(r=>{const category=r.category?.trim()||"Não classificado";const key=r.direction+"|"+category;const v=map.get(key)||{direction:r.direction,category,amount:0,count:0};v.amount+=Math.abs(r.amount);v.count++;map.set(key,v)});return [...map.values()].sort((a,b)=>b.amount-a.amount)},[rows]);
  const months=useMemo(()=>{const map=new Map<string,{incoming:number;outgoing:number;count:number}>();rows.forEach(r=>{const k=r.date.slice(0,7);const v=map.get(k)||{incoming:0,outgoing:0,count:0};if(r.direction==="entrada")v.incoming+=Math.abs(r.amount);else v.outgoing+=Math.abs(r.amount);v.count++;map.set(k,v)});return [...map.entries()].sort(([a],[b])=>a.localeCompare(b))},[rows]);
- const onExportFormat=(format:ExportFormat,erpFormat?:ErpFormat)=>{
+ const onExportFormat=async(format:ExportFormat,erpFormat?:ErpFormat)=>{
   if(!dreEngine.classifications.length)return;
   if(format==="excel"){
-   const data=generateDreExcel(dreEngine.classifications,"Resultado de Caixa",periodLabel);
+   const data=await generateDreExcel(dreEngine.classifications,"Resultado de Caixa",periodLabel);
    downloadExcelFile(data,`resultado-caixa-${periodLabel.replace(/\s+/g,"-")}.xlsx`);
   } else if(format==="csv"&&erpFormat){
    const csv=generateDreErpCsv(dreEngine.classifications,{format:erpFormat,organizationId,organizationName:"Resultado de Caixa",periodLabel});

@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
         ]
       },
       {
+        // Assets públicos versionados no repo (branding/brand/icons):
+        // cache de 1 dia + revalidação em segundo plano por 7 dias.
+        source: "/:dir(brand-assets|brand|icons|templates)/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }
+        ]
+      },
+      {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },

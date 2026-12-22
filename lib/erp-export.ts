@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { FinancialRecord, formatDate, formatCurrency } from "./finance";
 import { type DreClassification, type DreUnit } from "./dre-engine";
 import { generateExportMetadata, addExportMetadataToCsv } from "./import-export-traceability";

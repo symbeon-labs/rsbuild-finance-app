@@ -124,7 +124,7 @@ export const ORGANIZATION_PRESETS: OrganizationPreset[] = [
     id: "mundo_sabor",
     name: "Mundo do Sabor Alimentos",
     tagline: "Indústria & Atacado de Alimentos",
-    logoUrl: "/branding/qa/mundo_do_sabor.png",
+    logoUrl: "/brand-assets/mundo-sabor-banner.webp",
     badge: "🏭 INDÚSTRIA",
     defaultModule: "finance",
     enabledModules: {
@@ -144,7 +144,7 @@ export const ORGANIZATION_PRESETS: OrganizationPreset[] = [
     id: "hub_acai_qa",
     name: "Hub Açaí QA",
     tagline: "Ambiente de Testes — Distribuição",
-    logoUrl: "/branding/qa/hub_a%C3%A7ai.png",
+    logoUrl: "/brand-assets/hub-acai-banner.webp",
     badge: "🧪 QA",
     defaultModule: "finance",
     enabledModules: {
@@ -165,7 +165,7 @@ export const ORGANIZATION_PRESETS: OrganizationPreset[] = [
     id: "mundo_sabor_qa",
     name: "Mundo do Sabor QA",
     tagline: "Ambiente de Testes — Indústria",
-    logoUrl: "/branding/qa/mundo_do_sabor.png",
+    logoUrl: "/brand-assets/mundo-sabor-banner.webp",
     badge: "🧪 QA",
     defaultModule: "finance",
     enabledModules: {

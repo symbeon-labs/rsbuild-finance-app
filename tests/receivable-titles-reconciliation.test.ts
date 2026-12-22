@@ -11,7 +11,7 @@ import {
 } from "../lib/reconciliation";
 import { FinancialRecord } from "../lib/finance";
 
-test("Reconciliação de Títulos: parseReceivablesExcel processa planilha padrão Omie Contas a Receber", () => {
+test("Reconciliação de Títulos: parseReceivablesExcel processa planilha padrão Omie Contas a Receber", async () => {
   // Cria uma planilha sintética no formato padrão exportado pelo Omie
   const rows = [
     ["Contas a Receber", "", "", "", "", ""],
@@ -26,7 +26,7 @@ test("Reconciliação de Títulos: parseReceivablesExcel processa planilha padr�
   XLSX.utils.book_append_sheet(wb, ws, "Contas a Receber");
   const buffer = XLSX.write(wb, { type: "array", bookType: "xlsx" });
 
-  const result = parseReceivablesExcel(buffer);
+  const result = await parseReceivablesExcel(buffer);
   assert.equal(result.errors.length, 0);
   assert.equal(result.titles.length, 2, "Deve extrair exatamente os 2 títulos válidos, ignorando cabeçalhos e totais");
 
@@ -45,7 +45,7 @@ test("Reconciliação de Títulos: parseReceivablesExcel processa planilha padr�
   assert.equal(t2.status, "baixado", "Título com valor pago igual ao valor da conta deve ser baixado");
 });
 
-test("Reconciliação de Títulos: matchTitlesWithRecords casa títulos reais de Mundo do Sabor com extratos Itaú/Safra", () => {
+test("Reconciliação de Títulos: matchTitlesWithRecords casa títulos reais de Mundo do Sabor com extratos Itaú/Safra", async () => {
   const titles: ReceivableTitle[] = [
     {
       id: "tit-1",
@@ -122,7 +122,7 @@ test("Reconciliação de Títulos: matchTitlesWithRecords casa títulos reais de
   assert.equal(m3.statementRecord, undefined);
 });
 
-test("Reconciliação de Títulos: parseReceivablesExcel processa Contas a Pagar Omie com valores negativos e Pagamentos", () => {
+test("Reconciliação de Títulos: parseReceivablesExcel processa Contas a Pagar Omie com valores negativos e Pagamentos", async () => {
   const openPayablesRows = [
     ["Contas a Pagar"],
     ["Minha Empresa (Razão Social)", "Cliente ou Fornecedor (Nome Fantasia)", "Emissão", "Nota Fiscal", "CNPJ/CPF", "Valor da Conta", "Vencimento", "Pago ou Recebido", "A Pagar ou Receber", "Conta Corrente", "Categoria", "Origem"],
@@ -134,7 +134,7 @@ test("Reconciliação de Títulos: parseReceivablesExcel processa Contas a Pagar
   const ws1 = XLSX.utils.aoa_to_sheet(openPayablesRows);
   const wb1 = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb1, ws1, "Contas a Pagar");
-  const res1 = parseReceivablesExcel(XLSX.write(wb1, { type: "array", bookType: "xlsx" }));
+  const res1 = await parseReceivablesExcel(XLSX.write(wb1, { type: "array", bookType: "xlsx" }));
 
   assert.equal(res1.errors.length, 0);
   assert.equal(res1.titles.length, 2);
@@ -156,7 +156,7 @@ test("Reconciliação de Títulos: parseReceivablesExcel processa Contas a Pagar
   const ws2 = XLSX.utils.aoa_to_sheet(paidPayablesRows);
   const wb2 = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb2, ws2, "Pagamentos");
-  const res2 = parseReceivablesExcel(XLSX.write(wb2, { type: "array", bookType: "xlsx" }));
+  const res2 = await parseReceivablesExcel(XLSX.write(wb2, { type: "array", bookType: "xlsx" }));
 
   assert.equal(res2.errors.length, 0);
   assert.equal(res2.titles.length, 1);
@@ -166,7 +166,7 @@ test("Reconciliação de Títulos: parseReceivablesExcel processa Contas a Pagar
   assert.equal(res2.titles[0].status, "baixado");
 });
 
-test("Reconciliação de Títulos: matchTitlesWithRecords casa títulos a pagar apenas com saídas bancárias", () => {
+test("Reconciliação de Títulos: matchTitlesWithRecords casa títulos a pagar apenas com saídas bancárias", async () => {
   const payableTitle: ReceivableTitle = {
     id: "pag-1",
     documentNumber: "000171166",
@@ -208,7 +208,7 @@ test("Reconciliação de Títulos: matchTitlesWithRecords casa títulos a pagar 
   assert.equal(matches[0].statementRecord?.id, "out-1");
 });
 
-test("Reconciliação de Títulos: parseReceivablesCsv processa CSV Omie Contas a Pagar Recorrentes com cabeçalho na linha 2", () => {
+test("Reconciliação de Títulos: parseReceivablesCsv processa CSV Omie Contas a Pagar Recorrentes com cabeçalho na linha 2", async () => {
   const csv = [
     "Contas a Pagar,,,,,,,,,,,",
     "Minha Empresa (Razão Social),Cliente ou Fornecedor (Nome Fantasia),Emissão,Nota Fiscal,CNPJ/CPF,Valor da Conta,Vencimento,Pago ou Recebido,A Pagar ou Receber,Conta Corrente,Categoria,Origem",
@@ -228,7 +228,7 @@ test("Reconciliação de Títulos: parseReceivablesCsv processa CSV Omie Contas 
   assert.equal(res.titles[1].amount, 875);
 });
 
-test("Reconciliação de Títulos: parser multi-aba e agnóstico a ERP (Bling/ContaAzul/planilha própria)", () => {
+test("Reconciliação de Títulos: parser multi-aba e agnóstico a ERP (Bling/ContaAzul/planilha própria)", async () => {
   const wb = XLSX.utils.book_new();
   // Aba 1 é capa/resumo sem títulos
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Resumo Executivo"], ["Competência", "Nov/2026"]]), "Resumo");
@@ -240,7 +240,7 @@ test("Reconciliação de Títulos: parser multi-aba e agnóstico a ERP (Bling/Co
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(genericRows), "Lançamentos");
 
-  const res = parseReceivablesExcel(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+  const res = await parseReceivablesExcel(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
   assert.equal(res.errors.length, 0);
   assert.equal(res.titles.length, 2);
   assert.equal(res.titles[0].category, "payable");
@@ -250,7 +250,7 @@ test("Reconciliação de Títulos: parser multi-aba e agnóstico a ERP (Bling/Co
   assert.equal(res.titles[1].amount, 3200.5);
 });
 
-test("Reconciliação de Títulos: suggestTitleColumnMapping e parseTitlesWithMapping importam planilha sem cabeçalho padrão", () => {
+test("Reconciliação de Títulos: suggestTitleColumnMapping e parseTitlesWithMapping importam planilha sem cabeçalho padrão", async () => {
   const sheet = {
     name: "Planilha Custom",
     rows: [
@@ -277,7 +277,7 @@ test("Reconciliação de Títulos: suggestTitleColumnMapping e parseTitlesWithMa
 });
 
 
-test("Importação financeira: preserva fornecedor com TOTAL no nome e não confunde conta contábil com banco", () => {
+test("Importação financeira: preserva fornecedor com TOTAL no nome e não confunde conta contábil com banco", async () => {
   const rows = [
     ["Contas a Pagar"],
     ["Fornecedor", "Documento", "Valor da Conta", "Vencimento", "Conta Contábil", "Banco", "Pago ou Recebido"],
@@ -285,7 +285,7 @@ test("Importação financeira: preserva fornecedor com TOTAL no nome e não conf
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Contas a Pagar");
-  const result = parseReceivablesExcel(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+  const result = await parseReceivablesExcel(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
 
   assert.equal(result.errors.length, 0);
   assert.equal(result.titles.length, 1, "Fornecedor legítimo não pode ser descartado por conter TOTAL");
@@ -296,7 +296,7 @@ test("Importação financeira: preserva fornecedor com TOTAL no nome e não conf
   assert.equal(result.titles[0].bankAccount, "Itaú Unibanco", "Conta Contábil não deve ser interpretada como conta bancária");
 });
 
-test("Importação financeira: CSV preserva TOTAL BRASIL, reconhece banco e estado parcialmente liquidado", () => {
+test("Importação financeira: CSV preserva TOTAL BRASIL, reconhece banco e estado parcialmente liquidado", async () => {
   const csv = [
     "Fornecedor;Documento;Valor da Conta;Vencimento;Conta Contábil;Banco;Pago ou Recebido",
     "TOTAL BRASIL INDUSTRIA E COMERCIO LTDA;000227176;-3991,39;24/11/2026;4774,28;Itaú Unibanco;-1000,00"
@@ -312,7 +312,7 @@ test("Importação financeira: CSV preserva TOTAL BRASIL, reconhece banco e esta
   assert.equal(result.titles[0].status, "parcial");
 });
 
-test("Conciliação Híbrida: matchTitlesWithRecords vincula títulos abertos com extratos bancários para exibição na conciliação", () => {
+test("Conciliação Híbrida: matchTitlesWithRecords vincula títulos abertos com extratos bancários para exibição na conciliação", async () => {
   const titles: ReceivableTitle[] = [
     {
       id: "rec-1",

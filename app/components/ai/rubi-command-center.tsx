@@ -81,13 +81,12 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     let speed = 0;
     let last = performance.now();
     let visible = true;
-    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0.05 });
-    observer.observe(stage);
+    let running = false;
     const tick = (now: number) => {
+      if (!visible || document.hidden || window.innerWidth <= 760) { running = false; return; }
       raf = requestAnimationFrame(tick);
       const dt = Math.min(now - last, 100);
       last = now;
-      if (!visible || document.hidden || window.innerWidth <= 760) return;
       // Sem interação os núcleos giram (volta em ~60s); hover na Central
       // desacelera para mirar; nó ativo/foco pausa (alvo não foge).
       // Velocidade suavizada: entra e sai da pausa sem tranco.
@@ -116,8 +115,14 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         }
       });
     };
-    raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); observer.disconnect(); };
+    const start = () => { if (!running && visible && !document.hidden) { running = true; last = performance.now(); raf = requestAnimationFrame(tick); } };
+    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) start(); }, { threshold: 0.05 });
+    observer.observe(stage);
+    const onVisibility = () => { if (!document.hidden) start(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("resize", start);
+    start();
+    return () => { cancelAnimationFrame(raf); observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("resize", start); };
   }, [modules]);
 
   function handlePointerMove(event: React.PointerEvent) {

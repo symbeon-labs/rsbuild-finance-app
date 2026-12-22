@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { FinancialRecord, formatCurrency, formatDate } from "./finance";
 import { suggestBankTitleMatches } from "./bank-title-reconciliation";
 import { isEligibleForTitleMatch, isExactAmount, RECONCILIATION_RULE, withinWindow } from "./reconciliation-rule";
@@ -508,8 +507,9 @@ function parseExcelNumber(val: unknown): number {
  * Parser inteligente de Títulos a Receber e a Pagar a partir de planilhas Excel (.xlsx, .xls) de qualquer ERP (Omie, Bling, Tiny, ContaAzul ou planilha própria).
  * Varre todas as abas da planilha e utiliza a primeira aba que contiver títulos válidos.
  */
-export function parseReceivablesExcel(buffer: ArrayBuffer | Uint8Array): { titles: ReceivableTitle[]; errors: string[] } {
+export async function parseReceivablesExcel(buffer: ArrayBuffer | Uint8Array): Promise<{ titles: ReceivableTitle[]; errors: string[] }> {
   try {
+    const XLSX = await import("xlsx");
     const wb = XLSX.read(buffer, { type: "array" });
     if (!wb.SheetNames.length) return { titles: [], errors: ["Planilha Excel vazia ou ilegível."] };
 
@@ -749,6 +749,7 @@ export type TitleColumnMapping = {
 export async function extractSpreadsheetPreview(file: File): Promise<SpreadsheetSheetPreview[]> {
   const isExcel = file.name.endsWith(".xlsx") || file.name.endsWith(".xls") || file.type.includes("sheet") || file.type.includes("excel");
   if (isExcel) {
+    const XLSX = await import("xlsx");
     const buffer = await file.arrayBuffer();
     const wb = XLSX.read(buffer, { type: "array" });
     return wb.SheetNames.map((name) => {
