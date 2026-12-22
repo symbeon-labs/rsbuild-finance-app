@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+
 import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 
 export type RubiOrbitModule = {
@@ -26,7 +28,29 @@ type Props = {
  * topo e os módulos viram grade organizada abaixo.
  */
 export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, onPrimary, onCenterClick, centerLabel = "Abrir painel da Rubi", modules }: Props) {
+  const sectionRef = useRef<HTMLElement>(null);
   const half = Math.ceil(modules.length / 2);
+  // Tilt leve seguindo mouse/toque: rotateX/rotateY limitados via CSS vars,
+  // sem re-render; retorno suave ao sair. Reduced-motion desliga no CSS.
+  function handlePointerMove(event: React.PointerEvent) {
+    const el = sectionRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = el.getBoundingClientRect();
+    const x = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
+    const y = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
+    el.style.setProperty("--rubi-tilt-y", `${(x * 9).toFixed(2)}deg`);
+    el.style.setProperty("--rubi-tilt-x", `${(-y * 7).toFixed(2)}deg`);
+    el.style.setProperty("--rubi-shift-x", `${(x * 6).toFixed(1)}px`);
+    el.style.setProperty("--rubi-shift-y", `${(y * 4).toFixed(1)}px`);
+  }
+  function resetTilt() {
+    const el = sectionRef.current;
+    if (!el) return;
+    el.style.setProperty("--rubi-tilt-y", "0deg");
+    el.style.setProperty("--rubi-tilt-x", "0deg");
+    el.style.setProperty("--rubi-shift-x", "0px");
+    el.style.setProperty("--rubi-shift-y", "0px");
+  }
   const left = modules.slice(0, half);
   const right = modules.slice(half);
 
@@ -45,7 +69,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   );
 
   return (
-    <section aria-label="Central de comandos da Rubi" className="rubi-command-center">
+    <section ref={sectionRef} aria-label="Central de comandos da Rubi" className="rubi-command-center" onPointerMove={handlePointerMove} onPointerLeave={resetTilt}>
       <div className="rubi-orbit">
         <div className="rubi-orbit-col left">{left.map((mod, i) => renderModule(mod, i))}</div>
         <div className="rubi-center">

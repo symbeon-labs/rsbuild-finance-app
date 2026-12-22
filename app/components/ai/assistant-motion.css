@@ -1411,3 +1411,19 @@
   .rubi-presence { animation: none; }
   .rubi-orbit-ring { border-style: solid; }
 }
+
+/* Tilt da Central: Rubi rotaciona com o mouse, gemas reagem sutil */
+.rubi-command-center { --rubi-tilt-x: 0deg; --rubi-tilt-y: 0deg; --rubi-shift-x: 0px; --rubi-shift-y: 0px; perspective: 900px; }
+.rubi-command-center .rubi-stage {
+  transform: rotateX(var(--rubi-tilt-x)) rotateY(var(--rubi-tilt-y)) translate(var(--rubi-shift-x), var(--rubi-shift-y));
+  transition: transform .35s ease-out;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.rubi-command-center .rubi-orbit-module {
+  transform: translate(calc(var(--rubi-shift-x) * -0.35), calc(var(--rubi-shift-y) * -0.35));
+  transition: transform .35s ease-out, border-color .2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rubi-command-center .rubi-stage, .rubi-command-center .rubi-orbit-module { transform: none; transition: none; }
+}

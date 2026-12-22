@@ -94,14 +94,14 @@ export function RubiPresence({ state = "observando", size = 128 }: { state?: Rub
         <ellipse cx="60" cy="58" rx="55" ry="17" fill="none" stroke="rgba(251,113,133,.5)" strokeWidth="1" strokeDasharray="3 5" transform="rotate(-14 60 58)" />
         <ellipse cx="60" cy="58" rx="58" ry="21" fill="none" stroke="rgba(245,165,36,.38)" strokeWidth="1" strokeDasharray="2 6" transform="rotate(12 60 58)" />
         {/* cristal gota/capuz facetado onde ela se encaixa */}
-        <path d="M60 2 C80 22 95 42 93 66 C91 88 77 103 60 103 C43 103 29 88 27 66 C25 42 40 22 60 2 Z" fill="#7a1226" />
-        <path d="M60 2 C80 22 95 42 93 66 C92 78 87 89 80 95 L60 54 Z" fill={`url(#${uid}-rubi-facet-r)`} />
-        <path d="M60 2 C40 22 25 42 27 66 C28 78 33 89 40 95 L60 54 Z" fill={`url(#${uid}-rubi-facet-l)`} />
-        <path d="M60 2 L60 54 L40 95 C33 89 28 78 27 66 C25 42 40 22 60 2 Z" fill="#be123c" opacity=".5" />
-        <path d="M60 2 C69 13 77 25 83 38 L60 54 Z" fill="#fecdd3" opacity=".55" />
-        <path d="M60 2 C51 13 43 25 37 38 L60 54 Z" fill="#881337" opacity=".65" />
-        <path d="M37 38 L60 54 L83 38 L80 95 L40 95 Z" fill="#e11d48" opacity=".22" />
-        <path d="M40 95 L80 95 C74 100 67 103 60 103 C53 103 46 100 40 95 Z" fill="#4c0519" />
+        <path d="M60 2 C80 22 95 42 93 66 C91 88 77 103 60 103 C43 103 29 88 27 66 C25 42 40 22 60 2 Z" fill="rgba(225,29,72,.10)" stroke="rgba(251,113,133,.45)" strokeWidth="1.2" />
+        <path d="M60 2 C80 22 95 42 93 66 C92 78 87 89 80 95 L60 54 Z" fill={`url(#${uid}-rubi-facet-r)`} opacity=".28" />
+        <path d="M60 2 C40 22 25 42 27 66 C28 78 33 89 40 95 L60 54 Z" fill={`url(#${uid}-rubi-facet-l)`} opacity=".22" />
+        <path d="M60 2 L60 54 L40 95 C33 89 28 78 27 66 C25 42 40 22 60 2 Z" fill="#be123c" opacity=".14" />
+        <path d="M60 2 C69 13 77 25 83 38 L60 54 Z" fill="#fecdd3" opacity=".20" />
+        <path d="M60 2 C51 13 43 25 37 38 L60 54 Z" fill="#881337" opacity=".18" />
+        <path d="M37 38 L60 54 L83 38 L80 95 L40 95 Z" fill="#e11d48" opacity=".07" />
+        <path d="M40 95 L80 95 C74 100 67 103 60 103 C53 103 46 100 40 95 Z" fill="rgba(76,5,25,.55)" />
         <path d="M60 2 C80 22 95 42 93 66" fill="none" stroke="rgba(254,205,211,.75)" strokeWidth="1.4" strokeLinecap="round" />
         <path d="M48 16 C42 24 37 33 34 43" fill="none" stroke="rgba(254,205,211,.5)" strokeWidth="2" strokeLinecap="round" />
         <circle cx="110" cy="44" r="2.6" fill="#fb7185" />

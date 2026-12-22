@@ -20,3 +20,13 @@ test("central conecta ao painel e painel volta à central", () => {
   assert.match(tower, /agent_action_proposals/);
   assert.match(admin, /Voltar à Central/);
 });
+
+test("tilt leve e gota discreta", () => {
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
+  assert.match(center, /onPointerMove/);
+  assert.match(css, /rotateX\(var\(--rubi-tilt-x\)\) rotateY/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.doesNotMatch(presence, /fill="#7a1226"/);
+});
