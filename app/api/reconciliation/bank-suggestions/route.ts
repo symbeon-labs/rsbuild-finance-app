@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { suggestBankTitleMatches, type BankMovement, type FinancialTitle } from "@/lib/bank-title-reconciliation";
+import { availableMinorFor, buildUsedMinorByMovement } from "@/lib/available-minor";
 export const dynamic = "force-dynamic";
 const PAGE_SIZE=1000;
 async function readAll(queryFactory:()=>any){const rows:any[]=[];for(let offset=0;;offset+=PAGE_SIZE){const {data,error}=await queryFactory().range(offset,offset+PAGE_SIZE-1);if(error)return{data:null as any[]|null,error};const page=data??[];rows.push(...page);if(page.length<PAGE_SIZE)return{data:rows,error:null};}}
@@ -16,10 +17,8 @@ export async function GET(request:Request){
   readAll(()=>supabase.from("settlements").select("financial_record_id,source_record_id,amount_minor,status").eq("organization_id",organizationId).in("status",["confirmada","exportada"]))
  ]);
  const failed=[mr,pr,rr,ar,sr].find(x=>x.error);if(failed){console.error(JSON.stringify({event:"bank_title_suggestions_read_failed",organizationId,code:failed.error?.code??"unknown"}));return NextResponse.json({error:"reconciliation_unavailable"},{status:502});}
- const used=new Map<string,number>();
- for(const a of ar.data??[])if(a.financial_record_id)used.set(a.financial_record_id,(used.get(a.financial_record_id)??0)+Number(a.amount_minor));
- for(const s of sr.data??[]){const id=s.financial_record_id??s.source_record_id;if(id)used.set(id,(used.get(id)??0)+Number(s.amount_minor));}
- const movements:BankMovement[]=(mr.data??[]).map((r:any)=>({id:r.id,transactionDate:r.transaction_date,description:r.description,amountMinor:Number(r.amount_minor),direction:r.direction as BankMovement["direction"],sourceRecordId:r.source_record_id,availableMinor:Math.max(0,Number(r.amount_minor)-(used.get(r.id)??0))})).filter(x=>x.availableMinor>0);
+ const used=buildUsedMinorByMovement((ar.data??[]).map((a:any)=>({financialRecordId:a.financial_record_id,amountMinor:Number(a.amount_minor)})),(sr.data??[]).map((s:any)=>({financialRecordId:s.financial_record_id,sourceRecordId:s.source_record_id,amountMinor:Number(s.amount_minor)})));
+ const movements:BankMovement[]=(mr.data??[]).map((r:any)=>({id:r.id,transactionDate:r.transaction_date,description:r.description,amountMinor:Number(r.amount_minor),direction:r.direction as BankMovement["direction"],sourceRecordId:r.source_record_id,availableMinor:availableMinorFor(Number(r.amount_minor),r.id,used)})).filter(x=>x.availableMinor>0);
  const titles:FinancialTitle[]=[
   ...(pr.data??[]).map((r:any)=>({id:r.id,direction:"payable" as const,counterparty:r.supplier_name,documentNumber:r.document_number,dueDate:r.due_date,amountMinor:Number(r.amount_minor),remainingMinor:Math.max(0,Number(r.balance_minor??(r.amount_minor-r.paid_amount_minor)))})),
   ...(rr.data??[]).map((r:any)=>({id:r.id,direction:"receivable" as const,counterparty:r.customer_name,documentNumber:r.document_number,dueDate:r.due_date,amountMinor:Number(r.amount_minor),remainingMinor:Math.max(0,Number(r.balance_minor??(r.amount_minor-r.paid_amount_minor)))}))

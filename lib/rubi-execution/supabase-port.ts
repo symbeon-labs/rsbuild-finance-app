@@ -2,6 +2,7 @@ import type { DeliveryProof } from "../delivery";
 import type { BankMovement, FinancialTitle as BankSuggestionTitle } from "../bank-title-reconciliation";
 import type { FinancialRecord } from "../finance";
 import { matchFinancialTitlesWithRecords, type FinancialTitle } from "../reconciliation-engine";
+import { availableMinorFor, buildUsedMinorByMovement } from "../available-minor";
 import { isValidNfeKey } from "../delivery";
 import { monthBounds } from "./fingerprint";
 import { usageChunks } from "./policy";
@@ -295,7 +296,7 @@ async function reconciliationAudit(db: RubiUserDb, organizationId: string, month
   if (accountsRes.error) throw new Error("leitura_contas");
 
   let truncated = recordsPage.truncated || payablesPage.truncated || receivablesPage.truncated;
-  const usedMinor = new Map<string, number>();
+  let usedMinor = new Map<string, number>();
 
   if (recordsPage.rows.length > 0) {
     const [allocationsPage, settlementsPage] = await Promise.all([
@@ -321,14 +322,18 @@ async function reconciliationAudit(db: RubiUserDb, organizationId: string, month
       })
     ]);
     truncated = truncated || allocationsPage.truncated || settlementsPage.truncated;
-    for (const row of allocationsPage.rows) {
-      const recordId = stringOrNull(row.financial_record_id);
-      if (recordId) usedMinor.set(recordId, (usedMinor.get(recordId) ?? 0) + Number(row.amount_minor ?? 0));
-    }
-    for (const row of settlementsPage.rows) {
-      const recordId = stringOrNull(row.financial_record_id) ?? stringOrNull(row.source_record_id);
-      if (recordId) usedMinor.set(recordId, (usedMinor.get(recordId) ?? 0) + Number(row.amount_minor ?? 0));
-    }
+    // Mesma régua da mesa/baixa: lib/available-minor, sem fórmula duplicada.
+    usedMinor = buildUsedMinorByMovement(
+      allocationsPage.rows.map((row) => ({
+        financialRecordId: stringOrNull(row.financial_record_id),
+        amountMinor: Number(row.amount_minor ?? 0)
+      })),
+      settlementsPage.rows.map((row) => ({
+        financialRecordId: stringOrNull(row.financial_record_id),
+        sourceRecordId: stringOrNull(row.source_record_id),
+        amountMinor: Number(row.amount_minor ?? 0)
+      }))
+    );
   }
 
   const accountMeta = new Map<string, { bankCode?: string; branchId?: string }>();
@@ -344,7 +349,7 @@ async function reconciliationAudit(db: RubiUserDb, organizationId: string, month
   for (const row of recordsPage.rows) {
     const id = String(row.id);
     const amountMinor = Number(row.amount_minor ?? 0);
-    const availableMinor = Math.max(0, amountMinor - (usedMinor.get(id) ?? 0));
+    const availableMinor = availableMinorFor(amountMinor, id, usedMinor);
     const direction = row.direction === "saída" ? "saída" : "entrada";
     const accountId = stringOrUndefined(row.account_id);
     const meta = accountId ? accountMeta.get(accountId) : undefined;
