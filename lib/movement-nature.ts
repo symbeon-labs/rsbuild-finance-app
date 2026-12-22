@@ -42,11 +42,16 @@ function normalize(description: string): string {
 export function classifyMovementNature(description: string): MovementNature {
   const d = normalize(description ?? "");
   if (!d) return "outro";
-  if (/^(TAR|TARIFA)\b/.test(d) || d.includes("TAR/CUSTAS") || d.includes("TARIFA BANCARIA")) {
+  if (
+    /^(TAR|TARIFA)\b/.test(d) ||
+    /^(TAXA)\b.*\b(SAFRAPAY|REDE)\b/.test(d) ||
+    d.includes("TAR/CUSTAS") ||
+    d.includes("TARIFA BANCARIA")
+  ) {
     return "tarifa_bancaria";
   }
   if (
-    d.includes("RESUMO VENDAS CARTAO") ||
+    d.includes("RESUMO VENDAS") ||
     d.includes("RECEBIMENTO REDE") ||
     d.includes("LIQUIDACAO CARTAO") ||
     d.includes("VENDAS CARTAO")
