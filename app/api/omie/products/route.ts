@@ -2,8 +2,8 @@
  * GET /api/omie/products?organizationId=&page=1&pageSize=50&q=
  * Produtos Omie do registro local (erp_products), snapshot mais recente,
  * paginado com busca. Somente leitura: nunca chama o Omie (sync é POST
- * /api/omie/sync-titles mode=products). Sem custo: erp_products não tem
- * fonte de custo, então costAvailable=false explícito, sem margem inventada.
+ * /api/omie/sync-titles mode=products). Custo CMC/última compra vem da
+ * posição de estoque (mode=products-costs); null = sem custo/sem permissão.
  */
 import "server-only";
 import { NextResponse } from "next/server";
@@ -52,14 +52,16 @@ export async function GET(request: Request) {
 
     const filter = productsSearchFilter(query);
     let listQuery = admin.from("erp_products")
-      .select("omie_code, description, unit_price_minor, unit, ncm, ean", { count: "exact" })
+      .select("omie_code, description, unit_price_minor, unit, ncm, ean, cost_cmc_minor, last_purchase_minor", { count: "exact" })
       .eq("organization_id", organizationId).eq("snapshot_id", snapshot.id);
     if (filter) listQuery = listQuery.or(filter);
     const from = (page - 1) * pageSize;
-    const [listResult, snapshotTotalResult] = await Promise.all([
+    const [listResult, snapshotTotalResult, withCostResult] = await Promise.all([
       listQuery.order("description", { ascending: true }).order("omie_code", { ascending: true }).range(from, from + pageSize - 1),
       admin.from("erp_products").select("id", { count: "exact", head: true })
         .eq("organization_id", organizationId).eq("snapshot_id", snapshot.id),
+      admin.from("erp_products").select("id", { count: "exact", head: true })
+        .eq("organization_id", organizationId).eq("snapshot_id", snapshot.id).not("cost_cmc_minor", "is", null),
     ]);
     if (listResult.error || snapshotTotalResult.error) throw new Error("products_registry_read_failed");
 
@@ -68,12 +70,15 @@ export async function GET(request: Request) {
       products: (listResult.data ?? []).map((row) => ({
         omieCode: row.omie_code, description: row.description,
         unitPriceMinor: Number(row.unit_price_minor ?? 0),
-        unit: row.unit, ncm: row.ncm, ean: row.ean, hasCost: false,
+        unit: row.unit, ncm: row.ncm, ean: row.ean,
+        costCmcMinor: row.cost_cmc_minor == null ? null : Number(row.cost_cmc_minor),
+        lastPurchaseMinor: row.last_purchase_minor == null ? null : Number(row.last_purchase_minor),
+        hasCost: row.cost_cmc_minor != null || row.last_purchase_minor != null,
       })),
       page, pageSize, total, totalPages: totalPagesFor(total, pageSize),
       snapshot: { id: snapshot.id, sourceLabel: snapshot.source_label, recordCount: snapshot.record_count, createdAt: snapshot.created_at },
       snapshotTotal: snapshotTotalResult.count ?? 0,
-      registry, costAvailable: false,
+      registry, costAvailable: (withCostResult.count ?? 0) > 0, withCost: withCostResult.count ?? 0,
     }, { headers: noStore });
   } catch (error) {
     console.error(JSON.stringify({ event: "rsbuild_omie_products_read_failed", organizationId, err: String(error) }));

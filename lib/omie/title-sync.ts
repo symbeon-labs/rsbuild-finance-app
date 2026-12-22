@@ -706,3 +706,28 @@ export async function fetchOmieProducts(
   }
   return rows;
 }
+
+export type OmieProductCostRow = { omie_code: string; cost_cmc_minor: number | null; last_purchase_minor: number | null; stock_balance: number | null };
+/** Custo Omie somente leitura, página a página: ListarPosEstoque traz nCMC
+ * (custo médio contábil; 0 sem permissão de custo) e, quando a resposta
+ * inclui, nPrecoUltComp. Zero vira null — sem permissão/sem custo nunca
+ * vira margem inventada. */
+export async function fetchOmieProductCostsPage(
+  credentials: OmieEnvCredentials, page: number, positionDate: string,
+  deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<{ rows: OmieProductCostRow[]; page: number; totalPages: number; totalRecords: number }> {
+  const payload = await executeOmieCall<Record<string, unknown>>({
+    credentials, path: OMIE_READ_ENDPOINTS.stockPosition.path, call: OMIE_READ_ENDPOINTS.stockPosition.call,
+    param: [{ nPagina: page, nRegPorPagina: 100, dDataPosicao: positionDate, cExibeTodos: "S", codigo_local_estoque: 0 }],
+    fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+  });
+  const list = (payload.produtos ?? []) as Array<Record<string, unknown>>;
+  const minor = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
+  const rows: OmieProductCostRow[] = [];
+  if (Array.isArray(list)) for (const item of list) {
+    const code = String(item.cCodigo ?? item.cCodInt ?? "");
+    if (!code) continue;
+    rows.push({ omie_code: code, cost_cmc_minor: minor(item.nCMC), last_purchase_minor: minor(item.nPrecoUltComp), stock_balance: Number.isFinite(Number(item.nSaldo)) ? Number(item.nSaldo) : null });
+  }
+  return { rows, page, totalPages: Math.max(1, Number(payload.nTotPaginas ?? page)), totalRecords: Number(payload.nTotRegistros ?? rows.length) };
+}

@@ -5,14 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /**
  * Precificação em Finanças: lê os produtos Omie do registro local
  * (GET /api/omie/products, snapshot mais recente, 50/página com busca).
- * Sem fonte de custo ainda: preço é do Omie, custo/margem sinalizados
- * como sem fonte — nada inventado, nada escrito no Omie.
+ * Custo CMC/última compra da posição de estoque Omie; sem custo
+ * sinalizado, margem nunca inventada — nada inventado, nada escrito no Omie.
  */
-type Product = { omieCode: string; description: string; unitPriceMinor: number; unit: string | null; ncm: string | null; ean: string | null; hasCost: boolean };
+type Product = { omieCode: string; description: string; unitPriceMinor: number; unit: string | null; ncm: string | null; ean: string | null; hasCost: boolean; costCmcMinor: number | null; lastPurchaseMinor: number | null };
 type ProductsPage = {
   products: Product[]; page: number; pageSize: number; total: number; totalPages: number;
   snapshot: { id: string; recordCount: number; createdAt: string } | null; snapshotTotal: number;
-  registry: { totalRows: number; snapshotCount: number }; costAvailable: boolean;
+  registry: { totalRows: number; snapshotCount: number }; costAvailable: boolean; withCost?: number;
 };
 const brl = (minor: number) => (minor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtDate = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -81,7 +81,17 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
         if (data.done) break;
         page = data.page + 1;
       }
-      setSyncMessage(`Produtos do Omie sincronizados para o registro local: ${synced} produto(s), somente leitura.`);
+      let costPage = 1; let withCost = 0;
+      for (;;) {
+        const response: Response = await fetch("/api/omie/sync-titles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, mode: "products-costs", page: costPage, snapshotId }) });
+        const data: { detail?: string; error?: string; page: number; totalPages: number; withCost: number; done: boolean } | null = await response.json().catch(() => null);
+        if (!response.ok || !data) throw new Error(data?.detail || data?.error || `Produtos sincronizados, mas o custo falhou (HTTP ${response.status}, página ${costPage}).`);
+        withCost += data.withCost;
+        setSyncMessage(`Sincronizando custo do Omie (CMC): página ${data.page} de ${data.totalPages} · ${withCost} com custo…`);
+        if (data.done) break;
+        costPage = data.page + 1;
+      }
+      setSyncMessage(`Produtos e custo do Omie sincronizados: ${synced} produto(s), ${withCost} com custo CMC, somente leitura.`);
       setPage(1); await load(1, debouncedQuery);
     } catch (error) { setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os produtos."); }
     finally { setSyncing(false); }
@@ -125,7 +135,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
             <p role="status" style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
               {!organizationId ? "Selecione uma organização para ver os produtos."
                 : loading && !data ? "Lendo o registro local…"
-                : data?.snapshot ? `${data.snapshotTotal.toLocaleString("pt-BR")} produto(s) no snapshot mais recente (${fmtDate(data.snapshot.createdAt)}) · ${data.registry.snapshotCount} snapshot(s), ${data.registry.totalRows.toLocaleString("pt-BR")} linha(s) no registro · custo sem fonte`
+                : data?.snapshot ? `${data.snapshotTotal.toLocaleString("pt-BR")} produto(s) no snapshot mais recente (${fmtDate(data.snapshot.createdAt)}) · ${data.registry.snapshotCount} snapshot(s), ${data.registry.totalRows.toLocaleString("pt-BR")} linha(s) no registro · ${data.withCost ?? 0} com custo CMC`
                 : data ? "Nenhum produto no registro local desta organização (0). Sincronize os produtos do Omie para preencher."
                 : "—"}
             </p>
@@ -157,8 +167,8 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           <>
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead><tr>{["Código", "Descrição", "Un.", "NCM", "EAN", "Preço Omie", "Custo"].map((h) => (
-                  <th key={h} scope="col" style={{ textAlign: h === "Preço Omie" ? "right" : "left", padding: "8px 10px", borderBottom: "1px solid var(--line)", color: "var(--muted)", whiteSpace: "nowrap" }}>{h}</th>))}
+                <thead><tr>{["Código", "Descrição", "Un.", "NCM", "EAN", "Preço Omie", "Custo CMC", "Últ. compra", "Margem", "Sinal"].map((h) => (
+                  <th key={h} scope="col" style={{ textAlign: ["Preço Omie","Custo CMC","Últ. compra","Margem"].includes(h) ? "right" : "left", padding: "8px 10px", borderBottom: "1px solid var(--line)", color: "var(--muted)", whiteSpace: "nowrap" }}>{h}</th>))}
                 </tr></thead>
                 <tbody>
                   {data.products.map((p) => (
@@ -169,7 +179,10 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.ncm ?? "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.ean ?? "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{brl(p.unitPriceMinor)}</td>
-                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap", color: "var(--muted)" }}>{p.hasCost ? "—" : "sem fonte"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null ? brl(p.costCmcMinor) : "sem custo"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.lastPurchaseMinor != null ? brl(p.lastPurchaseMinor) : "—"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null && p.unitPriceMinor > 0 ? `${(((p.unitPriceMinor - p.costCmcMinor) / p.unitPriceMinor) * 100).toFixed(1).replace(".", ",")}%` : "—"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.costCmcMinor == null ? "sem custo" : p.unitPriceMinor <= p.costCmcMinor ? "abaixo do custo" : ((p.unitPriceMinor - p.costCmcMinor) / p.unitPriceMinor) * 100 < 20 ? "margem baixa" : "ok"}</td>
                     </tr>
                   ))}
                 </tbody>
