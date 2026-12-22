@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { escapeIlikeTerm, parseProductsQuery, productsSearchFilter, totalPagesFor } from "../lib/omie-products-registry";
+import { PRODUCTS_NO_FAMILY, escapeIlikeTerm, parseProductsQuery, productsSearchFilter, summarizeProductFamilies, totalPagesFor } from "../lib/omie-products-registry";
 
 const root = process.cwd();
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 test("produtos: paginação 50/página com teto e busca saneada", () => {
-  assert.deepEqual(parseProductsQuery(new URLSearchParams("")), { page: 1, pageSize: 50, query: "" });
-  assert.deepEqual(parseProductsQuery(new URLSearchParams("page=-3&pageSize=9999&q= açaí ")), { page: 1, pageSize: 100, query: "açaí" });
+  assert.deepEqual(parseProductsQuery(new URLSearchParams("")), { page: 1, pageSize: 50, query: "", family: "" });
+  assert.deepEqual(parseProductsQuery(new URLSearchParams("page=-3&pageSize=9999&q= açaí &family=Açaí")), { page: 1, pageSize: 100, query: "açaí", family: "Açaí" });
   assert.equal(totalPagesFor(2120, 50), 43);
   assert.equal(totalPagesFor(0, 50), 1);
   assert.equal(escapeIlikeTerm("100%_x,(y)"), "100\\%\\_x  y");
@@ -37,7 +37,7 @@ test("PrecificacaoView: tabela 50/página, busca, estados honestos, recarrega ap
   assert.match(view, /Snapshot parcial/);
   assert.match(view, /Custo CMC/);
   assert.match(view, /sem custo/);
-  assert.match(view, /setPage\(1\); await load\(1, debouncedQuery\)/);
+  assert.match(view, /setPage\(1\); await load\(1, debouncedQuery, family\)/);
   assert.match(view, /Anterior/); assert.match(view, /Próxima/);
 });
 
@@ -70,4 +70,21 @@ test("performance: polling Rubi e animações pausam oculto/fora de tela; cache 
   assert.match(config, /brand-assets\|brand\|icons\|templates/);
   assert.match(config, /public, max-age=86400, stale-while-revalidate=604800/);
   assert.match(config, /sw\.js[\s\S]*no-cache, no-store/);
+});
+
+test("famílias: agrupamento com contagem, sem família separado, filtro na rota e na tela", () => {
+  const s = summarizeProductFamilies([
+    { family_name: "Açaí", family_code: "12" }, { family_name: "Açaí", family_code: "12" },
+    { family_name: "Chocolate", family_code: "7" }, { family_name: null, family_code: null },
+  ]);
+  assert.deepEqual(s.families, [{ name: "Açaí", code: "12", count: 2 }, { name: "Chocolate", code: "7", count: 1 }]);
+  assert.equal(s.withFamily, 3); assert.equal(s.withoutFamily, 1);
+  assert.match(productsSearchFilter("açaí") ?? "", /family_name\.ilike/);
+  const route = read("app/api/omie/products/route.ts");
+  assert.match(route, /PRODUCTS_NO_FAMILY/); assert.match(route, /summarizeProductFamilies/);
+  assert.match(route, /eq\("family_name", family\)/);
+  const view = read("app/components/finance/precificacao-view.tsx");
+  assert.match(view, /Filtrar por família/); assert.match(view, /Todas as famílias/);
+  assert.match(view, /params\.set\("family", familyFilter\)/);
+  assert.match(read("supabase/migrations/20261228000000_erp_products_family.sql"), /family_name text/);
 });
