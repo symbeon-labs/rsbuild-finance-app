@@ -176,6 +176,16 @@ test("ENG-MS-02: generateOmieBatchSettlementCsv formata CSV no padrão exigido p
   assert.match(csv, /FIT-001/);
 });
 
+test("CSV de baixa: Conta_Corrente usa rótulo legível, nunca UUID interno", () => {
+  const matches = matchTitlesWithRecords(sampleTitles, sampleRecords);
+  const ready = matches.filter((m) => m.statementRecord !== undefined);
+  ready[0].statementRecord!.accountId = "6458fa7f-ae94-43de-a088-ed20522508c2";
+  ready[0].statementRecord!.accountLabel = "Banco Safra · ag. 00800 · conta 588764-1";
+  const csv = generateOmieBatchSettlementCsv(buildSettlementItems(ready));
+  assert.match(csv, /Banco Safra · ag\. 00800 · conta 588764-1/);
+  assert.doesNotMatch(csv, /6458fa7f/);
+});
+
 test("ENG-MS-02: buildOmieReceiptPayload gera estrutura para a API Financas.Recebimento.Lancar", () => {
   const matches = matchTitlesWithRecords(sampleTitles, sampleRecords);
   const settlements = buildSettlementItems(matches.filter((m) => m.statementRecord !== undefined));

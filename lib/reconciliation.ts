@@ -264,7 +264,7 @@ export function buildSettlementItems(matches: ReconciliationMatch[]): BatchSettl
       interest,
       discount,
       bankCode: m.statementRecord.bankCode,
-      bankAccount: m.statementRecord.accountId || m.title.bankAccount,
+      bankAccount: m.statementRecord.accountLabel || m.title.bankAccount,
       sourceRecordId: m.statementRecord.sourceRecordId,
       category: m.title.category || "Receita de Vendas",
       observation: `Baixa automatizada RSBUILD Finance · FITID: ${m.statementRecord.sourceRecordId || "N/A"}`
@@ -294,19 +294,20 @@ export function generateOmieBatchSettlementCsv(settlements: BatchSettlementItem[
     "Observacao"
   ];
 
+  const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
   const rows = settlements.map((s) => [
-    s.titleId,
-    s.documentNumber,
-    `"${s.customerName.replace(/"/g, '""')}"`,
+    quote(s.titleId),
+    quote(s.documentNumber),
+    quote(s.customerName),
     formatDate(s.settlementDate),
     s.amountPaid.toFixed(2).replace(".", ","),
     s.amountOriginal.toFixed(2).replace(".", ","),
     s.interest.toFixed(2).replace(".", ","),
     s.discount.toFixed(2).replace(".", ","),
-    s.bankAccount || "Conta Principal",
-    `"${(s.category || 'Receita de Vendas').replace(/"/g, '""')}"`,
-    s.sourceRecordId || "",
-    `"${(s.observation || '').replace(/"/g, '""')}"`
+    quote(s.bankAccount || "Conta Principal"),
+    quote(s.category || 'Receita de Vendas'),
+    quote(s.sourceRecordId || ""),
+    quote(s.observation || '')
   ]);
 
   return [headers.join(";"), ...rows.map((r) => r.join(";"))].join("\r\n");
