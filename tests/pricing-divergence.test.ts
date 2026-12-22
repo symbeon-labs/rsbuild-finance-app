@@ -10,11 +10,11 @@ test("produtos Omie mapeia código, descrição e preço em centavos", async () 
   const rows = await fetchOmieProducts({ appKey: "k", appSecret: "s" } as never, {
     fetchImpl: (async () => new Response(JSON.stringify({
       total_de_paginas: 1,
-      produto_servico_cadastro: [{ codigo: "P1", descricao: "Açaí 10L", valor_unitario: 123.45, unidade: "UN", ncm: "2106", ean: "789" }, { descricao: "sem código" }],
+      produto_servico_cadastro: [{ codigo: "P1", descricao: "Açaí 10L", valor_unitario: 123.45, unidade: "UN", ncm: "2106", ean: "789", codigo_familia: 12, descricao_familia: "Açaí" }, { codigo: "P2", descricao: "Sem família", valor_unitario: 1, codigo_familia: 0 }, { descricao: "sem código" }],
     }), { status: 200, headers: { "Content-Type": "application/json" } })) as never,
     sleep: async () => {},
   });
-  assert.deepEqual(rows, [{ omie_code: "P1", description: "Açaí 10L", unit_price_minor: 12345, unit: "UN", ncm: "2106", ean: "789" }]);
+  assert.deepEqual(rows, [{ omie_code: "P1", description: "Açaí 10L", unit_price_minor: 12345, unit: "UN", ncm: "2106", ean: "789", family_code: "12", family_name: "Açaí" }, { omie_code: "P2", description: "Sem família", unit_price_minor: 100, unit: null, ncm: null, ean: null, family_code: null, family_name: null }]);
 });
 import { fetchOmieProductsPage } from "../lib/omie/title-sync";
 test("produtos em blocos: uma página por chamada com total", async () => {

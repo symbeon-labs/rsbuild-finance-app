@@ -664,6 +664,7 @@ export async function fetchOmieMovements(
 export type OmieProductRow = {
   omie_code: string; description: string; unit_price_minor: number;
   unit: string | null; ncm: string | null; ean: string | null;
+  family_code: string | null; family_name: string | null;
 };
 /** Produtos Omie somente leitura: base da Precificação, sem escrever no Omie.
  * Uma página por chamada: catálogo grande em loop sequencial estoura o teto
@@ -690,6 +691,10 @@ export async function fetchOmieProductsPage(
       unit: item.unidade ? String(item.unidade) : null,
       ncm: item.ncm ? String(item.ncm) : null,
       ean: item.ean ? String(item.ean) : null,
+      // Família já separada no Omie (descricao_familia/codigo_familia);
+      // código 0/vazio = sem família, nunca inventa agrupamento.
+      family_code: (() => { const c = String(item.codigo_familia ?? item.codInt_familia ?? "").trim(); return c && c !== "0" ? c : null; })(),
+      family_name: (() => { const n = String(item.descricao_familia ?? item.nomeFamilia ?? "").trim(); return n || null; })(),
     });
   }
   return { rows, page, totalPages: Math.max(1, Number(payload.total_de_paginas ?? page)), totalRecords: Number(payload.total_de_registros ?? rows.length) };
