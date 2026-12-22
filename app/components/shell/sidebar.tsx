@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Fragment, useEffect, useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
 import {
@@ -112,15 +112,12 @@ export function Sidebar({
   onSignOut
 }: SidebarProps) {
   const [isPending, startTransition] = useTransition();
+  // Lógica do protótipo Central de Comandos: rail recolhido por padrão,
+  // expande no hover/foco (CSS puro). Sem localStorage: fixar aberto vale
+  // só nesta sessão e nunca prende a barra aberta no próximo acesso.
   const [collapsed, setCollapsed] = useState(true);
-  useEffect(() => {
-    try { setCollapsed(window.localStorage.getItem("rsbuild-sidebar-collapsed") !== "0"); } catch { /* preferência local */ }
-  }, []);
   function toggleCollapsed() {
-    setCollapsed((current) => {
-      try { window.localStorage.setItem("rsbuild-sidebar-collapsed", current ? "0" : "1"); } catch { /* idem */ }
-      return !current;
-    });
+    setCollapsed((current) => !current);
   }
   const availableModules = modulesReady ? MODULE_CONFIGS.filter((m) => enabledModules[m.id]) : [];
   const currentModuleConfig =

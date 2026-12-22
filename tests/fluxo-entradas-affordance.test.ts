@@ -110,7 +110,7 @@ test("parcial não é verde, desabilitado explica e linha sem título tem saída
   assert.match(baixas, /case na mesa Pendentes primeiro/);
 });
 
-test("chips de natureza filtram e sidebar recolhida mantém rótulo", () => {
+test("chips de natureza filtram e sidebar recolhida é rail de ícones do protótipo", () => {
   const view = read("app/components/finance/conciliacao-view.tsx");
   assert.match(view, /Filtrar por natureza:/);
   assert.match(view, /setNatureFilter/);
@@ -118,7 +118,7 @@ test("chips de natureza filtram e sidebar recolhida mantém rótulo", () => {
   const hook = read("app/components/finance/conciliacao/use-conciliacao.ts");
   assert.match(hook, /classifyMovementNature\(record\.description\) !== natureFilter/);
   const css = read("app/globals.css");
-  assert.match(css, /sidebar-collapsed:not\(:hover\):not\(:focus-within\) \.nav-item \.sidebar-label-text/);
+  assert.match(css, /\.sidebar-collapsed \.sidebar-label-text,[\s\S]*?display: none/);
   const entradas = read("app/components/finance/omie-read-only-view.tsx");
   assert.match(entradas, /Outras sincronizações \(casos específicos\)/);
   assert.match(entradas, /No dia a dia, use/);
