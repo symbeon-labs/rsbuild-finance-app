@@ -184,16 +184,16 @@ test("Central: HUD madura sem pentágono/teia, anéis finos, tilt e reduced-moti
   assert.match(center, /rubi-hud-rings/);
   assert.match(center, /--rubi-tilt-y/);
   // órbita lenta, hover desacelera, nó ativo/foco pausa, celular não orbita
-  assert.match(center, /activeRef\.current !== null \? 0 : hoverRef\.current \? 0\.35 : 3/);
+  assert.match(center, /activeRef\.current !== null \? 0 : hoverRef\.current \? 1\.2 : 6/);
   assert.match(center, /window\.innerWidth <= 760/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   assert.doesNotMatch(css, /rubi-pentagon|rubi-circuit|rubi-orbit-module|--gem/);
   assert.match(css, /\.rubi-hud-ring\.is-orbit \{[^}]*border: 1px solid rgba\(236, 225, 207, 0\.14\)/);
-  // conexão neural limpa: linha fina neutra, ativa em terracota
+  // conexão neural limpa: linha fina tingida, ativa na cor do módulo
   assert.match(css, /\.rubi-neural-line \{[^}]*stroke-width: 1;/);
-  assert.match(css, /\.rubi-neural-line\.is-active \{[^}]*stroke: #c2694a/);
-  // nó profissional: disco grafite, sem gradiente de gema
-  assert.match(css, /\.rubi-node-core \{[^}]*background: rgba\(18, 16, 19, 0\.82\)/);
+  assert.match(css, /\.rubi-neural-line\.is-active \{[^}]*stroke: var\(--node-color/);
+  // núcleo grafite tingido pela cor do módulo, sem gradiente de gema
+  assert.match(css, /\.rubi-node-core \{[^}]*color-mix\(in srgb, var\(--node-color/);
   // celular grade estática e reduced-motion parado
   assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?\.rubi-neural, \.rubi-hud-rings \{ display: none; \}/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.rubi-presence, \.rubi-hud-ticks, \.rubi-hud-arc \{ animation: none; \}/);

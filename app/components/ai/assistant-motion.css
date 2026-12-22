@@ -1517,8 +1517,9 @@
   .rubi-presence, .rubi-hud-ticks, .rubi-hud-arc { animation: none; }
 }
 
-/* Nós profissionais: disco grafite, ícone creme, rótulo curto.
-   Terracota só aparece no hover/foco/ativo — acento, não decoração. */
+/* Núcleos com cor própria sóbria por módulo (--node-color): em repouso
+   a cor tinge ícone/borda; hover/foco/ativo acende o núcleo na cor cheia
+   com halo, e os demais recuam. Identidade, não arco-íris. */
 .rubi-node-btn {
   position: relative; display: grid; justify-items: center; gap: 8px;
   min-width: 92px; min-height: 44px; padding: 4px 6px;
@@ -1527,18 +1528,26 @@
 .rubi-node-core {
   position: relative; display: grid; place-items: center;
   width: 64px; height: 64px; border-radius: 50%;
-  color: rgba(236, 225, 207, 0.88);
-  border: 1px solid rgba(236, 225, 207, 0.22);
-  background: rgba(18, 16, 19, 0.82);
-  transition: transform .22s ease, border-color .22s ease, color .22s ease, background .22s ease;
+  color: color-mix(in srgb, var(--node-color, #d98a68) 72%, #ece1cf);
+  border: 1px solid color-mix(in srgb, var(--node-color, #d98a68) 42%, transparent);
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--node-color, #d98a68) 14%, rgba(18, 16, 19, 0.88)), rgba(18, 16, 19, 0.88) 72%);
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--node-color, #d98a68) 16%, transparent);
+  transition: transform .22s ease, border-color .22s ease, color .22s ease, background .22s ease, box-shadow .22s ease, opacity .22s ease;
 }
 .rubi-node-btn:hover .rubi-node-core, .rubi-node-btn:focus-visible .rubi-node-core, .rubi-node-btn.is-active .rubi-node-core {
-  transform: scale(1.05);
-  color: #d98a68;
-  border-color: rgba(194, 105, 74, 0.75);
-  background: rgba(24, 19, 19, 0.92);
+  transform: scale(1.09);
+  color: var(--node-color, #d98a68);
+  border-color: var(--node-color, #d98a68);
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--node-color, #d98a68) 34%, rgba(18, 16, 19, 0.94)), rgba(18, 16, 19, 0.94) 74%);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--node-color, #d98a68) 55%, transparent), inset 0 0 16px color-mix(in srgb, var(--node-color, #d98a68) 38%, transparent);
 }
-.rubi-node-btn:focus-visible { outline: 2px solid rgba(194, 105, 74, 0.9); outline-offset: 4px; border-radius: 18px; }
+.rubi-node-btn:hover .rubi-node-label, .rubi-node-btn:focus-visible .rubi-node-label, .rubi-node-btn.is-active .rubi-node-label {
+  color: color-mix(in srgb, var(--node-color, #d98a68) 65%, #ece1cf);
+}
+/* Um núcleo aceso: os outros recuam para a conexão ativa ler sozinha. */
+.rubi-command-center.has-active-node .rubi-node-btn:not(.is-active) .rubi-node-core { opacity: .45; }
+.rubi-command-center.has-active-node .rubi-node-btn:not(.is-active) .rubi-node-label { opacity: .55; }
+.rubi-node-btn:focus-visible { outline: 2px solid var(--node-color, rgba(194, 105, 74, 0.9)); outline-offset: 4px; border-radius: 18px; }
 .rubi-node-label { font-size: 13px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.25; text-align: center; color: rgba(236, 225, 207, 0.92); }
 .rubi-node-badge {
   position: absolute; top: -4px; right: -4px; min-width: 24px; height: 24px; padding: 0 7px;
@@ -1558,9 +1567,10 @@
   .rubi-node-core, .rubi-node-tip { transition: none; }
 }
 
-/* Órbita HUD: anéis elípticos finos alinhados à trajetória dos nós,
-   conexões neurais limpas (linha fina neutra; ativa em terracota) e
-   pulso discreto. Desktop orbita devagar; celular grade estática. */
+/* Órbita HUD: anéis elípticos finos alinhados à trajetória dos núcleos,
+   conexões neurais na cor de cada módulo e pulso viajando até o núcleo.
+   Sem interação os núcleos giram ao redor da Rubi; hover desacelera,
+   núcleo ativo pausa e acende. Celular grade estática. */
 .rubi-orbit-stage { position: relative; height: 520px; }
 .rubi-hud-rings { position: absolute; inset: 0; pointer-events: none; }
 .rubi-hud-ring {
@@ -1577,8 +1587,9 @@
   border: 1px solid rgba(236, 225, 207, 0.07);
 }
 .rubi-neural { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.rubi-neural-line { stroke: rgba(236, 225, 207, 0.55); stroke-width: 1; opacity: .28; transition: opacity .22s ease, stroke .22s ease; }
-.rubi-neural-line.is-active { stroke: #c2694a; opacity: .85; }
+.rubi-neural-line { stroke: color-mix(in srgb, var(--node-color, #ece1cf) 55%, rgba(236, 225, 207, 0.4)); stroke-width: 1; opacity: .3; transition: opacity .22s ease, stroke .22s ease, stroke-width .22s ease; }
+.rubi-neural-line.is-active { stroke: var(--node-color, #c2694a); stroke-width: 1.8; opacity: .95; }
+.rubi-command-center.has-active-node .rubi-neural-line:not(.is-active) { opacity: .1; }
 .rubi-orbit-stage .rubi-center {
   position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
   max-width: none;

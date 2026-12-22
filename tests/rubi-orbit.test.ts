@@ -27,3 +27,20 @@ test("órbita pausa no foco, celular estático e reduced-motion parado", () => {
   assert.match(css, /\.rubi-orbit-node \{ position: static; transform: none !important; \}/);
   assert.match(css, /\.rubi-neural-pulse \{ display: none; \}/);
 });
+
+test("núcleos têm cor própria, hover acende e órbita gira sem interação", () => {
+  const source = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  // identidade cromática por módulo, nas duas Centrais sem repetir cor na chamada
+  for (const label of ["Documentos", "Conciliar", "Finanças", "Precificação", "Governança", "Empresas", "Notificações"]) {
+    assert.match(source, new RegExp(`"?${label}"?: "#[0-9a-f]{6}"`));
+  }
+  assert.match(source, /"--node-color": moduleColor\(mod\)/);
+  assert.match(source, /fill=\{moduleColor\(mod\)\}/);
+  // sem interação gira; hover desacelera; ativo pausa, com velocidade suavizada
+  assert.match(source, /hoverRef\.current \? 1\.2 : 6/);
+  assert.match(source, /speed \+= \(target - speed\)/);
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.match(css, /\.rubi-node-btn:hover \.rubi-node-core[^{]*\{[^}]*var\(--node-color/);
+  assert.match(css, /\.rubi-neural-line\.is-active \{ stroke: var\(--node-color/);
+  assert.match(css, /has-active-node \.rubi-node-btn:not\(\.is-active\)/);
+});
