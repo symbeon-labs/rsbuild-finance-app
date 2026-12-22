@@ -1434,3 +1434,64 @@
 @media (prefers-reduced-motion: reduce) {
   .rubi-command-center .rubi-stage, .rubi-command-center .rubi-orbit-module { transform: none; transition: none; }
 }
+
+/* Nós de jogo da Central: ícone manda, rótulo curto, descrição no tooltip.
+   Conexão até a Rubi acende no hover/foco; animação só transform/opacity. */
+.rubi-orbit-col { gap: 18px; }
+.rubi-node-btn {
+  position: relative; display: grid; justify-items: center; gap: 7px;
+  min-width: 92px; min-height: 44px; padding: 4px 6px;
+  background: none; border: 0; color: #f7ead9; cursor: pointer;
+  transform: translate(calc(var(--rubi-shift-x) * -0.35), calc(var(--rubi-shift-y) * -0.35));
+  transition: transform .35s ease-out;
+}
+.rubi-orbit-col.left .rubi-node-btn:nth-child(2) { margin-right: 34px; }
+.rubi-orbit-col.right .rubi-node-btn:nth-child(2) { margin-left: 34px; }
+.rubi-node-core {
+  position: relative; display: grid; place-items: center;
+  width: 72px; height: 72px; border-radius: 50%;
+  color: var(--gem, #fb7185);
+  border: 1.5px solid color-mix(in srgb, var(--gem, #fb7185) 55%, transparent);
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--gem, #fb7185) 22%, transparent), rgba(21,10,16,.72) 72%);
+  transition: transform .22s ease, border-color .22s ease, background .22s ease;
+}
+.rubi-node-btn:hover .rubi-node-core, .rubi-node-btn:focus-visible .rubi-node-core, .rubi-node-btn.is-active .rubi-node-core {
+  transform: scale(1.09);
+  border-color: var(--gem, #fb7185);
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--gem, #fb7185) 38%, transparent), rgba(21,10,16,.72) 74%);
+}
+.rubi-node-btn:focus-visible { outline: 2px solid var(--gem, #fb7185); outline-offset: 4px; border-radius: 18px; }
+.rubi-node-label { font-size: 13.5px; font-weight: 700; line-height: 1.25; text-align: center; }
+.rubi-node-badge {
+  position: absolute; top: -4px; right: -4px; min-width: 24px; height: 24px; padding: 0 7px;
+  border-radius: 999px; background: #e11d48; color: #fff; font-size: 12.5px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.rubi-node-link {
+  position: absolute; top: 40px; width: 52px; height: 2px; opacity: .28;
+  background: linear-gradient(90deg, transparent, var(--gem, #fb7185));
+  transition: opacity .22s ease;
+}
+.rubi-orbit-col.left .rubi-node-link { left: calc(50% + 40px); }
+.rubi-orbit-col.right .rubi-node-link { right: calc(50% + 40px); background: linear-gradient(90deg, var(--gem, #fb7185), transparent); }
+.rubi-node-btn:hover .rubi-node-link, .rubi-node-btn:focus-visible .rubi-node-link, .rubi-node-btn.is-active .rubi-node-link { opacity: 1; }
+.rubi-node-tip {
+  position: absolute; bottom: calc(100% + 2px); left: 50%; z-index: 3;
+  width: max-content; max-width: 190px; padding: 7px 10px; border-radius: 10px;
+  background: rgba(16,6,11,.94); border: 1px solid color-mix(in srgb, var(--gem, #fb7185) 45%, transparent);
+  color: #f7ead9; font-size: 12.5px; line-height: 1.4; text-align: center;
+  opacity: 0; pointer-events: none; transform: translate(-50%, 4px);
+  transition: opacity .18s ease, transform .18s ease;
+}
+.rubi-node-btn:hover .rubi-node-tip, .rubi-node-btn:focus-visible .rubi-node-tip { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 760px) {
+  .rubi-orbit-col { grid-template-columns: repeat(3, 1fr); gap: 14px 6px; }
+  .rubi-orbit-col.left .rubi-node-btn:nth-child(2), .rubi-orbit-col.right .rubi-node-btn:nth-child(2) { margin: 0; }
+  .rubi-node-core { width: 62px; height: 62px; }
+  .rubi-node-link, .rubi-node-tip { display: none; }
+  .rubi-node-btn { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rubi-node-btn, .rubi-node-core, .rubi-node-link, .rubi-node-tip { transition: none; }
+  .rubi-node-btn { transform: none; }
+}
