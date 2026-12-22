@@ -58,7 +58,7 @@ export function RubiPresence({ state = "observando", size = 128 }: { state?: Rub
   return (
     <div
       ref={ref}
-      className={`rubi-presence${paused ? " is-paused" : ""}`}
+      className={`rubi-presence is-${state}${paused ? " is-paused" : ""}`}
       role="img"
       aria-label={`Rubi — ${STATE_LABEL[state]}`}
       style={{ width: size, height: size }}

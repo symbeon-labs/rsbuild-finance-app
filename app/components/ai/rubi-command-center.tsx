@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
-import { orbitPoint, pulsePoint } from "@/lib/rubi-orbit";
+import { RUBI_ORBIT, fitOrbitRadius, orbitPoint, pulsePoint } from "@/lib/rubi-orbit";
 
 export type RubiOrbitModule = {
   label: string;
@@ -47,8 +47,6 @@ type Props = {
   modules: RubiOrbitModule[];
 };
 
-const RADIUS_X = 292;
-const RADIUS_Y = 196;
 
 /**
  * Central de comandos: Rubi no núcleo negro central, módulos orbitando
@@ -67,21 +65,68 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const lineRefs = useRef<Array<SVGLineElement | null>>([]);
   const pulseRefs = useRef<Array<SVGCircleElement | null>>([]);
+  const echoRefs = useRef<Array<SVGCircleElement | null>>([]);
   const [activeNode, setActiveNode] = useState<number | null>(null);
   const activeRef = useRef<number | null>(null);
   const hoverRef = useRef(false);
   activeRef.current = activeNode;
+  // Raciocínio honesto: só intensifica quando o estado é real — "propondo"
+  // vem de dado da operação e "pensando" de ela estar lendo o módulo sob o
+  // cursor. Nada aqui afirma execução; aprovação continua sendo do usuário.
+  const effectiveState: RubiPresenceState = activeNode !== null ? "pensando" : state;
+  const isReasoning = effectiveState === "pensando" || effectiveState === "propondo";
+  const reasoningRef = useRef(false);
+  reasoningRef.current = isReasoning;
 
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
     let angle = 0;
     let speed = 0;
     let last = performance.now();
     let visible = true;
     let running = false;
+
+    // Posiciona nós, conexões e pulsos com o raio derivado do palco real
+    // (fitOrbitRadius): núcleo inteiro dentro do painel em qualquer ângulo,
+    // largura ou altura — inclusive parado (reduced-motion) e no resize.
+    const position = (now: number, animatePulses: boolean) => {
+      const rect = stage.getBoundingClientRect();
+      const { cx, cy, rx, ry } = fitOrbitRadius(rect.width, rect.height);
+      modules.forEach((_, i) => {
+        const point = orbitPoint(i, modules.length, angle, rx, ry);
+        const node = nodeRefs.current[i];
+        if (node) {
+          node.style.transform = `translate(-50%, -50%) translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)`;
+          // Tooltip nunca corta: no arco de cima abre para baixo, nas
+          // laterais alinha para dentro do painel.
+          node.classList.toggle("is-tip-below", point.y < -ry * 0.35);
+          node.classList.toggle("is-tip-align-end", point.x > rx * 0.55);
+          node.classList.toggle("is-tip-align-start", point.x < -rx * 0.55);
+        }
+        const lineEl = lineRefs.current[i];
+        if (lineEl) { lineEl.setAttribute("x1", String(cx)); lineEl.setAttribute("y1", String(cy)); lineEl.setAttribute("x2", String(cx + point.x)); lineEl.setAttribute("y2", String(cy + point.y)); }
+        const reasoning = reasoningRef.current;
+        const isActive = activeRef.current === i;
+        const placePulse = (el: SVGCircleElement | null, phase: number, strength: number) => {
+          if (!el) return;
+          if (!animatePulses) { el.setAttribute("opacity", "0"); return; }
+          const t = ((now / (reasoning ? 1900 : 3600)) + i / modules.length + phase) % 1;
+          const pp = pulsePoint(point, t);
+          el.setAttribute("cx", String(cx + pp.x));
+          el.setAttribute("cy", String(cy + pp.y));
+          el.setAttribute("opacity", String(Math.sin(t * Math.PI) * strength));
+          el.setAttribute("r", isActive ? "3.4" : reasoning ? "2.8" : "2.2");
+        };
+        // Raciocinando: pulso mais rápido, mais forte e com eco — a rede
+        // neural acende sem fingir que algo foi executado.
+        placePulse(pulseRefs.current[i], 0, isActive ? 0.95 : reasoning ? 0.8 : 0.4);
+        placePulse(echoRefs.current[i], 0.5, reasoning ? (isActive ? 0.55 : 0.45) : 0);
+      });
+    };
+
     const tick = (now: number) => {
       if (!visible || document.hidden || window.innerWidth <= 760) { running = false; return; }
       raf = requestAnimationFrame(tick);
@@ -93,29 +138,13 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       const target = activeRef.current !== null ? 0 : hoverRef.current ? 1.2 : 6; // graus/s
       speed += (target - speed) * Math.min(1, dt / 450);
       angle = (angle + (speed * dt) / 1000) % 360;
-      const rect = stage.getBoundingClientRect();
-      const cx = rect.width / 2;
-      const cy = rect.height * 0.46;
-      const rx = Math.min(RADIUS_X, rect.width / 2 - 64);
-      modules.forEach((_, i) => {
-        const p = orbitPoint(i, modules.length, angle, rx, RADIUS_Y);
-        const node = nodeRefs.current[i];
-        if (node) node.style.transform = `translate(-50%, -50%) translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
-        const lineEl = lineRefs.current[i];
-        if (lineEl) { lineEl.setAttribute("x1", String(cx)); lineEl.setAttribute("y1", String(cy)); lineEl.setAttribute("x2", String(cx + p.x)); lineEl.setAttribute("y2", String(cy + p.y)); }
-        const pulse = pulseRefs.current[i];
-        if (pulse) {
-          const t = ((now / 3600) + i / modules.length) % 1;
-          const pp = pulsePoint(p, t);
-          pulse.setAttribute("cx", String(cx + pp.x));
-          pulse.setAttribute("cy", String(cy + pp.y));
-          const isActive = activeRef.current === i;
-          pulse.setAttribute("opacity", String(Math.sin(t * Math.PI) * (isActive ? 0.95 : 0.4)));
-          pulse.setAttribute("r", isActive ? "3.4" : "2.2");
-        }
-      });
+      position(now, true);
     };
-    const start = () => { if (!running && visible && !document.hidden) { running = true; last = performance.now(); raf = requestAnimationFrame(tick); } };
+    const start = () => {
+      position(performance.now(), !reduced && window.innerWidth > 760);
+      if (reduced || running || !visible || document.hidden) return;
+      running = true; last = performance.now(); raf = requestAnimationFrame(tick);
+    };
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) start(); }, { threshold: 0.05 });
     observer.observe(stage);
     const onVisibility = () => { if (!document.hidden) start(); };
@@ -151,7 +180,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     <section
       ref={sectionRef}
       aria-label="Central de comandos da Rubi"
-      className={`rubi-command-center${activeNode !== null ? " has-active-node" : ""}`}
+      className={`rubi-command-center${activeNode !== null ? " has-active-node" : ""}${isReasoning ? " is-reasoning" : ""}`}
+      data-rubi-state={effectiveState}
       onPointerMove={handlePointerMove}
       onPointerEnter={() => { hoverRef.current = true; }}
       onPointerLeave={() => { hoverRef.current = false; resetTilt(); }}
@@ -163,22 +193,29 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         </div>
         <svg className="rubi-neural" aria-hidden="true">
           {modules.map((mod, i) => {
-            const p = orbitPoint(i, modules.length, 0, RADIUS_X, RADIUS_Y);
+            const p = orbitPoint(i, modules.length, 0, RUBI_ORBIT.radiusX, RUBI_ORBIT.radiusY);
             return (
               <g key={mod.label}>
                 <line
                   ref={(el) => { lineRefs.current[i] = el; }}
                   style={{ "--node-color": moduleColor(mod) } as React.CSSProperties}
                   className={`rubi-neural-line${activeNode === i ? " is-active" : ""}`}
-                  x1="50%" y1="46%"
-                  x2="50%" y2="46%"
+                  x1="50%" y1="50%"
+                  x2="50%" y2="50%"
                 />
                 <circle
                   ref={(el) => { pulseRefs.current[i] = el; }}
                   className="rubi-neural-pulse"
                   r="2.2"
                   fill={moduleColor(mod)}
-                  cx="50%" cy="46%" opacity="0"
+                  cx="50%" cy="50%" opacity="0"
+                />
+                <circle
+                  ref={(el) => { echoRefs.current[i] = el; }}
+                  className="rubi-neural-pulse is-echo"
+                  r="2.2"
+                  fill={moduleColor(mod)}
+                  cx="50%" cy="50%" opacity="0"
                 />
               </g>
             );
@@ -187,18 +224,18 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         <div className="rubi-center">
           {onCenterClick ? (
             <button type="button" className="rubi-stage" onClick={onCenterClick} aria-label={centerLabel} title={centerLabel} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", minHeight: 44 }}>
-              <RubiPresence state={activeModule ? "pensando" : state} size={196} />
+              <RubiPresence state={effectiveState} size={196} />
               <div className="rubi-platform" aria-hidden="true" />
             </button>
           ) : (
             <div className="rubi-stage">
-              <RubiPresence state={activeModule ? "pensando" : state} size={196} />
+              <RubiPresence state={effectiveState} size={196} />
               <div className="rubi-platform" aria-hidden="true" />
             </div>
           )}
         </div>
         {modules.map((mod, i) => {
-          const p = orbitPoint(i, modules.length, 0, RADIUS_X, RADIUS_Y);
+          const p = orbitPoint(i, modules.length, 0, RUBI_ORBIT.radiusX, RUBI_ORBIT.radiusY);
           return (
             <button
               key={mod.label}

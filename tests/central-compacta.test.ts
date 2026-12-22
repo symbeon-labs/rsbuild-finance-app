@@ -11,5 +11,5 @@ test("atalhos em lista curta, sem quadrados", () => {
   assert.ok(view.includes("minHeight: 56"));
 });
 test("painel compacto mantendo órbita", () => {
-  assert.ok(css.includes(".rubi-orbit-stage { height: 430px; }"));
+  assert.ok(css.includes(".rubi-orbit-stage { height: 462px; }")); // mínima sem cortar núcleo do topo
 });

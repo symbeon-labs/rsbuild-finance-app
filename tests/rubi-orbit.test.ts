@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { orbitPoint, pulsePoint } from "../lib/rubi-orbit";
+import { RUBI_ORBIT, fitOrbitRadius, orbitPoint, pulsePoint } from "../lib/rubi-orbit";
 
 test("nós distribuem em elipse ao redor do centro e orbitam com o ângulo", () => {
   const top = orbitPoint(0, 6, 0, 292, 196);
@@ -43,4 +43,40 @@ test("núcleos têm cor própria, hover acende e órbita gira sem interação", 
   assert.match(css, /\.rubi-node-btn:hover \.rubi-node-core[^{]*\{[^}]*var\(--node-color/);
   assert.match(css, /\.rubi-neural-line\.is-active \{ stroke: var\(--node-color/);
   assert.match(css, /has-active-node \.rubi-node-btn:not\(\.is-active\)/);
+});
+
+test("nenhum núcleo corta o painel em nenhum ângulo, largura ou altura", () => {
+  for (const width of [620, 800, 1200]) {
+    for (const height of [RUBI_ORBIT.stageHeight, 430, 520]) {
+      const { cx, cy, rx, ry } = fitOrbitRadius(width, height);
+      for (const count of [5, 6]) {
+        for (let angle = 0; angle < 360; angle += 5) {
+          for (let i = 0; i < count; i++) {
+            const point = orbitPoint(i, count, angle, rx, ry);
+            assert.ok(cx + point.x - RUBI_ORBIT.clearanceX >= 0, `esquerda ${width}x${height}`);
+            assert.ok(cx + point.x + RUBI_ORBIT.clearanceX <= width, `direita ${width}x${height}`);
+            assert.ok(cy + point.y - RUBI_ORBIT.clearanceY >= 0, `topo ${width}x${height} angulo ${angle}`);
+            assert.ok(cy + point.y + RUBI_ORBIT.clearanceY <= height, `base ${width}x${height} angulo ${angle}`);
+          }
+        }
+      }
+    }
+  }
+  // altura do palco no CSS é a mesma régua da geometria
+  const fluidez = readFileSync("app/fluidez.css", "utf8");
+  assert.ok(fluidez.includes(`.rubi-orbit-stage { height: ${RUBI_ORBIT.stageHeight}px; }`));
+});
+
+test("raciocínio honesto intensifica pulsos, anel e olhos só em pensando/propondo", () => {
+  const source = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  assert.match(source, /effectiveState === "pensando" \|\| effectiveState === "propondo"/);
+  assert.match(source, /reasoning \? 1900 : 3600/);
+  assert.match(source, /is-reasoning/);
+  assert.match(source, /echoRefs/);
+  const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
+  assert.match(presence, /is-\$\{state\}/);
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.match(css, /\.rubi-presence\.is-pensando \.rubi-hud-arc/);
+  assert.match(css, /\.rubi-command-center\.is-reasoning \.rubi-neural-line/);
+  assert.match(css, /is-tip-below/);
 });
