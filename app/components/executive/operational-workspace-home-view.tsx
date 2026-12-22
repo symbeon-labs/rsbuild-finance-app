@@ -8,6 +8,7 @@ import { type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 import { RubiCommandCenter, type RubiOrbitModule } from "@/app/components/ai/rubi-command-center";
 import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
 import { MODULE_CONFIGS } from "@/app/components/shell/sidebar";
+import { WorkspaceIdentityHeader } from "@/app/components/shell/workspace-identity-header";
 import {
   type EnabledModulesConfig,
   type ModuleType,
@@ -45,7 +46,7 @@ function resolveRealityProfile(
 ): RealityProfile {
   const isQa = organizationSlug.endsWith("_qa");
 
-  if (organizationSlug === "mundo_do_sabor" || organizationSlug === "mundo_do_sabor_qa") {
+  if (organizationSlug === "mundo_sabor" || organizationSlug === "mundo_sabor_qa") {
     return {
       eyebrow: isQa
         ? "RSBUILD OS · INDÚSTRIA ALIMENTÍCIA · AMBIENTE QA"
@@ -213,6 +214,9 @@ type Props = {
   organizationSlug: OrganizationId;
   organizationName: string;
   organizationDescription?: string;
+  companyLogoUrl?: string;
+  brandColor?: string;
+  tagline?: string;
   enabledModules: EnabledModulesConfig;
   opsStats?: OpsCenterStats;
   onImportFile?: () => void;
@@ -272,6 +276,9 @@ export function OperationalWorkspaceHomeView({
   organizationSlug,
   organizationName,
   organizationDescription,
+  companyLogoUrl,
+  brandColor,
+  tagline,
   enabledModules,
   opsStats,
   onImportFile,
@@ -310,39 +317,14 @@ export function OperationalWorkspaceHomeView({
       aria-labelledby="workspace-launcher-title"
       style={{ display: "grid", gap: 22, paddingBottom: 36, maxWidth: 1160, margin: "0 auto" }}
     >
-      <header
-        className="cockpit-hero"
-        style={{
-          padding: "20px 24px",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 16,
-          background: "var(--surface)",
-          borderLeft: "4px solid var(--rsbuild-terracotta, #B5583C)"
-        }}
-      >
-        <div style={{ maxWidth: 720 }}>
-          <div className="eyebrow">{profile.eyebrow}</div>
-          <h1
-            id="workspace-launcher-title"
-            style={{
-              margin: "6px 0 4px",
-              color: "var(--ink)",
-              fontSize: "clamp(22px, 2.5vw, 28px)",
-              lineHeight: 1.18
-            }}
-          >
-            {organizationName}
-          </h1>
-          <p style={{ margin: 0, color: "var(--muted)", fontSize: 13.5, lineHeight: 1.5 }}>
-            {profile.headline}
-          </p>
-        </div>
-        <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-          {profile.environmentBadge}
-        </span>
-      </header>
-
+      <WorkspaceIdentityHeader
+        slug={organizationSlug}
+        name={organizationName}
+        logoUrl={companyLogoUrl}
+        brandColor={brandColor}
+        tagline={tagline}
+        headline={profile.headline}
+      />
 
       <section aria-label="Buscar recurso" style={{ display: "grid", gap: 12, justifyItems: "center", textAlign: "center" }}>
         <label style={{ display: "grid", gap: 10, width: "min(100%, 760px)", justifyItems: "center" }}>

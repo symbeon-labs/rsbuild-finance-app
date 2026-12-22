@@ -14,6 +14,7 @@ import { MemberRole } from "@/lib/permissions";
 import { applyBrandColor } from "@/app/lib/brand-color";
 import { Sidebar } from "@/app/components/shell/sidebar";
 import { Topbar } from "@/app/components/shell/topbar";
+import { WorkspaceIdentityHeader } from "@/app/components/shell/workspace-identity-header";
 import { WorkspaceModal } from "@/app/components/shell/workspace-modal";
 import { DevZonePanel } from "@/app/components/dev/dev-zone-panel";
 import { AuditTrailView } from "@/app/components/admin/audit-trail-view";
@@ -357,9 +358,11 @@ export default function ControlTowerWorkspace({
           onOpenTour={() => setIsTourOpen(true)}
         />
         <div className="content">
-          {!isProjectCollaborator && <div className="inline-note" role="note">
-            Central de Controle RSBUILD — visão governamental e observabilidade de empresas integradas.
-          </div>}
+          {!isProjectCollaborator && section === "workspace" && (
+            <div style={{ marginBottom: 18 }}>
+              <WorkspaceIdentityHeader slug={organizationSlug} name={companyName} logoUrl={companyLogoUrl} brandColor={brandColor} headline="Visão governamental e observabilidade de empresas integradas." />
+            </div>
+          )}
           {!isProjectCollaborator && <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
             <button
               className="secondary-button"
