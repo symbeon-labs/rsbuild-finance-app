@@ -311,7 +311,7 @@ export function OrganizationAdminPanel({
           <div className="eyebrow">GOVERNANÇA & IDENTIDADE</div>
           <h1>Equipe & Identidades</h1>
           <p>
-            Administração de membros, alçadas de segurança e personalização de identidade visual corporativa para <strong>{organizationName}</strong>.
+            Membros, identidade, integrações e taxas bancárias contratadas de <strong>{organizationName}</strong>.
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -840,6 +840,11 @@ export function OrganizationAdminPanel({
               🔒 Somente Proprietário ou Administrador informa o percentual contratado.
             </p>
           )}
+          <div style={{borderTop:"1px solid var(--line)",paddingTop:"12px",display:"grid",gap:"8px"}}>
+            <strong style={{fontSize:"13px"}}>Todas as tarifas registradas</strong>
+            <span style={{fontSize:"12px",color:"var(--muted)"}}>Observada = vista no extrato, não confere. Contratada = percentual do contrato, confere e sinaliza divergência.</span>
+            {(feeSchedules??[]).length===0 ? <span style={{fontSize:"13px",color:"var(--muted)"}}>Nenhuma tarifa registrada ainda.</span> : feeSchedules!.map((f)=>(<div key={f.institutionCode+f.operation} style={{display:"flex",justifyContent:"space-between",gap:"10px",fontSize:"13px"}}><span>{f.institutionCode} · {f.operation}</span><strong>{f.source==="contract"&&f.feePercent!=null?`Contratada ${String(f.feePercent).replace(".",",")}%`:"Observada"}</strong></div>))}
+          </div>
         </div>
       )}
 
