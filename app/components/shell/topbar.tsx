@@ -87,7 +87,8 @@ export function Topbar({
             <select
               value={period}
               onChange={(e) => onPeriodChange(e.target.value, startDate, endDate)}
-              aria-label="Período"
+              aria-label="Ciclo mensal: período e competência"
+              title="Ciclo mensal — atravessa Entradas, Conciliar e Fechamento. Não esconde pendentes da mesa nem limita a importação."
             >
               <option value="all">Todo o histórico</option>
               <option value="current_month">Mês atual</option>

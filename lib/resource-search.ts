@@ -1,5 +1,5 @@
 import type { EnabledModulesConfig, ModuleType, NavSection, WorkspaceIconName } from "@/app/types/workspace";
-import { PLATFORM_NAMES } from "./platform-names";
+import { BANKING_CENTRAL, PLATFORM_NAMES } from "./platform-names";
 
 export type PlatformResource = {
   section: NavSection;
@@ -12,10 +12,10 @@ export type PlatformResource = {
 };
 
 export const PLATFORM_RESOURCES: PlatformResource[] = [
-  { section: "integracao-omie", module: "reconciliation", moduleLabel: "Conciliação", title: "Entradas — títulos do Omie", description: "Sincronizar títulos novos e alterados do Omie", icon: "integration", keywords: "omie sincronizar titulos contas pagar receber fornecedor cliente atualizar importar" },
-  { section: "integracao-omie", module: "reconciliation", moduleLabel: "Conciliação", title: "Entradas — extrato bancário", description: "Importar extrato OFX ou CSV do banco", icon: "import", keywords: "extrato banco ofx csv importar itau safra movimentacao bancaria" },
-  { section: "conciliacao", module: "reconciliation", moduleLabel: "Conciliação", title: "Conciliar", description: "Casar extrato com título, revisar divergências e baixar", icon: "reconciliation", keywords: "conciliar baixar baixa titulo extrato divergencia pendente sugestao casar lote" },
-  { section: "ciclo-mensal", module: "reconciliation", moduleLabel: "Conciliação", title: "Fechamento", description: "Ciclo mensal, documentos e pendências do mês", icon: "import", keywords: "fechamento ciclo mensal mes documentos competencia encerrar" },
+  { section: "integracao-omie", module: "reconciliation", moduleLabel: BANKING_CENTRAL.label, title: "Entradas — títulos do Omie", description: "Sincronizar títulos novos e alterados do Omie", icon: "integration", keywords: "omie sincronizar titulos contas pagar receber fornecedor cliente atualizar importar" },
+  { section: "integracao-omie", module: "reconciliation", moduleLabel: BANKING_CENTRAL.label, title: "Entradas — extrato bancário", description: "Importar extrato OFX ou CSV do banco", icon: "import", keywords: `extrato banco ofx csv importar itau safra movimentacao bancaria ${BANKING_CENTRAL.aliases}` },
+  { section: "conciliacao", module: "reconciliation", moduleLabel: BANKING_CENTRAL.label, title: "Conciliar", description: "Casar extrato com título, revisar divergências e baixar", icon: "reconciliation", keywords: `conciliar baixar baixa titulo extrato divergencia pendente sugestao casar lote ${BANKING_CENTRAL.aliases}` },
+  { section: "ciclo-mensal", module: "reconciliation", moduleLabel: BANKING_CENTRAL.label, title: "Fechamento", description: "Ciclo mensal, documentos e pendências do mês", icon: "import", keywords: "fechamento ciclo mensal mes documentos competencia encerrar" },
   { section: "visao-geral", module: "finance", moduleLabel: "Finanças", title: "Caixa", description: "Saldo, entradas, saídas e qualidade dos dados", icon: "analytics", keywords: "saldo caixa visao financeira entradas saidas fluxo dinheiro" },
   { section: "movimentacoes", module: "finance", moduleLabel: "Finanças", title: "Lançamentos", description: "Movimentações financeiras e classificação", icon: "finance", keywords: "lancamentos movimentacoes classificar categoria sem classificacao despesa receita" },
   { section: "precificacao", module: "finance", moduleLabel: "Finanças", title: "Precificação", description: "Custo, margem e preço de venda", icon: "analytics", keywords: PLATFORM_NAMES.precificacao.aliases },

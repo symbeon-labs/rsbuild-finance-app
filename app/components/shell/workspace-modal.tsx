@@ -619,7 +619,7 @@ export function WorkspaceModal({
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 9 }}>
                       {([
                         { key: "finance", title: "Finanças", description: "Caixa, lançamentos e precificação.", icon: "finance" as const },
-                        { key: "reconciliation", title: "Conciliação", description: "Entradas, conciliar e fechamento.", icon: "reconciliation" as const },
+                        { key: "reconciliation", title: "Central de Gestão Bancária", description: "Entradas, conciliar e fechamento.", icon: "reconciliation" as const },
                         { key: "logistics", title: "Logística", description: "Pedidos e canhotos.", icon: "logistics" as const },
                         { key: "audit", title: "Governança", description: "Torre, resultado, equipe e auditoria.", icon: "guardian" as const }
                       ]).map((module) => {

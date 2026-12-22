@@ -15,6 +15,7 @@ import { MovimentacoesView } from "@/app/components/finance/movimentacoes-view";
 import { OperacoesLoteView } from "@/app/components/finance/operacoes-lote-view";
 import { ImportacoesView } from "@/app/components/finance/importacoes-view";
 import { CicloMensalView } from "@/app/components/finance/ciclo-mensal-view";
+import { competenceFromPeriod } from "@/lib/monthly-cycle";
 import { PrecificacaoView } from "@/app/components/finance/precificacao-view";
 import { OmieReadOnlyView } from "@/app/components/finance/omie-read-only-view";
 import { ConciliacaoView } from "@/app/components/finance/conciliacao-view";
@@ -129,7 +130,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           userEmail={currentUserEmail}
           userFullName={userFullName}
           userRoleTitle={userRoleTitle}
-          showPeriodSelector={!["workspace", "torre-controle", "auditoria", "acessos", "pedidos-ha", "canhotos", "integracao-omie"].includes(section)}
+          showPeriodSelector={!["workspace", "torre-controle", "auditoria", "acessos", "pedidos-ha", "canhotos"].includes(section)}
           onPeriodChange={handlePeriodChange}
           onToggleTheme={toggleTheme}
           onResetSession={resetSession}
@@ -257,6 +258,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {section === "ciclo-mensal" && (
             <CicloMensalView
               organizationId={organizationId}
+              competence={competenceFromPeriod({ option: period, startDate: customStartDate, endDate: customEndDate })}
               canWrite={["owner", "admin", "operator"].includes(membershipRole)}
               onProcessFile={async (file, role) => {
                 if (role === "bank_statement") {

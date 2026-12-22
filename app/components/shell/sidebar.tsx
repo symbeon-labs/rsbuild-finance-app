@@ -51,10 +51,10 @@ export const MODULE_CONFIGS: {
 }[] = [
   {
     id: "reconciliation",
-    label: "Reconciliação",
-    shortLabel: "Conciliação",
-    title: "Conciliação e revisão de títulos",
-    menuLabel: "CONCILIAÇÃO",
+    label: "Central de Gestão Bancária",
+    shortLabel: "Gestão Bancária",
+    title: "Central de Gestão Bancária — Entradas, Conciliar e Fechamento",
+    menuLabel: "CENTRAL DE GESTÃO BANCÁRIA",
     icon: "reconciliation"
   },
   {

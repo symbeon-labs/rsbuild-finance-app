@@ -1,8 +1,8 @@
 # Central de Gestão Bancária — Organização da Frente
 
 **Status:** decisão arquitetural aceita; documentação de referência em atualização contínua.  
-**Data de atualização:** 20/12/2026.  
-**Reconciliação:** revisado contra `main` em `16e320e2476ff9da8634e64d3d3e7c3e1755df09`; este documento permanece arquitetural e não declara homologação funcional das capacidades ainda pendentes.  
+**Data de atualização:** 22/12/2026.  
+**Reconciliação:** revisado contra `main` em `82ba686` (#351); #266 mergeado em 20/12/2026; este documento permanece arquitetural e não declara homologação funcional das capacidades ainda pendentes.  
 **Escopo desta PR:** consolidação documental. Não implementa mudanças de runtime, schema ou dados.
 
 ## 1. Decisão de produto
@@ -126,8 +126,10 @@ Esta seção separa decisões arquiteturais de evidências de implementação. N
 
 ### Implementações já incorporadas à main
 
-- A navegação de Conciliação foi reorganizada para refletir a sequência operacional: **Integração Omie → Importações → Conciliação bancária → Títulos e baixas → Operações em lote → Ciclo Mensal**.
-- Operações em lote, Importações e Ciclo Mensal passaram a exigir o módulo/licença de reconciliação, em vez do módulo financeiro.
+- A navegação da Central segue a ordem do processo em três trabalhos: **Entradas** (títulos Omie + extrato) → **Conciliar** (mesa única, lote dentro) → **Fechamento** (documentos por competência). Rotas antigas (`importacoes`, `baixas`, `operacoes-lote`) seguem acessíveis e caem na página do trabalho; não há item de menu chamado Ciclo Mensal.
+- O nome **Central de Gestão Bancária** é o nome canônico do agrupamento na biblioteca de nomes (`lib/platform-names.ts`), no menu do módulo e na busca da Central. A licença continua sendo a de reconciliação — renomear não muda acesso nem permissão.
+- **Ciclo Mensal transversal:** o seletor de período do topo atravessa Entradas, Conciliar e Fechamento (persistido por organização). Período de um mês vira competência (`lib/monthly-cycle.ts`) e recorta os documentos do Fechamento; recorta também Caixa, Lançamentos, lote e Resultado. Por desenho, **não** limita a ingestão nem filtra a mesa de conciliação: pendentes nunca somem por causa do período.
+- Operações em lote, Importações e Fechamento exigem o módulo/licença de reconciliação, em vez do módulo financeiro.
 - A integração Omie enriquece títulos com dados de clientes, categorias, contas correntes e informações complementares disponibilizadas pela API.
 - O gate de sincronização Omie foi promovido para o tenant operacional **Mundo do Sabor** após homologação FIN-001..008 no respectivo QA. Outros tenants operacionais não são promovidos automaticamente.
 
@@ -138,7 +140,7 @@ Esta seção separa decisões arquiteturais de evidências de implementação. N
 - **Conciliação bancária:** cruzamento entre movimentos bancários e registros financeiros, com tratamento de correspondências e divergências.
 - **Títulos e baixas:** acompanhamento dos títulos de contas a pagar/receber e suas operações de baixa.
 - **Operações em lote:** operações de conciliação/baixa sob o módulo de reconciliação.
-- **Ciclo Mensal:** recorte transversal por competência e acompanhamento do fechamento.
+- **Fechamento:** documentos por competência, recortados pelo Ciclo Mensal transversal; o processamento de cada arquivo continua separado e com confirmação.
 
 ### Capacidades que exigem validação ou evolução específica
 
