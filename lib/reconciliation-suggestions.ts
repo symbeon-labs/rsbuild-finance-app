@@ -1,4 +1,5 @@
 import type { Direction, FinancialRecord, OmieRecord } from "./finance";
+import { isEligibleForTitleMatch, isExactAmount, RECONCILIATION_RULE } from "./reconciliation-rule";
 
 export type OmieCandidate = {
   omieRecord: OmieRecord;
@@ -62,8 +63,10 @@ export function suggestOmieCandidates(
   omieRecords: OmieRecord[],
   options: SuggestOmieCandidatesOptions = {}
 ): OmieCandidate[] {
-  const maxDays = options.maxDaysTolerance ?? 5;
-  const limit = options.limit ?? 3;
+  const maxDays = options.maxDaysTolerance ?? RECONCILIATION_RULE.windowDays;
+  const limit = options.limit ?? RECONCILIATION_RULE.candidateLimit;
+  // P0: agregado sai da fila de casamento; trilha própria.
+  if (!isEligibleForTitleMatch(bankRecord.description)) return [];
   const bankTokens = meaningfulTokens(bankRecord.description);
   const bankText = normalize(bankRecord.description);
 
@@ -87,7 +90,7 @@ export function suggestOmieCandidates(
     const descriptionMatch = shared >= 2;
 
     const differenceCents = Math.round((bankRecord.amount - omieRecord.amount) * 100);
-    const exactAmount = Math.abs(differenceCents) <= 1;
+    const exactAmount = isExactAmount(bankRecord.amount, omieRecord.amount);
     const amountDifference = differenceCents / 100;
 
     const evidence: string[] = [];

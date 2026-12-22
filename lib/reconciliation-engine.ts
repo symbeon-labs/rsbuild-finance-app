@@ -1,4 +1,5 @@
 import type { Direction, FinancialRecord } from "./finance";
+import { isEligibleForTitleMatch, RECONCILIATION_RULE } from "./reconciliation-rule";
 
 export type FinancialTitle = {
   id: string;
@@ -74,7 +75,7 @@ export function matchFinancialTitlesWithRecords(
   records: FinancialRecord[],
   options: BidirectionalMatchOptions = {}
 ): FinancialMatchResult[] {
-  const maxDays = options.maxDaysTolerance ?? 5;
+  const maxDays = options.maxDaysTolerance ?? RECONCILIATION_RULE.windowDays;
   const minimumScore = options.autoMatchMinimumScore ?? 90;
   if (!Number.isInteger(maxDays) || maxDays < 0) throw new Error("maxDaysTolerance must be a non-negative integer.");
   // The scoring model is additive: document (55) + counterparty (35) +
@@ -84,7 +85,8 @@ export function matchFinancialTitlesWithRecords(
   }
 
   const eligibleTitles = titles.filter((title) => title.status === "pendente");
-  const eligibleRecords = records.filter((record) => record.status === "pendente");
+  // P0: agregado nunca casa título a título, nem como candidato da Rubi.
+  const eligibleRecords = records.filter((record) => record.status === "pendente" && isEligibleForTitleMatch(record.description));
   const candidatesByTitle = new Map<string, ReconciliationCandidate[]>();
 
   for (const title of eligibleTitles) {

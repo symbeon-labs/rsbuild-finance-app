@@ -309,7 +309,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           </span>
           <strong className="reconciliation-kpi-value">{kpis.titlesCount}</strong>
           <span className="reconciliation-kpi-sub">
-            {kpis.titlesReadyCount} movimento(s) com título exato p/ baixar agora ({formatCurrency(kpis.titlesReadyAmount)})
+            {kpis.titlesReadyCount} exato(s) p/ baixar ({formatCurrency(kpis.titlesReadyAmount)}) · {kpis.titlesConferenceCount} exato(s) p/ conferir, já liquidado ({formatCurrency(kpis.titlesConferenceAmount)})
           </span>
           <span className="reconciliation-kpi-cta">
             <span>Mesa de títulos &amp; baixas</span>

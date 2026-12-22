@@ -339,8 +339,10 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     const unmatchedBankAmount = unmatchedBank.reduce((acc, item) => acc + item.amount, 0);
     const suggestedCount = summary.suggestedCount;
     const titlesCount = titles.length;
-    const titlesReadyCount = summary.readyCount;
-    const titlesReadyAmount = summary.readyAmount;
+    const titlesReadyCount = summary.settleCount;
+    const titlesReadyAmount = summary.settleAmount;
+    const titlesConferenceCount = summary.conferenceCount;
+    const titlesConferenceAmount = summary.conferenceAmount;
     const titlesSuggestedCount = titleCandidatesByBankId.size;
     return {
       totalBankCount,
@@ -355,9 +357,11 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       titlesCount,
       titlesReadyCount,
       titlesReadyAmount,
+      titlesConferenceCount,
+      titlesConferenceAmount,
       titlesSuggestedCount
     };
-  }, [bankRecords.length, matched, unmatchedBank, suggestionsByBankId.size, internalTransfers.length, suggestedTransfers.length, titles.length, matchStats, titleCandidatesByBankId.size]);
+  }, [bankRecords.length, matched, unmatchedBank, summary, internalTransfers.length, suggestedTransfers.length, titles.length, matchStats, titleCandidatesByBankId.size]);
 
   const selectedBankRecord = useMemo(
     () => unmatchedBank.find((record) => record.id === selectedBankId) ?? null,

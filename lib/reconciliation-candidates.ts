@@ -2,7 +2,10 @@ import { suggestOmieCandidates, type OmieCandidate } from "./reconciliation-sugg
 import { titleComparisonAmount } from "./match-memory";
 import type { FinancialRecord, OmieRecord } from "./finance";
 import type { ReceivableTitle, ReconciliationMatch } from "./reconciliation";
-import { AGGREGATE_NATURES, classifyMovementNature } from "./movement-nature";
+import {
+  approxToleranceLimit, countReady, isEligibleForTitleMatch, isExactAmount,
+  RECONCILIATION_RULE, type ReadyCounters,
+} from "./reconciliation-rule";
 
 /**
  * Motor único de sugestões da conciliação.
@@ -29,13 +32,14 @@ export type TenantReconciliationConfig = {
   ignoredIdentityTokens: string[];
 };
 
+/** Defaults = régua congelada da mesa (reconciliation-rule). */
 export const DEFAULT_TENANT_RECONCILIATION_CONFIG: TenantReconciliationConfig = {
-  windowDays: 14,
-  approxTolerancePercent: 5,
-  approxToleranceFloor: 5,
+  windowDays: RECONCILIATION_RULE.windowDays,
+  approxTolerancePercent: RECONCILIATION_RULE.approxTolerancePercent,
+  approxToleranceFloor: RECONCILIATION_RULE.approxToleranceFloor,
   includeSettledTitles: true,
-  candidateLimit: 3,
-  ignoredIdentityTokens: ["ltda", "eireli", "alimentos", "comercio", "atacado", "varejo", "distribuidora"],
+  candidateLimit: RECONCILIATION_RULE.candidateLimit,
+  ignoredIdentityTokens: [...RECONCILIATION_RULE.ignoredIdentityTokens],
 };
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
@@ -83,6 +87,9 @@ export function buildTitleCandidates(
   const config = resolveTenantReconciliationConfig(configInput);
   const map = new Map<string, TitleCandidate[]>();
   if (!titles.length) return map;
+  // P0: agregado nunca vira candidato título a título — em nenhum caminho,
+  // inclusive o atalho de matches pré-calculados e chamada direta a esta função.
+  pendingRecords = pendingRecords.filter((r) => isEligibleForTitleMatch(r.description));
   const eligible = titles.filter(
     (t) => t.status !== "cancelado" && (config.includeSettledTitles || t.status !== "baixado")
   );
@@ -136,7 +143,7 @@ export function buildTitleCandidates(
       const days = Math.abs(movementDate - prep.dueMs) / 86_400_000;
       if (!Number.isFinite(days) || days > config.windowDays) continue;
       const diff = Math.abs(bankAbs - prep.titleAmount);
-      const approxLimit = Math.max(config.approxToleranceFloor, prep.titleAmount * config.approxTolerancePercent / 100);
+      const approxLimit = approxToleranceLimit(prep.titleAmount, config);
       if (diff >= 0.01 && diff > approxLimit) continue;
       const documentMatch = prep.document.length >= 4 && descriptionCompact.includes(prep.document);
       const ourNumberMatch = prep.ourNumber.length >= 4 && descriptionCompact.includes(prep.ourNumber);
@@ -148,7 +155,7 @@ export function buildTitleCandidates(
       const dateEvidence = prep.settledByDate
         ? `Baixa até ${config.windowDays} dias`
         : `Vencimento até ${config.windowDays} dias`;
-      if (diff < 0.01) {
+      if (isExactAmount(bankAbs, prep.titleAmount)) {
         candidates.push({ title, confidence: "exato", amountDifference: 0,
           notes: ["Valor idêntico ao saldo do título"],
           evidence: [evidenceKind, "Direção compatível", dateEvidence, "Valor exato"] });
@@ -171,14 +178,13 @@ export function buildTitleCandidates(
   return map;
 }
 
-export type SuggestionSummary = {
+export type SuggestionSummary = ReadyCounters & {
   titleCandidatesByBankId: Map<string, TitleCandidate[]>;
   suggestionsByBankId: Map<string, OmieCandidate[]>;
   /** Movimentos com alguma sugestão (título ou lançamento Omie). */
   suggestedCount: number;
-  /** Movimentos com um único candidato exato — prontos para baixar. */
-  readyCount: number;
-  readyAmount: number;
+  // readyCount/readyAmount = conferir + baixar; use conference*/settle*
+  // para exibir — liquidado exato não é "pronto para baixar".
 };
 
 /** Resumo único consumido por Central e mesa. */
@@ -192,9 +198,7 @@ export function suggestionSummary(
   const config = resolveTenantReconciliationConfig(configInput);
   // Agregado (tarifa/cartão/lote/transferência/rendimento) não casa título
   // a título: fora das sugestões e dos prontos, na trilha própria.
-  pendingRecords = pendingRecords.filter(
-    (record) => !AGGREGATE_NATURES.has(classifyMovementNature(record.description))
-  );
+  pendingRecords = pendingRecords.filter((record) => isEligibleForTitleMatch(record.description));
   const titleCandidatesByBankId = buildTitleCandidates(pendingRecords, titles, matches, config);
   const suggestionsByBankId = new Map<string, OmieCandidate[]>();
   for (const record of pendingRecords) {
@@ -202,16 +206,10 @@ export function suggestionSummary(
     if (candidates.length) suggestionsByBankId.set(record.id, candidates);
   }
   const suggested = new Set([...titleCandidatesByBankId.keys(), ...suggestionsByBankId.keys()]);
-  let readyCount = 0;
-  let readyAmount = 0;
-  for (const record of pendingRecords) {
-    const candidates = titleCandidatesByBankId.get(record.id);
-    if (candidates?.length === 1 && candidates[0].confidence === "exato") {
-      readyCount += 1;
-      readyAmount += Math.abs(record.amount);
-    }
-  }
-  return { titleCandidatesByBankId, suggestionsByBankId, suggestedCount: suggested.size, readyCount, readyAmount };
+  return {
+    titleCandidatesByBankId, suggestionsByBankId, suggestedCount: suggested.size,
+    ...countReady(pendingRecords, titleCandidatesByBankId),
+  };
 }
 
 /** Config personalizada da organização (JSON), sempre com fallback seguro. */

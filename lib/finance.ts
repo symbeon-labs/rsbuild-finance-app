@@ -1,4 +1,5 @@
 import { BANK_REGISTRY, KNOWN_ORG_KEYWORDS } from "./bank-identification";
+import { isEligibleForTitleMatch, isExactAmount } from "./reconciliation-rule";
 
 export type Direction = "entrada" | "saída";
 
@@ -641,6 +642,8 @@ export function matchRecords(
   const now = new Date().toISOString();
 
   for (const bankRecord of bankRecords) {
+    // P0: agregado nunca casa lançamento a lançamento automaticamente.
+    if (!isEligibleForTitleMatch(bankRecord.description)) { unmatchedBank.push(bankRecord); continue; }
     let bestMatch: OmieRecord | undefined;
     let bestScore = 0;
     let bestReason = "";
@@ -654,7 +657,7 @@ export function matchRecords(
       if (bankRecord.direction !== omieRecord.direction) continue;
 
       // Valor deve ser exatamente igual
-      if (Math.abs(bankRecord.amount - omieRecord.amount) > 0.01) continue;
+      if (!isExactAmount(bankRecord.amount, omieRecord.amount)) continue;
 
       score += 50;
       reason += "valor exato; ";

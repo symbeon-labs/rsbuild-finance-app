@@ -1,3 +1,5 @@
+import { isEligibleForTitleMatch, RECONCILIATION_RULE } from "./reconciliation-rule";
+
 export type BankDirection = "entrada" | "saída";
 export type BankMovement = {
   id: string; transactionDate: string; description: string;
@@ -39,7 +41,7 @@ function expectedDirection(title: FinancialTitle): BankDirection {
 function scoreMovement(title: FinancialTitle, movement: BankMovement): number {
   if (movement.direction !== expectedDirection(title) || movement.availableMinor <= 0) return 0;
   const days = daysBetween(title.dueDate, movement.transactionDate);
-  if (days > 14) return 0;
+  if (days > RECONCILIATION_RULE.windowDays) return 0;
   const nameScore = similarity(title.counterparty, movement.description);
   if (nameScore < 0.18) return 0;
   const amountRatio = Math.min(movement.availableMinor, title.remainingMinor) /
@@ -52,7 +54,9 @@ export function suggestBankTitleMatches(
   titles: FinancialTitle[], movements: BankMovement[],
   options: { allowValueDateProbable?: boolean } = {}
 ): BankTitleSuggestion[] {
-  const available = new Map(movements.filter(m => m.availableMinor > 0).map(m => [m.id, m]));
+  // P0: agregado (resumo SafraPay, tarifa, lote...) nunca vira sugestão
+  // título a título — trilha própria. Vale também para o provável opt-in.
+  const available = new Map(movements.filter(m => m.availableMinor > 0 && isEligibleForTitleMatch(m.description)).map(m => [m.id, m]));
   const suggestions: BankTitleSuggestion[] = [];
   const orderedTitles = [...titles].filter(t => t.remainingMinor > 0)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -65,13 +69,13 @@ export function suggestBankTitleMatches(
     if (!ranked.length) continue;
 
     const exact = ranked.filter(item => item.movement.availableMinor === title.remainingMinor &&
-      daysBetween(title.dueDate, item.movement.transactionDate) <= 7 && item.score >= 0.52);
+      daysBetween(title.dueDate, item.movement.transactionDate) <= RECONCILIATION_RULE.windowDays && item.score >= 0.52);
     if (exact.length === 1) {
       const item = exact[0];
       suggestions.push({ titleId: title.id, direction: title.direction, status: "exact",
         confidence: Math.min(0.99, item.score), movementIds: [item.movement.id],
         matchedMinor: title.remainingMinor, remainingAfterMinor: 0,
-        reasons: ["Valor integral disponível", "Contraparte compatível", "Data dentro de 7 dias"] });
+        reasons: ["Valor integral disponível", "Contraparte compatível", `Data dentro de ${RECONCILIATION_RULE.windowDays} dias`] });
       available.delete(item.movement.id);
       continue;
     }
@@ -87,7 +91,7 @@ export function suggestBankTitleMatches(
     let sum = 0;
     for (const item of ranked) {
       if (grouped.length === 3) break;
-      if (item.score < 0.30 || daysBetween(title.dueDate, item.movement.transactionDate) > 7) continue;
+      if (item.score < 0.30 || daysBetween(title.dueDate, item.movement.transactionDate) > RECONCILIATION_RULE.groupedWindowDays) continue;
       if (sum + item.movement.availableMinor > title.remainingMinor) continue;
       grouped.push(item); sum += item.movement.availableMinor;
       if (sum === title.remainingMinor) break;
@@ -102,7 +106,7 @@ export function suggestBankTitleMatches(
     }
 
     const partial = ranked.find(item => item.movement.availableMinor < title.remainingMinor &&
-      item.score >= 0.34 && daysBetween(title.dueDate, item.movement.transactionDate) <= 14);
+      item.score >= 0.34 && daysBetween(title.dueDate, item.movement.transactionDate) <= RECONCILIATION_RULE.windowDays);
     if (partial) {
       suggestions.push({ titleId: title.id, direction: title.direction, status: "partial",
         confidence: Math.min(0.88, partial.score), movementIds: [partial.movement.id],
@@ -130,19 +134,19 @@ export function suggestBankTitleMatches(
       const candidates = [...available.values()].filter(m =>
         m.direction === expectedDirection(title) &&
         m.availableMinor === title.remainingMinor &&
-        daysBetween(title.dueDate, m.transactionDate) <= 14);
+        daysBetween(title.dueDate, m.transactionDate) <= RECONCILIATION_RULE.windowDays);
       if (candidates.length !== 1) continue;
       const movement = candidates[0];
       const competingTitles = orderedTitles.filter(other =>
         other.id !== title.id && !suggestedTitleIds.has(other.id) &&
         expectedDirection(other) === movement.direction &&
         other.remainingMinor === movement.availableMinor &&
-        daysBetween(other.dueDate, movement.transactionDate) <= 14);
+        daysBetween(other.dueDate, movement.transactionDate) <= RECONCILIATION_RULE.windowDays);
       if (competingTitles.length) continue;
       suggestions.push({ titleId: title.id, direction: title.direction, status: "probable",
         confidence: 0.45, movementIds: [movement.id],
         matchedMinor: title.remainingMinor, remainingAfterMinor: 0,
-        reasons: ["Valor exato e data dentro de 14 dias", "Descrição do extrato sem contraparte identificável; requer conferência"] });
+        reasons: [`Valor exato e data dentro de ${RECONCILIATION_RULE.windowDays} dias`, "Descrição do extrato sem contraparte identificável; requer conferência"] });
       available.delete(movement.id);
       suggestedTitleIds.add(title.id);
     }
