@@ -319,7 +319,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
       </div>
 
       {unmatchedBank.length > 0 && (
-        <div aria-label="Filtrar pendentes por natureza do movimento" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "12px 0" }}>
+        <div aria-label="Filtrar pendentes por natureza do movimento" style={{ display: "flex", gap: 6, flexWrap: "nowrap", overflowX: "auto", alignItems: "center", margin: "10px 0", paddingBottom: 4 }}>
           <span style={{ fontSize: 13, fontWeight: 650 }}>Filtrar por natureza:</span>
           <button
             type="button"
@@ -327,7 +327,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
             aria-pressed={ctx.natureFilter === "all"}
             onClick={() => { ctx.setNatureFilter("all"); setSelectedTab("unmatched"); }}
           >
-            Todas · {unmatchedBank.length} movimentos
+            Todas · {unmatchedBank.length}
           </button>
           {summarizeMovementNatures(unmatchedBank.map((record) => record.description)).map((item) => (
             <button
@@ -338,80 +338,12 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
               title={item.aggregate ? "Movimento agregado: trilha própria de conferência, não casa título a título." : "Filtrar a mesa por esta natureza."}
               onClick={() => { ctx.setNatureFilter(ctx.natureFilter === item.nature ? "all" : item.nature); setSelectedTab("unmatched"); }}
             >
-              {NATURE_LABELS[item.nature] ?? item.nature} · {item.count} movimentos
+              {NATURE_LABELS[item.nature] ?? item.nature} · {item.count}
             </button>
           ))}
         </div>
       )}
 
-      {(() => {
-        const groups = groupAggregates(unmatchedBank, feeSchedules, bankRecords);
-        const acknowledged = groupAggregates(bankRecords.filter(isAcknowledgedAggregate), feeSchedules, bankRecords);
-        if (!groups.length && !acknowledged.length && !aggregateFeedback) return null;
-        const totalCount = groups.reduce((acc, g) => acc + g.count, 0);
-        const renderGroup = (group: AggregateGroup, decision: "acknowledge" | "reopen") => (
-          <div key={`${decision}-${group.key}`} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid var(--border, #e5e7eb)", paddingTop: 8 }}>
-            <div style={{ minWidth: 260, flex: 1 }}>
-              <strong style={{ fontSize: 13 }}>{NATURE_LABELS[group.nature] ?? group.nature} · {group.count} movimento(s) · {formatCurrency(group.total)}</strong>
-              <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>
-                {group.pattern} · {group.direction} · {group.administrator ? `Administradora ${group.administrator.name} · extrato ${group.statementBankLabels.join(", ")}` : group.bankLabel} · {formatDatePtBr(group.minDate)} a {formatDatePtBr(group.maxDate)}
-              </span>
-              <span
-                role={group.feeConference?.state === "diverge" ? "alert" : undefined}
-                style={{
-                  display: "block",
-                  fontSize: 12.5,
-                  fontWeight: group.feeConference?.state === "diverge" ? 700 : 400,
-                  color:
-                    group.feeConference?.state === "diverge"
-                      ? "var(--rsbuild-terracotta)"
-                      : group.feeConference?.state === "confere"
-                        ? "#059669"
-                        : "var(--muted)"
-                }}
-              >
-                {group.feeConference?.state === "diverge" ? "⚠ " : group.feeConference?.state === "confere" ? "✓ " : ""}
-                {group.feeConference ? group.feeConference.label : `Conferência exige: ${group.nextEvidence}.`}
-              </span>
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {decision === "acknowledge" && (
-                <button type="button" className="secondary-button" onClick={() => { ctx.setNatureFilter(group.nature); ctx.setSearchQuery(group.pattern.replaceAll("#", "").trim().split(" ").slice(0, 4).join(" ")); setSelectedTab("unmatched"); }}>
-                  Ver grupo na mesa
-                </button>
-              )}
-              {group.decidableHere ? (
-                <button type="button" className={decision === "acknowledge" ? "primary-button" : "secondary-button"} onClick={() => { setPendingGroup({ group, decision }); setAggregateJustification(""); setAggregateError(""); }}>
-                  {decision === "acknowledge" ? "Reconhecer agregado" : "Reabrir grupo"}
-                </button>
-              ) : (
-                <button type="button" className="secondary-button" onClick={() => setSelectedTab("transfers")}>Decidir pelo par</button>
-              )}
-            </div>
-          </div>
-        );
-        return (
-          <section aria-label="Trilha dos agregados" className="panel" style={{ padding: 14, margin: "12px 0", display: "grid", gap: 8 }}>
-            <strong style={{ fontSize: 13 }}>Trilha dos agregados · {totalCount} movimento(s) em {groups.length} grupo(s)</strong>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>
-              Tarifa, cartão, lote e rendimento não casam título a título. Reconhecer o grupo só tira ele dessa fila e registra a decisão — não é baixa, não confere taxa e não liquida cartão/lote.
-            </span>
-            {aggregateFeedback && <p role="status" style={{ margin: 0, fontSize: 13 }}>{aggregateFeedback}</p>}
-            {administratorTrail(unmatchedBank, feeSchedules).map((trail) => (
-              <span key={trail.administrator.id} style={{ display: "block", fontSize: 12.5, color: "var(--muted)" }}>
-                {trail.conferenceLabel} · resumo {formatCurrency(trail.summaryTotal)} · tarifa {formatCurrency(trail.feeTotal)} · extrato {trail.statementBankLabels.join(", ")}
-              </span>
-            ))}
-            {groups.map((group) => renderGroup(group, "acknowledge"))}
-            {acknowledged.length > 0 && (
-              <>
-                <strong style={{ fontSize: 13, marginTop: 6 }}>Grupos reconhecidos · {acknowledged.reduce((acc, g) => acc + g.count, 0)} movimento(s)</strong>
-                {acknowledged.map((group) => renderGroup(group, "reopen"))}
-              </>
-            )}
-          </section>
-        );
-      })()}
 
       <ConfirmDialog
         open={pendingGroup !== null}
@@ -796,6 +728,77 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
       )}
 
       {selectedTab === "unmatched" && <div id="mesa-pendentes"><UnmatchedTab ctx={ctx} /></div>}
+
+      {(() => {
+        const groups = groupAggregates(unmatchedBank, feeSchedules, bankRecords);
+        const acknowledged = groupAggregates(bankRecords.filter(isAcknowledgedAggregate), feeSchedules, bankRecords);
+        if (!groups.length && !acknowledged.length && !aggregateFeedback) return null;
+        const totalCount = groups.reduce((acc, g) => acc + g.count, 0);
+        const renderGroup = (group: AggregateGroup, decision: "acknowledge" | "reopen") => (
+          <div key={`${decision}-${group.key}`} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid var(--border, #e5e7eb)", paddingTop: 8 }}>
+            <div style={{ minWidth: 260, flex: 1 }}>
+              <strong style={{ fontSize: 13 }}>{NATURE_LABELS[group.nature] ?? group.nature} · {group.count} movimento(s) · {formatCurrency(group.total)}</strong>
+              <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>
+                {group.pattern} · {group.direction} · {group.administrator ? `Administradora ${group.administrator.name} · extrato ${group.statementBankLabels.join(", ")}` : group.bankLabel} · {formatDatePtBr(group.minDate)} a {formatDatePtBr(group.maxDate)}
+              </span>
+              <span
+                role={group.feeConference?.state === "diverge" ? "alert" : undefined}
+                style={{
+                  display: "block",
+                  fontSize: 12.5,
+                  fontWeight: group.feeConference?.state === "diverge" ? 700 : 400,
+                  color:
+                    group.feeConference?.state === "diverge"
+                      ? "var(--rsbuild-terracotta)"
+                      : group.feeConference?.state === "confere"
+                        ? "#059669"
+                        : "var(--muted)"
+                }}
+              >
+                {group.feeConference?.state === "diverge" ? "⚠ " : group.feeConference?.state === "confere" ? "✓ " : ""}
+                {group.feeConference ? group.feeConference.label : `Conferência exige: ${group.nextEvidence}.`}
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {decision === "acknowledge" && (
+                <button type="button" className="secondary-button" onClick={() => { ctx.setNatureFilter(group.nature); ctx.setSearchQuery(group.pattern.replaceAll("#", "").trim().split(" ").slice(0, 4).join(" ")); setSelectedTab("unmatched"); }}>
+                  Ver grupo na mesa
+                </button>
+              )}
+              {group.decidableHere ? (
+                <button type="button" className={decision === "acknowledge" ? "primary-button" : "secondary-button"} onClick={() => { setPendingGroup({ group, decision }); setAggregateJustification(""); setAggregateError(""); }}>
+                  {decision === "acknowledge" ? "Reconhecer agregado" : "Reabrir grupo"}
+                </button>
+              ) : (
+                <button type="button" className="secondary-button" onClick={() => setSelectedTab("transfers")}>Decidir pelo par</button>
+              )}
+            </div>
+          </div>
+        );
+        return (
+          <details aria-label="Trilha dos agregados" className="panel" style={{ padding: 14, margin: "12px 0" }}>
+            <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 700 }}>Agregados · {totalCount} movimento(s) em {groups.length} grupo(s) — decidir em grupo, fora da mesa</summary>
+            <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+                        <span style={{ fontSize: 12, color: "var(--muted)" }}>
+              Tarifa, cartão, lote e rendimento não casam título a título. Reconhecer o grupo só tira ele dessa fila e registra a decisão — não é baixa, não confere taxa e não liquida cartão/lote.
+            </span>
+            {aggregateFeedback && <p role="status" style={{ margin: 0, fontSize: 13 }}>{aggregateFeedback}</p>}
+            {administratorTrail(unmatchedBank, feeSchedules).map((trail) => (
+              <span key={trail.administrator.id} style={{ display: "block", fontSize: 12.5, color: "var(--muted)" }}>
+                {trail.conferenceLabel} · resumo {formatCurrency(trail.summaryTotal)} · tarifa {formatCurrency(trail.feeTotal)} · extrato {trail.statementBankLabels.join(", ")}
+              </span>
+            ))}
+            {groups.map((group) => renderGroup(group, "acknowledge"))}
+            {acknowledged.length > 0 && (
+              <>
+                <strong style={{ fontSize: 13, marginTop: 6 }}>Grupos reconhecidos · {acknowledged.reduce((acc, g) => acc + g.count, 0)} movimento(s)</strong>
+                {acknowledged.map((group) => renderGroup(group, "reopen"))}
+              </>
+            )}
+          </div>
+          </details>
+        );
+      })()}
 
       {/* Guide Balloon */}
       <ConfirmDialog
