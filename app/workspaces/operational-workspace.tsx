@@ -73,7 +73,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
     whatsAppText, setWhatsAppText, parsedPreview, setParsedPreview, isSyncingOmie,
     handleSaveCompanyConfig, resetSession, confirmReset, setConfirmReset, confirmResetSession,
     filteredRecords, deliveryMetrics, evaluations, hubAcaiMetrics, totals,
-    matches, matchStats, opsStats,
+    matches, matchStats, opsStats, opsStatsLoading,
     cancelImport, handleExportOmie, persistImportedTitles,
     pendingMapperFile, setPendingMapperFile, reverseImportResult, setReverseImportResult,
     handleExportBatchSettlement,
@@ -153,6 +153,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               tagline={organizationPreset?.tagline}
               enabledModules={enabledModules}
               opsStats={opsStats}
+              opsStatsLoading={opsStatsLoading}
               onImportFile={() => inputRef.current?.click()}
               onNavigateToSection={navigateTo}
             />

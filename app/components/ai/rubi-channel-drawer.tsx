@@ -8,6 +8,7 @@ import {
   getRubiSectionMeta,
   isHoldingWorkspace,
   resolveContextualSkills,
+  stripRubiMarkdown,
   type RubiSkill,
   type RubiWorkspaceContext
 } from "@/lib/rubi-context";
@@ -459,7 +460,7 @@ export function RubiChannelDrawer({
                     {msg.badge}
                   </span>
                 )}
-                <div style={{ fontSize: "13px", lineHeight: 1.55, whiteSpace: "pre-line" }}>{msg.text}</div>
+                <div style={{ fontSize: "13px", lineHeight: 1.55, whiteSpace: "pre-line" }}>{stripRubiMarkdown(msg.text)}</div>
                 {msg.toolTrace && msg.toolTrace.length > 0 && (
                   <div style={{ display: "grid", gap: "4px" }}>
                     {msg.toolTrace.map((trace, index) => (

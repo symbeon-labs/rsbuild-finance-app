@@ -220,6 +220,7 @@ export function useOperationalWorkspace({
   }, [organizationId, organizationSlug, router]);
 
   const [titles, setTitles] = useState<ReceivableTitle[]>([]);
+  const [isLoadingTitles, setIsLoadingTitles] = useState(true);
   const [proofs, setProofs] = useState<DeliveryProof[]>([]);
   const [orders, setOrders] = useState<ParsedWhatsAppOrder[]>([]);
   const [whatsAppText, setWhatsAppText] = useState("");
@@ -257,8 +258,10 @@ export function useOperationalWorkspace({
     let active = true;
     if (!modulesResolved || !enabledModules.reconciliation) {
       setTitles([]);
+      setIsLoadingTitles(false);
       return () => { active = false; };
     }
+    setIsLoadingTitles(true);
     fetch(`/api/titles?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
@@ -270,7 +273,8 @@ export function useOperationalWorkspace({
       })
       .catch((error) => {
         if (active) console.error("Falha ao carregar títulos:", error);
-      });
+      })
+      .finally(() => { if (active) setIsLoadingTitles(false); });
     return () => { active = false; };
   }, [organizationId, modulesResolved, enabledModules.reconciliation]);
 
@@ -505,7 +509,8 @@ export function useOperationalWorkspace({
     return suggestionSummary(records.filter((r) => r.status === "pendente"), titles, omieRecords, matches, config);
   }, [records, titles, omieRecords, matches, organizationId]);
   const indicators = reconciliationIndicators(records, titles, suggestion.settleCount);
-  const opsStats = useMemo(() => ({
+  const opsStatsLoading = !modulesResolved || isLoadingRecords || isLoadingTitles;
+  const opsStats = useMemo(() => opsStatsLoading ? undefined : ({
     movementsCount: filteredRecords.length,
     pendingReviewCount: indicators.pendingCount,
     periodBalance: totals.balance,
@@ -520,7 +525,7 @@ export function useOperationalWorkspace({
     proofsPendingCount: proofs.filter((p) => p.status === "pendente_entrega").length,
     ordersCount: orders.length,
     totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0)
-  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, suggestion.settleCount, suggestion.settleAmount, suggestion.conferenceCount, suggestion.conferenceAmount, suggestion.suggestedCount]);
+  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, suggestion.settleCount, suggestion.settleAmount, suggestion.conferenceCount, suggestion.conferenceAmount, suggestion.suggestedCount, opsStatsLoading]);
 
   async function handleFile(input: ChangeEvent<HTMLInputElement> | File) {
     return withCriticalOperation("Leitura de arquivo bancário", async () => {
@@ -832,6 +837,17 @@ export function useOperationalWorkspace({
     }
   }
 
+  // Voltar à Central relê registros e títulos: contador nunca fica com a foto
+  // de antes da conciliação feita na mesa.
+  const centralVisitRef = useRef(0);
+  useEffect(() => {
+    if (section !== "workspace" || !modulesResolved) return;
+    centralVisitRef.current += 1;
+    if (centralVisitRef.current === 1) return;
+    void refreshTitlesAndRecordsFromServer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, modulesResolved]);
+
   async function refreshTitlesAndRecordsFromServer() {
     const [titlesRes, importsRes] = await Promise.all([
       fetch(`/api/titles?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" }),
@@ -1120,7 +1136,7 @@ export function useOperationalWorkspace({
     whatsAppText, setWhatsAppText, parsedPreview, setParsedPreview, isSyncingOmie,
     handleSaveCompanyConfig, resetSession, confirmReset, setConfirmReset, confirmResetSession,
     filteredRecords, deliveryMetrics, evaluations, hubAcaiMetrics, totals,
-    matches, matchStats, opsStats,
+    matches, matchStats, opsStats, opsStatsLoading,
     cancelImport, handleExportOmie, persistImportedTitles,
     pendingMapperFile, setPendingMapperFile, reverseImportResult, setReverseImportResult,
     handleExportBatchSettlement,
