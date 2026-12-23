@@ -1,3 +1,6 @@
+import type { RubiExpression } from "./assistant-motion";
+import type { ReasoningChain } from "./rubi-reasoning-chain";
+
 export type RubiPanelStatus = {
   unreadNotifications: number | null;
   pendingProposals: number | null;
@@ -25,4 +28,21 @@ export function rubiPanelLine(status: RubiPanelStatus): string {
       : `${status.unreadNotifications} ${status.unreadNotifications === 1 ? "aviso não lido" : "avisos não lidos"} para você`);
   }
   return parts.length ? `Painel da Rubi: ${parts.join(" · ")}.` : "Painel da Rubi conectado às notificações.";
+}
+
+/**
+ * Expressão da mãe na Central RSBUILD, só de estado real da cadeia:
+ * fila aguardando humano > proposta na mesa > decisão recente >
+ * atenção do painel > observando. Nunca finge pensamento.
+ */
+export function rubiExpressionFromChain(
+  chain: ReasoningChain | null,
+  status: RubiPanelStatus
+): RubiExpression {
+  const humano = chain?.steps.find((step) => step.id === "humano");
+  const proposta = chain?.steps.find((step) => step.id === "proposta");
+  if (humano?.state === "current") return "aguardando";
+  if (proposta?.state === "current") return "propondo";
+  if (humano?.state === "done" && proposta?.state === "done" && chain?.live) return "concluido";
+  return rubiCentralState(status);
 }

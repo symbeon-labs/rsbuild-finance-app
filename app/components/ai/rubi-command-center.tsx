@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
-import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, pulsePoint } from "@/lib/rubi-orbit";
+import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget, pulsePoint } from "@/lib/rubi-orbit";
 import type { ReasoningChain } from "@/lib/rubi-reasoning-chain";
 
 export type RubiOrbitModule = {
@@ -87,10 +87,17 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   const activeRef = useRef<number | null>(null);
   const hoverRef = useRef(false);
   activeRef.current = activeNode;
-  // Raciocínio honesto: só intensifica quando o estado é real — "propondo"
-  // vem de dado da operação e "pensando" de ela estar lendo o módulo sob o
-  // cursor. Nada aqui afirma execução; aprovação continua sendo do usuário.
-  const effectiveState: RubiPresenceState = !honestMotion && activeNode !== null ? "pensando" : state;
+  // Expressão honesta: hover/foco num núcleo só faz o olhar acompanhar —
+  // nunca vira "pensando". Pensando/propondo vêm só de estado real.
+  const effectiveState: RubiPresenceState = state;
+  const angleRef = useRef(0);
+  const [gaze, setGaze] = useState<{ x: number; y: number } | null>(null);
+  const focusNode = (i: number | null) => {
+    setActiveNode(i);
+    if (i === null) { setGaze(null); return; }
+    const point = orbitPoint(i, modules.length, angleRef.current, 1, 1);
+    setGaze({ x: Math.max(-1, Math.min(1, point.x)), y: Math.max(-1, Math.min(1, point.y)) });
+  };
   const isReasoning = effectiveState === "pensando" || effectiveState === "propondo";
   const reasoningRef = useRef(false);
   reasoningRef.current = isReasoning;
@@ -158,9 +165,10 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       // Sem interação os núcleos giram (volta em ~60s); hover na Central
       // desacelera para mirar; nó ativo/foco pausa (alvo não foge).
       // Velocidade suavizada: entra e sai da pausa sem tranco.
-      const target = activeRef.current !== null ? 0 : hoverRef.current ? 1.2 : 6; // graus/s
-      speed += (target - speed) * Math.min(1, dt / 450);
+      const target = orbitSpeedTarget({ hasActiveNode: activeRef.current !== null, stageHovered: hoverRef.current });
+      speed += (target - speed) * Math.min(1, dt / 600);
       angle = (angle + (speed * dt) / 1000) % 360;
+      angleRef.current = angle;
       position(now, true);
     };
     const start = () => {
@@ -249,13 +257,11 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         <div className="rubi-center">
           {onCenterClick ? (
             <button type="button" className="rubi-stage" onClick={onCenterClick} aria-label={centerLabel} title={centerLabel} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", minHeight: 44 }}>
-              <RubiPresence state={effectiveState} size={196} />
-              <div className="rubi-platform" aria-hidden="true" />
+              <RubiPresence state={effectiveState} size={232} gaze={gaze} />
             </button>
           ) : (
             <div className="rubi-stage">
-              <RubiPresence state={effectiveState} size={196} />
-              <div className="rubi-platform" aria-hidden="true" />
+              <RubiPresence state={effectiveState} size={232} gaze={gaze} />
             </div>
           )}
         </div>
@@ -269,10 +275,10 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
               type="button"
               className={`rubi-node-btn rubi-orbit-node${activeNode === i ? " is-active" : ""}`}
               onClick={mod.onClick}
-              onPointerEnter={() => setActiveNode(i)}
-              onPointerLeave={() => setActiveNode(null)}
-              onFocus={() => setActiveNode(i)}
-              onBlur={() => setActiveNode(null)}
+              onPointerEnter={() => focusNode(i)}
+              onPointerLeave={() => focusNode(null)}
+              onFocus={() => focusNode(i)}
+              onBlur={() => focusNode(null)}
               aria-label={mod.hint ? `${mod.label} — ${mod.hint}` : mod.label}
               style={{
                 "--node-color": moduleColor(mod),
