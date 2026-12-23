@@ -12,12 +12,12 @@ select ok(
   exists (select 1 from public.agents where slug = 'rs-guardiao'),
   'rs-guardiao seed remains'
 );
-select is(
+select ok(
   (select count(*)::int from public.agent_organization_grants g
     join public.agents a on a.id = g.agent_id
-    where a.slug = 'rubi'),
-  0,
-  'migration does not grant rubi to any organization'
+    join public.organizations o on o.id = g.organization_id
+    where a.slug = 'rubi' and o.slug <> 'rsbuild') = 0,
+  'rubi grants stay out of client organizations; only the RSBUILD mother may be granted'
 );
 select has_column('public', 'organizations', 'execution_environment', 'organizations carry a provisioned execution environment');
 select has_column('public', 'agent_action_proposals', 'idempotency_key', 'proposals keep an idempotency key');
