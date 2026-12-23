@@ -164,3 +164,32 @@ export async function resolveOrgJevCredential(
     return null;
   }
 }
+
+/**
+ * Credencial de Conversa da organização, estrita: só o cofre da própria
+ * organização, só verificada, só o provedor esperado. Sem fallback de
+ * ambiente — a redação da mãe nunca usa chave de outro lugar.
+ */
+export async function resolveOrgConversationCredential(
+  organizationId: string
+): Promise<ProviderSpec | null> {
+  if (!organizationId) return null;
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("organization_agent_api_credentials")
+      .select("provider, model, api_key_encrypted, status")
+      .eq("organization_id", organizationId)
+      .eq("agent_slug", "rubi")
+      .maybeSingle();
+    if (error || !data || data.provider !== "groq" || data.status !== "verified") return null;
+    return {
+      provider: "groq",
+      apiKey: await decryptOrganizationSecret(data.api_key_encrypted, organizationId),
+      model: data.model,
+      supportsTools: false
+    };
+  } catch {
+    return null;
+  }
+}

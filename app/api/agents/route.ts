@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { nextMotherWakeAt } from "@/lib/rubi-execution/mother-wake";
+import { buildChildMemory, motherMemoryAggregate } from "@/lib/child-memory";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +56,10 @@ export async function GET(request: Request) {
     // descrição ou contraparte sai daqui. Falha aqui não derruba a governança:
     // a aba mostra "sem leitura" em vez de inventar número.
     const brain = await loadBrainAggregates().catch(() => null);
+    const motherWake = await loadMotherWake(orgsRes.data ?? []).catch(() => null);
+    const childMemory = await loadChildMemory(
+      orgsRes.data ?? [], proposalsRes.data ?? [], grantsRes.data ?? []
+    ).catch(() => null);
 
     const orgName = new Map((orgsRes.data ?? []).map((o: any) => [o.id, o.display_name]));
     const agentName = new Map((agentsRes.data ?? []).map((a: any) => [a.id, a.display_name]));
@@ -100,7 +106,10 @@ export async function GET(request: Request) {
         decidedBy: p.decided_by,
         decidedAt: p.decided_at,
         decisionReason: p.decision_reason,
-        executedAt: p.executed_at
+        executedAt: p.executed_at,
+        capability: p.capability ?? null,
+        inputFingerprint: p.input_fingerprint ?? null,
+        payloadHash: p.payload_hash ?? null
       })),
       organizations: (orgsRes.data ?? []).map((o: any) => ({
         id: o.id,
@@ -109,6 +118,8 @@ export async function GET(request: Request) {
         environment: o.execution_environment ?? null
       })),
       brain,
+      motherWake,
+      childMemory,
       role: "platform_admin"
     }, {
       status: 200,
@@ -172,5 +183,107 @@ async function loadBrainAggregates() {
       actorKind: e.actor_kind ?? null,
       agentId: e.agent_id ?? null
     }))
+  };
+}
+
+async function loadMotherWake(orgs: Array<{ id: string; slug: string }>) {
+  const mother = orgs.find((o) => o.slug === "rsbuild");
+  if (!mother) return null;
+  const admin = createAdminClient();
+  const [{ data: wake }, { data: proposal }] = await Promise.all([
+    admin.from("audit_events")
+      .select("occurred_at, metadata")
+      .eq("organization_id", mother.id)
+      .eq("event_type", "rubi.mother.wake")
+      .order("occurred_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin.from("agent_action_proposals")
+      .select("id, title, status, requested_at")
+      .eq("organization_id", mother.id)
+      .eq("tool_name", "decisao_governanca_mae")
+      .order("requested_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+  ]);
+  const meta = (wake?.metadata ?? {}) as Record<string, unknown>;
+  return {
+    awake: true,
+    lastWakeAt: wake?.occurred_at ?? null,
+    lastOutcome: typeof meta.outcome === "string" ? meta.outcome : null,
+    lastOrigin: typeof meta.origin === "string" ? meta.origin : null,
+    nextWakeAt: nextMotherWakeAt().toISOString(),
+    lastProposal: proposal
+      ? { id: proposal.id, title: proposal.title, status: proposal.status, requestedAt: proposal.requested_at }
+      : null
+  };
+}
+
+/**
+ * Memória viva do filho: linha do tempo por workspace montada no servidor
+ * das fontes append-only existentes (lib/child-memory). Só governança
+ * RSBUILD (platform admin, checado acima) recebe; a mãe, no fluxo dela,
+ * continua vendo só agregados/escalações — motherAggregate não carrega
+ * raciocínio nem fato cru. Sem contraparte, valor ou documento: as colunas
+ * financeiras cruas nem são selecionadas. Falha = null ("sem leitura").
+ */
+async function loadChildMemory(
+  orgs: Array<{ id: string; slug: string }>,
+  proposals: Array<Record<string, unknown>>,
+  grants: Array<Record<string, unknown>>
+) {
+  const children = orgs.filter((o) => o.slug !== "rsbuild");
+  if (children.length === 0) return { byOrganization: {}, motherAggregate: motherMemoryAggregate({}) };
+  const admin = createAdminClient();
+  const [auditRes, recRes, dreRes, dreEventsRes, settleRes, allocRes] = await Promise.all([
+    admin.from("audit_events")
+      .select("id, organization_id, event_type, entity_type, entity_id, occurred_at, correlation_id, metadata, actor_kind, agent_id")
+      .or("event_type.like.rubi.%,actor_kind.eq.agent")
+      .order("occurred_at", { ascending: false })
+      .limit(1000),
+    admin.from("reconciliation_decisions")
+      .select("id, organization_id, financial_record_id, decision_type, justification, created_at")
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    admin.from("dre_classifications")
+      .select("id, organization_id, financial_record_id, account_code, treatment, confidence, status, reason, source, rule_version, reviewed_at, created_at, updated_at")
+      .order("updated_at", { ascending: false })
+      .limit(1000),
+    admin.from("dre_classification_events")
+      .select("id, organization_id, financial_record_id, event_type, reason, created_at")
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    admin.from("settlements")
+      .select("id, organization_id, receivable_title_id, observation, status, created_at")
+      .not("observation", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(500),
+    admin.from("payable_payment_allocations")
+      .select("id, organization_id, payable_title_id, financial_record_id, observation, status, idempotency_key, created_at")
+      .not("observation", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(500)
+  ]);
+  if ([auditRes, recRes, dreRes, dreEventsRes, settleRes, allocRes].some((r) => r.error)) return null;
+
+  const sources = {
+    auditEvents: (auditRes.data ?? []) as Array<Record<string, unknown>>,
+    reconciliationDecisions: (recRes.data ?? []) as Array<Record<string, unknown>>,
+    dreClassifications: (dreRes.data ?? []) as Array<Record<string, unknown>>,
+    dreEvents: (dreEventsRes.data ?? []) as Array<Record<string, unknown>>,
+    settlements: (settleRes.data ?? []) as Array<Record<string, unknown>>,
+    allocations: (allocRes.data ?? []) as Array<Record<string, unknown>>,
+    proposals,
+    grants
+  };
+  const byOrganization: Record<string, ReturnType<typeof buildChildMemory>> = {};
+  for (const child of children) {
+    byOrganization[child.id] = buildChildMemory(sources, child.id);
+  }
+  return {
+    byOrganization,
+    motherAggregate: motherMemoryAggregate(
+      Object.fromEntries(Object.entries(byOrganization).map(([id, v]) => [id, v.items]))
+    )
   };
 }

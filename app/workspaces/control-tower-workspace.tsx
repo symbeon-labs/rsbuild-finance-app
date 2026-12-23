@@ -437,11 +437,11 @@ export default function ControlTowerWorkspace({
           )}
           {!isProjectCollaborator && section === "agentes" && (
             isPlatformAdministrator
-              ? <div style={{ display: "grid", gap: 20 }}>
-                  <AgentsGovernanceView canDecide />
+              ? <AgentsGovernanceView canDecide>
+                  {/* Catálogo, atribuição e conexões: recolhidos em Configuração RSBUILD, no fim da camada. */}
                   <ControlledAgentIntegrationsPanel />
                   <IntelligenceGovernancePanel />
-                </div>
+                </AgentsGovernanceView>
               : <AgentsInstitutionalView />
           )}
           {!isProjectCollaborator && section === "sandbox" && (

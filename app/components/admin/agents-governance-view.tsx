@@ -4,12 +4,39 @@ import { formatDateTimePtBr } from "@/lib/date-format";
 import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
 import { AGENT_BRAIN_STATE_LABEL, consumptionRatio, deriveAgentBrainState } from "@/lib/agent-brain";
 import {
+  ACCESS_MODE_LABEL,
+  CHILD_STATE_LABEL,
+  INTELLIGENCE_FUNCTION_STATUS_LABEL,
+  MOTHER_PRESENCE_LABEL,
+  accessModeLabel,
+  auditEventLabel,
+  capabilityLabel,
+  deriveChildren,
+  deriveIntelligenceFunctionStatus,
+  deriveMotherPresence,
+  environmentLabel,
+  motherPrimaryLabel,
+  proposalNextStepLabel,
+  proposalOriginLabel,
+  proposalTargetSection
+} from "@/lib/agent-layer";
+import {
+  CHILD_MEMORY_CATEGORY_LABEL,
+  CHILD_MEMORY_FILTERS,
+  chainStages,
+  childMemoryToCsv,
+  childMemoryToJson,
+  filterChildMemory,
+  type ChildMemoryCategory,
+  type ChildMemoryItem
+} from "@/lib/child-memory";
+import {
   AGENT_CREDENTIAL_DEFAULT_MODELS,
   credentialSaveNotice,
   nextCredentialModel
 } from "@/lib/agent-credential-form";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 type Agent = {
   id: string;
@@ -79,15 +106,44 @@ type ApiCredential = {
   lastError: string | null;
 };
 
+type IntelligenceAssignment = {
+  id: string;
+  intelligence_id: string;
+  organization_id: string;
+  status: string;
+  access_mode: string;
+  environments: string[];
+  expires_at: string | null;
+};
+
+type IntelligenceCatalogItem = {
+  id: string;
+  intelligence_type: string;
+  status: string;
+};
+
 type MotherDecisionResult = {
   ok: boolean;
+  outcome?: string;
   proposal: {
     action: string;
     confidence: number;
+    lowConfidence?: boolean;
     governanceRisk: number | null;
     priority: number | null;
     requiresOperatorApproval: true;
     executes: false;
+  } | null;
+  proposalRecord?: {
+    id: string;
+    created: boolean;
+    reused: boolean;
+    status: string;
+    title: string;
+    summary: string;
+    expiresAt: string;
+    nextStep: string;
+    redactedByConversation: boolean;
   } | null;
   reason: string | null;
   deterministic: {
@@ -112,7 +168,7 @@ const MOTHER_DECISION_REASON_LABEL: Record<string, string> = {
   jev_sem_grant: "Concessão de governança da Rubi mãe ausente ou fora do escopo.",
   jev_sem_atribuicao: "Decisão ainda não atribuída à Rubi mãe.",
   jev_not_configured: "Decisão ainda não verificada.",
-  jev_low_confidence: "Confiança baixa; nenhuma proposta foi criada.",
+  proposta_indisponivel: "Decisão respondeu, mas a proposta não pousou no fluxo. Tente de novo.",
   jev_unreachable: "Decisão inalcançável agora; nenhuma proposta foi criada.",
   jev_rejected: "Consulta recusada; nenhuma proposta foi criada.",
   jev_invalid_response: "Resposta fora do contrato; nenhuma proposta foi criada.",
@@ -126,6 +182,21 @@ type AgentsData = {
   proposals: Proposal[];
   organizations?: Organization[];
   brain?: Brain;
+  motherWake?: {
+    awake: boolean;
+    lastWakeAt: string | null;
+    lastOutcome: string | null;
+    lastOrigin: string | null;
+    nextWakeAt: string;
+    lastProposal: { id: string; title: string; status: string; requestedAt: string } | null;
+  } | null;
+  childMemory?: {
+    byOrganization: Record<string, { items: ChildMemoryItem[]; truncated: boolean }>;
+    motherAggregate: {
+      totals: Record<ChildMemoryCategory, number>;
+      escalations: Array<{ organizationId: string; title: string; occurredAt: string; pending: boolean }>;
+    };
+  } | null;
   role: string;
 };
 
@@ -150,13 +221,88 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
+const summaryStyle = {
+  minHeight: 44,
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  cursor: "pointer",
+  fontSize: 15,
+  fontWeight: 700,
+  color: "var(--ink)"
+} as const;
+
+const panelStyle = { padding: "6px 20px 20px" } as const;
+
+const cardStyle = {
+  padding: "14px 16px",
+  borderRadius: 8,
+  border: "1px solid var(--line)",
+  background: "var(--surface-raised)",
+  display: "grid",
+  gap: 6,
+  alignContent: "start"
+} as const;
+
+const chipStyle = {
+  fontSize: 12,
+  padding: "2px 8px",
+  borderRadius: 999,
+  background: "var(--surface)",
+  border: "1px solid var(--line)",
+  color: "var(--ink)"
+} as const;
+
+const mutedStyle = { fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 } as const;
+
+function PanelSummary({ title, status }: { title: string; status?: string }) {
+  return (
+    <summary style={summaryStyle}>
+      <span>{title}</span>
+      {status && <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--muted)" }}>· {status}</span>}
+    </summary>
+  );
+}
+
+const AGENTS_LAYER_CSS = `
+.agents-layer summary:focus-visible,
+.agents-layer button:focus-visible,
+.agents-layer select:focus-visible,
+.agents-layer input:focus-visible {
+  outline: 2px solid var(--accent, #C05621);
+  outline-offset: 2px;
+}
+.agents-cards {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+}
+.agents-layer .secondary-button { min-height: 44px; }
+@media (max-width: 560px) {
+  .agents-cards { grid-template-columns: minmax(0, 1fr); }
+  .agents-layer details.card { padding-left: 14px !important; padding-right: 14px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agents-layer * { transition: none !important; animation: none !important; }
+}
+`;
+
+/**
+ * Cérebro operacional de todos os agentes (governança RSBUILD): Central de
+ * Neurônios com a Rubi mãe no centro e núcleos curtos que abrem painéis
+ * focados. Formulários de configuração (catálogo, atribuição, credenciais,
+ * conexões) vivem recolhidos no fim, em Configuração RSBUILD — `children`
+ * são os painéis de catálogo/atribuição/conexões vindos da torre.
+ */
+export function AgentsGovernanceView({ canDecide, children }: { canDecide: boolean; children?: ReactNode }) {
   const [data, setData] = useState<AgentsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [credentials, setCredentials] = useState<ApiCredential[]>([]);
+  const [assignments, setAssignments] = useState<IntelligenceAssignment[] | null>(null);
+  const [catalog, setCatalog] = useState<IntelligenceCatalogItem[]>([]);
   const [credOrg, setCredOrg] = useState("");
   const [credProvider, setCredProvider] = useState("groq");
   const [credModel, setCredModel] = useState(AGENT_CREDENTIAL_DEFAULT_MODELS.groq);
@@ -165,6 +311,10 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   const [motherDecisionBusy, setMotherJevBusy] = useState(false);
   const [motherDecisionResult, setMotherDecisionResult] = useState<MotherDecisionResult | null>(null);
   const [motherDecisionError, setMotherJevError] = useState("");
+  const [highlightProposalId, setHighlightProposalId] = useState<string | null>(null);
+  const [memoryChildId, setMemoryChildId] = useState("");
+  const [memoryFilter, setMemoryFilter] = useState<ChildMemoryCategory | "todos">("todos");
+  const [memorySearch, setMemorySearch] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -190,7 +340,20 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     }
   }, []);
 
-  useEffect(() => { load(); loadCredentials(); }, [load, loadCredentials]);
+  const loadAssignments = useCallback(async () => {
+    try {
+      const res = await fetch("/api/intelligence-assignments", { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `Erro ${res.status}`);
+      setAssignments(json.assignments ?? []);
+      setCatalog(json.intelligences ?? []);
+    } catch {
+      // Sem leitura de atribuições, o status derivado diz "sem leitura".
+      setAssignments(null);
+    }
+  }, []);
+
+  useEffect(() => { load(); loadCredentials(); loadAssignments(); }, [load, loadCredentials, loadAssignments]);
 
   async function saveCredential() {
     if (!credOrg || !credKey.trim()) {
@@ -239,6 +402,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Erro ${res.status}`);
       setMotherDecisionResult(json as MotherDecisionResult);
+      await load();
     } catch (e) {
       setMotherJevError(e instanceof Error ? e.message : "Falha ao consultar a decisão.");
     } finally {
@@ -246,7 +410,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     }
   }
 
-  async function decide(proposalId: string, decision: "approved" | "rejected") {
+  async function decide(proposalId: string, decision: "approved" | "rejected", proposal?: Proposal) {
     setBusyId(proposalId);
     setNotice("");
     try {
@@ -257,8 +421,14 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Erro ${res.status}`);
-      setNotice(decision === "approved" ? "Proposta aprovada." : "Proposta rejeitada.");
       await load();
+      if (decision === "approved") {
+        setNotice("Proposta aprovada. Nada foi executado — abrindo a seção alvo para você agir.");
+        const target = json.nextStep ?? (proposal ? proposalTargetSection({ payload: proposal.payload }) : null);
+        if (target) openSection(target);
+      } else {
+        setNotice("Proposta rejeitada e registrada.");
+      }
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Falha ao registrar decisão.");
     } finally {
@@ -269,7 +439,17 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   function openSection(id: string) {
     const target = document.getElementById(id);
     if (target instanceof HTMLDetailsElement) target.open = true;
-    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }
+
+  function openProposal(proposalId: string) {
+    setHighlightProposalId(proposalId);
+    openSection("agents-proposals");
+    window.setTimeout(() => {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document.getElementById(`proposal-${proposalId}`)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+    }, 80);
   }
 
   if (loading) {
@@ -293,7 +473,6 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
 
   const pending = data.proposals.filter((p) => p.status === "pending");
   const decided = data.proposals.filter((p) => p.status !== "pending");
-  const activeAgents = data.agents.filter((a) => a.status === "active");
   const activeGrants = data.grants.filter((g) => g.status === "active");
   const motherOrganization = (data.organizations ?? []).find(
     (org) => org.slug === "rsbuild" && org.environment === "production"
@@ -305,11 +484,44 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   const motherCredentials = motherOrganization
     ? credentials.filter((cred) => cred.organizationId === motherOrganization.id)
     : [];
-  const decisionReady = motherCredentials.some((cred) => cred.agentSlug === "rubi-jev" && cred.status === "verified");
-  const conversationReady = motherCredentials.some((cred) => cred.agentSlug === "rubi" && cred.status === "verified");
+  const decisionCredential = motherCredentials.find((cred) => cred.agentSlug === "rubi-jev") ?? null;
+  const conversationCredential = motherCredentials.find((cred) => cred.agentSlug === "rubi") ?? null;
+
+  function functionAssignment(intelligenceType: string): IntelligenceAssignment | null | undefined {
+    if (assignments === null || !motherOrganization) return undefined;
+    const typeById = new Map(catalog.map((item) => [item.id, item.intelligence_type]));
+    return assignments.find(
+      (a) =>
+        a.status === "active" &&
+        a.organization_id === motherOrganization.id &&
+        typeById.get(a.intelligence_id) === intelligenceType
+    ) ?? null;
+  }
+  const decisionAssignment = functionAssignment("decision_engine");
+  const conversationAssignment = functionAssignment("llm");
+  const decisionStatus = deriveIntelligenceFunctionStatus({
+    assigned: decisionAssignment === undefined ? null : decisionAssignment !== null,
+    credentialVerified: decisionCredential?.status === "verified"
+  });
+  const conversationStatus = deriveIntelligenceFunctionStatus({
+    assigned: conversationAssignment === undefined ? null : conversationAssignment !== null,
+    credentialVerified: conversationCredential?.status === "verified"
+  });
+
+  const childrenWorkspaces = deriveChildren({
+    organizations: data.organizations ?? [],
+    grants: data.grants,
+    proposals: data.proposals,
+    credentials
+  });
+  const operatingChildren = childrenWorkspaces.filter((c) => c.state === "operando").length;
+  const childEscalations = childrenWorkspaces.reduce((sum, c) => sum + c.pendingProposals, 0);
+
   const auditEventCount = motherDecisionResult?.deterministic?.recentGovernanceAuditEvents7Days
     ?? data.brain?.recentEvents.length
     ?? null;
+  const wake = data.motherWake;
+  const presence = deriveMotherPresence({ lastWakeAt: wake?.lastWakeAt ?? null });
   const centralState = motherDecisionBusy
     ? "pensando"
     : motherDecisionResult?.ok && motherDecisionResult.proposal
@@ -317,34 +529,144 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       : pending.length > 0
         ? "aguardando"
         : "observando";
+  const wakeOutcomeLabel: Record<string, string> = {
+    proposal_created: "proposta criada",
+    proposal_reused: "proposta já aguardando",
+    no_change: "sem mudança no fato",
+    no_actionable_signal: "observação sem sinal acionável",
+    rejected: "despertar recusado"
+  };
+  const wakeLine = wake
+    ? `${MOTHER_PRESENCE_LABEL[presence]} · ${wake.lastWakeAt ? `último despertar ${formatDateTimePtBr(wake.lastWakeAt)}${wake.lastOrigin === "cron" ? " (programado)" : wake.lastOrigin === "manual" ? " (manual)" : ""}` : "ainda sem despertar registrado"} · próxima revisão ${formatDateTimePtBr(wake.nextWakeAt)}`
+    : `${MOTHER_PRESENCE_LABEL[presence]} · despertar programado 1x ao dia`;
   const centralLine = motherDecisionBusy
-    ? "Consultando a decisão…"
-    : `${activeAgents.length} agentes · ${activeGrants.length} concessões · ${pending.length} propostas`;
+    ? presence === "acordada" ? "Consultando a decisão…" : "Acordando a mãe…"
+    : `${MOTHER_PRESENCE_LABEL[presence]} · ${pending.length} proposta(s) aguardando · ${operatingChildren}/${childrenWorkspaces.length} filhos operando`;
+  const record = motherDecisionResult?.proposalRecord;
+  const candidate = motherDecisionResult?.proposal;
   const centralResult = motherDecisionError ? (
     <div role="alert" style={{ color: "#f0a08a", fontSize: 13.5, lineHeight: 1.5 }}>{motherDecisionError}</div>
   ) : motherDecisionResult ? (
-    <div role="status" style={{ display: "grid", gap: 4, justifyItems: "center", color: "#ece1cf", fontSize: 13.5, lineHeight: 1.5 }}>
+    <div role="status" style={{ display: "grid", gap: 6, justifyItems: "center", color: "#ece1cf", fontSize: 13.5, lineHeight: 1.5, maxWidth: 640 }}>
       <strong>
-        {motherDecisionResult.ok && motherDecisionResult.proposal
-          ? `Proposta: ${MOTHER_DECISION_ACTION_LABEL[motherDecisionResult.proposal.action] ?? "Revisar"} · ${Math.round(motherDecisionResult.proposal.confidence * 100)}%`
-          : MOTHER_DECISION_REASON_LABEL[motherDecisionResult.reason ?? ""] ?? "Nenhuma proposta foi criada."}
+        {record
+          ? candidate?.lowConfidence
+            ? `Confiança baixa (${Math.round(candidate.confidence * 100)}%) — proposta de revisão ${record.created ? "criada" : "já aguardando"} para você decidir`
+            : `Proposta ${record.created ? "criada" : "já aguardando"}: ${candidate ? MOTHER_DECISION_ACTION_LABEL[candidate.action] ?? "Revisar" : record.title}${candidate ? ` · ${Math.round(candidate.confidence * 100)}%` : ""}`
+          : motherDecisionResult.outcome === "no_change"
+            ? "Sem mudança no fato — observação registrada, nenhuma proposta nova."
+            : motherDecisionResult.outcome === "no_actionable_signal"
+              ? "Observação registrada — nenhum sinal acionável agora."
+              : MOTHER_DECISION_REASON_LABEL[motherDecisionResult.reason ?? ""] ?? "Nenhuma proposta foi criada."}
       </strong>
+      {record?.summary && <span style={{ color: "rgba(236,225,207,.82)", fontSize: 12.5 }}>{record.summary}</span>}
       {motherDecisionResult.deterministic && (
         <span style={{ color: "rgba(236,225,207,.72)", fontSize: 12.5 }}>
-          {motherDecisionResult.deterministic.organizations.total} empresas · {motherDecisionResult.deterministic.credentials.verified}/{motherDecisionResult.deterministic.credentials.expected} inteligências verificadas · {motherDecisionResult.deterministic.proposals.pending} propostas
+          {motherDecisionResult.deterministic.organizations.total} empresas · {motherDecisionResult.deterministic.credentials.verified}/{motherDecisionResult.deterministic.credentials.expected} inteligências verificadas · {pending.length} propostas aguardando
         </span>
+      )}
+      <span style={{ color: "rgba(236,225,207,.72)", fontSize: 12.5 }}>{wakeLine}</span>
+      {record && (
+        <button
+          type="button"
+          onClick={() => openProposal(record.id)}
+          style={{ minHeight: 44, padding: "10px 18px", borderRadius: 999, border: "1px solid rgba(236,225,207,.45)", background: "rgba(236,225,207,.1)", color: "#ece1cf", fontWeight: 700, cursor: "pointer" }}
+        >
+          Abrir proposta
+        </button>
       )}
       <span style={{ color: "#8fd0c2", fontWeight: 700, fontSize: 12.5 }}>Nada executado.</span>
     </div>
-  ) : null;
+  ) : (
+    <div role="status" style={{ display: "grid", gap: 4, justifyItems: "center", color: "rgba(236,225,207,.82)", fontSize: 12.5, lineHeight: 1.5 }}>
+      <span>{wakeLine}</span>
+      {wake?.lastOutcome && <span>Última observação: {wakeOutcomeLabel[wake.lastOutcome] ?? wake.lastOutcome}{wake.lastProposal ? ` · ${wake.lastProposal.title}` : ""}</span>}
+    </div>
+  );
+
+  const memoryTimelineTotal = data.childMemory
+    ? Object.values(data.childMemory.byOrganization).reduce((sum, v) => sum + v.items.length, 0)
+    : null;
+  const memoryTotal = memoryTimelineTotal ?? (data.brain
+    ? Object.values(data.brain.memoryByOrganization).reduce((sum, m) => sum + m.total, 0)
+    : null);
+  const selectedMemoryChild = childrenWorkspaces.find((c) => c.organization.id === memoryChildId)
+    ?? childrenWorkspaces.find((c) => c.state === "operando")
+    ?? childrenWorkspaces[0]
+    ?? null;
+  const selectedMemory = selectedMemoryChild
+    ? data.childMemory?.byOrganization[selectedMemoryChild.organization.id] ?? null
+    : null;
+  const visibleMemoryItems = selectedMemory
+    ? filterChildMemory(selectedMemory.items, memoryFilter, memorySearch)
+    : [];
+
+  function exportMemory(format: "json" | "csv") {
+    if (!selectedMemoryChild) return;
+    const content = format === "json"
+      ? childMemoryToJson({
+          organizationName: selectedMemoryChild.organization.displayName,
+          environment: selectedMemoryChild.organization.environment,
+          filter: memoryFilter,
+          items: visibleMemoryItems
+        })
+      : childMemoryToCsv(visibleMemoryItems);
+    const url = URL.createObjectURL(new Blob([content], { type: format === "json" ? "application/json" : "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `memoria-viva-${selectedMemoryChild.organization.slug}.${format}`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function functionCard(input: {
+    anchorId: string;
+    title: string;
+    status: typeof decisionStatus;
+    assignment: IntelligenceAssignment | null | undefined;
+    credential: ApiCredential | null;
+  }) {
+    const assignment = input.assignment;
+    return (
+      <article id={input.anchorId} style={cardStyle}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <strong style={{ fontSize: 14, color: "var(--ink)" }}>{input.title}</strong>
+          <span style={{ ...chipStyle, fontWeight: 700, color: input.status === "executavel_via_proposta" ? "#059669" : "#D97706" }}>
+            {INTELLIGENCE_FUNCTION_STATUS_LABEL[input.status]}
+          </span>
+        </div>
+        <div style={mutedStyle}>
+          {assignment
+            ? `Atribuída a ${motherOrganization?.displayName ?? "RSBUILD"} · ${assignment.environments.map(environmentLabel).join(", ")} · ${ACCESS_MODE_LABEL[assignment.access_mode] ?? assignment.access_mode}${assignment.expires_at ? ` · até ${formatDateTimePtBr(assignment.expires_at)}` : ""}`
+            : assignment === null
+              ? "Sem atribuição ativa na mãe."
+              : "Atribuição sem leitura agora."}
+        </div>
+        <div style={mutedStyle}>
+          {input.credential?.status === "verified"
+            ? `Credencial verificada${input.credential.lastVerifiedAt ? ` em ${formatDateTimePtBr(input.credential.lastVerifiedAt)}` : ""}.`
+            : input.credential
+              ? "Credencial cadastrada, ainda não verificada."
+              : "Credencial ainda não cadastrada."}
+        </div>
+        <div style={mutedStyle}>Executa via fluxo governado: propõe, humano aprova. Nunca direto.</div>
+        <div>
+          <button type="button" className="secondary-button" onClick={() => openSection("agents-configuration")} style={{ fontSize: 12.5, padding: "8px 14px" }}>
+            Configurar
+          </button>
+        </div>
+      </article>
+    );
+  }
 
   return (
-    <section style={{ display: "grid", gap: 16 }}>
+    <section className="agents-layer" style={{ display: "grid", gap: 16 }}>
+      <style>{AGENTS_LAYER_CSS}</style>
       <RubiCommandCenter
         eyebrow="Central de Neurônios · Rubi mãe"
         line={centralLine}
         state={centralState}
-        primaryLabel={motherDecisionBusy ? "Consultando…" : "Consultar decisão"}
+        primaryLabel={motherPrimaryLabel(presence, motherDecisionBusy)}
         primaryDisabled={!motherOrganization || motherDecisionBusy}
         onPrimary={() => void consultMotherDecision()}
         result={centralResult}
@@ -352,50 +674,68 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
         ariaLabel="Central de Neurônios da Rubi mãe"
         modules={[
           {
+            label: "Mãe",
+            icon: "guardian",
+            color: "#d98a68",
+            status: presence === "acordada" ? "acordada" : presence === "dormindo" ? "dormindo" : "sem despertar",
+            hint: wakeLine,
+            onClick: () => openSection("agents-mae")
+          },
+          {
+            label: "Filhos",
+            icon: "users",
+            color: "#c98a5a",
+            badge: childEscalations,
+            status: `${operatingChildren}/${childrenWorkspaces.length} operando`,
+            hint: `${childrenWorkspaces.length} workspaces filhos · ${childEscalations} escalação(ões) aguardando`,
+            onClick: () => openSection("agents-filhos")
+          },
+          {
             label: "Decisão",
             icon: "analytics",
-            status: decisionReady ? "verificada" : "aguardando",
-            hint: decisionReady ? "Decisão verificada" : "Decisão aguardando verificação",
-            onClick: () => motherOrganization && !motherDecisionBusy ? void consultMotherDecision() : openSection("agents-configuration")
+            status: decisionStatus === "executavel_via_proposta" ? "verificada" : "aguardando",
+            hint: `Decisão: ${INTELLIGENCE_FUNCTION_STATUS_LABEL[decisionStatus]}`,
+            onClick: () => openSection("agents-inteligencias")
           },
           {
             label: "Conversa",
             icon: "integration",
-            status: conversationReady ? "verificada" : "aguardando",
-            hint: conversationReady ? "Conversa verificada" : "Conversa aguardando verificação",
-            onClick: () => openSection("agents-configuration")
-          },
-          {
-            label: "Concessões",
-            icon: "guardian",
-            badge: activeGrants.length,
-            status: `${activeGrants.length} ativas`,
-            hint: `${activeGrants.length} concessões ativas`,
-            onClick: () => openSection("agents-grants")
+            status: conversationStatus === "executavel_via_proposta" ? "verificada" : "aguardando",
+            hint: `Conversa: ${INTELLIGENCE_FUNCTION_STATUS_LABEL[conversationStatus]}`,
+            onClick: () => openSection("agents-inteligencias")
           },
           {
             label: "Propostas",
             icon: "approval",
             badge: pending.length,
             status: pending.length ? `${pending.length} aguardando` : "em dia",
-            hint: pending.length ? `${pending.length} propostas aguardando` : "Nenhuma proposta pendente",
+            hint: pending.length ? `${pending.length} propostas aguardando decisão` : "Nenhuma proposta pendente",
             onClick: () => openSection("agents-proposals")
+          },
+          {
+            label: "Concessões",
+            icon: "matching",
+            color: "#6fb3a6",
+            badge: activeGrants.length,
+            status: `${activeGrants.length} ativas`,
+            hint: `${activeGrants.length} concessões ativas`,
+            onClick: () => openSection("agents-grants")
+          },
+          {
+            label: "Memória",
+            icon: "document",
+            color: "#a58ac2",
+            status: memoryTotal === null ? "sem leitura" : `${memoryTotal} registros`,
+            hint: memoryTotal === null ? "Memória sem leitura" : `${memoryTotal} registros na memória viva dos filhos, separados por workspace`,
+            onClick: () => openSection("agents-brain")
           },
           {
             label: "Auditoria",
             icon: "audit",
             badge: auditEventCount ?? 0,
             status: auditEventCount === null ? "sem leitura" : `${auditEventCount} eventos`,
-            hint: auditEventCount === null ? "Auditoria sem leitura" : `${auditEventCount} eventos recentes`,
-            onClick: () => openSection("agents-brain")
-          },
-          {
-            label: "Empresas",
-            icon: "users",
-            badge: data.organizations?.length ?? 0,
-            status: `${data.organizations?.length ?? 0} conectadas`,
-            hint: `${data.organizations?.length ?? 0} empresas conectadas`,
-            onClick: () => openSection("agents-grants")
+            hint: auditEventCount === null ? "Auditoria sem leitura" : `${auditEventCount} eventos recentes dos agentes`,
+            onClick: () => openSection("agents-auditoria")
           }
         ]}
       />
@@ -403,14 +743,368 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       {notice && (
         <div className="notice" role="status" style={{ margin: 0 }}>
           {notice}
-          <button onClick={() => setNotice("")}>×</button>
+          <button onClick={() => setNotice("")} style={{ minWidth: 44, minHeight: 44 }}>×</button>
         </div>
       )}
 
-      <details id="agents-brain" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Cérebro e memória
-        </summary>
+      <details id="agents-mae" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Mãe" status={MOTHER_PRESENCE_LABEL[presence]} />
+        <div className="agents-cards">
+          <article style={cardStyle}>
+            <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>Despertar</strong>
+            <div style={mutedStyle}>
+              {wake?.lastWakeAt
+                ? `Último: ${formatDateTimePtBr(wake.lastWakeAt)}${wake.lastOrigin === "cron" ? " (programado)" : wake.lastOrigin === "manual" ? " (manual)" : ""}`
+                : "Ainda sem despertar registrado."}
+            </div>
+            <div style={mutedStyle}>
+              {wake ? `Próxima revisão: ${formatDateTimePtBr(wake.nextWakeAt)}` : "Despertar programado 1x ao dia."}
+            </div>
+            {wake?.lastOutcome && (
+              <div style={mutedStyle}>Última observação: {wakeOutcomeLabel[wake.lastOutcome] ?? wake.lastOutcome}</div>
+            )}
+            <div>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={!motherOrganization || motherDecisionBusy}
+                onClick={() => void consultMotherDecision()}
+                style={{ minHeight: 44, fontSize: 12.5, padding: "8px 16px" }}
+              >
+                {motherPrimaryLabel(presence, motherDecisionBusy)}
+              </button>
+            </div>
+          </article>
+          <article style={cardStyle}>
+            <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>Fila e filhos</strong>
+            <div style={mutedStyle}>{pending.length} proposta(s) aguardando decisão.</div>
+            <div style={mutedStyle}>{operatingChildren}/{childrenWorkspaces.length} filhos operando · {childEscalations} escalação(ões) aguardando.</div>
+            <div style={mutedStyle}>A mãe observa, propõe e espera aprovação. Nada executa sozinho.</div>
+            <div style={mutedStyle}>Acordar mãe e Consultar decisão usam o mesmo fluxo governado: observar, decidir, propor.</div>
+            <div style={mutedStyle}>Mãe acordada = despertou no último ciclo diário; dormindo, o primário vira Acordar mãe.</div>
+            {wake?.lastProposal && (
+              <div>
+                <button type="button" className="secondary-button" onClick={() => openProposal(wake.lastProposal!.id)} style={{ fontSize: 12.5, padding: "8px 14px" }}>
+                  Última proposta: {wake.lastProposal.title}
+                </button>
+              </div>
+            )}
+          </article>
+        </div>
+      </details>
+
+      <details id="agents-filhos" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Filhos" status={`${operatingChildren}/${childrenWorkspaces.length} operando`} />
+        <p style={{ margin: "0 0 12px", ...mutedStyle }}>
+          Cliente fala com a própria Rubi; problema escala para a mãe. Cliente nunca fala com a mãe.
+        </p>
+        <div className="agents-cards">
+          {childrenWorkspaces.map((child) => (
+            <article key={child.organization.id} style={{ ...cardStyle, borderColor: child.nextToConnect ? "#C05621" : "var(--line)" }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{child.organization.displayName}</strong>
+                <span style={chipStyle}>{environmentLabel(child.organization.environment)}</span>
+                {child.nextToConnect && (
+                  <span style={{ ...chipStyle, fontWeight: 700, color: "#9C4221", borderColor: "#C05621" }}>Próximo a ligar</span>
+                )}
+              </div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: child.state === "operando" ? "#059669" : "#D97706" }}>
+                {CHILD_STATE_LABEL[child.state]}
+              </div>
+              <div style={mutedStyle}>
+                {child.lastProposal
+                  ? `Última proposta: ${child.lastProposal.title} · ${formatDateTimePtBr(child.lastProposal.requestedAt)}`
+                  : "Sem proposta registrada."}
+              </div>
+              <div style={mutedStyle}>
+                {child.pendingProposals > 0
+                  ? `${child.pendingProposals} escalação(ões) aguardando decisão.`
+                  : "Sem escalação aguardando."}
+              </div>
+              <div style={mutedStyle}>{child.promotionGate}</div>
+            </article>
+          ))}
+          {childrenWorkspaces.length === 0 && (
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhum workspace filho registrado.</p>
+          )}
+        </div>
+      </details>
+
+      <details id="agents-inteligencias" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Inteligências por função" status="só a mãe vê; cliente vê função" />
+        <div className="agents-cards">
+          {functionCard({
+            anchorId: "agents-decisao",
+            title: "Decisão",
+            status: decisionStatus,
+            assignment: decisionAssignment,
+            credential: decisionCredential
+          })}
+          {functionCard({
+            anchorId: "agents-conversa",
+            title: "Conversa",
+            status: conversationStatus,
+            assignment: conversationAssignment,
+            credential: conversationCredential
+          })}
+        </div>
+      </details>
+
+      <details id="agents-proposals" className="card cockpit-card" style={panelStyle} open={pending.length > 0}>
+        <PanelSummary title="Propostas" status={pending.length ? `${pending.length} aguardando` : "em dia"} />
+        <p style={{ margin: "0 0 12px", ...mutedStyle }}>
+          Fila de decisão. <strong style={{ color: "var(--ink)" }}>Aprovado ≠ executado</strong> — aprovar abre a seção alvo para você agir.
+        </p>
+        <div style={{ display: "grid", gap: 12 }}>
+          {pending.map((p) => (
+            <article key={p.id} id={`proposal-${p.id}`} style={{ ...cardStyle, border: highlightProposalId === p.id ? "2px solid #C05621" : "1px solid var(--line)", boxShadow: highlightProposalId === p.id ? "0 0 0 4px rgba(192,86,33,.15)" : undefined }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+                <div style={{ flex: 1, minWidth: 240 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{p.title}</strong>
+                    <StatusBadge status={p.status} />
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                    <span style={{ ...chipStyle, fontWeight: 700, color: "#9C4221" }}>
+                      {p.payload?.source === "decisao"
+                        ? "Origem: Decisão da mãe"
+                        : `Origem: ${proposalOriginLabel({ payload: p.payload, agentName: p.agentName })}`}
+                    </span>
+                    <span style={chipStyle}>{p.organizationName ?? "—"}</span>
+                    {typeof p.payload?.confidence === "number" && (
+                      <span style={chipStyle}>
+                        Confiança {Math.round(p.payload.confidence * 100)}%{p.payload.lowConfidence ? " · baixa" : ""}
+                      </span>
+                    )}
+                    <span style={chipStyle}>{formatDateTimePtBr(p.requestedAt)}</span>
+                  </div>
+                  {p.summary && (
+                    <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "var(--ink)", lineHeight: 1.55 }}>{p.summary}</p>
+                  )}
+                  <div style={{ marginTop: 8, fontSize: 12.5, fontWeight: 600, color: "var(--muted)" }}>
+                    {proposalNextStepLabel({ status: p.status, payload: p.payload })}
+                  </div>
+                </div>
+                {canDecide && (
+                  <div style={{ display: "flex", gap: 8, flexShrink: 0, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={busyId === p.id}
+                      onClick={() => decide(p.id, "approved", p)}
+                      style={{ borderColor: "#059669", color: "#059669", fontSize: 12.5, padding: "8px 16px" }}
+                    >
+                      Aprovar
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={busyId === p.id}
+                      onClick={() => decide(p.id, "rejected", p)}
+                      style={{ borderColor: "#DC2626", color: "#DC2626", fontSize: 12.5, padding: "8px 16px" }}
+                    >
+                      Rejeitar
+                    </button>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+          {pending.length === 0 && (
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhuma proposta pendente.</p>
+          )}
+        </div>
+        {decided.length > 0 && (
+          <details style={{ marginTop: 14 }}>
+            <summary style={{ ...summaryStyle, fontSize: 13.5 }}>Decididas · {decided.length}</summary>
+            <div style={{ display: "grid", gap: 10, marginTop: 8 }}>
+              {decided.slice(0, 10).map((p) => {
+                const target = p.status === "approved" ? proposalTargetSection({ payload: p.payload }) : null;
+                return (
+                  <article key={p.id} id={`proposal-${p.id}`} style={{ padding: "10px 14px", borderRadius: 6, background: "var(--surface)", border: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{p.title}</span>
+                      <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>
+                        {proposalOriginLabel({ payload: p.payload, agentName: p.agentName })} → {p.organizationName ?? "—"} · {proposalNextStepLabel({ status: p.status, payload: p.payload })}
+                        {p.decisionReason ? ` · Motivo: ${p.decisionReason}` : ""}
+                      </div>
+                    </div>
+                    <StatusBadge status={p.status} />
+                    {target && (
+                      <button type="button" className="secondary-button" onClick={() => openSection(target)} style={{ fontSize: 12.5, padding: "8px 14px" }}>
+                        Abrir seção alvo
+                      </button>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </details>
+        )}
+      </details>
+
+      <details id="agents-grants" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Concessões" status={`${activeGrants.length} ativas`} />
+        <p style={{ margin: "0 0 12px", ...mutedStyle }}>Quem pode o quê, onde e até quando.</p>
+        <div className="agents-cards">
+          {data.grants.map((grant) => (
+            <article key={grant.id} style={cardStyle}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{grant.agentName ?? "Agente"}</strong>
+                <span style={{ color: "var(--muted)" }}>→</span>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{grant.organizationName ?? "—"}</strong>
+                <StatusBadge status={grant.status} />
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {grant.capabilities.map((cap) => (
+                  <span key={cap} style={chipStyle}>{capabilityLabel(cap)}</span>
+                ))}
+                {grant.capabilities.length === 0 && <span style={mutedStyle}>Sem capacidade concedida.</span>}
+              </div>
+              <div style={mutedStyle}>
+                {[
+                  grant.entitledEnvironments?.length
+                    ? grant.entitledEnvironments.map(environmentLabel).join(" · ")
+                    : null,
+                  accessModeLabel(grant.accessMode),
+                  grant.expiresAt ? `válida até ${formatDateTimePtBr(grant.expiresAt)}` : "sem validade definida",
+                  grant.dailyTokenBudget
+                    ? `teto ${grant.dailyTokenBudget.toLocaleString("pt-BR")} tokens/dia`
+                    : "sem teto diário"
+                ].filter(Boolean).join(" · ")}
+              </div>
+              <details>
+                <summary style={{ ...summaryStyle, fontSize: 12.5, color: "var(--muted)" }}>Detalhe técnico</summary>
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
+                  {grant.capabilities.map((cap) => (
+                    <code key={cap} style={{ fontSize: 12, padding: "1px 6px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--muted)" }}>
+                      {cap}
+                    </code>
+                  ))}
+                </div>
+              </details>
+            </article>
+          ))}
+          {data.grants.length === 0 && (
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhuma concessão de agente registrada.</p>
+          )}
+        </div>
+      </details>
+
+      <details id="agents-brain" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Memória viva do filho" status={memoryTotal === null ? "sem leitura" : `${memoryTotal} registros`} />
+        <p style={{ margin: "0 0 12px", ...mutedStyle }}>
+          O que o motor observou, raciocinou, propôs e o humano decidiu — por workspace, sem vazar entre empresas nem de QA para o operacional.
+          A mãe vê só agregados e escalações; o detalhe fica no filho. Aprendizado só vira regra após revisão humana — memória não altera o motor nem executa.
+        </p>
+        {data.childMemory ? (
+          <div style={{ display: "grid", gap: 12, marginBottom: 16 }}>
+            <div style={{ ...cardStyle, gap: 4 }} role="status">
+              <strong style={{ fontSize: 13, color: "var(--ink)" }}>O que a mãe vê</strong>
+              <span style={mutedStyle}>
+                {data.childMemory.motherAggregate.totals.observacao} observações · {data.childMemory.motherAggregate.totals.raciocinio} raciocínios · {data.childMemory.motherAggregate.totals.proposta} propostas · {data.childMemory.motherAggregate.totals.decisao} decisões · {data.childMemory.motherAggregate.escalations.filter((e) => e.pending).length} escalação(ões) aguardando
+              </span>
+              {data.childMemory.motherAggregate.escalations.slice(0, 3).map((e) => (
+                <span key={`${e.organizationId}-${e.occurredAt}-${e.title}`} style={mutedStyle}>
+                  Escalação: {e.title} · {data.organizations?.find((o) => o.id === e.organizationId)?.displayName ?? "filho"} · {formatDateTimePtBr(e.occurredAt)}{e.pending ? " · aguardando" : ""}
+                </span>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>
+                Filho / workspace
+                <select
+                  value={selectedMemoryChild?.organization.id ?? ""}
+                  onChange={(e) => setMemoryChildId(e.target.value)}
+                  style={{ minHeight: 44, padding: "8px 12px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13.5 }}
+                >
+                  {childrenWorkspaces.map((child) => (
+                    <option key={child.organization.id} value={child.organization.id}>
+                      {child.organization.displayName} · {environmentLabel(child.organization.environment)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 700, color: "var(--ink)", flex: 1, minWidth: 200 }}>
+                Buscar na memória
+                <input
+                  type="search"
+                  value={memorySearch}
+                  onChange={(e) => setMemorySearch(e.target.value)}
+                  placeholder="fato, raciocínio, regra…"
+                  style={{ minHeight: 44, padding: "8px 12px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13.5 }}
+                />
+              </label>
+              <div style={{ display: "flex", gap: 8, alignSelf: "end", flexWrap: "wrap" }}>
+                <button type="button" className="secondary-button" disabled={visibleMemoryItems.length === 0} onClick={() => exportMemory("json")} style={{ fontSize: 12.5, padding: "8px 14px" }}>Exportar JSON</button>
+                <button type="button" className="secondary-button" disabled={visibleMemoryItems.length === 0} onClick={() => exportMemory("csv")} style={{ fontSize: 12.5, padding: "8px 14px" }}>Exportar CSV</button>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }} role="group" aria-label="Filtrar memória">
+              {CHILD_MEMORY_FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  aria-pressed={memoryFilter === f.key}
+                  onClick={() => setMemoryFilter(f.key)}
+                  style={{ ...chipStyle, minHeight: 44, padding: "8px 14px", cursor: "pointer", fontWeight: memoryFilter === f.key ? 800 : 600, borderColor: memoryFilter === f.key ? "#C05621" : "var(--line)", color: memoryFilter === f.key ? "#9C4221" : "var(--ink)" }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            {selectedMemory && selectedMemory.items.length === 0 ? (
+              <p style={{ margin: 0, ...mutedStyle }} role="status">
+                Sem registros de memória neste workspace ainda. Quando o motor observar, propor ou o operador decidir, o registro aparece aqui — nada é inventado.
+              </p>
+            ) : visibleMemoryItems.length === 0 ? (
+              <p style={{ margin: 0, ...mutedStyle }} role="status">Nenhum registro neste filtro/busca.</p>
+            ) : (
+              <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8 }}>
+                {visibleMemoryItems.map((item) => {
+                  const stages = chainStages(selectedMemory?.items ?? [], item.chainKey);
+                  return (
+                    <li key={item.id} style={{ ...cardStyle, gap: 4 }}>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <span style={{ ...chipStyle, fontWeight: 700 }}>{CHILD_MEMORY_CATEGORY_LABEL[item.category]}</span>
+                        <strong style={{ fontSize: 13.5, color: "var(--ink)", flex: 1, minWidth: 200 }}>{item.title}</strong>
+                        <span style={mutedStyle}>{formatDateTimePtBr(item.occurredAt)}</span>
+                      </div>
+                      {item.reasoning && <span style={mutedStyle}>{item.reasoning}</span>}
+                      <details>
+                        <summary style={{ ...summaryStyle, fontSize: 12.5, color: "var(--muted)" }}>Detalhe do registro</summary>
+                        <div style={{ display: "grid", gap: 3, marginTop: 6 }}>
+                          {item.fact && <span style={mutedStyle}>Fato: {item.fact}</span>}
+                          {item.ruleVersion && <span style={mutedStyle}>Regra/capacidade: {item.ruleVersion}</span>}
+                          {item.confidence !== null && <span style={mutedStyle}>Confiança: {Math.round(item.confidence * 100)}%</span>}
+                          {item.risk !== null && <span style={mutedStyle}>Risco: {Math.round(item.risk * 100)}%</span>}
+                          {item.proposalRef && <span style={mutedStyle}>Proposta: {item.proposalRef}</span>}
+                          {item.operatorDecision && <span style={mutedStyle}>Decisão do operador: {item.operatorDecision}</span>}
+                          {item.outcome && <span style={mutedStyle}>Desfecho: {item.outcome}</span>}
+                          {item.escalation && <span style={mutedStyle}>Escalação: {item.escalation}</span>}
+                          {item.fingerprint && <span style={mutedStyle}>Fingerprint/hash: <code style={{ fontSize: 12 }}>{item.fingerprint}</code></span>}
+                          {stages.length > 0 && <span style={mutedStyle}>Elo ligado: {stages.join(" → ")}</span>}
+                          <span style={mutedStyle}>Fonte: {item.source} · workspace isolado</span>
+                        </div>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            <p style={{ margin: 0, ...mutedStyle }}>
+              Retenção: registros append-only nas fontes do banco; a tela mostra os mais recentes{selectedMemory?.truncated ? " (janela cheia — exporte para auditar o que está em tela)" : ""} e exportar não apaga nem altera a memória.
+              Próximo gate: persistir a observação/raciocínio do motor antes da decisão do operador (hoje só pousa o que a decisão/baixa/proposta registrou).
+            </p>
+          </div>
+        ) : (
+          <p style={{ margin: "0 0 12px", ...mutedStyle }} role="status">Memória sem leitura agora — nenhum registro inventado.</p>
+        )}
+        <details>
+          <summary style={{ ...summaryStyle, fontSize: 13.5 }}>Alma e consumo</summary>
+          <p style={{ margin: "8px 0 12px", ...mutedStyle }}>
+            Alma é o registro do agente; memória é o que ele já decidiu com humanos, separada por empresa.
+          </p>
         <div style={{ display: "grid", gap: 12 }}>
           {data.agents.map((agent) => {
             const agentGrants = data.grants.filter((g) => g.agentId === agent.id);
@@ -418,20 +1112,26 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             const agentProposals = data.proposals.filter((pr) => pr.agentId === agent.id);
             const pendingCount = agentProposals.filter((pr) => pr.status === "pending").length;
             return (
-              <div key={agent.id} style={{ padding: "14px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)" }}>
+              <article key={agent.id} style={cardStyle}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <strong style={{ fontSize: 14, color: "var(--ink)" }}>{agent.displayName}</strong>
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                    alma: {agent.kind} · v{agent.version} · {agent.protocol.toUpperCase()} · {agent.capabilities.length} capacidade(s)
+                  <StatusBadge status={agent.status} />
+                  <span style={mutedStyle}>
+                    alma: {agent.kind} · v{agent.version} · {agent.protocol.toUpperCase()}
                   </span>
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                    memória: {agentProposals.length} proposta(s) registrada(s), {pendingCount} aguardando humano
+                  <span style={mutedStyle}>
+                    memória: {agentProposals.length} proposta(s), {pendingCount} aguardando humano
                   </span>
                 </div>
                 {agent.description && (
-                  <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>{agent.description}</p>
+                  <p style={{ margin: 0, ...mutedStyle }}>{agent.description}</p>
                 )}
-                <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {agent.capabilities.map((cap) => (
+                    <span key={cap} style={chipStyle}>{capabilityLabel(cap)}</span>
+                  ))}
+                </div>
+                <div style={{ display: "grid", gap: 8 }}>
                   {rows.map((grant, idx) => {
                     const orgId = grant?.organizationId ?? "";
                     const layers = credentials.filter(
@@ -461,25 +1161,18 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                           <span style={{ fontSize: 12.5, fontWeight: 700, color: state === "operando" ? "#059669" : "#D97706" }}>
                             {AGENT_BRAIN_STATE_LABEL[state]}
                           </span>
-                          {grant?.accessMode && <span style={{ fontSize: 12, color: "var(--muted)" }}>{grant.accessMode}</span>}
                           {grant?.entitledEnvironments?.length ? (
-                            <span style={{ fontSize: 12, color: "var(--muted)" }}>{grant.entitledEnvironments.join(" · ")}</span>
+                            <span style={mutedStyle}>{grant.entitledEnvironments.map(environmentLabel).join(" · ")}</span>
                           ) : null}
-                          {grant?.expiresAt && (
-                            <span style={{ fontSize: 12, color: "var(--muted)" }}>concessão até {formatDateTimePtBr(grant.expiresAt)}</span>
-                          )}
                         </div>
-                        <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.6 }}>
-                          Provedor: {layers.length
-                            ? layers.map((c) => `${c.provider === "jev" ? "Jev decisor" : c.provider} ${c.model} (${c.status === "verified" ? "chave verificada" : c.status})`).join(" · ")
-                            : "nenhuma chave no cofre — cadastre abaixo"}
+                        <div style={mutedStyle}>
+                          Memória da organização: {memory
+                            ? `${memory.total} decisão(ões) de conciliação${memory.lastAt ? `, última em ${formatDateTimePtBr(memory.lastAt)}` : ""}`
+                            : "sem leitura"}
                           {" · "}Consumo: {usage
                             ? `${usage.today.toLocaleString("pt-BR")} tokens hoje${grant?.dailyTokenBudget ? ` de ${grant.dailyTokenBudget.toLocaleString("pt-BR")}/dia` : ""} · ${usage.last7d.toLocaleString("pt-BR")} em 7 dias`
                             : "sem leitura"}
-                          {" · "}Memória da organização: {memory
-                            ? `${memory.total} decisão(ões) de conciliação${memory.lastAt ? `, última em ${formatDateTimePtBr(memory.lastAt)}` : ""}`
-                            : "sem leitura"}
-                          {" · "}Último evento: {lastEvent ? `${lastEvent.eventType} em ${formatDateTimePtBr(lastEvent.occurredAt)}` : "nenhum registrado"}
+                          {" · "}Último evento: {lastEvent ? `${auditEventLabel(lastEvent.eventType)} em ${formatDateTimePtBr(lastEvent.occurredAt)}` : "nenhum registrado"}
                         </div>
                         {ratio !== null && (
                           <div aria-label="Consumo do dia contra o teto" style={{ height: 6, borderRadius: 3, background: "var(--line)", overflow: "hidden" }}>
@@ -490,105 +1183,71 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                     );
                   })}
                 </div>
-              </div>
+                <details>
+                  <summary style={{ ...summaryStyle, fontSize: 12.5, color: "var(--muted)" }}>Detalhe técnico</summary>
+                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
+                    {agent.capabilities.map((cap) => (
+                      <code key={cap} style={{ fontSize: 12, padding: "1px 6px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--muted)" }}>
+                        {cap}
+                      </code>
+                    ))}
+                  </div>
+                </details>
+              </article>
             );
           })}
           {data.agents.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhum agente registrado — o cérebro nasce com o primeiro registro.</p>
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhum agente registrado — o cérebro nasce com o primeiro registro.</p>
           )}
         </div>
-        {data.brain && data.brain.recentEvents.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            <strong style={{ fontSize: 13, color: "var(--ink)" }}>Eventos recentes dos agentes</strong>
-            <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
-              {data.brain.recentEvents.slice(0, 8).map((e, i) => (
-                <div key={`${e.occurredAt}-${i}`} style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                  {formatDateTimePtBr(e.occurredAt)} · {e.eventType} · {data.organizations?.find((o) => o.id === e.organizationId)?.displayName ?? "organização"}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        </details>
       </details>
 
-      <details className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Agentes
-        </summary>
-        <div style={{ display: "grid", gap: 12 }}>
-          {data.agents.map((agent) => (
-            <div key={agent.id} style={{ padding: "14px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <strong style={{ fontSize: 14, color: "var(--ink)" }}>{agent.displayName}</strong>
-                    <StatusBadge status={agent.status} />
-                    <span style={{ fontSize: 12, fontWeight: 700, padding: "2px 6px", borderRadius: 4, background: "rgba(124,58,237,0.1)", color: "#7C3AED", textTransform: "uppercase", letterSpacing: "0.4px" }}>
-                      {agent.kind}
-                    </span>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>v{agent.version} · {agent.protocol.toUpperCase()}</span>
-                  </div>
-                  {agent.description && (
-                    <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>{agent.description}</p>
-                  )}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-                {agent.capabilities.map((cap) => (
-                  <code key={cap} style={{ fontSize: 12, padding: "2px 7px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
-                    {cap}
+      <details id="agents-auditoria" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Auditoria" status={auditEventCount === null ? "sem leitura" : `${auditEventCount} eventos recentes`} />
+        {data.brain && data.brain.recentEvents.length > 0 ? (
+          <>
+            <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 0 }}>
+              {data.brain.recentEvents.slice(0, 12).map((e, i) => (
+                <li key={`${e.occurredAt}-${i}`} style={{ display: "flex", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--line)", flexWrap: "wrap" }}>
+                  <span style={{ ...mutedStyle, minWidth: 150 }}>{formatDateTimePtBr(e.occurredAt)}</span>
+                  <strong style={{ fontSize: 13, color: "var(--ink)", flex: 1, minWidth: 200 }}>{auditEventLabel(e.eventType)}</strong>
+                  <span style={mutedStyle}>
+                    {data.organizations?.find((o) => o.id === e.organizationId)?.displayName ?? "organização"}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <details style={{ marginTop: 10 }}>
+              <summary style={{ ...summaryStyle, fontSize: 12.5, color: "var(--muted)" }}>Detalhe técnico</summary>
+              <div style={{ display: "grid", gap: 4, marginTop: 6 }}>
+                {data.brain.recentEvents.slice(0, 12).map((e, i) => (
+                  <code key={`${e.occurredAt}-raw-${i}`} style={{ fontSize: 12, color: "var(--muted)" }}>
+                    {formatDateTimePtBr(e.occurredAt)} · {e.eventType}{e.actorKind ? ` · ${e.actorKind}` : ""}
                   </code>
                 ))}
               </div>
-            </div>
-          ))}
-          {data.agents.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhum agente registrado.</p>
-          )}
-        </div>
+            </details>
+          </>
+        ) : (
+          <p style={{ margin: 0, ...mutedStyle }}>
+            {data.brain ? "Nenhum evento de agente registrado ainda." : "Auditoria sem leitura agora."}
+          </p>
+        )}
       </details>
 
-      <details id="agents-grants" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Concessões
-        </summary>
-        <div style={{ display: "grid", gap: 10 }}>
-          {data.grants.map((grant) => (
-            <div key={grant.id} style={{ padding: "12px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <div>
-                <strong style={{ fontSize: 13, color: "var(--ink)" }}>{grant.agentName ?? "—"}</strong>
-                <span style={{ margin: "0 8px", color: "var(--muted)" }}>→</span>
-                <strong style={{ fontSize: 13, color: "var(--ink)" }}>{grant.organizationName ?? "—"}</strong>
-                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
-                  {grant.capabilities.map((cap) => (
-                    <code key={cap} style={{ fontSize: 12, padding: "1px 6px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--muted)" }}>
-                      {cap}
-                    </code>
-                  ))}
-                </div>
-              </div>
-              <StatusBadge status={grant.status} />
-            </div>
-          ))}
-          {data.grants.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma concessão de agente registrada.</p>
-          )}
-        </div>
-      </details>
-
-      <details id="agents-configuration" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Configuração RSBUILD
-        </summary>
-        <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--muted)" }}>
-          Provedor, modelo e chave ficam só nesta área administrativa.
+      <details id="agents-configuration" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Configuração RSBUILD" status="catálogo, atribuição, credenciais e conexões" />
+        <p style={{ margin: "0 0 16px", ...mutedStyle }}>
+          Provedor, modelo e chave ficam só nesta área administrativa. Cliente nunca vê Jev, Groq ou modelo — só a função.
         </p>
+        <h3 style={{ margin: "0 0 10px", fontSize: 14, color: "var(--ink)" }}>Credenciais por organização</h3>
         <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
           {credentials.map((cred) => {
             const org = data.organizations?.find((o) => o.id === cred.organizationId);
             return (
               <div key={`${cred.organizationId}-${cred.agentSlug}`} style={{ padding: "12px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <div>
+                <div style={{ flex: 1, minWidth: 220 }}>
                   <strong style={{ fontSize: 13, color: "var(--ink)" }}>{org?.displayName ?? cred.organizationId}</strong>
                   <span style={{ fontSize: 12.5, color: "var(--muted)", marginLeft: 8 }}>
                     {cred.provider === "jev" ? "Jev decisor" : cred.provider} · {cred.model} · chave {cred.apiKeyHint}
@@ -599,7 +1258,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <StatusBadge status={cred.status === "verified" ? "active" : cred.status === "error" ? "rejected" : "pending"} />
                   {canDecide && (
-                    <button className="secondary-button" disabled={credBusy} onClick={() => removeCredential(cred.organizationId, cred.agentSlug)} style={{ fontSize: 12, padding: "6px 12px", borderColor: "#DC2626", color: "#DC2626" }}>
+                    <button type="button" className="secondary-button" disabled={credBusy} onClick={() => removeCredential(cred.organizationId, cred.agentSlug)} style={{ fontSize: 12.5, padding: "8px 14px", borderColor: "#DC2626", color: "#DC2626" }}>
                       Remover
                     </button>
                   )}
@@ -608,105 +1267,32 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             );
           })}
           {credentials.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma credencial de API configurada. A Rubi usa a configuração do ambiente até a primeira ser salva aqui.</p>
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhuma credencial de API configurada. A Rubi usa a configuração do ambiente até a primeira ser salva aqui.</p>
           )}
         </div>
         {canDecide && (
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <select value={credOrg} onChange={(e) => setCredOrg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 20 }}>
+            <select aria-label="Organização da credencial" value={credOrg} onChange={(e) => setCredOrg(e.target.value)} style={{ minHeight: 44, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
               <option value="">Organização…</option>
               {(data.organizations ?? []).map((org) => (
                 <option key={org.id} value={org.id}>{org.displayName}{org.environment ? ` (${org.environment})` : ""}</option>
               ))}
             </select>
-            <select value={credProvider} onChange={(e) => { const nextProvider = e.target.value; setCredModel(nextCredentialModel({ currentProvider: credProvider, nextProvider, currentModel: credModel })); setCredProvider(nextProvider); }} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
+            <select aria-label="Provedor da credencial" value={credProvider} onChange={(e) => { const nextProvider = e.target.value; setCredModel(nextCredentialModel({ currentProvider: credProvider, nextProvider, currentModel: credModel })); setCredProvider(nextProvider); }} style={{ minHeight: 44, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
               <option value="groq">Groq</option>
               <option value="gemini">Gemini</option>
               <option value="openrouter">OpenRouter</option>
               <option value="jev">{jevCredentialLabel}</option>
             </select>
-            <input value={credModel} onChange={(e) => setCredModel(e.target.value)} placeholder="Modelo" style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 200 }} />
-            <input type="password" value={credKey} onChange={(e) => setCredKey(e.target.value)} placeholder="Chave da API" autoComplete="off" style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 220 }} />
-            <button className="secondary-button" disabled={credBusy} onClick={saveCredential} style={{ fontSize: 12.5, padding: "8px 14px", borderColor: "#059669", color: "#059669" }}>
+            <input aria-label="Modelo" value={credModel} onChange={(e) => setCredModel(e.target.value)} placeholder="Modelo" style={{ minHeight: 44, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 200, flex: "1 1 200px" }} />
+            <input aria-label="Chave da API" type="password" value={credKey} onChange={(e) => setCredKey(e.target.value)} placeholder="Chave da API" autoComplete="off" style={{ minHeight: 44, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 220, flex: "1 1 220px" }} />
+            <button type="button" className="secondary-button" disabled={credBusy} onClick={saveCredential} style={{ fontSize: 12.5, padding: "8px 14px", borderColor: "#059669", color: "#059669" }}>
               {credBusy ? "Testando…" : "Salvar e testar"}
             </button>
           </div>
         )}
+        {children && <div style={{ display: "grid", gap: 20 }}>{children}</div>}
       </details>
-
-      <details id="agents-proposals" className="card cockpit-card" style={{ padding: "6px 20px 20px" }} open={pending.length > 0}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Propostas{pending.length ? ` · ${pending.length}` : ""}
-        </summary>
-        <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--muted)" }}>
-          Aprovar não executa.
-        </p>
-        <div style={{ display: "grid", gap: 12 }}>
-          {pending.map((p) => (
-            <div key={p.id} style={{ padding: "14px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-                <div style={{ flex: 1, minWidth: 260 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{p.title}</strong>
-                    <StatusBadge status={p.status} />
-                  </div>
-                  <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>
-                    {p.agentName ?? "Agente"} → {p.organizationName ?? "—"} · {p.actionType} · {formatDateTimePtBr(p.requestedAt)}
-                  </div>
-                  {p.summary && (
-                    <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "var(--ink)", lineHeight: 1.55 }}>{p.summary}</p>
-                  )}
-                </div>
-                {canDecide && (
-                  <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-                    <button
-                      className="secondary-button"
-                      disabled={busyId === p.id}
-                      onClick={() => decide(p.id, "approved")}
-                      style={{ borderColor: "#059669", color: "#059669", fontSize: 12, padding: "6px 12px" }}
-                    >
-                      Aprovar
-                    </button>
-                    <button
-                      className="secondary-button"
-                      disabled={busyId === p.id}
-                      onClick={() => decide(p.id, "rejected")}
-                      style={{ borderColor: "#DC2626", color: "#DC2626", fontSize: 12, padding: "6px 12px" }}
-                    >
-                      Rejeitar
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-          {pending.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma proposta pendente.</p>
-          )}
-        </div>
-      </details>
-
-      {decided.length > 0 && (
-        <details className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-          <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-            Histórico
-          </summary>
-          <div style={{ display: "grid", gap: 10 }}>
-            {decided.slice(0, 10).map((p) => (
-              <div key={p.id} style={{ padding: "10px 14px", borderRadius: 6, background: "var(--surface)", border: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <div>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{p.title}</span>
-                  <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>
-                    {p.agentName ?? "Agente"} → {p.organizationName ?? "—"}
-                    {p.decisionReason ? ` · Motivo: ${p.decisionReason}` : ""}
-                  </div>
-                </div>
-                <StatusBadge status={p.status} />
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
     </section>
   );
 }

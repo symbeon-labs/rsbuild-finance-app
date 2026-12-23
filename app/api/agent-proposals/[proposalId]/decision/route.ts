@@ -48,7 +48,7 @@ export async function POST(
     // Carrega a proposta (RLS já limita a leitura a RSBUILD ou ao tenant dono)
     const { data: proposal, error: proposalError } = await supabase
       .from("agent_action_proposals")
-      .select("id, agent_id, organization_id, status, requested_by, expires_at, capability")
+      .select("id, agent_id, organization_id, status, requested_by, expires_at, capability, tool_name, payload")
       .eq("id", proposalId)
       .maybeSingle();
 
@@ -134,13 +134,20 @@ export async function POST(
       entityType: "agent_action_proposal",
       entityId: proposalId,
       metadata: {
+        proposalId,
         agentId: proposal.agent_id,
+        action: typeof proposal.payload?.action === "string" ? proposal.payload.action : null,
+        decision,
         decisionReason: reason,
+        executes: false,
         governanceLayer: isPlatformAdmin ? "platform_admin" : "tenant_owner"
       }
     });
 
-    return NextResponse.json({ success: true, status: updated.status }, {
+    const nextStep = proposal.tool_name === "decisao_governanca_mae"
+      ? ({ revisar_propostas_pendentes: "agents-proposals", revisar_concessoes: "agents-grants", completar_credenciais: "agents-configuration", aguardar: "agents-brain" } as Record<string, string>)[String(proposal.payload?.action ?? "")] ?? null
+      : null;
+    return NextResponse.json({ success: true, status: updated.status, proposalId, nextStep, executes: false }, {
       status: 200, headers: { "Cache-Control": "private, no-store" }
     });
   } catch (err: any) {
