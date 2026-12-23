@@ -4,14 +4,16 @@ import { consumeRateLimit } from "@/lib/api/rate-limit";
 import {
   deleteAgentApiCredential,
   listAgentApiCredentialSummaries,
-  saveAgentApiCredential
+  saveAgentApiCredential,
+  type AgentProviderId
 } from "@/lib/agent-api-credentials-store";
 import { testProviderConnection, type FreeProviderId } from "@/lib/rubi-execution/providers";
+import { JEV_AGENT_SLUG, JEV_MODEL, testJevConnection } from "@/lib/rubi-execution/jev-decisor";
 
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PROVIDERS: FreeProviderId[] = ["groq", "gemini", "openrouter"];
+const PROVIDERS: AgentProviderId[] = ["groq", "gemini", "openrouter", "jev"];
 const SUPPORTS_TOOLS: Record<FreeProviderId, boolean> = { groq: true, gemini: true, openrouter: false };
 
 /**
@@ -59,23 +61,27 @@ export async function PUT(request: Request) {
     apiKey?: unknown;
   } | null;
   const organizationId = String(body?.organizationId ?? "");
-  const provider = String(body?.provider ?? "") as FreeProviderId;
-  const model = String(body?.model ?? "").trim();
+  const provider = String(body?.provider ?? "") as AgentProviderId;
+  const model = String(body?.model ?? "").trim() || (provider === "jev" ? JEV_MODEL : "");
   const apiKey = String(body?.apiKey ?? "").trim();
   if (!UUID.test(organizationId) || !PROVIDERS.includes(provider) || !model || model.length > 120 || apiKey.length < 10 || apiKey.length > 500) {
     return NextResponse.json({ error: "invalid_credential_payload" }, { status: 400 });
   }
 
-  const test = await testProviderConnection({
-    provider,
-    apiKey,
-    model,
-    supportsTools: SUPPORTS_TOOLS[provider]
-  });
+  const test = provider === "jev"
+    ? await testJevConnection(apiKey)
+    : await testProviderConnection({
+        provider,
+        apiKey,
+        model,
+        supportsTools: SUPPORTS_TOOLS[provider]
+      });
 
   try {
     const credential = await saveAgentApiCredential({
       organizationId,
+      // Jev é decisor: slug próprio, não substitui a chave de conversa da Rubi.
+      agentSlug: provider === "jev" ? JEV_AGENT_SLUG : "rubi",
       provider,
       model,
       apiKey,
@@ -96,11 +102,12 @@ export async function DELETE(request: Request) {
   const access = await authorize(request);
   if (!access.user) return NextResponse.json({ error: access.error }, { status: access.status });
   const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
+  const agentSlug = new URL(request.url).searchParams.get("agentSlug") === JEV_AGENT_SLUG ? JEV_AGENT_SLUG : "rubi";
   if (!UUID.test(organizationId)) {
     return NextResponse.json({ error: "invalid_organization" }, { status: 400 });
   }
   try {
-    await deleteAgentApiCredential(organizationId);
+    await deleteAgentApiCredential(organizationId, agentSlug);
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ error: "agent_api_credentials_delete_failed" }, { status: 502 });
