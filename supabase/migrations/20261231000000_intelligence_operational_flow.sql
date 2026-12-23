@@ -63,13 +63,12 @@ begin
   if not found then
     raise exception 'organization_not_found' using errcode = '23503';
   end if;
-  v_organization_environment := coalesce(
-    nullif(v_organization_environment, ''),
-    case
-      when right(v_organization_slug,3)='_qa' or v_organization_slug like 'rsbuild_qa_%' then 'qa'
-      else 'production'
-    end
-  );
+  -- A QA slug is authoritative even if a legacy row still carries the
+  -- production default; production must never be approved into a QA tenant.
+  v_organization_environment := case
+    when right(v_organization_slug,3)='_qa' or v_organization_slug like 'rsbuild_qa_%' then 'qa'
+    else coalesce(nullif(v_organization_environment, ''), 'production')
+  end;
   if 'production'=any(p_environments)
      and ('qa'=any(p_environments) or 'sandbox'=any(p_environments)) then
     raise exception 'environment_organization_mismatch' using errcode = '22023';
@@ -206,12 +205,12 @@ begin
       and (
         (
           ('qa'=any(ia.environments) or 'sandbox'=any(ia.environments))
-          and coalesce(nullif(o.execution_environment,''), case when right(o.slug,3)='_qa' or o.slug like 'rsbuild_qa_%' then 'qa' else 'production' end) in ('qa','sandbox')
+          and case when right(o.slug,3)='_qa' or o.slug like 'rsbuild_qa_%' then 'qa' else coalesce(nullif(o.execution_environment,''), 'production') end in ('qa','sandbox')
         )
         or (
           'production'=any(ia.environments)
           and ia.access_mode='contractual'
-          and coalesce(nullif(o.execution_environment,''), case when right(o.slug,3)='_qa' or o.slug like 'rsbuild_qa_%' then 'qa' else 'production' end)='production'
+          and case when right(o.slug,3)='_qa' or o.slug like 'rsbuild_qa_%' then 'qa' else coalesce(nullif(o.execution_environment,''), 'production') end='production'
         )
       )
     where a.id=p_agent_id and a.status='active'
@@ -282,12 +281,12 @@ begin
       and (
         (
           ('qa'=any(ia.environments) or 'sandbox'=any(ia.environments))
-          and coalesce(nullif(o.execution_environment,''), case when right(o.slug,3)='_qa' or o.slug like 'rsbuild_qa_%' then 'qa' else 'production' end) in ('qa','sandbox')
+          and case when right(o.slug,3)='_qa' or o.slug like 'rsbuild_qa_%' then 'qa' else coalesce(nullif(o.execution_environment,''), 'production') end in ('qa','sandbox')
         )
         or (
           'production'=any(ia.environments)
           and ia.access_mode='contractual'
-          and coalesce(nullif(o.execution_environment,''), case when right(o.slug,3)='_qa' or o.slug like 'rsbuild_qa_%' then 'qa' else 'production' end)='production'
+          and case when right(o.slug,3)='_qa' or o.slug like 'rsbuild_qa_%' then 'qa' else coalesce(nullif(o.execution_environment,''), 'production') end='production'
         )
       )
   ) then
