@@ -118,7 +118,7 @@ test("chips de natureza filtram e sidebar recolhida é rail de ícones do protó
   const hook = read("app/components/finance/conciliacao/use-conciliacao.ts");
   assert.match(hook, /classifyMovementNature\(record\.description\) !== natureFilter/);
   const css = read("app/globals.css");
-  assert.match(css, /\.sidebar-collapsed \.sidebar-label-text,[\s\S]*?display: none/);
+  assert.match(css, /sidebar-collapsed:not\(:hover\):not\(:has\(:focus-visible\)\) \.sidebar-label-text \{[^}]*opacity: 0/);
   const entradas = read("app/components/finance/omie-read-only-view.tsx");
   assert.match(entradas, /Outras sincronizações \(casos específicos\)/);
   assert.match(entradas, /No dia a dia, use/);
