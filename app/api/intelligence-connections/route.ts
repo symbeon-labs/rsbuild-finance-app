@@ -7,7 +7,7 @@ import { consumeRateLimit } from "@/lib/api/rate-limit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PROVIDERS=["openai","anthropic","google","xai","local","custom","internal","mcp"] as const;
+const PROVIDERS=["jev","groq","openai","anthropic","google","xai","local","custom","internal","mcp"] as const;
 
 async function authorize(request:Request){
   const origin=request.headers.get("origin");
@@ -66,6 +66,7 @@ export async function POST(request:Request){
   if(error||!id){
     const message=error?.message||"";
     return NextResponse.json({error:message.includes("active_intelligence_assignment_required")?"active_intelligence_assignment_required":
+      message.includes("connection_provider_mismatch")?"connection_provider_mismatch":
       message.includes("audit_organization_missing")?"audit_unavailable":"connection_save_failed"},
       {status:error?.code==="42501"?403:error?.code==="22023"?400:502});
   }

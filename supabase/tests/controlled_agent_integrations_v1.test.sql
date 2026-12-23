@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(39);
+select plan(45);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -356,6 +356,62 @@ select is(
  1,
  'intelligence disable cascade emits an audit event'
 );
+
+
+-- Operational flow: JEV first, then selected LLM; production assignment is
+-- contractual, organization-matched and never mixed with QA/Sandbox.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e2222222-2222-4222-8222-222222222222',true);
+select lives_ok(
+ $q$select public.register_intelligence(
+   'JEV Operational Fixture',null,'decision_engine','jev','jev-1.14.0',
+   'https://api.typesafe.ai/v1/systemone','decision-engine','{}'::jsonb,null,null
+ )$q$,
+ 'JEV can be registered with its own provider'
+);
+select lives_ok(
+ $q$select public.register_intelligence(
+   'Groq Operational Fixture',null,'llm','groq','openai/gpt-oss-120b',
+   'https://api.groq.com/openai/v1','api','{}'::jsonb,null,null
+ )$q$,
+ 'selected Groq LLM can be registered after JEV'
+);
+select throws_ok(
+ $q$select public.create_intelligence_assignment(
+   'e6666666-6666-4666-8666-666666666666',
+   'e3333333-3333-4333-8333-333333333333',
+   'contractual',array['production']::text[],null
+ )$q$,
+ '22023', null,
+ 'production assignment is rejected for a QA organization'
+);
+select throws_ok(
+ $q$select public.create_intelligence_assignment(
+   'e6666666-6666-4666-8666-666666666666',
+   'e8888888-8888-4888-8888-888888888888',
+   'contractual',array['production','qa']::text[],null
+ )$q$,
+ '22023', null,
+ 'production assignment cannot mix with QA'
+);
+select lives_ok(
+ $q$select public.create_intelligence_assignment(
+   'e6666666-6666-4666-8666-666666666666',
+   'e8888888-8888-4888-8888-888888888888',
+   'contractual',array['production']::text[],null
+ )$q$,
+ 'production contractual assignment is approved for an operational organization'
+);
+select lives_ok(
+ $q$select public.save_intelligence_connection(
+   'e6666666-6666-4666-8666-666666666666',
+   'e8888888-8888-4888-8888-888888888888',
+   'openai','Operational fixture','https://api.example.test','fixture-model',
+   'encrypted-test-credential-value','****value'
+ )$q$,
+ 'production contractual assignment permits protected connection storage'
+);
+reset role;
 
 update public.platform_administrators set revoked_at=now() where user_id='e2222222-2222-4222-8222-222222222222';
 select * from finish();

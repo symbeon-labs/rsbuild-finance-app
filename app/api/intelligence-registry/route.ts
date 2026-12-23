@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TYPES = ["agent", "llm", "decision_engine"] as const;
-const PROVIDERS = ["openai", "anthropic", "google", "xai", "local", "custom", "internal", "mcp"] as const;
+const PROVIDERS = ["jev", "groq", "openai", "anthropic", "google", "xai", "local", "custom", "internal", "mcp"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function authorize(request: Request) {

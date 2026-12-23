@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PROVIDERS = ["openai", "anthropic", "google", "xai", "custom_api", "mcp"] as const;
+const PROVIDERS = ["jev", "groq", "openai", "anthropic", "google", "xai", "custom_api", "mcp"] as const;
 
 async function authorizePlatformAdmin(request: Request) {
   const origin = request.headers.get("origin");
