@@ -214,7 +214,9 @@ test("contrato local: migration estreita, rota da mãe auditada e UI sem execuç
   assert.match(ui, /label: "Concessões"/);
   assert.match(ui, /label: "Propostas"/);
   assert.match(ui, /label: "Auditoria"/);
-  assert.match(ui, /label: "Empresas"/);
+  assert.match(ui, /label: "Mãe"/);
+  assert.match(ui, /label: "Filhos"/);
+  assert.match(ui, /label: "Memória"/);
   assert.match(ui, /honestMotion/);
   assert.match(ui, /Nada executado\./);
   assert.match(ui, /org\.slug === "rsbuild" && org\.environment === "production"/);

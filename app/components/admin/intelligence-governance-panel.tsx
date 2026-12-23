@@ -125,7 +125,7 @@ export function IntelligenceGovernancePanel() {
         provider,displayName,endpointUrl,model,credential
       })});
       const j=await r.json();if(!r.ok)throw new Error(j.error||"Falha ao configurar conexão");
-      setCredential("");setMessage("Conexão armazenada e auditada. Conectividade não verificada; execução permanece desabilitada.");await refresh();
+      setCredential("");setMessage("Conexão armazenada e auditada. Conectividade não verificada; execução só via fluxo governado, com proposta e aprovação.");await refresh();
     }catch(e){setMessage(friendlyError(e,"Falha ao configurar conexão"))}finally{setBusy(false)}
   }
 
@@ -152,7 +152,7 @@ export function IntelligenceGovernancePanel() {
         const item=items.find(i=>i.id===a.intelligence_id), org=organizations.find(o=>o.id===a.organization_id);
         return <article key={a.id} style={{border:"1px solid var(--line)",borderRadius:8,padding:12,display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
           <div><strong style={{fontSize:12,color:"var(--ink)"}}>{item?.name||"Inteligência"}</strong><div style={{fontSize: 12.5,color:"var(--muted)",marginTop:3}}>{organizationLabel(org)} · {accessModeLabels[a.access_mode]||a.access_mode} · {a.environments.map(e=>environmentLabels[e as IntelligenceEnvironment]||e).join(", ")} · {a.status}</div>{a.expires_at&&<div style={{fontSize: 12,color:"var(--muted)"}}>Válida até {new Date(a.expires_at).toLocaleDateString("pt-BR")}</div>}</div>
-          {a.status==="active"&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>setPendingRevoke(a.id)}>Revogar</button>}
+          {a.status==="active"&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>setPendingRevoke(a.id)} style={{minHeight:44,alignSelf:"center",flex:"0 0 auto",padding:"8px 16px",fontSize:12.5}}>Revogar</button>}
         </article>
       }):<p style={{margin:0,fontSize:12,color:"var(--muted)"}}>Nenhuma atribuição cadastrada.</p>}
     </div>
@@ -168,10 +168,10 @@ export function IntelligenceGovernancePanel() {
         <label style={{...field,gridColumn:"1 / -1"}}>CHAVE / TOKEN<input style={input} type="password" autoComplete="new-password" value={credential} onChange={e=>setCredential(e.target.value)} maxLength={8192}/></label>
       </div>
       <div><button className="primary-button" type="button" disabled={busy||!canConfigure||displayName.trim().length<2||credential.trim().length<8} onClick={()=>void connect()}>{busy?"Processando…":"Salvar conexão protegida"}</button></div>
-      <p style={{margin:0,fontSize: 12,color:"var(--muted)"}}>Credenciais são criptografadas no servidor, nunca retornadas em claro e nunca testadas ou usadas para execução por esta interface.</p>
+      <p style={{margin:0,fontSize: 12,color:"var(--muted)"}}>Credenciais são criptografadas no servidor e nunca retornadas em claro. Esta interface não executa nada: uso só via fluxo governado, com proposta e aprovação.</p>
       <div style={{display:"grid",gap:6}}>
         <strong style={{fontSize:12,color:"var(--ink)"}}>Conexões configuradas</strong>
-        {connections.length?connections.map(c=>{const i=items.find(x=>x.id===c.intelligence_id),o=organizations.find(x=>x.id===c.organization_id);return <div key={c.id} style={{fontSize: 12.5,color:"var(--muted)",display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><span>{i?.name||"Inteligência"} · {organizationLabel(o)} · {providerLabels[c.provider]||c.provider} · {c.credential_hint} · {c.status}</span>{c.status!=="disabled"&&<button type="button" className="secondary-button" disabled={busy} onClick={async()=>{setBusy(true);try{const r=await fetch("/api/intelligence-connections?id="+encodeURIComponent(c.id),{method:"DELETE"});const j=await r.json();if(!r.ok)throw new Error(j.error||"Falha ao desativar");setMessage("Conexão desativada e auditada.");await refresh()}catch(e){setMessage(e instanceof Error?e.message:"Falha ao desativar")}finally{setBusy(false)}}}>Desativar</button>}</div>}):<span style={{fontSize: 12.5,color:"var(--muted)"}}>Nenhuma conexão configurada.</span>}
+        {connections.length?connections.map(c=>{const i=items.find(x=>x.id===c.intelligence_id),o=organizations.find(x=>x.id===c.organization_id);return <div key={c.id} style={{fontSize: 12.5,color:"var(--muted)",display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><span>{i?.name||"Inteligência"} · {organizationLabel(o)} · {providerLabels[c.provider]||c.provider} · {c.credential_hint} · {c.status}</span>{c.status!=="disabled"&&<button type="button" className="secondary-button" disabled={busy} style={{minHeight:44,alignSelf:"center",flex:"0 0 auto",padding:"8px 16px",fontSize:12.5}} onClick={async()=>{setBusy(true);try{const r=await fetch("/api/intelligence-connections?id="+encodeURIComponent(c.id),{method:"DELETE"});const j=await r.json();if(!r.ok)throw new Error(j.error||"Falha ao desativar");setMessage("Conexão desativada e auditada.");await refresh()}catch(e){setMessage(e instanceof Error?e.message:"Falha ao desativar")}finally{setBusy(false)}}}>Desativar</button>}</div>}):<span style={{fontSize: 12.5,color:"var(--muted)"}}>Nenhuma conexão configurada.</span>}
       </div>
     </div>
   </section>

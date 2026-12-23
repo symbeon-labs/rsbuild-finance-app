@@ -1,7 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
+import { CATALOG_STATUS_LABEL, deriveCatalogStatus } from "@/lib/agent-layer";
 type Item={id:string;name:string;description:string|null;intelligence_type:"agent"|"llm"|"decision_engine";provider:string;model:string|null;runtime:string|null;credential_hint:string|null;status:string};
+type Assignment={intelligence_id:string;organization_id:string;status:string};
+type Credential={organizationId:string;provider:string;status:string};
 const labels={agent:"Agente treinado",llm:"Modelo LLM",decision_engine:"Motor de decisão"};
 const providers=[["jev","JEV / TypeSafe"],["groq","Groq"],["openai","OpenAI"],["anthropic","Anthropic"],["google","Google Gemini"],["xai","xAI"],["local","Modelo local"],["custom","Endpoint próprio"],["internal","Componente interno"],["mcp","Servidor MCP"]];
 const providerDefaults:Record<string,{model:string;sourceUri:string;runtime:string}>={jev:{model:"jev-1.14.0",sourceUri:"https://api.typesafe.ai/v1/systemone",runtime:"decision-engine"},groq:{model:"openai/gpt-oss-120b",sourceUri:"https://api.groq.com/openai/v1",runtime:"api"}};
@@ -9,9 +12,20 @@ const knownModels=["jev-1.14.0","openai/gpt-oss-120b"];
 const knownEndpoints=["https://api.typesafe.ai/v1/systemone","https://api.groq.com/openai/v1"];
 const knownRuntimes=["decision-engine","api"];
 export function ControlledAgentIntegrationsPanel(){
- const [items,setItems]=useState<Item[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pendingDisable,setPendingDisable]=useState<string|null>(null);
+ const [items,setItems]=useState<Item[]>([]),[assignments,setAssignments]=useState<Assignment[]>([]),[credentials,setCredentials]=useState<Credential[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pendingDisable,setPendingDisable]=useState<string|null>(null);
  const [type,setType]=useState<"agent"|"llm"|"decision_engine">("agent"),[name,setName]=useState(""),[description,setDescription]=useState(""),[provider,setProvider]=useState("custom"),[model,setModel]=useState(""),[sourceUri,setSourceUri]=useState(""),[runtime,setRuntime]=useState(""),[contract,setContract]=useState('{"input":{},"output":{}}');
- const refresh=useCallback(async()=>{setLoading(true);try{const r=await fetch("/api/intelligence-registry",{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"Falha ao carregar catálogo");setItems(j.items||[])}catch(e){setMessage(e instanceof Error?e.message:"Falha ao carregar")}finally{setLoading(false)}},[]);
+ const refresh=useCallback(async()=>{setLoading(true);try{const r=await fetch("/api/intelligence-registry",{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"Falha ao carregar catálogo");setItems(j.items||[]);
+  // Status derivado honesto: atribuição ativa + credencial verificada mudam o
+  // rótulo; sem leitura complementar, o catálogo não afirma execução.
+  const [ar,cr]=await Promise.allSettled([fetch("/api/intelligence-assignments",{cache:"no-store"}),fetch("/api/agents/api-credentials",{cache:"no-store"})]);
+  if(ar.status==="fulfilled"&&ar.value.ok){const aj=await ar.value.json().catch(()=>({}));setAssignments(aj.assignments||[])}
+  if(cr.status==="fulfilled"&&cr.value.ok){const cj=await cr.value.json().catch(()=>({}));setCredentials(cj.credentials||[])}
+ }catch(e){setMessage(e instanceof Error?e.message:"Falha ao carregar")}finally{setLoading(false)}},[]);
+ function catalogStatusLabel(item:Item){
+  const active=assignments.filter(a=>a.intelligence_id===item.id&&a.status==="active");
+  const verified=credentials.some(c=>c.status==="verified"&&c.provider===item.provider&&active.some(a=>a.organization_id===c.organizationId));
+  return CATALOG_STATUS_LABEL[deriveCatalogStatus({status:item.status,hasActiveAssignment:active.length>0,hasVerifiedCredential:verified})];
+ }
  useEffect(()=>{void refresh()},[refresh]);
  function applyProviderDefaults(nextProvider:string){
   const defaults=providerDefaults[nextProvider];
@@ -53,7 +67,7 @@ export function ControlledAgentIntegrationsPanel(){
 </div>
  <div><button className="primary-button" type="button" disabled={busy||name.trim().length<2} onClick={()=>void save()}>{busy?"Salvando…":"Registrar inteligência"}</button></div></div>
  <div className="card cockpit-card" style={{padding:20,display:"grid",gap:12}}><h3 style={{margin:0,color:"var(--ink)",fontSize:15}}>Inteligências registradas</h3>
- {loading?<p style={{color:"var(--muted)",fontSize:12}}>Carregando catálogo…</p>:items.length?items.map(i=><article key={i.id} style={{border:"1px solid var(--line)",borderRadius:8,padding:14,display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><div><strong style={{color:"var(--ink)",fontSize:13}}>{i.name}</strong><div style={{color:"var(--muted)",fontSize: 12.5,marginTop:4}}>{labels[i.intelligence_type]} · {i.provider.toUpperCase()}{i.model?" · "+i.model:""}</div>{i.description&&<p style={{color:"var(--muted)",fontSize: 12.5,margin:"5px 0"}}>{i.description}</p>}<div style={{color:"var(--muted)",fontSize: 12}}>{i.runtime||"Runtime não definido"}{i.credential_hint?" · "+i.credential_hint:""} · {i.status==="registered"?"Registrado · não executável":i.status}</div></div>{i.status!=="disabled"&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>setPendingDisable(i.id)}>Desativar</button>}</article>):<p style={{margin:0,color:"var(--muted)",fontSize:12}}>Nenhuma inteligência registrada.</p>}</div>
+ {loading?<p style={{color:"var(--muted)",fontSize:12}}>Carregando catálogo…</p>:items.length?items.map(i=><article key={i.id} style={{border:"1px solid var(--line)",borderRadius:8,padding:14,display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><div><strong style={{color:"var(--ink)",fontSize:13}}>{i.name}</strong><div style={{color:"var(--muted)",fontSize: 12.5,marginTop:4}}>{labels[i.intelligence_type]} · {i.provider.toUpperCase()}{i.model?" · "+i.model:""}</div>{i.description&&<p style={{color:"var(--muted)",fontSize: 12.5,margin:"5px 0"}}>{i.description}</p>}<div style={{color:"var(--muted)",fontSize: 12}}>{i.runtime||"Runtime não definido"}{i.credential_hint?" · "+i.credential_hint:""} · {catalogStatusLabel(i)}</div></div>{i.status!=="disabled"&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>setPendingDisable(i.id)} style={{minHeight:44,alignSelf:"center",flex:"0 0 auto",padding:"8px 16px",fontSize:12.5}}>Desativar</button>}</article>):<p style={{margin:0,color:"var(--muted)",fontSize:12}}>Nenhuma inteligência registrada.</p>}</div>
  </section>
  <ConfirmDialog open={pendingDisable!==null} title="Desativar este registro?" description="O registro deixa de aparecer como ativo no catálogo." confirmLabel="Desativar" onConfirm={()=>{if(pendingDisable)void disable(pendingDisable)}} onClose={()=>setPendingDisable(null)} />
  </>

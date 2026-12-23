@@ -110,7 +110,7 @@ select ok(
     join mae_result r on e.metadata->>'proposalId' = r.result->>'proposalId'
     where e.event_type = 'rubi.mother.decision.proposal_created'
       and e.actor_kind = 'agent'
-      and e.actor_id is null
+      and e.actor_id = 'f7111111-7111-4711-8711-711111111111'::uuid
       and e.metadata->>'executes' = 'false'
   ),
   'creation is audited as agent, non-executing'
