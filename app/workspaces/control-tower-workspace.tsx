@@ -37,7 +37,9 @@ import { FeedbackAdminPanel } from "@/app/components/feedback/feedback-admin-pan
 import { PetNotificationsAdmin } from "@/app/components/ai/pet-notifications-admin";
 import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
-import { rubiCentralState, rubiPanelAttention, rubiPanelLine, type RubiPanelStatus } from "@/lib/rubi-panel-status";
+import { rubiCentralState, rubiPanelAttention, type RubiPanelStatus } from "@/lib/rubi-panel-status";
+import { buildReasoningChain, type ReasoningChain } from "@/lib/rubi-reasoning-chain";
+import { deriveChildren } from "@/lib/agent-layer";
 
 type ControlTowerWorkspaceProps = {
   organizationId: string;
@@ -131,11 +133,55 @@ export default function ControlTowerWorkspace({
     })();
     return () => { cancelled = true; };
   }, [organizationId, isProjectCollaborator, section]);
-  const rubiAttention = rubiPanelAttention(rubiPanelStatus);
-  const rubiBaseLine = clientOrganizations.length === 0
-    ? "Estou observando a holding. Nenhuma empresa integrada carregada nesta sessão — governança e auditoria seguem aqui, nada executa sem sua aprovação."
-    : `Estou observando ${clientOrganizations.length} ${clientOrganizations.length === 1 ? "organização integrada" : "organizações integradas"} (${operationalCount} ${operationalCount === 1 ? "operacional" : "operacionais"} · ${qaCount} QA). Propostas só executam com sua aprovação.`;
-  const rubiLine = `${rubiBaseLine} ${rubiPanelLine(rubiPanelStatus)} Toque na Rubi para abrir o painel.`;
+  // Estado real da mãe para a cadeia de raciocínio: mesma fonte da Central
+  // de Neurônios (/api/agents), sem inventar contagem. Sem leitura, a
+  // cadeia some e a linha diz só o que a sessão enxerga.
+  const [motherChain, setMotherChain] = useState<ReasoningChain | null>(null);
+  const [motherPending, setMotherPending] = useState<number | null>(null);
+  useEffect(() => {
+    if (isProjectCollaborator || !isPlatformAdministrator || section !== "workspace") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [agentsRes, credRes] = await Promise.all([
+          fetch("/api/agents", { cache: "no-store" }),
+          fetch("/api/agents/api-credentials", { cache: "no-store" })
+        ]);
+        if (!agentsRes.ok) return;
+        const data = await agentsRes.json();
+        const credentials = credRes.ok ? (await credRes.json()).credentials ?? [] : [];
+        const pending = (data.proposals ?? []).filter((proposal: { status: string }) => proposal.status === "pending").length;
+        const children = deriveChildren({
+          organizations: data.organizations ?? [],
+          grants: data.grants ?? [],
+          proposals: data.proposals ?? [],
+          credentials
+        });
+        if (cancelled) return;
+        setMotherPending(pending);
+        setMotherChain(buildReasoningChain({
+          lastWakeAt: data.motherWake?.lastWakeAt ?? null,
+          lastOutcome: data.motherWake?.lastOutcome ?? null,
+          lastProposalStatus: data.motherWake?.lastProposal?.status ?? null,
+          pendingProposals: pending,
+          nextWakeAt: data.motherWake?.nextWakeAt ?? null,
+          childrenOperating: children.filter((child) => child.state === "operando").length,
+          childrenTotal: children.length
+        }));
+      } catch { /* sem leitura: cadeia oculta, nada inventado */ }
+    })();
+    return () => { cancelled = true; };
+  }, [isPlatformAdministrator, isProjectCollaborator, section]);
+  const effectivePanelStatus: RubiPanelStatus = {
+    unreadNotifications: rubiPanelStatus.unreadNotifications,
+    pendingProposals: motherPending ?? rubiPanelStatus.pendingProposals
+  };
+  const rubiAttention = rubiPanelAttention(effectivePanelStatus);
+  const rubiLine = motherChain
+    ? `${motherChain.summary}. Propostas só executam com sua aprovação.`
+    : clientOrganizations.length === 0
+      ? "Estou observando a holding. Nada executa sem sua aprovação."
+      : `Estou observando ${clientOrganizations.length} ${clientOrganizations.length === 1 ? "organização integrada" : "organizações integradas"} (${operationalCount} ${operationalCount === 1 ? "operacional" : "operacionais"} · ${qaCount} QA). Propostas só executam com sua aprovação.`;
 
   const currentOrgId = organizationSlug;
   const [companyName, setCompanyName] = useState(organizationName);
@@ -395,7 +441,10 @@ export default function ControlTowerWorkspace({
               <RubiCommandCenter
                 eyebrow="RUBI · CENTRAL DE CONTROLE RSBUILD"
                 line={rubiLine}
-                state={rubiCentralState(rubiPanelStatus)}
+                state={rubiCentralState(effectivePanelStatus)}
+                reasoningChain={motherChain}
+                reasoningChainLoading={isPlatformAdministrator && !motherChain}
+                honestMotion
                 primaryLabel="Agentes & IA"
                 onPrimary={() => navigateTo("agentes")}
                 onCenterClick={() => navigateTo("notificacoes")}

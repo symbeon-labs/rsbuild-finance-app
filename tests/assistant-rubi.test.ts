@@ -171,7 +171,7 @@ test("Central usa a mesma Rubi do botão, sem personagem redesenhada nem peso ex
 
 test("Central: HUD madura sem pentágono/teia, anéis finos, tilt e reduced-motion", () => {
   const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
-  // pentágono/teia fora: sem polígono, sem circuitos, sem raios p/ vértices
+  // mesma Rubi de hoje: sem pentágono/teia/cristal novo redesenhando ela
   assert.doesNotMatch(presence, /rubi-pentagon|<polygon|rubi-circuit|rubi-crystal|rubi-facet/);
   // anéis orbitais HUD finos + núcleo negro do botão no centro
   assert.match(presence, /rubi-hud-ticks/);
