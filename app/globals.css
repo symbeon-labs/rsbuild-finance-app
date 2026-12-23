@@ -9803,3 +9803,194 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
   .conciliar-indicators { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .conciliar-indicators button { transition: none; } .conciliar-indicators button:hover { transform: none; } }
+
+/* Transição recolhida <-> normal sem estranheza (2026-12-23).
+   Causas do salto: margin-right/padding mudavam de uma vez (conteúdo
+   deslizava), rótulos/tagline/base apareciam com display (reflow vertical
+   instantâneo) e ícone 30->22 + min-height 56->44 teleportavam.
+   Agora uma geometria só: largura, margem, padding e sombra na mesma
+   curva spring — largura+margem constantes, o conteúdo não se mexe no
+   hover; rótulos entram por opacity/max-width; alturas transitam. */
+@media (min-width: 761px) {
+  .sidebar {
+    --sb-rail: 84px;
+    --sb-open: 248px;
+    --sb-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --sb-dur: 0.34s;
+    width: var(--sb-open);
+    padding-inline: 16px;
+    margin-right: 0;
+    overflow-x: hidden;
+    transition:
+      width var(--sb-dur) var(--sb-spring),
+      margin-right var(--sb-dur) var(--sb-spring),
+      padding-inline var(--sb-dur) var(--sb-spring),
+      box-shadow var(--sb-dur) var(--sb-spring);
+  }
+  .sidebar-collapsed { width: var(--sb-rail); padding-inline: 9px; }
+  .sidebar-collapsed:hover,
+  .sidebar-collapsed:has(:focus-visible) {
+    width: var(--sb-open);
+    margin-right: calc(var(--sb-rail) - var(--sb-open));
+    padding-inline: 16px;
+    overflow-x: hidden;
+  }
+
+  /* Rótulos: nunca display none/revert — desvanecem e abrem espaço */
+  .sidebar .sidebar-label-text {
+    display: block;
+    max-width: 190px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 1;
+    transform: translateX(0);
+    transition:
+      opacity 0.2s ease 0.1s,
+      transform 0.26s var(--sb-spring) 0.06s,
+      max-width var(--sb-dur) var(--sb-spring);
+  }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .sidebar-label-text {
+    max-width: 0;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition-delay: 0s, 0s, 0s;
+  }
+
+  /* Itens: ícone desliza do centro do rail para a esquerda, sem teleporte */
+  .sidebar .nav-item {
+    justify-content: flex-start;
+    gap: 13px;
+    padding-inline: 13px;
+    min-height: 48px;
+    transition:
+      background 0.18s ease, color 0.18s ease,
+      gap var(--sb-dur) var(--sb-spring),
+      padding-inline var(--sb-dur) var(--sb-spring),
+      min-height var(--sb-dur) var(--sb-spring);
+  }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .nav-item {
+    gap: 0;
+    padding: 10px 18px;
+    min-height: 56px;
+    text-align: left;
+  }
+  .sidebar .module-tab, .sidebar .signout-btn {
+    transition:
+      background 0.18s ease, color 0.18s ease,
+      gap var(--sb-dur) var(--sb-spring),
+      padding-inline var(--sb-dur) var(--sb-spring),
+      min-height var(--sb-dur) var(--sb-spring);
+  }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .module-tab {
+    gap: 0;
+    min-height: 56px;
+  }
+  .sidebar .signout-btn { justify-content: flex-start; gap: 10px; padding-inline: 13px; }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .signout-btn {
+    gap: 0;
+    padding-inline: 25px;
+    min-height: 48px;
+  }
+  .sidebar .nav-icon, .sidebar .nav-icon .rsbuild-icon,
+  .sidebar .module-tab .rsbuild-icon {
+    transition:
+      width var(--sb-dur) var(--sb-spring),
+      height var(--sb-dur) var(--sb-spring),
+      flex-basis var(--sb-dur) var(--sb-spring);
+  }
+
+  /* Banner: altura/padding transitam, tagline desvanece sem empurrar */
+  .sidebar .brand-header {
+    transition:
+      padding var(--sb-dur) var(--sb-spring),
+      margin-bottom var(--sb-dur) var(--sb-spring);
+  }
+  .sidebar .brand-logo-card { transition: padding var(--sb-dur) var(--sb-spring); }
+  .sidebar .brand-logo-img { transition: max-height var(--sb-dur) var(--sb-spring); }
+  .sidebar .brand-tagline {
+    display: flex;
+    max-height: 24px;
+    opacity: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    transition:
+      max-height var(--sb-dur) var(--sb-spring),
+      opacity 0.2s ease 0.1s,
+      margin-top var(--sb-dur) var(--sb-spring);
+  }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .brand-tagline {
+    max-height: 0;
+    margin-top: 0;
+    opacity: 0;
+    transition-delay: 0s, 0s, 0s;
+  }
+
+  /* Rótulos de seção/grupo: abrem altura junto com a largura */
+  .sidebar .workspace-label, .sidebar .nav-group-label {
+    display: block;
+    max-height: 40px;
+    opacity: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    transition:
+      max-height var(--sb-dur) var(--sb-spring),
+      opacity 0.2s ease 0.1s,
+      padding var(--sb-dur) var(--sb-spring);
+  }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .workspace-label,
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .nav-group-label {
+    max-height: 0;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    transition-delay: 0s, 0s, 0s;
+  }
+
+  /* Base: cresce/desvanece em vez de aparecer de uma vez */
+  .sidebar .sidebar-bottom {
+    display: flex;
+    max-height: 300px;
+    opacity: 1;
+    visibility: visible;
+    overflow: hidden;
+    transition:
+      max-height var(--sb-dur) var(--sb-spring),
+      opacity 0.2s ease 0.08s,
+      visibility 0s linear 0s;
+  }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .sidebar-bottom {
+    max-height: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      max-height var(--sb-dur) var(--sb-spring),
+      opacity 0.14s ease,
+      visibility 0s linear var(--sb-dur);
+  }
+  .sidebar .sidebar-inst-link { display: flex; }
+  .sidebar .sidebar-user-row {
+    grid-template-columns: 9px 1fr;
+    transition:
+      grid-template-columns var(--sb-dur) var(--sb-spring),
+      gap var(--sb-dur) var(--sb-spring),
+      padding-inline var(--sb-dur) var(--sb-spring);
+  }
+  .sidebar-collapsed:not(:hover):not(:has(:focus-visible)) .sidebar-user-row {
+    grid-template-columns: 9px 0fr;
+    gap: 0;
+  }
+  .sidebar .sidebar-user-row > div:last-child { display: block; min-width: 0; overflow: hidden; }
+
+  .sidebar-toggle {
+    transition: background 0.18s ease, color 0.18s ease, transform 0.18s var(--sb-spring);
+  }
+  .sidebar-toggle:active { transform: scale(0.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .sidebar .sidebar-label-text, .sidebar .nav-item,
+  .sidebar .module-tab, .sidebar .signout-btn, .sidebar .brand-header,
+  .sidebar .brand-tagline, .sidebar .workspace-label,
+  .sidebar .nav-group-label, .sidebar .sidebar-bottom,
+  .sidebar .nav-icon, .sidebar .nav-icon .rsbuild-icon { transition: none; }
+}
