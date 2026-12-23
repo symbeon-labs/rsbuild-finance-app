@@ -1546,7 +1546,7 @@
   border: 1px solid color-mix(in srgb, var(--node-color, #d98a68) 42%, transparent);
   background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--node-color, #d98a68) 14%, rgba(18, 16, 19, 0.88)), rgba(18, 16, 19, 0.88) 72%);
   box-shadow: inset 0 0 14px color-mix(in srgb, var(--node-color, #d98a68) 16%, transparent);
-  transition: transform .22s ease, border-color .22s ease, color .22s ease, background .22s ease, box-shadow .22s ease, opacity .22s ease;
+  transition: transform .28s cubic-bezier(0.22, 1, 0.36, 1), opacity .28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .rubi-node-btn:hover .rubi-node-core, .rubi-node-btn:focus-visible .rubi-node-core, .rubi-node-btn.is-active .rubi-node-core {
   transform: scale(1.09);
@@ -1643,4 +1643,110 @@
 @media (prefers-reduced-motion: reduce) {
   .rubi-neural-line { transition: none; }
   .rubi-neural-pulse { display: none; }
+}
+
+/* Órbita real inclinada para trás + cadeia de raciocínio + pseudo-3D.
+   Plano orbital em perspectiva: aro circular girado em rotateX vira a
+   elipse da trajetória; núcleos atrás menores/opacos, frente sólidos.
+   Só transform/opacity; reduced-motion e celular preservados. */
+.rubi-orbit-stage { perspective: 980px; }
+.rubi-hud-rings { transform-style: preserve-3d; }
+.rubi-hud-ring {
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotateX(56deg);
+  box-shadow: 0 18px 34px rgba(0,0,0,.34);
+}
+.rubi-hud-ring.is-orbit {
+  width: min(584px, calc(100% - 128px)); height: auto;
+  border-color: rgba(236,225,207,.20);
+  background: radial-gradient(circle, transparent 62%, rgba(181,88,60,.05) 78%, transparent 82%);
+}
+.rubi-hud-ring.is-inner {
+  width: min(420px, calc(100% - 220px)); height: auto;
+  border-color: rgba(236,225,207,.10);
+}
+.rubi-orbit-stage .rubi-center { z-index: 3; }
+.rubi-orbit-node.is-behind .rubi-node-label { opacity: .72; }
+/* Núcleo sólido em repouso: cor própria opaca, acende cheia no hover. */
+.rubi-node-core {
+  color: color-mix(in srgb, var(--node-color, #d98a68) 86%, #ece1cf);
+  border-color: color-mix(in srgb, var(--node-color, #d98a68) 64%, transparent);
+  background: radial-gradient(circle at 50% 34%, color-mix(in srgb, var(--node-color, #d98a68) 34%, rgba(22,19,21,.96)), color-mix(in srgb, var(--node-color, #d98a68) 16%, rgba(14,12,14,.97)) 74%);
+  box-shadow: 0 10px 22px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,244,236,.14), inset 0 -12px 18px rgba(0,0,0,.38), inset 0 0 16px color-mix(in srgb, var(--node-color, #d98a68) 24%, transparent);
+}
+/* Dimensão ao redor da mesma Rubi: sombra/reflexo no plano inclinado. */
+/* Cadeia Fato → Decisão → Proposta → Humano */
+.rubi-reasoning-chain {
+  display: flex; justify-content: center; align-items: flex-start;
+  gap: 0; list-style: none; margin: 4px auto 14px; padding: 14px 18px 12px;
+  max-width: 860px; position: relative; z-index: 4;
+  border: 1px solid rgba(236,225,207,.12); border-radius: 16px;
+  background: linear-gradient(180deg, rgba(236,225,207,.035), rgba(0,0,0,.18));
+}
+.rubi-chain-step {
+  position: relative; flex: 1 1 0; min-width: 0;
+  display: grid; justify-items: center; gap: 3px; text-align: center; padding: 0 10px;
+}
+.rubi-chain-dot {
+  width: 11px; height: 11px; border-radius: 50%;
+  border: 1.5px solid rgba(236,225,207,.4); background: #171315;
+}
+.rubi-chain-step.is-done .rubi-chain-dot { background: #b5583c; border-color: #d98a68; }
+.rubi-chain-step.is-current .rubi-chain-dot {
+  background: #d9a441; border-color: #ece1cf;
+  box-shadow: 0 0 0 5px rgba(217,164,65,.16), 0 0 16px rgba(217,164,65,.5);
+}
+.rubi-chain-label { font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgba(236,225,207,.92); }
+.rubi-chain-step.is-waiting .rubi-chain-label { color: rgba(236,225,207,.48); }
+.rubi-chain-detail { font-size: 12.5px; line-height: 1.4; color: rgba(236,225,207,.66); overflow-wrap: anywhere; }
+.rubi-chain-link {
+  position: absolute; top: 5px; left: calc(50% + 12px); right: calc(-50% + 12px);
+  height: 1.5px; background: linear-gradient(90deg, rgba(217,138,104,.55), rgba(236,225,207,.18));
+  overflow: hidden;
+}
+.rubi-chain-packet {
+  position: absolute; top: 50%; left: 0; width: 6px; height: 6px; border-radius: 50%;
+  background: #d98a68; opacity: 0; transform: translate(-8px, -50%);
+  will-change: transform, opacity;
+}
+.rubi-reasoning-chain.is-live .rubi-chain-step.is-done .rubi-chain-packet,
+.rubi-reasoning-chain.is-live .rubi-chain-step.is-current .rubi-chain-packet {
+  animation: rubi-chain-travel 2.8s ease-in-out infinite;
+}
+@keyframes rubi-chain-travel {
+  0% { transform: translate(-8px, -50%); opacity: 0; }
+  18% { opacity: .95; } 82% { opacity: .95; }
+  100% { transform: translate(190px, -50%); opacity: 0; }
+}
+@media (max-width: 760px) {
+  .rubi-reasoning-chain { flex-wrap: wrap; gap: 12px 0; }
+  .rubi-chain-step { flex: 1 1 42%; }
+  .rubi-chain-link { display: none; }
+  .rubi-floor-shadow { bottom: -8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rubi-chain-packet { animation: none !important; display: none; }
+}
+
+.rubi-reasoning-chain.is-skeleton { min-height: 58px; }
+.rubi-chain-skeleton-dot { width: 11px; height: 11px; border-radius: 50%; background: rgba(236,225,207,.16); }
+.rubi-chain-skeleton-bar { width: 72%; height: 10px; border-radius: 5px; background: rgba(236,225,207,.10); }
+
+/* Ambiente do núcleo protagonista: mesma cor que o núcleo já tem hoje,
+   camada radial sutil com crossfade só de opacity; repouso grafite. */
+.rubi-ambient {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse 58% 52% at 50% 40%, color-mix(in srgb, var(--active-node-color, #b5583c) 17%, transparent), transparent 68%);
+  transition: opacity .28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rubi-command-center.has-active-node .rubi-ambient { opacity: 1; }
+.rubi-command-center.has-active-node .rubi-hud-ring.is-orbit {
+  border-color: color-mix(in srgb, var(--active-node-color, #ece1cf) 34%, transparent);
+}
+.rubi-command-center.has-active-node .rubi-chain-step.is-current .rubi-chain-dot {
+  background: var(--active-node-color, #d9a441);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--active-node-color, #d9a441) 18%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rubi-ambient { transition: none; }
 }
