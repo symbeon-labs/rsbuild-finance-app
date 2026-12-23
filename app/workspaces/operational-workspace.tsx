@@ -26,6 +26,7 @@ import { PedidosHaView } from "@/app/components/logistics/pedidos-ha-view";
 import { TorreControleView } from "@/app/components/executive/torre-controle-view";
 import { AuditTrailView } from "@/app/components/admin/audit-trail-view";
 import { OrganizationAdminPanel } from "@/app/components/admin/organization-admin-panel";
+import { RubiWhatsAppPanel } from "@/app/components/admin/rubi-whatsapp-panel";
 import { AIPetButton } from "@/app/components/ai/ai-pet-button";
 import { FeedbackModal } from "@/app/components/feedback/feedback-modal";
 import { SuggestionRewardsBadge } from "@/app/components/feedback/suggestion-rewards-badge";
@@ -169,6 +170,9 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               isPlatformAdministrator={isPlatformAdministrator}
               currentUserEmail={currentUserEmail}
             />
+          )}
+          {section === "acessos" && (effectiveRole === "owner" || effectiveRole === "admin") && (
+            <RubiWhatsAppPanel organizationId={organizationId} />
           )}
           {notice && (
             <div className="notice" role="status">

@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/rubi-mother-wake",
       "schedule": "15 12 * * *"
+    },
+    {
+      "path": "/api/cron/rubi-whatsapp-daily-audit",
+      "schedule": "30 12 * * *"
     }
   ],
   "git": {
