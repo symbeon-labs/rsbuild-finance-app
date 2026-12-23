@@ -7,6 +7,7 @@ import { RecordTable } from "./common";
 import { DataIntakePanel } from "./data-intake-panel";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
+import { summarizeImportPreview } from "@/lib/import-guard";
 import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
 
 interface ImportacoesViewProps {
@@ -14,6 +15,7 @@ interface ImportacoesViewProps {
   fileName: string;
   detectedColumns?: CsvColumnMatch[];
   pendingImport: FinancialRecord[];
+  existingRecords?: FinancialRecord[];
   pendingMetadata: BankMetadata | null;
   importErrors: string[];
   isImporting: boolean;
@@ -29,6 +31,7 @@ export function ImportacoesView({
   fileName,
   detectedColumns = [],
   pendingImport,
+  existingRecords = [],
   pendingMetadata,
   importErrors,
   isImporting,
@@ -62,6 +65,10 @@ export function ImportacoesView({
       .finally(() => { if (active) setAccountsLoading(false); });
     return () => { active = false; };
   }, [organizationId, pendingImport.length]);
+  const previewSummary = useMemo(
+    () => summarizeImportPreview(pendingImport, existingRecords),
+    [pendingImport, existingRecords]
+  );
   const categories = useMemo(
     () => [...new Set(pendingImport.map((record) => record.category).filter(Boolean))].sort(),
     [pendingImport]
@@ -130,6 +137,28 @@ export function ImportacoesView({
                 </span>
               )}
             </div>
+          </div>
+        )}
+
+        {pendingImport.length > 0 && (
+          <div
+            role="status"
+            style={{
+              marginTop: 16, padding: 14, borderRadius: 10, fontSize: 13,
+              border: `1px solid ${previewSummary.allDuplicates ? "var(--rsbuild-terracotta)" : "var(--border)"}`,
+              background: "var(--muted)"
+            }}
+          >
+            <strong>
+              {previewSummary.allDuplicates
+                ? `Este extrato já foi importado: 0 novos, ${previewSummary.duplicateCount} duplicado(s).`
+                : `${previewSummary.newCount} novo(s) · ${previewSummary.duplicateCount} duplicado(s) já importado(s)`}
+            </strong>
+            <span style={{ display: "block", marginTop: 4, color: "var(--muted-foreground)" }}>
+              {previewSummary.allDuplicates
+                ? "Confirmar não grava movimento novo; o arquivo é arquivado na pasta do banco como evidência."
+                : "Duplicados são ignorados na confirmação; só os novos entram na mesa."}
+            </span>
           </div>
         )}
 
@@ -225,7 +254,7 @@ export function ImportacoesView({
                 disabled={isImporting || importErrors.length > 0 || pendingImport.length === 0}
                 aria-busy={isImporting}
               >
-                {isImporting ? "Persistindo..." : "Confirmar importação"}
+                {isImporting ? "Persistindo..." : previewSummary.allDuplicates ? "Confirmar e arquivar (0 novos)" : "Confirmar importação"}
               </button>
             </div>
           </>

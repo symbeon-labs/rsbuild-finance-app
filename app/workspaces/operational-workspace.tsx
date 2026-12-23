@@ -238,6 +238,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
                 fileName={fileName}
                 detectedColumns={detectedColumns}
                 pendingImport={pendingImport}
+                existingRecords={records}
                 pendingMetadata={pendingMetadata}
                 importErrors={importErrors}
                 isImporting={isImporting}

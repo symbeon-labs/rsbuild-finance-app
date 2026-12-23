@@ -24,3 +24,29 @@ test("duplicado por hash e identidade bloqueia", () => {
   const r = guardStatementImport({ fileName: "safra.ofx", text: ofx, folderBank: "Safra", folderMonth: "2026-11", fileSha256: "abc", existingSha256: ["abc"], existingIdentities: ["A1"] });
   assert.equal(r.ok, false); assert.match(r.errors.join(" "), /duplicado/i);
 });
+
+import { summarizeImportPreview } from "../lib/import-guard";
+import type { FinancialRecord } from "../lib/finance";
+
+const record = (over: Partial<FinancialRecord>): FinancialRecord => ({
+  id: "x", date: "2026-11-03", description: "VENDA", amount: 100,
+  direction: "entrada", category: "Não classificado", source: "OFX",
+  status: "pendente", sourceRecordId: "A1", bankCode: "0422", ...over
+});
+
+test("prévia de extrato já importado sinaliza 0 novos", () => {
+  const pending = [record({}), record({ sourceRecordId: "A2", amount: 40, direction: "saída" })];
+  const existing = [record({ bankCode: "422" }), record({ sourceRecordId: "A2", amount: 40, direction: "saída", bankCode: "422" })];
+  assert.deepEqual(summarizeImportPreview(pending, existing), {
+    total: 2, newCount: 0, duplicateCount: 2, allDuplicates: true
+  });
+});
+
+test("prévia parcial separa novos de duplicados e FITID novo não é duplicado por tupla", () => {
+  const pending = [record({}), record({ sourceRecordId: "A9" })];
+  const existing = [record({ bankCode: "422" })];
+  const summary = summarizeImportPreview(pending, existing);
+  assert.equal(summary.newCount, 1);
+  assert.equal(summary.duplicateCount, 1);
+  assert.equal(summary.allDuplicates, false);
+});
