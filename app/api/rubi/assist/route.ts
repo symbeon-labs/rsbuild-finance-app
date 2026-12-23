@@ -12,10 +12,9 @@ import {
   type RubiWorkspaceContext
 } from "@/lib/rubi-context";
 import { modulesFromLicenses, toolsVisibleForContext, workspaceForTools, type LicenseRow } from "@/lib/rubi-execution/access";
-import { RUBI_TOOL_REGISTRY } from "@/lib/rubi-execution/tool-registry";
 import { runRubiTurn, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
 import { evaluateOrgExecution, parseExecutionEnvironment, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
-import { JEV_DECISOR, resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
+import { resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
 import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
 import { resolveOrgAgentProvider, resolveOrgJevCredential } from "@/lib/agent-api-credentials-store";
 
@@ -24,11 +23,21 @@ export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** Cliente recebe função e estado, nunca fornecedor/modelo/motor interno. */
+function publicSkills(skills: RubiSkill[]) {
+  return skills.slice(0, 6).map((skill) => ({
+    title: skill.title,
+    subtitle: skill.subtitle,
+    statusLabel: skill.statusLabel,
+    targetSection: skill.targetSection ?? null
+  }));
+}
+
 function buildSystemInstruction(context: RubiWorkspaceContext, skills: RubiSkill[], toolNames: string[]): string {
   const meta = getRubiSectionMeta(context.currentSection, context.userEmail);
   const company = context.companyName?.trim() || (isHoldingWorkspace(context) ? "RSBUILD Holding" : "Workspace Operacional");
   const modulesSummary = isHoldingWorkspace(context)
-    ? "Holding · Projetos, Governança de IAs, Identidades, Auditoria, Sandbox"
+    ? "Holding · Projetos, Governança de Inteligências, Identidades, Auditoria, Sandbox"
     : formatEnabledModulesList(resolveEnabledModules(context));
   const skillList = skills.slice(0, 6).map((skill) => `- ${skill.title} (${skill.statusLabel}): ${skill.subtitle}`).join("\n");
   const toolList = toolNames.length
@@ -149,13 +158,11 @@ export async function GET(request: Request) {
   const execution = executionStatus(grant, provider, verified?.environment);
   return NextResponse.json({
     ok: true,
-    freeLlmConnected: provider !== null,
-    configuredProvider: provider?.provider ?? null,
-    configuredModel: provider?.model ?? null,
+    intelligenceConnected: provider !== null,
+    conversationConnected: provider !== null,
+    decisionConfigured: verified?.organizationId ? (await resolveOrgJevCredential(verified.organizationId)) !== null : false,
     executionEnabled: execution.executionEnabled,
-    executionReason: verified ? execution.executionReason : "org_desligada",
-    jev: { vendor: JEV_DECISOR.vendor, model: JEV_DECISOR.model, contract: JEV_DECISOR.contract, configured: verified?.organizationId ? (await resolveOrgJevCredential(verified.organizationId)) !== null : false },
-    supportedProviders: ["gemini", "groq", "openrouter"]
+    executionReason: verified ? execution.executionReason : "org_desligada"
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -188,18 +195,14 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       mode: "local_context",
-      provider: "rubi-local",
-      model: null,
       reply: selectedFallback.reply,
       suggestedSection: selectedFallback.suggestedSection,
-      activeSkills: skills.slice(0, 6),
+      activeSkills: publicSkills(skills),
       aiConfigured: resolveFreeLlmProvider(process.env) !== null,
       executionEnabled: false,
       executionReason: "dados_financeiros_locais",
       toolTrace: [],
-      proposals: [],
-      jevReady: false,
-      knownTools: RUBI_TOOL_REGISTRY.map((tool) => tool.name)
+      proposals: []
     }, { headers: { "Cache-Control": "private, no-store" } });
   }
   const provider = await resolveOrgAgentProvider(verified?.organizationId ?? "");
@@ -227,18 +230,14 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    mode: turn.mode,
-    provider: turn.provider,
-    model: turn.model,
+    mode: turn.mode === "llm" ? "conversation" : turn.mode,
     reply: turn.reply,
     suggestedSection: localFallback.suggestedSection,
-    activeSkills: skills.slice(0, 6),
+    activeSkills: publicSkills(skills),
     aiConfigured: turn.aiConfigured,
     executionEnabled: turn.executionEnabled,
     executionReason: turn.executionReason,
     toolTrace: turn.toolTrace,
-    proposals: turn.proposals,
-    jevReady: false,
-    knownTools: RUBI_TOOL_REGISTRY.map((tool) => tool.name)
+    proposals: turn.proposals
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

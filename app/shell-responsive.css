@@ -1,0 +1,658 @@
+/*
+ * Geometria autoritativa do shell RSBUILD.
+ *
+ * Este arquivo é importado por último de propósito: globals.css,
+ * responsive-shell.css e topbar-modern.css acumularam camadas históricas
+ * com larguras/z-index concorrentes. A régua abaixo é a fonte única para
+ * rail, sidebar aberta, topbar, conteúdo e card de apresentação.
+ *
+ * Camadas: conteúdo (0) < topbar (30) < sidebar (40; expandida 70)
+ * < Rubi flutuante (80) < drawer/modal (1000+ nos componentes).
+ */
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.app-shell:has(> .sidebar) {
+  --shell-rail: 84px;
+  --shell-open: 248px;
+  --shell-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --shell-dur: 0.34s;
+  --shell-content-pad: clamp(20px, 3vw, 42px);
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-width: 0;
+  min-height: 100dvh;
+}
+
+.app-shell:has(> .sidebar) > .main-area {
+  position: relative;
+  z-index: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-shell:has(> .sidebar) .content {
+  width: 100%;
+  min-width: 0;
+  max-width: 1420px;
+  margin-inline: auto;
+  padding: clamp(22px, 3vw, 38px) var(--shell-content-pad)
+    max(112px, calc(88px + env(safe-area-inset-bottom, 0px)));
+}
+
+.app-shell:has(> .sidebar) .content > *,
+.app-shell:has(> .sidebar) .page-heading,
+.app-shell:has(> .sidebar) .holding-context-band {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-shell:has(> .sidebar) .page-heading,
+.app-shell:has(> .sidebar) .holding-context-band {
+  flex-wrap: wrap;
+}
+
+/* ---------- Topbar: nunca sobre a sidebar expandida ---------- */
+.app-shell:has(> .sidebar) .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 58px;
+  padding: 8px var(--shell-content-pad);
+}
+
+.app-shell:has(> .sidebar) .topbar-left {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.app-shell:has(> .sidebar) .topbar-greeting,
+.app-shell:has(> .sidebar) .topbar-context {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell:has(> .sidebar) .topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.app-shell:has(> .sidebar) .topbar-period {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-shell:has(> .sidebar) .topbar-period select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+}
+
+.app-shell:has(> .sidebar) .topbar-actions {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.app-shell:has(> .sidebar) .topbar-actions button,
+.app-shell:has(> .sidebar) .topbar-role-chip {
+  min-height: 44px;
+}
+
+.app-shell:has(> .sidebar) .date-range-container {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* ---------- Card de apresentação da empresa ---------- */
+.workspace-identity-header {
+  display: grid;
+  grid-template-columns: minmax(150px, 240px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 18px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 18px 22px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.07);
+}
+
+.workspace-identity-banner {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.workspace-identity-banner img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: 72px;
+  object-fit: contain;
+}
+
+.workspace-identity-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.workspace-identity-tagline {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-identity-copy h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(22px, 2.5vw, 28px);
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+
+.workspace-identity-headline {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.workspace-identity-badge {
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Desktop/tablet: rail + expansão sobre o conteúdo ---------- */
+@media (min-width: 761px) {
+  .app-shell:has(> .sidebar) {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .app-shell:has(> .sidebar) > .sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    align-self: flex-start;
+    flex: 0 0 auto;
+    width: var(--shell-open);
+    height: 100dvh;
+    max-height: 100dvh;
+    margin-right: 0;
+    padding: 18px 16px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    transition:
+      width var(--shell-dur) var(--shell-spring),
+      margin-right var(--shell-dur) var(--shell-spring),
+      padding-inline var(--shell-dur) var(--shell-spring),
+      box-shadow var(--shell-dur) var(--shell-spring);
+  }
+
+  .app-shell:has(> .sidebar) > .sidebar.sidebar-collapsed {
+    width: var(--shell-rail);
+    padding-inline: 9px;
+  }
+
+  /* Expandida por hover/foco: cobre topbar e card de apresentação,
+     sem empurrar o conteúdo (largura + margem somam sempre o rail). */
+  .app-shell:has(> .sidebar) > .sidebar.sidebar-collapsed:hover,
+  .app-shell:has(> .sidebar) > .sidebar.sidebar-collapsed:has(:focus-visible) {
+    z-index: 70;
+    width: var(--shell-open);
+    margin-right: calc(var(--shell-rail) - var(--shell-open));
+    padding-inline: 16px;
+    box-shadow: 24px 0 48px rgba(0, 0, 0, 0.42);
+  }
+
+  .app-shell:has(> .sidebar) .sidebar-toggle {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .nav-item,
+  .app-shell:has(> .sidebar) .sidebar .module-tab,
+  .app-shell:has(> .sidebar) .sidebar .signout-btn,
+  .app-shell:has(> .sidebar) .sidebar .sidebar-inst-link,
+  .app-shell:has(> .sidebar) .sidebar .sidebar-user-row {
+    min-height: 44px;
+    max-width: 100%;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .brand-header,
+  .app-shell:has(> .sidebar) .sidebar .brand-logo-card,
+  .app-shell:has(> .sidebar) .sidebar .module-switcher-container,
+  .app-shell:has(> .sidebar) .sidebar .nav-list,
+  .app-shell:has(> .sidebar) .sidebar .sidebar-bottom {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .brand-logo-img {
+    max-width: 100%;
+    object-fit: contain;
+  }
+}
+
+/* Tablet/desktop estreito: abertura menor, topbar quebra antes de apertar. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .app-shell:has(> .sidebar) {
+    --shell-rail: 80px;
+    --shell-open: 232px;
+    --shell-content-pad: 22px;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-right {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-period {
+    flex: 1 1 240px;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-period select {
+    flex: 1 1 auto;
+  }
+
+  .workspace-identity-header {
+    grid-template-columns: minmax(132px, 200px) minmax(0, 1fr);
+  }
+
+  .workspace-identity-badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .rubi-command-center {
+    padding-inline: 14px;
+  }
+
+  .rubi-orbit-stage {
+    height: 430px;
+  }
+
+  .rubi-presence {
+    width: 168px !important;
+    height: 168px !important;
+  }
+
+  .rubi-node-core {
+    width: 58px;
+    height: 58px;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 900px) {
+  .app-shell:has(> .sidebar) {
+    --shell-content-pad: 18px;
+  }
+
+  .workspace-identity-header {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .workspace-identity-banner {
+    width: min(100%, 240px);
+  }
+
+  .workspace-identity-badge {
+    grid-column: auto;
+  }
+}
+
+/* ---------- Celular: navegação compacta em faixas, sem parede sticky ---------- */
+@media (max-width: 760px) {
+  .app-shell:has(> .sidebar) {
+    --shell-content-pad: 14px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app-shell:has(> .sidebar) > .sidebar {
+    position: static;
+    z-index: auto;
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    padding: 10px 12px 8px;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid rgba(217, 204, 181, 0.18);
+    box-shadow: none;
+  }
+
+  /* Recolher/expandir é gesto de desktop; no celular a faixa já é compacta. */
+  .app-shell:has(> .sidebar) .sidebar-toggle {
+    display: none;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .brand-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 0 2px 8px;
+    margin: 0 0 8px;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .brand-logo-card {
+    flex: 0 1 170px;
+    width: min(170px, 58vw);
+    min-width: 0;
+    max-height: 48px;
+    padding: 3px 7px !important;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .brand-logo-img {
+    width: 100%;
+    max-height: 40px !important;
+    object-fit: contain;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .brand-tagline {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    justify-content: flex-end;
+    gap: 7px;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .brand-tagline span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .module-switcher-container,
+  .app-shell:has(> .sidebar) .sidebar .nav-list,
+  .app-shell:has(> .sidebar) .sidebar .sidebar-bottom {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0 0 7px;
+    padding: 1px 1px 5px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .module-switcher-container > *,
+  .app-shell:has(> .sidebar) .sidebar .nav-list > *,
+  .app-shell:has(> .sidebar) .sidebar .sidebar-bottom > * {
+    flex: 0 0 auto;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar > .nav-item,
+  .app-shell:has(> .sidebar) .sidebar .nav-item,
+  .app-shell:has(> .sidebar) .sidebar .module-tab,
+  .app-shell:has(> .sidebar) .sidebar .module-badge-single {
+    width: auto;
+    min-width: max-content;
+    min-height: 44px;
+    margin-bottom: 7px !important;
+    padding: 9px 12px;
+    white-space: nowrap;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .nav-list .nav-item,
+  .app-shell:has(> .sidebar) .sidebar .module-switcher-container .module-tab {
+    margin-bottom: 0 !important;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .sidebar-label-text {
+    display: block;
+    max-width: none;
+    opacity: 1;
+    transform: none;
+    white-space: nowrap;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .workspace-label,
+  .app-shell:has(> .sidebar) .sidebar .nav-group-label {
+    display: none;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .sidebar-bottom {
+    margin-bottom: 0;
+    padding-top: 7px;
+    border-top: 1px solid rgba(217, 204, 181, 0.14);
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .sidebar-inst-link,
+  .app-shell:has(> .sidebar) .sidebar .signout-btn {
+    width: auto;
+    min-height: 44px;
+    margin: 0 !important;
+    padding: 9px 12px !important;
+    white-space: nowrap;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .sidebar-user-row {
+    grid-template-columns: 9px minmax(0, 1fr);
+    min-width: 190px;
+    min-height: 44px;
+    padding: 7px 10px;
+    border-top: 0;
+  }
+
+  .app-shell:has(> .sidebar) > .main-area {
+    width: 100%;
+  }
+
+  .app-shell:has(> .sidebar) .topbar {
+    padding: 10px 12px;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-left {
+    flex: 1 1 100%;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-context {
+    display: block;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-right {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-period {
+    flex: 1 1 220px;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-period select {
+    flex: 1 1 auto;
+    font-size: 16px;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-actions {
+    margin-left: auto;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-actions button {
+    min-width: 44px;
+  }
+
+  .app-shell:has(> .sidebar) .content {
+    padding-top: 18px;
+  }
+
+  .workspace-identity-header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .workspace-identity-banner {
+    width: min(100%, 240px);
+    min-height: 56px;
+  }
+
+  .workspace-identity-badge {
+    justify-self: start;
+  }
+
+  .rubi-command-center {
+    padding: 18px 12px;
+    overflow: hidden;
+  }
+
+  .rubi-orbit-stage {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 4px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .rubi-node-btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 2px;
+  }
+
+  .rubi-node-label,
+  .rubi-node-status {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .rubi-center-copy {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .rs-rubi-anchor {
+    z-index: 80;
+    right: max(14px, env(safe-area-inset-right, 0px));
+    bottom: max(14px, calc(env(safe-area-inset-bottom, 0px) + 10px));
+    width: 60px;
+    height: 60px;
+  }
+
+  .rs-rubi-button,
+  .rs-rubi {
+    width: 60px;
+    height: 60px;
+  }
+}
+
+@media (max-width: 420px) {
+  .app-shell:has(> .sidebar) {
+    --shell-content-pad: 11px;
+  }
+
+  .app-shell:has(> .sidebar) > .sidebar {
+    padding-inline: 9px;
+  }
+
+  .app-shell:has(> .sidebar) .sidebar .brand-logo-card {
+    flex-basis: 132px;
+    width: min(132px, 52vw);
+  }
+
+  .app-shell:has(> .sidebar) .topbar-role-chip {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-period {
+    flex-basis: 100%;
+  }
+
+  .app-shell:has(> .sidebar) .topbar-actions {
+    margin-left: 0;
+  }
+
+  .workspace-identity-header {
+    padding: 14px;
+  }
+
+  .rubi-node-core {
+    width: 52px;
+    height: 52px;
+  }
+
+  .rubi-node-label {
+    font-size: 12.5px;
+  }
+}
+
+/* Rubi flutuante acima do shell, abaixo de drawer/modal. */
+.rs-rubi-anchor {
+  z-index: 80;
+}
+
+.app-shell:has(> .sidebar) :focus-visible {
+  outline: 2px solid var(--rsbuild-terracotta, #b5583c);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell:has(> .sidebar) > .sidebar,
+  .app-shell:has(> .sidebar) .sidebar *,
+  .app-shell:has(> .sidebar) .topbar,
+  .workspace-identity-header,
+  .rubi-command-center .rubi-stage,
+  .rs-rubi-anchor {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

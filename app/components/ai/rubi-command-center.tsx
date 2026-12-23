@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
@@ -11,6 +11,8 @@ export type RubiOrbitModule = {
   hint?: string;
   icon?: RsbuildIconName;
   badge?: number;
+  /** Estado curto e real sob o rótulo (contagem ou situação). */
+  status?: string;
   /** Cor de identidade do núcleo (sóbria); padrão vem do mapa por módulo. */
   color?: string;
   onClick: () => void;
@@ -29,7 +31,11 @@ const MODULE_COLORS: Record<string, string> = {
   Auditoria: "#8f9bb3",
   Sandbox: "#7fb3b0",
   "Notificações": "#d97a7a",
-  Feedback: "#b3a67f"
+  Feedback: "#b3a67f",
+  "Decisão": "#d98a68",
+  Conversa: "#7fa3c0",
+  "Concessões": "#6fb3a6",
+  Propostas: "#d9a441",
 };
 
 function moduleColor(mod: RubiOrbitModule) {
@@ -41,7 +47,13 @@ type Props = {
   line: string;
   state?: RubiPresenceState;
   primaryLabel: string;
+  primaryDisabled?: boolean;
   onPrimary: () => void;
+  /** Resultado curto no palco, abaixo da ação principal. */
+  result?: ReactNode;
+  /** Pulso e estado de pensamento só durante trabalho real. */
+  honestMotion?: boolean;
+  ariaLabel?: string;
   onCenterClick?: () => void;
   centerLabel?: string;
   modules: RubiOrbitModule[];
@@ -59,7 +71,7 @@ type Props = {
  * celular vira grade estática e reduced-motion fica parado.
  * Posições via refs + transform, sem re-render por frame.
  */
-export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, onPrimary, onCenterClick, centerLabel = "Abrir painel da Rubi", modules }: Props) {
+export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -73,7 +85,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   // Raciocínio honesto: só intensifica quando o estado é real — "propondo"
   // vem de dado da operação e "pensando" de ela estar lendo o módulo sob o
   // cursor. Nada aqui afirma execução; aprovação continua sendo do usuário.
-  const effectiveState: RubiPresenceState = activeNode !== null ? "pensando" : state;
+  const effectiveState: RubiPresenceState = !honestMotion && activeNode !== null ? "pensando" : state;
   const isReasoning = effectiveState === "pensando" || effectiveState === "propondo";
   const reasoningRef = useRef(false);
   reasoningRef.current = isReasoning;
@@ -113,6 +125,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         const placePulse = (el: SVGCircleElement | null, phase: number, strength: number) => {
           if (!el) return;
           if (!animatePulses) { el.setAttribute("opacity", "0"); return; }
+          if (honestMotion && !reasoning) { el.setAttribute("opacity", "0"); return; }
           const t = ((now / (reasoning ? 1900 : 3600)) + i / modules.length + phase) % 1;
           const pp = pulsePoint(point, t);
           el.setAttribute("cx", String(cx + pp.x));
@@ -152,7 +165,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     window.addEventListener("resize", start);
     start();
     return () => { cancelAnimationFrame(raf); observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("resize", start); };
-  }, [modules]);
+  }, [modules, honestMotion]);
 
   function handlePointerMove(event: React.PointerEvent) {
     const el = sectionRef.current;
@@ -179,7 +192,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   return (
     <section
       ref={sectionRef}
-      aria-label="Central de comandos da Rubi"
+      aria-label={ariaLabel}
       className={`rubi-command-center${activeNode !== null ? " has-active-node" : ""}${isReasoning ? " is-reasoning" : ""}`}
       data-rubi-state={effectiveState}
       onPointerMove={handlePointerMove}
@@ -258,6 +271,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
                 {typeof mod.badge === "number" && mod.badge > 0 && <span className="rubi-node-badge">{mod.badge}</span>}
               </span>
               <span className="rubi-node-label">{mod.label}</span>
+              {mod.status && <span className="rubi-node-status">{mod.status}</span>}
               {mod.hint && <span className="rubi-node-tip" role="tooltip">{mod.hint}</span>}
             </button>
           );
@@ -266,9 +280,10 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       <div className="rubi-center-copy">
         <div className="eyebrow">{eyebrow}</div>
         <p style={{ margin: 0, color: "#ece1cf", fontSize: 15, lineHeight: 1.55 }}>{activeModule?.hint ?? line}</p>
-        <button type="button" className="primary-button" onClick={onPrimary} style={{ minHeight: 44 }}>
+        <button type="button" className="primary-button" disabled={primaryDisabled} onClick={onPrimary} style={{ minHeight: 44 }}>
           {primaryLabel}
         </button>
+        {result}
       </div>
     </section>
   );

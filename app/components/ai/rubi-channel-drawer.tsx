@@ -68,13 +68,12 @@ export function RubiChannelDrawer({
   const [messages, setMessages] = useState<ChannelMessage[]>([]);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
-  const [llmStatus, setLlmStatus] = useState<{
+  const [intelligenceStatus, setIntelligenceStatus] = useState<{
     checked: boolean;
     connected: boolean;
-    provider: string | null;
     executionEnabled: boolean;
     executionReason: string | null;
-  }>({ checked: false, connected: false, provider: null, executionEnabled: false, executionReason: null });
+  }>({ checked: false, connected: false, executionEnabled: false, executionReason: null });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -87,16 +86,15 @@ export function RubiChannelDrawer({
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !data) return;
-        setLlmStatus({
+        setIntelligenceStatus({
           checked: true,
-          connected: Boolean(data.freeLlmConnected),
-          provider: data.configuredProvider ?? null,
+          connected: Boolean(data.intelligenceConnected),
           executionEnabled: Boolean(data.executionEnabled),
           executionReason: data.executionReason ?? null
         });
       })
       .catch(() => {
-        if (active) setLlmStatus({ checked: true, connected: false, provider: null, executionEnabled: false, executionReason: "ia_nao_configurada" });
+        if (active) setIntelligenceStatus({ checked: true, connected: false, executionEnabled: false, executionReason: "ia_nao_configurada" });
       });
 
     return () => {
@@ -155,8 +153,7 @@ export function RubiChannelDrawer({
       if (res.ok) {
         const data = (await res.json()) as {
           reply: string;
-          mode: "llm" | "local_context" | "tools";
-          provider?: string;
+          mode: "conversation" | "local_context" | "tools";
           suggestedSection?: NavSection;
           aiConfigured?: boolean;
           toolTrace?: ToolTrace[];
@@ -169,8 +166,8 @@ export function RubiChannelDrawer({
             role: "rubi",
             badge: data.mode === "tools"
               ? "Rubi · ferramenta"
-              : data.mode === "llm" && data.provider
-                ? `LLM · ${data.provider.toUpperCase()}`
+              : data.mode === "conversation"
+                ? "Rubi · Conversa"
                 : data.aiConfigured === false
                   ? "IA não configurada · contexto local"
                   : matchedSkill?.statusLabel || "Canal Contextual · Local",
@@ -236,12 +233,12 @@ export function RubiChannelDrawer({
     }
   }
 
-  const statusLabel = !llmStatus.checked
-    ? "Verificando IA…"
-    : !llmStatus.connected
-      ? "IA não configurada"
-      : llmStatus.executionEnabled
-        ? `Execução ligada · ${llmStatus.provider?.toUpperCase() ?? "LLM"}`
+  const statusLabel = !intelligenceStatus.checked
+    ? "Verificando inteligência…"
+    : !intelligenceStatus.connected
+      ? "Inteligência não configurada"
+      : intelligenceStatus.executionEnabled
+        ? "Execução ligada"
         : "Execução desligada";
 
   return (
@@ -315,9 +312,9 @@ export function RubiChannelDrawer({
                 style={{
                   fontSize: "12px",
                   fontWeight: 600,
-                  color: llmStatus.executionEnabled ? "#15803d" : llmStatus.connected ? "#a16207" : "var(--muted)",
-                  background: llmStatus.executionEnabled ? "rgba(22, 163, 74, 0.12)" : llmStatus.connected ? "rgba(202, 138, 4, 0.12)" : "var(--bg)",
-                  border: llmStatus.executionEnabled ? "1px solid rgba(22, 163, 74, 0.3)" : "1px solid var(--line)",
+                  color: intelligenceStatus.executionEnabled ? "#15803d" : intelligenceStatus.connected ? "#a16207" : "var(--muted)",
+                  background: intelligenceStatus.executionEnabled ? "rgba(22, 163, 74, 0.12)" : intelligenceStatus.connected ? "rgba(202, 138, 4, 0.12)" : "var(--bg)",
+                  border: intelligenceStatus.executionEnabled ? "1px solid rgba(22, 163, 74, 0.3)" : "1px solid var(--line)",
                   padding: "2px 8px",
                   borderRadius: "999px"
                 }}
@@ -328,12 +325,12 @@ export function RubiChannelDrawer({
             <h2 id="rubi-channel-title" style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>
               Rubi · Canal Contextual ({sectionMeta.title})
             </h2>
-            {llmStatus.checked && !llmStatus.connected && (
+            {intelligenceStatus.checked && !intelligenceStatus.connected && (
               <p style={{ margin: "6px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-                IA não configurada. A Rubi responde só com o contexto local e não executa ferramentas.
+                Inteligência não configurada. A Rubi responde só com o contexto local e não executa ferramentas.
               </p>
             )}
-            {llmStatus.checked && llmStatus.connected && !llmStatus.executionEnabled && (
+            {intelligenceStatus.checked && intelligenceStatus.connected && !intelligenceStatus.executionEnabled && (
               <p style={{ margin: "6px 0 0", fontSize: "12px", color: "var(--muted)" }}>
                 Execução desligada nesta organização. A conversa continua, sem ferramentas.
               </p>
@@ -385,7 +382,7 @@ export function RubiChannelDrawer({
                 marginBottom: "8px"
               }}
             >
-              Skills e Automações deste Workspace
+              Capacidades deste Workspace
             </div>
             <div
               style={{
@@ -422,7 +419,7 @@ export function RubiChannelDrawer({
                         whiteSpace: "nowrap"
                       }}
                     >
-                      {skill.engine.toUpperCase()}
+                      {skill.statusLabel}
                     </span>
                   </div>
                   <span style={{ fontSize: "11.5px", color: "var(--muted)", lineHeight: 1.4 }}>
@@ -568,7 +565,7 @@ export function RubiChannelDrawer({
               disabled={busy || !prompt.trim()}
               style={{ padding: "9px 16px", fontSize: "12.5px", whiteSpace: "nowrap" }}
             >
-              {busy ? (llmStatus.executionEnabled ? "Consultando ferramentas…" : "Analisando…") : "Enviar"}
+              {busy ? (intelligenceStatus.executionEnabled ? "Consultando ferramentas…" : "Analisando…") : "Enviar"}
             </button>
           </form>
 
@@ -610,12 +607,12 @@ export function RubiChannelDrawer({
                   }}
                   style={{ fontSize: "11.5px", padding: "5px 10px" }}
                 >
-                  Configurar IAs / JEV
+                  Central de Neurônios
                 </button>
               )}
             </div>
             <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>
-              {canSeeAdvancedDetails ? "Conectores preparados: Skill · JEV · LLM gratuito" : "Ajuda contextual do workspace"}
+              Ajuda contextual do workspace
             </span>
           </div>
         </div>

@@ -9,6 +9,7 @@ import {
 } from "@/lib/agent-api-credentials-store";
 import { testProviderConnection, type FreeProviderId } from "@/lib/rubi-execution/providers";
 import { JEV_AGENT_SLUG, JEV_MODEL, testJevConnection } from "@/lib/rubi-execution/jev-decisor";
+import { credentialModelProviderMismatch } from "@/lib/agent-credential-form";
 
 export const dynamic = "force-dynamic";
 
@@ -64,8 +65,33 @@ export async function PUT(request: Request) {
   const provider = String(body?.provider ?? "") as AgentProviderId;
   const model = String(body?.model ?? "").trim() || (provider === "jev" ? JEV_MODEL : "");
   const apiKey = String(body?.apiKey ?? "").trim();
-  if (!UUID.test(organizationId) || !PROVIDERS.includes(provider) || !model || model.length > 120 || apiKey.length < 10 || apiKey.length > 500) {
-    return NextResponse.json({ error: "invalid_credential_payload" }, { status: 400 });
+  const invalidDetail = !UUID.test(organizationId)
+    ? "invalid_organization"
+    : !PROVIDERS.includes(provider)
+      ? "invalid_provider"
+      : !model || model.length > 120
+        ? "invalid_model"
+        : apiKey.length < 10 || apiKey.length > 500
+          ? "invalid_api_key"
+          : null;
+  if (invalidDetail) {
+    return NextResponse.json(
+      { error: "invalid_credential_payload", detail: invalidDetail },
+      { status: 400, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
+  const modelMismatch = credentialModelProviderMismatch(provider, model);
+  if (modelMismatch) {
+    return NextResponse.json(
+      {
+        error: "invalid_credential_payload",
+        detail: "model_provider_mismatch",
+        expectedModel: modelMismatch.expectedModel,
+        receivedModel: modelMismatch.receivedModel
+      },
+      { status: 400, headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 
   const test = provider === "jev"
@@ -90,7 +116,14 @@ export async function PUT(request: Request) {
       updatedBy: access.user.id
     });
     return NextResponse.json(
-      { credential, verified: test.ok },
+      test.ok
+        ? { credential, verified: true }
+        : {
+            credential,
+            verified: false,
+            error: "credential_test_failed",
+            detail: test.error ?? "teste_falhou"
+          },
       { status: test.ok ? 200 : 422, headers: { "Cache-Control": "private, no-store" } }
     );
   } catch {

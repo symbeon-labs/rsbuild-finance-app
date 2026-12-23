@@ -141,9 +141,9 @@ const SECTION_META: Record<string, RubiSectionMeta> = {
     brief: "Registro cronológico de ações críticas, alterações e aprovações."
   },
   agentes: {
-    title: "Governança de IAs & JEV",
+    title: "Governança de Inteligências",
     domain: "Automação",
-    brief: "Catálogo intelligence_registry, grants multi-tenant e motores de decisão."
+    brief: "Inteligências, concessões por empresa e decisão."
   },
   projetos: {
     title: "Projetos & Sprints",
@@ -184,7 +184,7 @@ export function getRubiSectionMeta(section?: string, userEmail?: string | null):
   return {
     title: "Contexto Operacional",
     domain: "Workspace",
-    brief: "Canal contextual pronto para acionar skills, regras do JEV e LLM gratuito."
+    brief: "Canal contextual pronto para acionar capacidades, decisão e conversa."
   };
 }
 
@@ -277,17 +277,17 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
           ...holdingSteps.slice(0, 2),
           {
             id: "holding-agents",
-            title: "Governança de IAs, Skills & JEV",
-            domain: "Automação & LLM",
+            title: "Governança de Inteligências",
+            domain: "Automação & Inteligência",
             badge: "Pronto para Integração",
-            summary: "Catálogo central (`intelligence_registry`) para registrar o motor JEV, skills operacionais e APIs LLM gratuitas com grants por empresa.",
+            summary: "Central para registrar inteligências, capacidades operacionais e concessões por empresa.",
             highlights: [
-              "Separação explícita entre LLMs, Agentes e Motores de Decisão (JEV).",
+              "Separação explícita entre conversa, agentes e decisão.",
               "Credenciais cifradas no servidor — nenhum segredo exposto no cliente.",
               "Autorização granular por organização e ambiente."
             ],
             targetSection: "agentes",
-            ctaLabel: "Abrir Governança de IAs"
+            ctaLabel: "Abrir Central de Neurônios"
           },
           ...holdingSteps.slice(2)
         ]
@@ -338,7 +338,7 @@ export function buildContextualWorkspaceMap(ctx?: RubiWorkspaceContext): RubiWor
       highlights: [
         "Match assistido por valor, data e contraparte.",
         "Fila clara de baixas pendentes e justificativas auditáveis.",
-        "Preparado para regras determinísticas do motor JEV."
+        "Preparado para regras determinísticas de decisão."
       ],
       targetSection: "baixas",
       ctaLabel: "Ir para Baixas"
@@ -445,13 +445,13 @@ export function buildLocalRubiAssistReply(
 
   if (matchedSkill) {
     lines.push(
-      `Skill contextual sugerida: ${matchedSkill.title} (${matchedSkill.statusLabel}) — ${matchedSkill.subtitle}.`
+      `Capacidade sugerida: ${matchedSkill.title} (${matchedSkill.statusLabel}) — ${matchedSkill.subtitle}.`
     );
   }
 
   if (canSeeAdvancedDetails) {
     lines.push(
-      "Canal pronto para conectar API LLM gratuita (Gemini / Groq / OpenRouter) e o motor JEV via servidor sem expor chaves no navegador."
+      "Canal pronto para conectar conversa e decisão via servidor sem expor chaves no navegador."
     );
   }
 

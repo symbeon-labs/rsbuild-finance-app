@@ -74,7 +74,6 @@ export async function POST(request: Request) {
   const credential = await resolveOrgJevCredential(organizationId);
   const decision = await consultJevAfterDeterministic({
     apiKey: credential?.apiKey ?? null,
-    model: credential?.model,
     environment,
     capabilities,
     summary: { month, ...audit },
@@ -101,7 +100,6 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       ok: decision.ok,
-      model: decision.model,
       proposal: decision.ok ? decision.proposal : null,
       reason: decision.ok ? null : decision.reason,
       deterministic: audit
