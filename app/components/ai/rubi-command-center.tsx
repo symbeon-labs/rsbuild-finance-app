@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
-import { RUBI_ORBIT, fitOrbitRadius, orbitPoint, pulsePoint } from "@/lib/rubi-orbit";
+import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, pulsePoint } from "@/lib/rubi-orbit";
+import type { ReasoningChain } from "@/lib/rubi-reasoning-chain";
 
 export type RubiOrbitModule = {
   label: string;
@@ -51,6 +52,10 @@ type Props = {
   onPrimary: () => void;
   /** Resultado curto no palco, abaixo da ação principal. */
   result?: ReactNode;
+  /** Cadeia Fato → Decisão → Proposta → Humano, só de estado real. */
+  reasoningChain?: ReasoningChain | null;
+  /** Esqueleto da cadeia enquanto o estado real carrega: sem salto. */
+  reasoningChainLoading?: boolean;
   /** Pulso e estado de pensamento só durante trabalho real. */
   honestMotion?: boolean;
   ariaLabel?: string;
@@ -71,7 +76,7 @@ type Props = {
  * celular vira grade estática e reduced-motion fica parado.
  * Posições via refs + transform, sem re-render por frame.
  */
-export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules }: Props) {
+export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, reasoningChain = null, reasoningChainLoading = false, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -111,7 +116,12 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         const point = orbitPoint(i, modules.length, angle, rx, ry);
         const node = nodeRefs.current[i];
         if (node) {
-          node.style.transform = `translate(-50%, -50%) translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)`;
+          const depth = orbitDepth(point, ry);
+          const boost = activeRef.current === i ? 1.07 : 1;
+          node.style.transform = `translate(-50%, -50%) translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px) scale(${(depth.scale * boost).toFixed(3)})`;
+          node.style.opacity = activeRef.current === null || activeRef.current === i ? String(depth.opacity) : "";
+          node.style.zIndex = String(activeRef.current === i ? 5 : depth.zIndex);
+          node.classList.toggle("is-behind", depth.behind);
           // Tooltip nunca corta: no arco de cima abre para baixo, nas
           // laterais alinha para dentro do painel.
           node.classList.toggle("is-tip-below", point.y < -ry * 0.35);
@@ -195,10 +205,12 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       aria-label={ariaLabel}
       className={`rubi-command-center${activeNode !== null ? " has-active-node" : ""}${isReasoning ? " is-reasoning" : ""}`}
       data-rubi-state={effectiveState}
+      style={activeModule ? ({ "--active-node-color": moduleColor(activeModule) } as React.CSSProperties) : undefined}
       onPointerMove={handlePointerMove}
       onPointerEnter={() => { hoverRef.current = true; }}
       onPointerLeave={() => { hoverRef.current = false; resetTilt(); }}
     >
+      <div className="rubi-ambient" aria-hidden="true" />
       <div ref={stageRef} className="rubi-orbit-stage">
         <div className="rubi-hud-rings" aria-hidden="true">
           <span className="rubi-hud-ring is-orbit" />
@@ -249,6 +261,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         </div>
         {modules.map((mod, i) => {
           const p = orbitPoint(i, modules.length, 0, RUBI_ORBIT.radiusX, RUBI_ORBIT.radiusY);
+          const depth = orbitDepth(p, RUBI_ORBIT.radiusY);
           return (
             <button
               key={mod.label}
@@ -263,7 +276,9 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
               aria-label={mod.hint ? `${mod.label} — ${mod.hint}` : mod.label}
               style={{
                 "--node-color": moduleColor(mod),
-                transform: `translate(-50%, -50%) translate(${p.x}px, ${p.y}px)`
+                transform: `translate(-50%, -50%) translate(${p.x}px, ${p.y}px) scale(${depth.scale})`,
+                opacity: depth.opacity,
+                zIndex: depth.zIndex
               } as React.CSSProperties}
             >
               <span className="rubi-node-core" aria-hidden="true">
@@ -277,6 +292,25 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           );
         })}
       </div>
+      {reasoningChainLoading && !reasoningChain && (
+        <div className="rubi-reasoning-chain is-skeleton" aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="rubi-chain-step"><span className="rubi-chain-skeleton-dot" /><span className="rubi-chain-skeleton-bar" /></span>
+          ))}
+        </div>
+      )}
+      {reasoningChain && (
+        <ol className={`rubi-reasoning-chain${reasoningChain.live ? " is-live" : ""}`} aria-label={`Como a Rubi pensa: ${reasoningChain.summary}`}>
+          {reasoningChain.steps.map((step, i) => (
+            <li key={step.id} className={`rubi-chain-step is-${step.state}`} aria-current={step.state === "current" ? "step" : undefined}>
+              <span className="rubi-chain-dot" aria-hidden="true" />
+              <span className="rubi-chain-label">{step.label}</span>
+              <span className="rubi-chain-detail">{step.detail}</span>
+              {i < reasoningChain.steps.length - 1 && <span className="rubi-chain-link" aria-hidden="true"><span className="rubi-chain-packet" /></span>}
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="rubi-center-copy">
         <div className="eyebrow">{eyebrow}</div>
         <p style={{ margin: 0, color: "#ece1cf", fontSize: 15, lineHeight: 1.55 }}>{activeModule?.hint ?? line}</p>

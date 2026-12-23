@@ -85,9 +85,12 @@ export function RubiPresence({ state = "observando", size = 128 }: { state?: Rub
         <g stroke="rgba(236,225,207,.38)" strokeWidth="1">
           <path d="M60 0v5M60 115v5M0 60h5M115 60h5" />
         </g>
-        {/* núcleo negro: o mesmo disco do botão, só maior */}
+        {/* núcleo negro: o mesmo disco do botão, só maior — a Rubi de
+            hoje, sem redesenho. A dimensão vem do aro/plano inclinado,
+            da sombra no chão orbital e da profundidade dos núcleos. */}
         <circle cx="60" cy="60" r="41" fill="#101012" stroke="rgba(236,225,207,.18)" strokeWidth="1" />
       </svg>
+      <span className="rubi-floor-shadow" aria-hidden="true" />
       <span className="rubi-presence-core">
         <RubiSprite state={SPRITE_STATE[state]} size={spriteSize} />
       </span>

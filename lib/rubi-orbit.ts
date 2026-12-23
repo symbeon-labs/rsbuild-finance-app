@@ -5,6 +5,21 @@ export function orbitPoint(index: number, count: number, angleDeg: number, radiu
   return { x: Math.cos(theta) * radiusX, y: Math.sin(theta) * radiusY };
 }
 
+/**
+ * Profundidade orbital: o plano é inclinado para trás, então o arco de
+ * cima (y negativo) está longe — núcleo menor, mais opaco e atrás da
+ * Rubi; o arco de baixo está perto — maior, sólido e na frente.
+ */
+export function orbitDepth(point: { y: number }, radiusY: number) {
+  const t = radiusY > 0 ? Math.max(-1, Math.min(1, point.y / radiusY)) : 0;
+  return {
+    scale: Number((0.94 + t * 0.13).toFixed(3)),
+    opacity: Number((0.82 + t * 0.18).toFixed(3)),
+    zIndex: t < -0.25 ? 1 : t > 0.25 ? 4 : 2,
+    behind: t < -0.25
+  };
+}
+
 /** Ponto de um pulso viajando do centro até o nó (t de 0 a 1). */
 export function pulsePoint(node: { x: number; y: number }, t: number) {
   const clamped = Math.max(0, Math.min(1, t));
@@ -23,7 +38,7 @@ export const RUBI_ORBIT = {
   radiusX: 292,
   radiusY: 168,
   clearanceX: 64,
-  clearanceY: 62
+  clearanceY: 74
 } as const;
 
 export function fitOrbitRadius(stageWidth: number, stageHeight: number) {
