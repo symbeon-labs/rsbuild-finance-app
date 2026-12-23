@@ -21,6 +21,16 @@ import {
   proposalTargetSection
 } from "@/lib/agent-layer";
 import {
+  CHILD_MEMORY_CATEGORY_LABEL,
+  CHILD_MEMORY_FILTERS,
+  chainStages,
+  childMemoryToCsv,
+  childMemoryToJson,
+  filterChildMemory,
+  type ChildMemoryCategory,
+  type ChildMemoryItem
+} from "@/lib/child-memory";
+import {
   AGENT_CREDENTIAL_DEFAULT_MODELS,
   credentialSaveNotice,
   nextCredentialModel
@@ -180,6 +190,13 @@ type AgentsData = {
     nextWakeAt: string;
     lastProposal: { id: string; title: string; status: string; requestedAt: string } | null;
   } | null;
+  childMemory?: {
+    byOrganization: Record<string, { items: ChildMemoryItem[]; truncated: boolean }>;
+    motherAggregate: {
+      totals: Record<ChildMemoryCategory, number>;
+      escalations: Array<{ organizationId: string; title: string; occurredAt: string; pending: boolean }>;
+    };
+  } | null;
   role: string;
 };
 
@@ -295,6 +312,9 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
   const [motherDecisionResult, setMotherDecisionResult] = useState<MotherDecisionResult | null>(null);
   const [motherDecisionError, setMotherJevError] = useState("");
   const [highlightProposalId, setHighlightProposalId] = useState<string | null>(null);
+  const [memoryChildId, setMemoryChildId] = useState("");
+  const [memoryFilter, setMemoryFilter] = useState<ChildMemoryCategory | "todos">("todos");
+  const [memorySearch, setMemorySearch] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -564,9 +584,40 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
     </div>
   );
 
-  const memoryTotal = data.brain
-    ? Object.values(data.brain.memoryByOrganization).reduce((sum, m) => sum + m.total, 0)
+  const memoryTimelineTotal = data.childMemory
+    ? Object.values(data.childMemory.byOrganization).reduce((sum, v) => sum + v.items.length, 0)
     : null;
+  const memoryTotal = memoryTimelineTotal ?? (data.brain
+    ? Object.values(data.brain.memoryByOrganization).reduce((sum, m) => sum + m.total, 0)
+    : null);
+  const selectedMemoryChild = childrenWorkspaces.find((c) => c.organization.id === memoryChildId)
+    ?? childrenWorkspaces.find((c) => c.state === "operando")
+    ?? childrenWorkspaces[0]
+    ?? null;
+  const selectedMemory = selectedMemoryChild
+    ? data.childMemory?.byOrganization[selectedMemoryChild.organization.id] ?? null
+    : null;
+  const visibleMemoryItems = selectedMemory
+    ? filterChildMemory(selectedMemory.items, memoryFilter, memorySearch)
+    : [];
+
+  function exportMemory(format: "json" | "csv") {
+    if (!selectedMemoryChild) return;
+    const content = format === "json"
+      ? childMemoryToJson({
+          organizationName: selectedMemoryChild.organization.displayName,
+          environment: selectedMemoryChild.organization.environment,
+          filter: memoryFilter,
+          items: visibleMemoryItems
+        })
+      : childMemoryToCsv(visibleMemoryItems);
+    const url = URL.createObjectURL(new Blob([content], { type: format === "json" ? "application/json" : "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `memoria-viva-${selectedMemoryChild.organization.slug}.${format}`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   function functionCard(input: {
     anchorId: string;
@@ -674,8 +725,8 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
             label: "Memória",
             icon: "document",
             color: "#a58ac2",
-            status: memoryTotal === null ? "sem leitura" : `${memoryTotal} decisões`,
-            hint: memoryTotal === null ? "Memória sem leitura" : `${memoryTotal} decisões de conciliação lembradas, separadas por empresa`,
+            status: memoryTotal === null ? "sem leitura" : `${memoryTotal} registros`,
+            hint: memoryTotal === null ? "Memória sem leitura" : `${memoryTotal} registros na memória viva dos filhos, separados por workspace`,
             onClick: () => openSection("agents-brain")
           },
           {
@@ -941,10 +992,119 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
       </details>
 
       <details id="agents-brain" className="card cockpit-card" style={panelStyle}>
-        <PanelSummary title="Memória e alma" status={memoryTotal === null ? "sem leitura" : `${memoryTotal} decisões lembradas`} />
+        <PanelSummary title="Memória viva do filho" status={memoryTotal === null ? "sem leitura" : `${memoryTotal} registros`} />
         <p style={{ margin: "0 0 12px", ...mutedStyle }}>
-          Alma é o registro do agente; memória é o que ele já decidiu com humanos. Memória separada por empresa — nada vaza entre workspaces.
+          O que o motor observou, raciocinou, propôs e o humano decidiu — por workspace, sem vazar entre empresas nem de QA para o operacional.
+          A mãe vê só agregados e escalações; o detalhe fica no filho. Aprendizado só vira regra após revisão humana — memória não altera o motor nem executa.
         </p>
+        {data.childMemory ? (
+          <div style={{ display: "grid", gap: 12, marginBottom: 16 }}>
+            <div style={{ ...cardStyle, gap: 4 }} role="status">
+              <strong style={{ fontSize: 13, color: "var(--ink)" }}>O que a mãe vê</strong>
+              <span style={mutedStyle}>
+                {data.childMemory.motherAggregate.totals.observacao} observações · {data.childMemory.motherAggregate.totals.raciocinio} raciocínios · {data.childMemory.motherAggregate.totals.proposta} propostas · {data.childMemory.motherAggregate.totals.decisao} decisões · {data.childMemory.motherAggregate.escalations.filter((e) => e.pending).length} escalação(ões) aguardando
+              </span>
+              {data.childMemory.motherAggregate.escalations.slice(0, 3).map((e) => (
+                <span key={`${e.organizationId}-${e.occurredAt}-${e.title}`} style={mutedStyle}>
+                  Escalação: {e.title} · {data.organizations?.find((o) => o.id === e.organizationId)?.displayName ?? "filho"} · {formatDateTimePtBr(e.occurredAt)}{e.pending ? " · aguardando" : ""}
+                </span>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>
+                Filho / workspace
+                <select
+                  value={selectedMemoryChild?.organization.id ?? ""}
+                  onChange={(e) => setMemoryChildId(e.target.value)}
+                  style={{ minHeight: 44, padding: "8px 12px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13.5 }}
+                >
+                  {childrenWorkspaces.map((child) => (
+                    <option key={child.organization.id} value={child.organization.id}>
+                      {child.organization.displayName} · {environmentLabel(child.organization.environment)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 700, color: "var(--ink)", flex: 1, minWidth: 200 }}>
+                Buscar na memória
+                <input
+                  type="search"
+                  value={memorySearch}
+                  onChange={(e) => setMemorySearch(e.target.value)}
+                  placeholder="fato, raciocínio, regra…"
+                  style={{ minHeight: 44, padding: "8px 12px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13.5 }}
+                />
+              </label>
+              <div style={{ display: "flex", gap: 8, alignSelf: "end", flexWrap: "wrap" }}>
+                <button type="button" className="secondary-button" disabled={visibleMemoryItems.length === 0} onClick={() => exportMemory("json")} style={{ fontSize: 12.5, padding: "8px 14px" }}>Exportar JSON</button>
+                <button type="button" className="secondary-button" disabled={visibleMemoryItems.length === 0} onClick={() => exportMemory("csv")} style={{ fontSize: 12.5, padding: "8px 14px" }}>Exportar CSV</button>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }} role="group" aria-label="Filtrar memória">
+              {CHILD_MEMORY_FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  aria-pressed={memoryFilter === f.key}
+                  onClick={() => setMemoryFilter(f.key)}
+                  style={{ ...chipStyle, minHeight: 44, padding: "8px 14px", cursor: "pointer", fontWeight: memoryFilter === f.key ? 800 : 600, borderColor: memoryFilter === f.key ? "#C05621" : "var(--line)", color: memoryFilter === f.key ? "#9C4221" : "var(--ink)" }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            {selectedMemory && selectedMemory.items.length === 0 ? (
+              <p style={{ margin: 0, ...mutedStyle }} role="status">
+                Sem registros de memória neste workspace ainda. Quando o motor observar, propor ou o operador decidir, o registro aparece aqui — nada é inventado.
+              </p>
+            ) : visibleMemoryItems.length === 0 ? (
+              <p style={{ margin: 0, ...mutedStyle }} role="status">Nenhum registro neste filtro/busca.</p>
+            ) : (
+              <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8 }}>
+                {visibleMemoryItems.map((item) => {
+                  const stages = chainStages(selectedMemory?.items ?? [], item.chainKey);
+                  return (
+                    <li key={item.id} style={{ ...cardStyle, gap: 4 }}>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <span style={{ ...chipStyle, fontWeight: 700 }}>{CHILD_MEMORY_CATEGORY_LABEL[item.category]}</span>
+                        <strong style={{ fontSize: 13.5, color: "var(--ink)", flex: 1, minWidth: 200 }}>{item.title}</strong>
+                        <span style={mutedStyle}>{formatDateTimePtBr(item.occurredAt)}</span>
+                      </div>
+                      {item.reasoning && <span style={mutedStyle}>{item.reasoning}</span>}
+                      <details>
+                        <summary style={{ ...summaryStyle, fontSize: 12.5, color: "var(--muted)" }}>Detalhe do registro</summary>
+                        <div style={{ display: "grid", gap: 3, marginTop: 6 }}>
+                          {item.fact && <span style={mutedStyle}>Fato: {item.fact}</span>}
+                          {item.ruleVersion && <span style={mutedStyle}>Regra/capacidade: {item.ruleVersion}</span>}
+                          {item.confidence !== null && <span style={mutedStyle}>Confiança: {Math.round(item.confidence * 100)}%</span>}
+                          {item.risk !== null && <span style={mutedStyle}>Risco: {Math.round(item.risk * 100)}%</span>}
+                          {item.proposalRef && <span style={mutedStyle}>Proposta: {item.proposalRef}</span>}
+                          {item.operatorDecision && <span style={mutedStyle}>Decisão do operador: {item.operatorDecision}</span>}
+                          {item.outcome && <span style={mutedStyle}>Desfecho: {item.outcome}</span>}
+                          {item.escalation && <span style={mutedStyle}>Escalação: {item.escalation}</span>}
+                          {item.fingerprint && <span style={mutedStyle}>Fingerprint/hash: <code style={{ fontSize: 12 }}>{item.fingerprint}</code></span>}
+                          {stages.length > 0 && <span style={mutedStyle}>Elo ligado: {stages.join(" → ")}</span>}
+                          <span style={mutedStyle}>Fonte: {item.source} · workspace isolado</span>
+                        </div>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            <p style={{ margin: 0, ...mutedStyle }}>
+              Retenção: registros append-only nas fontes do banco; a tela mostra os mais recentes{selectedMemory?.truncated ? " (janela cheia — exporte para auditar o que está em tela)" : ""} e exportar não apaga nem altera a memória.
+              Próximo gate: persistir a observação/raciocínio do motor antes da decisão do operador (hoje só pousa o que a decisão/baixa/proposta registrou).
+            </p>
+          </div>
+        ) : (
+          <p style={{ margin: "0 0 12px", ...mutedStyle }} role="status">Memória sem leitura agora — nenhum registro inventado.</p>
+        )}
+        <details>
+          <summary style={{ ...summaryStyle, fontSize: 13.5 }}>Alma e consumo</summary>
+          <p style={{ margin: "8px 0 12px", ...mutedStyle }}>
+            Alma é o registro do agente; memória é o que ele já decidiu com humanos, separada por empresa.
+          </p>
         <div style={{ display: "grid", gap: 12 }}>
           {data.agents.map((agent) => {
             const agentGrants = data.grants.filter((g) => g.agentId === agent.id);
@@ -1040,6 +1200,7 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
             <p style={{ margin: 0, ...mutedStyle }}>Nenhum agente registrado — o cérebro nasce com o primeiro registro.</p>
           )}
         </div>
+        </details>
       </details>
 
       <details id="agents-auditoria" className="card cockpit-card" style={panelStyle}>
