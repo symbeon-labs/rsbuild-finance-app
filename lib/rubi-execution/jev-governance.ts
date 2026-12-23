@@ -7,10 +7,9 @@
  * propõe a próxima revisão humana. Ele nunca executa, nunca concede acesso,
  * nunca cadastra credencial e nunca decide proposta.
  *
- * Fail-closed em toda borda: fora da organização RSBUILD/production, sem
- * grant Rubi contratual de governança, sem atribuição JEV ativa/contratual,
- * sem credencial verificada, erro de rede/HTTP, resposta fora do contrato ou
- * confiança baixa => nenhuma proposta, só o motivo.
+ * Fail-closed nas bordas de governança/rede/contrato. Confiança baixa NÃO é
+ * beco sem saída: a candidata válida segue para o fluxo como proposta de
+ * revisão humana marcada com incerteza, para a pessoa decidir.
  */
 
 import { JEV_ENDPOINT, JEV_MIN_CONFIDENCE, JEV_MODEL } from "./jev-decisor";
@@ -59,6 +58,7 @@ export type JevGovernanceAction =
 export interface JevGovernanceProposal {
   action: JevGovernanceAction;
   confidence: number;
+  lowConfidence: boolean;
   governanceRisk: number | null;
   priority: number | null;
   requiresOperatorApproval: true;
@@ -76,8 +76,7 @@ export type JevGovernanceDecisionResult =
         | "jev_not_configured"
         | "jev_unreachable"
         | "jev_rejected"
-        | "jev_invalid_response"
-        | "jev_low_confidence";
+        | "jev_invalid_response";
       model: string;
     };
 
@@ -249,12 +248,38 @@ export function parseJevGovernanceProposal(payload: unknown): JevGovernancePropo
   return {
     action: action as JevGovernanceAction,
     confidence,
+    lowConfidence: confidence < JEV_MIN_CONFIDENCE,
     governanceRisk,
     priority,
     requiresOperatorApproval: true,
     executes: false
   };
 }
+
+/** Ação óbvia pelo fato determinístico, para confrontar com a candidata. */
+export function deterministicGovernanceAction(
+  summary: DeterministicGovernanceSummary
+): JevGovernanceAction {
+  if (summary.credentials.missingOrUnverified > 0) return "completar_credenciais";
+  if (
+    summary.agentGrants.expiredButActive > 0 ||
+    summary.intelligenceAssignments.expiredButActive > 0 ||
+    summary.agentGrants.withoutExpiry > 0 ||
+    summary.agentGrants.expiringWithin30Days > 0 ||
+    summary.intelligenceAssignments.expiringWithin30Days > 0
+  ) {
+    return "revisar_concessoes";
+  }
+  if (summary.proposals.pending > 0) return "revisar_propostas_pendentes";
+  return "aguardar";
+}
+
+export const JEV_GOVERNANCE_ACTION_LABEL: Record<JevGovernanceAction, string> = {
+  revisar_concessoes: "Revisar concessões",
+  revisar_propostas_pendentes: "Revisar propostas pendentes",
+  completar_credenciais: "Completar credenciais",
+  aguardar: "Aguardar"
+};
 
 export async function consultJevGovernance(input: {
   apiKey: string | null;
@@ -294,8 +319,7 @@ export async function consultJevGovernance(input: {
   const payload = await response.json().catch(() => null);
   const proposal = parseJevGovernanceProposal(payload);
   if (!proposal) return { ok: false, reason: "jev_invalid_response", model };
-  if (proposal.confidence < JEV_MIN_CONFIDENCE) {
-    return { ok: false, reason: "jev_low_confidence", model };
-  }
+  // Confiança baixa continua candidata válida: quem decide é a pessoa, na
+  // proposta aprovável — não um beco sem saída na tela.
   return { ok: true, proposal, model };
 }
