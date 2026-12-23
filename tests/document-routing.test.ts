@@ -25,3 +25,30 @@ test("roteamento aceita código do banco sem nome", () => {
   );
   assert.deepEqual(routed, { ok: true, bank: "BNB", month: "2026-11" });
 });
+
+import { ensureMonthFolder, visibleDocumentMonths, statementCompetence } from "../lib/document-month-folder";
+import { inspectStatement } from "../lib/import-guard";
+
+test("extrato de mês sem pasta cria a pasta do mês ao arquivar", () => {
+  const next = ensureMonthFolder({ extraFolders: ["2026-11"], deletedFolders: [] }, "2026-12");
+  assert.equal(next.created, true);
+  assert.deepEqual(visibleDocumentMonths(["2026-11-01"], next), ["2026-12", "2026-11"]);
+  // Depois de arquivado, a competência do documento sustenta a pasta sozinha.
+  assert.deepEqual(visibleDocumentMonths(["2026-12-01", "2026-11-01"], { extraFolders: [], deletedFolders: [] }), ["2026-12", "2026-11"]);
+});
+
+test("mês apagado antes volta quando extrato novo dele é arquivado", () => {
+  const next = ensureMonthFolder({ extraFolders: [], deletedFolders: ["2026-12"] }, "2026-12");
+  assert.deepEqual(next.deletedFolders, []);
+  assert.deepEqual(visibleDocumentMonths(["2026-12-01"], next), ["2026-12"]);
+});
+
+test("competência é o mês com mais movimentos, não o primeiro lançamento", () => {
+  assert.equal(statementCompetence(["2026-11-30", "2026-12-01", "2026-12-02"]), "2026-12");
+  const ofx = ["OFXHEADER:100", "<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><BANKID>0341<ACCTID>7421996567</BANKACCTFROM><BANKTRANLIST>",
+    "<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261130<TRNAMT>-10.00<FITID>a1</STMTTRN>",
+    "<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261201<TRNAMT>20.00<FITID>a2</STMTTRN>",
+    "<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261202<TRNAMT>30.00<FITID>a3</STMTTRN>",
+    "</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>"].join("\n");
+  assert.equal(inspectStatement("itau.ofx", ofx).competence, "2026-12");
+});

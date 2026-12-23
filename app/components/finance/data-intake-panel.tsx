@@ -5,6 +5,7 @@ import type { DataIntakeDocumentType, FinancialDocumentRole } from "@/lib/data-i
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { guardStatementImport, inspectStatement, routeStatementToFolder } from "@/lib/import-guard";
 import { canonicalBankFolder, documentBankFolder } from "@/lib/document-bank-folder";
+import { ensureMonthFolder, visibleDocumentMonths } from "@/lib/document-month-folder";
 import { decodeImportText } from "@/lib/finance";
 
 type DocumentItem = {
@@ -84,6 +85,16 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
     if (folder === month) setFolder("2026-11");
   };
   const bankOf = (name: string) => documentBankFolder(name, mappedBanks);
+  // Extrato de mês ainda sem pasta: a pasta do mês nasce ao arquivar e o
+  // arquivo cai na pasta do banco dentro dela. Mês apagado antes volta.
+  const ensureFolder = (month: string) => {
+    const next = ensureMonthFolder({ extraFolders, deletedFolders }, month);
+    setExtraFolders(next.extraFolders);
+    setDeletedFolders(next.deletedFolders);
+    try { localStorage.setItem("rsbuild-deleted-folders", JSON.stringify(next.deletedFolders)); } catch {}
+    setFolder(month);
+    return next.created;
+  };
   const BANK_FOLDERS = [
     ...mappedBanks,
     ...(documents.some(d => bankOf(d.original_filename) === "Outros documentos") ? ["Outros documentos"] : [])
@@ -146,6 +157,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
 
   async function upload(file?: File) {
     if (!file) return;
+    routeMonthRef.current = null;
+    let createdMonthFolder = false;
+    let routedBank = "";
     if (/\.(ofx|csv)$/i.test(file.name)) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -153,13 +167,16 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       const text = decodeImportText(bytes);
       const route = routeStatementToFolder(inspectStatement(file.name, text), mappedBanks);
       if (!route.ok) { setError(route.error!); if (inputRef.current) inputRef.current.value = ""; return; }
-      if (route.month) { setFolder(route.month); routeMonthRef.current = route.month; }
+      if (route.month) routeMonthRef.current = route.month;
       if (route.bank) setOpenBank(route.bank);
       const guard = guardStatementImport({ fileName: file.name, text, folderBank: route.bank!, folderMonth: route.month ?? folder, fileSha256: sha, existingSha256: documents.map(d => d.file_sha256) });
       if (!guard.ok) { setError(guard.errors.join(" ")); if (inputRef.current) inputRef.current.value = ""; return; }
       const p = guard.preview;
       const ok = window.confirm(`Confirmar importação?\nBanco: ${p.bankName}${p.accountId ? ` · conta ${p.accountId}` : ""}\nPasta destino: ${route.month ?? folder} › ${route.bank}\nPeríodo: ${p.periodStart} a ${p.periodEnd}\nMovimentos: ${p.count}\nEntradas: R$ ${p.totalIn.toFixed(2)} · Saídas: R$ ${p.totalOut.toFixed(2)} · Líquido: R$ ${p.net.toFixed(2)}`);
-      if (!ok) { if (inputRef.current) inputRef.current.value = ""; return; }
+      if (!ok) { routeMonthRef.current = null; if (inputRef.current) inputRef.current.value = ""; return; }
+      if (route.month) createdMonthFolder = ensureFolder(route.month);
+      routedBank = route.bank ?? "";
+      if (route.bank) setOpenBank(route.bank);
     }
     setUploading(true);
     setError("");
@@ -225,7 +242,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
         };
         throw new Error(messages[payload.error] || payload.message || "Não foi possível concluir o recebimento.");
       }
-      setNotice("Documento recebido e armazenado com segurança.");
+      setNotice(createdMonthFolder
+        ? `Pasta do mês criada automaticamente e extrato arquivado em ${routeMonthRef.current} › ${routedBank || "banco"}.`
+        : "Documento recebido e armazenado com segurança.");
       setDescription("");
       if (inputRef.current) inputRef.current.value = "";
       await refresh();
@@ -281,7 +300,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       {error && <p role="alert" style={{ margin: 0, color: "var(--red,#B91C1C)", fontSize: 12 }}>{error}</p>}
 
       {(() => {
-        const months = Array.from(new Set([...extraFolders, ...documents.map(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7))])).filter(m => !deletedFolders.includes(m)).sort().reverse();
+        const months = visibleDocumentMonths(documents.map(d => d.financial_competence ?? d.uploaded_at), { extraFolders, deletedFolders });
         return (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {months.map(m => (
@@ -296,7 +315,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
             {canWrite && (
               <>
                 <input type="month" value={newFolder} onChange={e => setNewFolder(e.target.value)} aria-label="Novo mês" />
-                <button type="button" className="secondary-button" disabled={!newFolder} onClick={() => { setExtraFolders(f => Array.from(new Set([...f, newFolder]))); setFolder(newFolder); setNewFolder(""); }}>
+                <button type="button" className="secondary-button" disabled={!newFolder} onClick={() => { ensureFolder(newFolder); setNewFolder(""); }}>
                   ＋ Criar pasta do mês
                 </button>
               </>

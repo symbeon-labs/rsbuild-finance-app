@@ -8,6 +8,7 @@ import { buildCanonicalTransactionIdentity, majorToMinor, normalizeImportCounts 
 import { MAX_IMPORT_FILE_BYTES, validateImportFile } from "@/lib/import-validation";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { requireOrgContext } from "@/lib/api/org-guard";
+import { statementCompetence } from "@/lib/document-month-folder";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -261,7 +262,7 @@ export async function POST(request: Request) {
       const { error: docUploadError } = await admin.storage.from("rsbuild-data-intake")
         .upload(docPath, new Blob([bytes], { type: mediaType }), { contentType: mediaType, upsert: false });
       if (!docUploadError) {
-        const competence = `${normalized[0].transaction_date.slice(0, 7)}-01`;
+        const competence = `${statementCompetence(normalized.map(r => r.transaction_date)) ?? normalized[0].transaction_date.slice(0, 7)}-01`;
         const { error: docInsertError } = await admin.from("organization_documents").insert({
           organization_id: organizationId, origin_module: "finance",
           document_type: "financial_support", original_filename: safeName,
