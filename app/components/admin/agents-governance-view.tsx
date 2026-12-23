@@ -4,12 +4,29 @@ import { formatDateTimePtBr } from "@/lib/date-format";
 import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
 import { AGENT_BRAIN_STATE_LABEL, consumptionRatio, deriveAgentBrainState } from "@/lib/agent-brain";
 import {
+  ACCESS_MODE_LABEL,
+  CHILD_STATE_LABEL,
+  INTELLIGENCE_FUNCTION_STATUS_LABEL,
+  MOTHER_PRESENCE_LABEL,
+  accessModeLabel,
+  auditEventLabel,
+  capabilityLabel,
+  deriveChildren,
+  deriveIntelligenceFunctionStatus,
+  deriveMotherPresence,
+  environmentLabel,
+  motherPrimaryLabel,
+  proposalNextStepLabel,
+  proposalOriginLabel,
+  proposalTargetSection
+} from "@/lib/agent-layer";
+import {
   AGENT_CREDENTIAL_DEFAULT_MODELS,
   credentialSaveNotice,
   nextCredentialModel
 } from "@/lib/agent-credential-form";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 type Agent = {
   id: string;
@@ -77,6 +94,22 @@ type ApiCredential = {
   apiKeyHint: string;
   lastVerifiedAt: string | null;
   lastError: string | null;
+};
+
+type IntelligenceAssignment = {
+  id: string;
+  intelligence_id: string;
+  organization_id: string;
+  status: string;
+  access_mode: string;
+  environments: string[];
+  expires_at: string | null;
+};
+
+type IntelligenceCatalogItem = {
+  id: string;
+  intelligence_type: string;
+  status: string;
 };
 
 type MotherDecisionResult = {
@@ -171,13 +204,88 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
+const summaryStyle = {
+  minHeight: 44,
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  cursor: "pointer",
+  fontSize: 15,
+  fontWeight: 700,
+  color: "var(--ink)"
+} as const;
+
+const panelStyle = { padding: "6px 20px 20px" } as const;
+
+const cardStyle = {
+  padding: "14px 16px",
+  borderRadius: 8,
+  border: "1px solid var(--line)",
+  background: "var(--surface-raised)",
+  display: "grid",
+  gap: 6,
+  alignContent: "start"
+} as const;
+
+const chipStyle = {
+  fontSize: 12,
+  padding: "2px 8px",
+  borderRadius: 999,
+  background: "var(--surface)",
+  border: "1px solid var(--line)",
+  color: "var(--ink)"
+} as const;
+
+const mutedStyle = { fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 } as const;
+
+function PanelSummary({ title, status }: { title: string; status?: string }) {
+  return (
+    <summary style={summaryStyle}>
+      <span>{title}</span>
+      {status && <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--muted)" }}>· {status}</span>}
+    </summary>
+  );
+}
+
+const AGENTS_LAYER_CSS = `
+.agents-layer summary:focus-visible,
+.agents-layer button:focus-visible,
+.agents-layer select:focus-visible,
+.agents-layer input:focus-visible {
+  outline: 2px solid var(--accent, #C05621);
+  outline-offset: 2px;
+}
+.agents-cards {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+}
+.agents-layer .secondary-button { min-height: 44px; }
+@media (max-width: 560px) {
+  .agents-cards { grid-template-columns: minmax(0, 1fr); }
+  .agents-layer details.card { padding-left: 14px !important; padding-right: 14px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agents-layer * { transition: none !important; animation: none !important; }
+}
+`;
+
+/**
+ * Cérebro operacional de todos os agentes (governança RSBUILD): Central de
+ * Neurônios com a Rubi mãe no centro e núcleos curtos que abrem painéis
+ * focados. Formulários de configuração (catálogo, atribuição, credenciais,
+ * conexões) vivem recolhidos no fim, em Configuração RSBUILD — `children`
+ * são os painéis de catálogo/atribuição/conexões vindos da torre.
+ */
+export function AgentsGovernanceView({ canDecide, children }: { canDecide: boolean; children?: ReactNode }) {
   const [data, setData] = useState<AgentsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [credentials, setCredentials] = useState<ApiCredential[]>([]);
+  const [assignments, setAssignments] = useState<IntelligenceAssignment[] | null>(null);
+  const [catalog, setCatalog] = useState<IntelligenceCatalogItem[]>([]);
   const [credOrg, setCredOrg] = useState("");
   const [credProvider, setCredProvider] = useState("groq");
   const [credModel, setCredModel] = useState(AGENT_CREDENTIAL_DEFAULT_MODELS.groq);
@@ -212,7 +320,20 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     }
   }, []);
 
-  useEffect(() => { load(); loadCredentials(); }, [load, loadCredentials]);
+  const loadAssignments = useCallback(async () => {
+    try {
+      const res = await fetch("/api/intelligence-assignments", { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `Erro ${res.status}`);
+      setAssignments(json.assignments ?? []);
+      setCatalog(json.intelligences ?? []);
+    } catch {
+      // Sem leitura de atribuições, o status derivado diz "sem leitura".
+      setAssignments(null);
+    }
+  }, []);
+
+  useEffect(() => { load(); loadCredentials(); loadAssignments(); }, [load, loadCredentials, loadAssignments]);
 
   async function saveCredential() {
     if (!credOrg || !credKey.trim()) {
@@ -283,13 +404,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       await load();
       if (decision === "approved") {
         setNotice("Proposta aprovada. Nada foi executado — abrindo a seção alvo para você agir.");
-        const action = typeof proposal?.payload?.action === "string" ? proposal.payload.action : "";
-        const target = json.nextStep ?? ({
-          revisar_propostas_pendentes: "agents-proposals",
-          revisar_concessoes: "agents-grants",
-          completar_credenciais: "agents-configuration",
-          aguardar: "agents-brain"
-        } as Record<string, string>)[action];
+        const target = json.nextStep ?? (proposal ? proposalTargetSection({ payload: proposal.payload }) : null);
         if (target) openSection(target);
       } else {
         setNotice("Proposta rejeitada e registrada.");
@@ -304,14 +419,16 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   function openSection(id: string) {
     const target = document.getElementById(id);
     if (target instanceof HTMLDetailsElement) target.open = true;
-    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }
 
   function openProposal(proposalId: string) {
     setHighlightProposalId(proposalId);
     openSection("agents-proposals");
     window.setTimeout(() => {
-      document.getElementById(`proposal-${proposalId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document.getElementById(`proposal-${proposalId}`)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
     }, 80);
   }
 
@@ -336,7 +453,6 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
 
   const pending = data.proposals.filter((p) => p.status === "pending");
   const decided = data.proposals.filter((p) => p.status !== "pending");
-  const activeAgents = data.agents.filter((a) => a.status === "active");
   const activeGrants = data.grants.filter((g) => g.status === "active");
   const motherOrganization = (data.organizations ?? []).find(
     (org) => org.slug === "rsbuild" && org.environment === "production"
@@ -348,11 +464,44 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   const motherCredentials = motherOrganization
     ? credentials.filter((cred) => cred.organizationId === motherOrganization.id)
     : [];
-  const decisionReady = motherCredentials.some((cred) => cred.agentSlug === "rubi-jev" && cred.status === "verified");
-  const conversationReady = motherCredentials.some((cred) => cred.agentSlug === "rubi" && cred.status === "verified");
+  const decisionCredential = motherCredentials.find((cred) => cred.agentSlug === "rubi-jev") ?? null;
+  const conversationCredential = motherCredentials.find((cred) => cred.agentSlug === "rubi") ?? null;
+
+  function functionAssignment(intelligenceType: string): IntelligenceAssignment | null | undefined {
+    if (assignments === null || !motherOrganization) return undefined;
+    const typeById = new Map(catalog.map((item) => [item.id, item.intelligence_type]));
+    return assignments.find(
+      (a) =>
+        a.status === "active" &&
+        a.organization_id === motherOrganization.id &&
+        typeById.get(a.intelligence_id) === intelligenceType
+    ) ?? null;
+  }
+  const decisionAssignment = functionAssignment("decision_engine");
+  const conversationAssignment = functionAssignment("llm");
+  const decisionStatus = deriveIntelligenceFunctionStatus({
+    assigned: decisionAssignment === undefined ? null : decisionAssignment !== null,
+    credentialVerified: decisionCredential?.status === "verified"
+  });
+  const conversationStatus = deriveIntelligenceFunctionStatus({
+    assigned: conversationAssignment === undefined ? null : conversationAssignment !== null,
+    credentialVerified: conversationCredential?.status === "verified"
+  });
+
+  const childrenWorkspaces = deriveChildren({
+    organizations: data.organizations ?? [],
+    grants: data.grants,
+    proposals: data.proposals,
+    credentials
+  });
+  const operatingChildren = childrenWorkspaces.filter((c) => c.state === "operando").length;
+  const childEscalations = childrenWorkspaces.reduce((sum, c) => sum + c.pendingProposals, 0);
+
   const auditEventCount = motherDecisionResult?.deterministic?.recentGovernanceAuditEvents7Days
     ?? data.brain?.recentEvents.length
     ?? null;
+  const wake = data.motherWake;
+  const presence = deriveMotherPresence({ lastWakeAt: wake?.lastWakeAt ?? null });
   const centralState = motherDecisionBusy
     ? "pensando"
     : motherDecisionResult?.ok && motherDecisionResult.proposal
@@ -360,7 +509,6 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       : pending.length > 0
         ? "aguardando"
         : "observando";
-  const wake = data.motherWake;
   const wakeOutcomeLabel: Record<string, string> = {
     proposal_created: "proposta criada",
     proposal_reused: "proposta já aguardando",
@@ -369,11 +517,11 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     rejected: "despertar recusado"
   };
   const wakeLine = wake
-    ? `Mãe acordada · ${wake.lastWakeAt ? `último despertar ${formatDateTimePtBr(wake.lastWakeAt)}${wake.lastOrigin === "cron" ? " (programado)" : wake.lastOrigin === "manual" ? " (manual)" : ""}` : "ainda sem despertar registrado"} · próxima revisão ${formatDateTimePtBr(wake.nextWakeAt)}`
-    : "Mãe acordada · despertar programado 1x ao dia";
+    ? `${MOTHER_PRESENCE_LABEL[presence]} · ${wake.lastWakeAt ? `último despertar ${formatDateTimePtBr(wake.lastWakeAt)}${wake.lastOrigin === "cron" ? " (programado)" : wake.lastOrigin === "manual" ? " (manual)" : ""}` : "ainda sem despertar registrado"} · próxima revisão ${formatDateTimePtBr(wake.nextWakeAt)}`
+    : `${MOTHER_PRESENCE_LABEL[presence]} · despertar programado 1x ao dia`;
   const centralLine = motherDecisionBusy
-    ? "Consultando a decisão…"
-    : `${activeAgents.length} agentes · ${activeGrants.length} concessões · ${pending.length} propostas`;
+    ? presence === "acordada" ? "Consultando a decisão…" : "Acordando a mãe…"
+    : `${MOTHER_PRESENCE_LABEL[presence]} · ${pending.length} proposta(s) aguardando · ${operatingChildren}/${childrenWorkspaces.length} filhos operando`;
   const record = motherDecisionResult?.proposalRecord;
   const candidate = motherDecisionResult?.proposal;
   const centralResult = motherDecisionError ? (
@@ -416,13 +564,58 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     </div>
   );
 
+  const memoryTotal = data.brain
+    ? Object.values(data.brain.memoryByOrganization).reduce((sum, m) => sum + m.total, 0)
+    : null;
+
+  function functionCard(input: {
+    anchorId: string;
+    title: string;
+    status: typeof decisionStatus;
+    assignment: IntelligenceAssignment | null | undefined;
+    credential: ApiCredential | null;
+  }) {
+    const assignment = input.assignment;
+    return (
+      <article id={input.anchorId} style={cardStyle}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <strong style={{ fontSize: 14, color: "var(--ink)" }}>{input.title}</strong>
+          <span style={{ ...chipStyle, fontWeight: 700, color: input.status === "executavel_via_proposta" ? "#059669" : "#D97706" }}>
+            {INTELLIGENCE_FUNCTION_STATUS_LABEL[input.status]}
+          </span>
+        </div>
+        <div style={mutedStyle}>
+          {assignment
+            ? `Atribuída a ${motherOrganization?.displayName ?? "RSBUILD"} · ${assignment.environments.map(environmentLabel).join(", ")} · ${ACCESS_MODE_LABEL[assignment.access_mode] ?? assignment.access_mode}${assignment.expires_at ? ` · até ${formatDateTimePtBr(assignment.expires_at)}` : ""}`
+            : assignment === null
+              ? "Sem atribuição ativa na mãe."
+              : "Atribuição sem leitura agora."}
+        </div>
+        <div style={mutedStyle}>
+          {input.credential?.status === "verified"
+            ? `Credencial verificada${input.credential.lastVerifiedAt ? ` em ${formatDateTimePtBr(input.credential.lastVerifiedAt)}` : ""}.`
+            : input.credential
+              ? "Credencial cadastrada, ainda não verificada."
+              : "Credencial ainda não cadastrada."}
+        </div>
+        <div style={mutedStyle}>Executa via fluxo governado: propõe, humano aprova. Nunca direto.</div>
+        <div>
+          <button type="button" className="secondary-button" onClick={() => openSection("agents-configuration")} style={{ fontSize: 12.5, padding: "8px 14px" }}>
+            Configurar
+          </button>
+        </div>
+      </article>
+    );
+  }
+
   return (
-    <section style={{ display: "grid", gap: 16 }}>
+    <section className="agents-layer" style={{ display: "grid", gap: 16 }}>
+      <style>{AGENTS_LAYER_CSS}</style>
       <RubiCommandCenter
         eyebrow="Central de Neurônios · Rubi mãe"
         line={centralLine}
         state={centralState}
-        primaryLabel={motherDecisionBusy ? "Consultando…" : "Consultar decisão"}
+        primaryLabel={motherPrimaryLabel(presence, motherDecisionBusy)}
         primaryDisabled={!motherOrganization || motherDecisionBusy}
         onPrimary={() => void consultMotherDecision()}
         result={centralResult}
@@ -430,50 +623,68 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
         ariaLabel="Central de Neurônios da Rubi mãe"
         modules={[
           {
+            label: "Mãe",
+            icon: "guardian",
+            color: "#d98a68",
+            status: presence === "acordada" ? "acordada" : presence === "dormindo" ? "dormindo" : "sem despertar",
+            hint: wakeLine,
+            onClick: () => openSection("agents-mae")
+          },
+          {
+            label: "Filhos",
+            icon: "users",
+            color: "#c98a5a",
+            badge: childEscalations,
+            status: `${operatingChildren}/${childrenWorkspaces.length} operando`,
+            hint: `${childrenWorkspaces.length} workspaces filhos · ${childEscalations} escalação(ões) aguardando`,
+            onClick: () => openSection("agents-filhos")
+          },
+          {
             label: "Decisão",
             icon: "analytics",
-            status: decisionReady ? "verificada" : "aguardando",
-            hint: decisionReady ? "Decisão verificada" : "Decisão aguardando verificação",
-            onClick: () => motherOrganization && !motherDecisionBusy ? void consultMotherDecision() : openSection("agents-configuration")
+            status: decisionStatus === "executavel_via_proposta" ? "verificada" : "aguardando",
+            hint: `Decisão: ${INTELLIGENCE_FUNCTION_STATUS_LABEL[decisionStatus]}`,
+            onClick: () => openSection("agents-inteligencias")
           },
           {
             label: "Conversa",
             icon: "integration",
-            status: conversationReady ? "verificada" : "aguardando",
-            hint: conversationReady ? "Conversa verificada" : "Conversa aguardando verificação",
-            onClick: () => openSection("agents-configuration")
-          },
-          {
-            label: "Concessões",
-            icon: "guardian",
-            badge: activeGrants.length,
-            status: `${activeGrants.length} ativas`,
-            hint: `${activeGrants.length} concessões ativas`,
-            onClick: () => openSection("agents-grants")
+            status: conversationStatus === "executavel_via_proposta" ? "verificada" : "aguardando",
+            hint: `Conversa: ${INTELLIGENCE_FUNCTION_STATUS_LABEL[conversationStatus]}`,
+            onClick: () => openSection("agents-inteligencias")
           },
           {
             label: "Propostas",
             icon: "approval",
             badge: pending.length,
             status: pending.length ? `${pending.length} aguardando` : "em dia",
-            hint: pending.length ? `${pending.length} propostas aguardando` : "Nenhuma proposta pendente",
+            hint: pending.length ? `${pending.length} propostas aguardando decisão` : "Nenhuma proposta pendente",
             onClick: () => openSection("agents-proposals")
+          },
+          {
+            label: "Concessões",
+            icon: "matching",
+            color: "#6fb3a6",
+            badge: activeGrants.length,
+            status: `${activeGrants.length} ativas`,
+            hint: `${activeGrants.length} concessões ativas`,
+            onClick: () => openSection("agents-grants")
+          },
+          {
+            label: "Memória",
+            icon: "document",
+            color: "#a58ac2",
+            status: memoryTotal === null ? "sem leitura" : `${memoryTotal} decisões`,
+            hint: memoryTotal === null ? "Memória sem leitura" : `${memoryTotal} decisões de conciliação lembradas, separadas por empresa`,
+            onClick: () => openSection("agents-brain")
           },
           {
             label: "Auditoria",
             icon: "audit",
             badge: auditEventCount ?? 0,
             status: auditEventCount === null ? "sem leitura" : `${auditEventCount} eventos`,
-            hint: auditEventCount === null ? "Auditoria sem leitura" : `${auditEventCount} eventos recentes`,
-            onClick: () => openSection("agents-brain")
-          },
-          {
-            label: "Empresas",
-            icon: "users",
-            badge: data.organizations?.length ?? 0,
-            status: `${data.organizations?.length ?? 0} conectadas`,
-            hint: `${data.organizations?.length ?? 0} empresas conectadas`,
-            onClick: () => openSection("agents-grants")
+            hint: auditEventCount === null ? "Auditoria sem leitura" : `${auditEventCount} eventos recentes dos agentes`,
+            onClick: () => openSection("agents-auditoria")
           }
         ]}
       />
@@ -481,14 +692,259 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       {notice && (
         <div className="notice" role="status" style={{ margin: 0 }}>
           {notice}
-          <button onClick={() => setNotice("")}>×</button>
+          <button onClick={() => setNotice("")} style={{ minWidth: 44, minHeight: 44 }}>×</button>
         </div>
       )}
 
-      <details id="agents-brain" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Cérebro e memória
-        </summary>
+      <details id="agents-mae" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Mãe" status={MOTHER_PRESENCE_LABEL[presence]} />
+        <div className="agents-cards">
+          <article style={cardStyle}>
+            <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>Despertar</strong>
+            <div style={mutedStyle}>
+              {wake?.lastWakeAt
+                ? `Último: ${formatDateTimePtBr(wake.lastWakeAt)}${wake.lastOrigin === "cron" ? " (programado)" : wake.lastOrigin === "manual" ? " (manual)" : ""}`
+                : "Ainda sem despertar registrado."}
+            </div>
+            <div style={mutedStyle}>
+              {wake ? `Próxima revisão: ${formatDateTimePtBr(wake.nextWakeAt)}` : "Despertar programado 1x ao dia."}
+            </div>
+            {wake?.lastOutcome && (
+              <div style={mutedStyle}>Última observação: {wakeOutcomeLabel[wake.lastOutcome] ?? wake.lastOutcome}</div>
+            )}
+            <div>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={!motherOrganization || motherDecisionBusy}
+                onClick={() => void consultMotherDecision()}
+                style={{ minHeight: 44, fontSize: 12.5, padding: "8px 16px" }}
+              >
+                {motherPrimaryLabel(presence, motherDecisionBusy)}
+              </button>
+            </div>
+          </article>
+          <article style={cardStyle}>
+            <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>Fila e filhos</strong>
+            <div style={mutedStyle}>{pending.length} proposta(s) aguardando decisão.</div>
+            <div style={mutedStyle}>{operatingChildren}/{childrenWorkspaces.length} filhos operando · {childEscalations} escalação(ões) aguardando.</div>
+            <div style={mutedStyle}>A mãe observa, propõe e espera aprovação. Nada executa sozinho.</div>
+            <div style={mutedStyle}>Acordar mãe e Consultar decisão usam o mesmo fluxo governado: observar, decidir, propor.</div>
+            <div style={mutedStyle}>Mãe acordada = despertou no último ciclo diário; dormindo, o primário vira Acordar mãe.</div>
+            {wake?.lastProposal && (
+              <div>
+                <button type="button" className="secondary-button" onClick={() => openProposal(wake.lastProposal!.id)} style={{ fontSize: 12.5, padding: "8px 14px" }}>
+                  Última proposta: {wake.lastProposal.title}
+                </button>
+              </div>
+            )}
+          </article>
+        </div>
+      </details>
+
+      <details id="agents-filhos" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Filhos" status={`${operatingChildren}/${childrenWorkspaces.length} operando`} />
+        <p style={{ margin: "0 0 12px", ...mutedStyle }}>
+          Cliente fala com a própria Rubi; problema escala para a mãe. Cliente nunca fala com a mãe.
+        </p>
+        <div className="agents-cards">
+          {childrenWorkspaces.map((child) => (
+            <article key={child.organization.id} style={{ ...cardStyle, borderColor: child.nextToConnect ? "#C05621" : "var(--line)" }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{child.organization.displayName}</strong>
+                <span style={chipStyle}>{environmentLabel(child.organization.environment)}</span>
+                {child.nextToConnect && (
+                  <span style={{ ...chipStyle, fontWeight: 700, color: "#9C4221", borderColor: "#C05621" }}>Próximo a ligar</span>
+                )}
+              </div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: child.state === "operando" ? "#059669" : "#D97706" }}>
+                {CHILD_STATE_LABEL[child.state]}
+              </div>
+              <div style={mutedStyle}>
+                {child.lastProposal
+                  ? `Última proposta: ${child.lastProposal.title} · ${formatDateTimePtBr(child.lastProposal.requestedAt)}`
+                  : "Sem proposta registrada."}
+              </div>
+              <div style={mutedStyle}>
+                {child.pendingProposals > 0
+                  ? `${child.pendingProposals} escalação(ões) aguardando decisão.`
+                  : "Sem escalação aguardando."}
+              </div>
+              <div style={mutedStyle}>{child.promotionGate}</div>
+            </article>
+          ))}
+          {childrenWorkspaces.length === 0 && (
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhum workspace filho registrado.</p>
+          )}
+        </div>
+      </details>
+
+      <details id="agents-inteligencias" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Inteligências por função" status="só a mãe vê; cliente vê função" />
+        <div className="agents-cards">
+          {functionCard({
+            anchorId: "agents-decisao",
+            title: "Decisão",
+            status: decisionStatus,
+            assignment: decisionAssignment,
+            credential: decisionCredential
+          })}
+          {functionCard({
+            anchorId: "agents-conversa",
+            title: "Conversa",
+            status: conversationStatus,
+            assignment: conversationAssignment,
+            credential: conversationCredential
+          })}
+        </div>
+      </details>
+
+      <details id="agents-proposals" className="card cockpit-card" style={panelStyle} open={pending.length > 0}>
+        <PanelSummary title="Propostas" status={pending.length ? `${pending.length} aguardando` : "em dia"} />
+        <p style={{ margin: "0 0 12px", ...mutedStyle }}>
+          Fila de decisão. <strong style={{ color: "var(--ink)" }}>Aprovado ≠ executado</strong> — aprovar abre a seção alvo para você agir.
+        </p>
+        <div style={{ display: "grid", gap: 12 }}>
+          {pending.map((p) => (
+            <article key={p.id} id={`proposal-${p.id}`} style={{ ...cardStyle, border: highlightProposalId === p.id ? "2px solid #C05621" : "1px solid var(--line)", boxShadow: highlightProposalId === p.id ? "0 0 0 4px rgba(192,86,33,.15)" : undefined }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+                <div style={{ flex: 1, minWidth: 240 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{p.title}</strong>
+                    <StatusBadge status={p.status} />
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                    <span style={{ ...chipStyle, fontWeight: 700, color: "#9C4221" }}>
+                      {p.payload?.source === "decisao"
+                        ? "Origem: Decisão da mãe"
+                        : `Origem: ${proposalOriginLabel({ payload: p.payload, agentName: p.agentName })}`}
+                    </span>
+                    <span style={chipStyle}>{p.organizationName ?? "—"}</span>
+                    {typeof p.payload?.confidence === "number" && (
+                      <span style={chipStyle}>
+                        Confiança {Math.round(p.payload.confidence * 100)}%{p.payload.lowConfidence ? " · baixa" : ""}
+                      </span>
+                    )}
+                    <span style={chipStyle}>{formatDateTimePtBr(p.requestedAt)}</span>
+                  </div>
+                  {p.summary && (
+                    <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "var(--ink)", lineHeight: 1.55 }}>{p.summary}</p>
+                  )}
+                  <div style={{ marginTop: 8, fontSize: 12.5, fontWeight: 600, color: "var(--muted)" }}>
+                    {proposalNextStepLabel({ status: p.status, payload: p.payload })}
+                  </div>
+                </div>
+                {canDecide && (
+                  <div style={{ display: "flex", gap: 8, flexShrink: 0, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={busyId === p.id}
+                      onClick={() => decide(p.id, "approved", p)}
+                      style={{ borderColor: "#059669", color: "#059669", fontSize: 12.5, padding: "8px 16px" }}
+                    >
+                      Aprovar
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={busyId === p.id}
+                      onClick={() => decide(p.id, "rejected", p)}
+                      style={{ borderColor: "#DC2626", color: "#DC2626", fontSize: 12.5, padding: "8px 16px" }}
+                    >
+                      Rejeitar
+                    </button>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+          {pending.length === 0 && (
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhuma proposta pendente.</p>
+          )}
+        </div>
+        {decided.length > 0 && (
+          <details style={{ marginTop: 14 }}>
+            <summary style={{ ...summaryStyle, fontSize: 13.5 }}>Decididas · {decided.length}</summary>
+            <div style={{ display: "grid", gap: 10, marginTop: 8 }}>
+              {decided.slice(0, 10).map((p) => {
+                const target = p.status === "approved" ? proposalTargetSection({ payload: p.payload }) : null;
+                return (
+                  <article key={p.id} id={`proposal-${p.id}`} style={{ padding: "10px 14px", borderRadius: 6, background: "var(--surface)", border: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{p.title}</span>
+                      <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>
+                        {proposalOriginLabel({ payload: p.payload, agentName: p.agentName })} → {p.organizationName ?? "—"} · {proposalNextStepLabel({ status: p.status, payload: p.payload })}
+                        {p.decisionReason ? ` · Motivo: ${p.decisionReason}` : ""}
+                      </div>
+                    </div>
+                    <StatusBadge status={p.status} />
+                    {target && (
+                      <button type="button" className="secondary-button" onClick={() => openSection(target)} style={{ fontSize: 12.5, padding: "8px 14px" }}>
+                        Abrir seção alvo
+                      </button>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </details>
+        )}
+      </details>
+
+      <details id="agents-grants" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Concessões" status={`${activeGrants.length} ativas`} />
+        <p style={{ margin: "0 0 12px", ...mutedStyle }}>Quem pode o quê, onde e até quando.</p>
+        <div className="agents-cards">
+          {data.grants.map((grant) => (
+            <article key={grant.id} style={cardStyle}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{grant.agentName ?? "Agente"}</strong>
+                <span style={{ color: "var(--muted)" }}>→</span>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{grant.organizationName ?? "—"}</strong>
+                <StatusBadge status={grant.status} />
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {grant.capabilities.map((cap) => (
+                  <span key={cap} style={chipStyle}>{capabilityLabel(cap)}</span>
+                ))}
+                {grant.capabilities.length === 0 && <span style={mutedStyle}>Sem capacidade concedida.</span>}
+              </div>
+              <div style={mutedStyle}>
+                {[
+                  grant.entitledEnvironments?.length
+                    ? grant.entitledEnvironments.map(environmentLabel).join(" · ")
+                    : null,
+                  accessModeLabel(grant.accessMode),
+                  grant.expiresAt ? `válida até ${formatDateTimePtBr(grant.expiresAt)}` : "sem validade definida",
+                  grant.dailyTokenBudget
+                    ? `teto ${grant.dailyTokenBudget.toLocaleString("pt-BR")} tokens/dia`
+                    : "sem teto diário"
+                ].filter(Boolean).join(" · ")}
+              </div>
+              <details>
+                <summary style={{ ...summaryStyle, fontSize: 12.5, color: "var(--muted)" }}>Detalhe técnico</summary>
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
+                  {grant.capabilities.map((cap) => (
+                    <code key={cap} style={{ fontSize: 12, padding: "1px 6px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--muted)" }}>
+                      {cap}
+                    </code>
+                  ))}
+                </div>
+              </details>
+            </article>
+          ))}
+          {data.grants.length === 0 && (
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhuma concessão de agente registrada.</p>
+          )}
+        </div>
+      </details>
+
+      <details id="agents-brain" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Memória e alma" status={memoryTotal === null ? "sem leitura" : `${memoryTotal} decisões lembradas`} />
+        <p style={{ margin: "0 0 12px", ...mutedStyle }}>
+          Alma é o registro do agente; memória é o que ele já decidiu com humanos. Memória separada por empresa — nada vaza entre workspaces.
+        </p>
         <div style={{ display: "grid", gap: 12 }}>
           {data.agents.map((agent) => {
             const agentGrants = data.grants.filter((g) => g.agentId === agent.id);
@@ -496,20 +952,26 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             const agentProposals = data.proposals.filter((pr) => pr.agentId === agent.id);
             const pendingCount = agentProposals.filter((pr) => pr.status === "pending").length;
             return (
-              <div key={agent.id} style={{ padding: "14px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)" }}>
+              <article key={agent.id} style={cardStyle}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <strong style={{ fontSize: 14, color: "var(--ink)" }}>{agent.displayName}</strong>
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                    alma: {agent.kind} · v{agent.version} · {agent.protocol.toUpperCase()} · {agent.capabilities.length} capacidade(s)
+                  <StatusBadge status={agent.status} />
+                  <span style={mutedStyle}>
+                    alma: {agent.kind} · v{agent.version} · {agent.protocol.toUpperCase()}
                   </span>
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                    memória: {agentProposals.length} proposta(s) registrada(s), {pendingCount} aguardando humano
+                  <span style={mutedStyle}>
+                    memória: {agentProposals.length} proposta(s), {pendingCount} aguardando humano
                   </span>
                 </div>
                 {agent.description && (
-                  <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>{agent.description}</p>
+                  <p style={{ margin: 0, ...mutedStyle }}>{agent.description}</p>
                 )}
-                <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {agent.capabilities.map((cap) => (
+                    <span key={cap} style={chipStyle}>{capabilityLabel(cap)}</span>
+                  ))}
+                </div>
+                <div style={{ display: "grid", gap: 8 }}>
                   {rows.map((grant, idx) => {
                     const orgId = grant?.organizationId ?? "";
                     const layers = credentials.filter(
@@ -539,25 +1001,18 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                           <span style={{ fontSize: 12.5, fontWeight: 700, color: state === "operando" ? "#059669" : "#D97706" }}>
                             {AGENT_BRAIN_STATE_LABEL[state]}
                           </span>
-                          {grant?.accessMode && <span style={{ fontSize: 12, color: "var(--muted)" }}>{grant.accessMode}</span>}
                           {grant?.entitledEnvironments?.length ? (
-                            <span style={{ fontSize: 12, color: "var(--muted)" }}>{grant.entitledEnvironments.join(" · ")}</span>
+                            <span style={mutedStyle}>{grant.entitledEnvironments.map(environmentLabel).join(" · ")}</span>
                           ) : null}
-                          {grant?.expiresAt && (
-                            <span style={{ fontSize: 12, color: "var(--muted)" }}>concessão até {formatDateTimePtBr(grant.expiresAt)}</span>
-                          )}
                         </div>
-                        <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.6 }}>
-                          Provedor: {layers.length
-                            ? layers.map((c) => `${c.provider === "jev" ? "Jev decisor" : c.provider} ${c.model} (${c.status === "verified" ? "chave verificada" : c.status})`).join(" · ")
-                            : "nenhuma chave no cofre — cadastre abaixo"}
+                        <div style={mutedStyle}>
+                          Memória da organização: {memory
+                            ? `${memory.total} decisão(ões) de conciliação${memory.lastAt ? `, última em ${formatDateTimePtBr(memory.lastAt)}` : ""}`
+                            : "sem leitura"}
                           {" · "}Consumo: {usage
                             ? `${usage.today.toLocaleString("pt-BR")} tokens hoje${grant?.dailyTokenBudget ? ` de ${grant.dailyTokenBudget.toLocaleString("pt-BR")}/dia` : ""} · ${usage.last7d.toLocaleString("pt-BR")} em 7 dias`
                             : "sem leitura"}
-                          {" · "}Memória da organização: {memory
-                            ? `${memory.total} decisão(ões) de conciliação${memory.lastAt ? `, última em ${formatDateTimePtBr(memory.lastAt)}` : ""}`
-                            : "sem leitura"}
-                          {" · "}Último evento: {lastEvent ? `${lastEvent.eventType} em ${formatDateTimePtBr(lastEvent.occurredAt)}` : "nenhum registrado"}
+                          {" · "}Último evento: {lastEvent ? `${auditEventLabel(lastEvent.eventType)} em ${formatDateTimePtBr(lastEvent.occurredAt)}` : "nenhum registrado"}
                         </div>
                         {ratio !== null && (
                           <div aria-label="Consumo do dia contra o teto" style={{ height: 6, borderRadius: 3, background: "var(--line)", overflow: "hidden" }}>
@@ -568,105 +1023,70 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                     );
                   })}
                 </div>
-              </div>
+                <details>
+                  <summary style={{ ...summaryStyle, fontSize: 12.5, color: "var(--muted)" }}>Detalhe técnico</summary>
+                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
+                    {agent.capabilities.map((cap) => (
+                      <code key={cap} style={{ fontSize: 12, padding: "1px 6px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--muted)" }}>
+                        {cap}
+                      </code>
+                    ))}
+                  </div>
+                </details>
+              </article>
             );
           })}
           {data.agents.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhum agente registrado — o cérebro nasce com o primeiro registro.</p>
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhum agente registrado — o cérebro nasce com o primeiro registro.</p>
           )}
         </div>
-        {data.brain && data.brain.recentEvents.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            <strong style={{ fontSize: 13, color: "var(--ink)" }}>Eventos recentes dos agentes</strong>
-            <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
-              {data.brain.recentEvents.slice(0, 8).map((e, i) => (
-                <div key={`${e.occurredAt}-${i}`} style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                  {formatDateTimePtBr(e.occurredAt)} · {e.eventType} · {data.organizations?.find((o) => o.id === e.organizationId)?.displayName ?? "organização"}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </details>
 
-      <details className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Agentes
-        </summary>
-        <div style={{ display: "grid", gap: 12 }}>
-          {data.agents.map((agent) => (
-            <div key={agent.id} style={{ padding: "14px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <strong style={{ fontSize: 14, color: "var(--ink)" }}>{agent.displayName}</strong>
-                    <StatusBadge status={agent.status} />
-                    <span style={{ fontSize: 12, fontWeight: 700, padding: "2px 6px", borderRadius: 4, background: "rgba(124,58,237,0.1)", color: "#7C3AED", textTransform: "uppercase", letterSpacing: "0.4px" }}>
-                      {agent.kind}
-                    </span>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>v{agent.version} · {agent.protocol.toUpperCase()}</span>
-                  </div>
-                  {agent.description && (
-                    <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>{agent.description}</p>
-                  )}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-                {agent.capabilities.map((cap) => (
-                  <code key={cap} style={{ fontSize: 12, padding: "2px 7px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
-                    {cap}
+      <details id="agents-auditoria" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Auditoria" status={auditEventCount === null ? "sem leitura" : `${auditEventCount} eventos recentes`} />
+        {data.brain && data.brain.recentEvents.length > 0 ? (
+          <>
+            <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 0 }}>
+              {data.brain.recentEvents.slice(0, 12).map((e, i) => (
+                <li key={`${e.occurredAt}-${i}`} style={{ display: "flex", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--line)", flexWrap: "wrap" }}>
+                  <span style={{ ...mutedStyle, minWidth: 150 }}>{formatDateTimePtBr(e.occurredAt)}</span>
+                  <strong style={{ fontSize: 13, color: "var(--ink)", flex: 1, minWidth: 200 }}>{auditEventLabel(e.eventType)}</strong>
+                  <span style={mutedStyle}>
+                    {data.organizations?.find((o) => o.id === e.organizationId)?.displayName ?? "organização"}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <details style={{ marginTop: 10 }}>
+              <summary style={{ ...summaryStyle, fontSize: 12.5, color: "var(--muted)" }}>Detalhe técnico</summary>
+              <div style={{ display: "grid", gap: 4, marginTop: 6 }}>
+                {data.brain.recentEvents.slice(0, 12).map((e, i) => (
+                  <code key={`${e.occurredAt}-raw-${i}`} style={{ fontSize: 12, color: "var(--muted)" }}>
+                    {formatDateTimePtBr(e.occurredAt)} · {e.eventType}{e.actorKind ? ` · ${e.actorKind}` : ""}
                   </code>
                 ))}
               </div>
-            </div>
-          ))}
-          {data.agents.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhum agente registrado.</p>
-          )}
-        </div>
+            </details>
+          </>
+        ) : (
+          <p style={{ margin: 0, ...mutedStyle }}>
+            {data.brain ? "Nenhum evento de agente registrado ainda." : "Auditoria sem leitura agora."}
+          </p>
+        )}
       </details>
 
-      <details id="agents-grants" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Concessões
-        </summary>
-        <div style={{ display: "grid", gap: 10 }}>
-          {data.grants.map((grant) => (
-            <div key={grant.id} style={{ padding: "12px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <div>
-                <strong style={{ fontSize: 13, color: "var(--ink)" }}>{grant.agentName ?? "—"}</strong>
-                <span style={{ margin: "0 8px", color: "var(--muted)" }}>→</span>
-                <strong style={{ fontSize: 13, color: "var(--ink)" }}>{grant.organizationName ?? "—"}</strong>
-                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
-                  {grant.capabilities.map((cap) => (
-                    <code key={cap} style={{ fontSize: 12, padding: "1px 6px", borderRadius: 4, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--muted)" }}>
-                      {cap}
-                    </code>
-                  ))}
-                </div>
-              </div>
-              <StatusBadge status={grant.status} />
-            </div>
-          ))}
-          {data.grants.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma concessão de agente registrada.</p>
-          )}
-        </div>
-      </details>
-
-      <details id="agents-configuration" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Configuração RSBUILD
-        </summary>
-        <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--muted)" }}>
-          Provedor, modelo e chave ficam só nesta área administrativa.
+      <details id="agents-configuration" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Configuração RSBUILD" status="catálogo, atribuição, credenciais e conexões" />
+        <p style={{ margin: "0 0 16px", ...mutedStyle }}>
+          Provedor, modelo e chave ficam só nesta área administrativa. Cliente nunca vê Jev, Groq ou modelo — só a função.
         </p>
+        <h3 style={{ margin: "0 0 10px", fontSize: 14, color: "var(--ink)" }}>Credenciais por organização</h3>
         <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
           {credentials.map((cred) => {
             const org = data.organizations?.find((o) => o.id === cred.organizationId);
             return (
               <div key={`${cred.organizationId}-${cred.agentSlug}`} style={{ padding: "12px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <div>
+                <div style={{ flex: 1, minWidth: 220 }}>
                   <strong style={{ fontSize: 13, color: "var(--ink)" }}>{org?.displayName ?? cred.organizationId}</strong>
                   <span style={{ fontSize: 12.5, color: "var(--muted)", marginLeft: 8 }}>
                     {cred.provider === "jev" ? "Jev decisor" : cred.provider} · {cred.model} · chave {cred.apiKeyHint}
@@ -677,7 +1097,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <StatusBadge status={cred.status === "verified" ? "active" : cred.status === "error" ? "rejected" : "pending"} />
                   {canDecide && (
-                    <button className="secondary-button" disabled={credBusy} onClick={() => removeCredential(cred.organizationId, cred.agentSlug)} style={{ fontSize: 12, padding: "6px 12px", borderColor: "#DC2626", color: "#DC2626" }}>
+                    <button type="button" className="secondary-button" disabled={credBusy} onClick={() => removeCredential(cred.organizationId, cred.agentSlug)} style={{ fontSize: 12.5, padding: "8px 14px", borderColor: "#DC2626", color: "#DC2626" }}>
                       Remover
                     </button>
                   )}
@@ -686,125 +1106,32 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             );
           })}
           {credentials.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma credencial de API configurada. A Rubi usa a configuração do ambiente até a primeira ser salva aqui.</p>
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhuma credencial de API configurada. A Rubi usa a configuração do ambiente até a primeira ser salva aqui.</p>
           )}
         </div>
         {canDecide && (
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <select value={credOrg} onChange={(e) => setCredOrg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 20 }}>
+            <select aria-label="Organização da credencial" value={credOrg} onChange={(e) => setCredOrg(e.target.value)} style={{ minHeight: 44, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
               <option value="">Organização…</option>
               {(data.organizations ?? []).map((org) => (
                 <option key={org.id} value={org.id}>{org.displayName}{org.environment ? ` (${org.environment})` : ""}</option>
               ))}
             </select>
-            <select value={credProvider} onChange={(e) => { const nextProvider = e.target.value; setCredModel(nextCredentialModel({ currentProvider: credProvider, nextProvider, currentModel: credModel })); setCredProvider(nextProvider); }} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
+            <select aria-label="Provedor da credencial" value={credProvider} onChange={(e) => { const nextProvider = e.target.value; setCredModel(nextCredentialModel({ currentProvider: credProvider, nextProvider, currentModel: credModel })); setCredProvider(nextProvider); }} style={{ minHeight: 44, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
               <option value="groq">Groq</option>
               <option value="gemini">Gemini</option>
               <option value="openrouter">OpenRouter</option>
               <option value="jev">{jevCredentialLabel}</option>
             </select>
-            <input value={credModel} onChange={(e) => setCredModel(e.target.value)} placeholder="Modelo" style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 200 }} />
-            <input type="password" value={credKey} onChange={(e) => setCredKey(e.target.value)} placeholder="Chave da API" autoComplete="off" style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 220 }} />
-            <button className="secondary-button" disabled={credBusy} onClick={saveCredential} style={{ fontSize: 12.5, padding: "8px 14px", borderColor: "#059669", color: "#059669" }}>
+            <input aria-label="Modelo" value={credModel} onChange={(e) => setCredModel(e.target.value)} placeholder="Modelo" style={{ minHeight: 44, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 200, flex: "1 1 200px" }} />
+            <input aria-label="Chave da API" type="password" value={credKey} onChange={(e) => setCredKey(e.target.value)} placeholder="Chave da API" autoComplete="off" style={{ minHeight: 44, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 220, flex: "1 1 220px" }} />
+            <button type="button" className="secondary-button" disabled={credBusy} onClick={saveCredential} style={{ fontSize: 12.5, padding: "8px 14px", borderColor: "#059669", color: "#059669" }}>
               {credBusy ? "Testando…" : "Salvar e testar"}
             </button>
           </div>
         )}
+        {children && <div style={{ display: "grid", gap: 20 }}>{children}</div>}
       </details>
-
-      <details id="agents-proposals" className="card cockpit-card" style={{ padding: "6px 20px 20px" }} open={pending.length > 0}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Propostas{pending.length ? ` · ${pending.length}` : ""}
-        </summary>
-        <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--muted)" }}>
-          Aprovar não executa.
-        </p>
-        <div style={{ display: "grid", gap: 12 }}>
-          {pending.map((p) => (
-            <div key={p.id} id={`proposal-${p.id}`} style={{ padding: "14px 16px", borderRadius: 8, border: highlightProposalId === p.id ? "2px solid #C05621" : "1px solid var(--line)", background: "var(--surface-raised)", boxShadow: highlightProposalId === p.id ? "0 0 0 4px rgba(192,86,33,.15)" : undefined }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-                <div style={{ flex: 1, minWidth: 260 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{p.title}</strong>
-                    <StatusBadge status={p.status} />
-                  </div>
-                  <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>
-                    {p.agentName ?? "Agente"} → {p.organizationName ?? "—"} · {p.actionType} · {formatDateTimePtBr(p.requestedAt)}
-                  </div>
-                  {p.payload?.source === "decisao" && (
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "rgba(192,86,33,.12)", color: "#9C4221" }}>Origem: Decisão</span>
-                      {typeof p.payload.confidence === "number" && (
-                        <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 999, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
-                          Confiança {Math.round(p.payload.confidence * 100)}%{p.payload.lowConfidence ? " · baixa" : ""}
-                        </span>
-                      )}
-                      {typeof p.payload.priority === "number" && (
-                        <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 999, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
-                          Prioridade {p.payload.priority.toFixed(2)}
-                        </span>
-                      )}
-                      {typeof p.payload.governanceRisk === "number" && (
-                        <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 999, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
-                          Risco {Math.round(p.payload.governanceRisk * 100)}%
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {p.summary && (
-                    <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "var(--ink)", lineHeight: 1.55 }}>{p.summary}</p>
-                  )}
-                </div>
-                {canDecide && (
-                  <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-                    <button
-                      className="secondary-button"
-                      disabled={busyId === p.id}
-                      onClick={() => decide(p.id, "approved", p)}
-                      style={{ borderColor: "#059669", color: "#059669", fontSize: 12, padding: "6px 12px" }}
-                    >
-                      Aprovar
-                    </button>
-                    <button
-                      className="secondary-button"
-                      disabled={busyId === p.id}
-                      onClick={() => decide(p.id, "rejected", p)}
-                      style={{ borderColor: "#DC2626", color: "#DC2626", fontSize: 12, padding: "6px 12px" }}
-                    >
-                      Rejeitar
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-          {pending.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma proposta pendente.</p>
-          )}
-        </div>
-      </details>
-
-      {decided.length > 0 && (
-        <details id="agents-history" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
-          <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-            Histórico
-          </summary>
-          <div style={{ display: "grid", gap: 10 }}>
-            {decided.slice(0, 10).map((p) => (
-              <div key={p.id} style={{ padding: "10px 14px", borderRadius: 6, background: "var(--surface)", border: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <div>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{p.title}</span>
-                  <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>
-                    {p.agentName ?? "Agente"} → {p.organizationName ?? "—"}
-                    {p.decisionReason ? ` · Motivo: ${p.decisionReason}` : ""}
-                  </div>
-                </div>
-                <StatusBadge status={p.status} />
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
     </section>
   );
 }
