@@ -41,7 +41,7 @@ const SHORT_SKILL_LABELS: Record<string, string> = {
   "Assistente de baixas & match": "Baixas",
   "Conferir canhotos e entregas": "Canhotos",
   "Revisar identidades e auditoria": "Auditoria",
-  "Orquestrar JEV & IAs conectadas": "JEV & IAs",
+  "Orquestrar inteligências conectadas": "Inteligências",
   "Pulso executivo da Holding": "Pulso"
 };
 

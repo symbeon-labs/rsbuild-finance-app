@@ -1562,6 +1562,8 @@
 .rubi-command-center.has-active-node .rubi-node-btn:not(.is-active) .rubi-node-core { opacity: .45; }
 .rubi-command-center.has-active-node .rubi-node-btn:not(.is-active) .rubi-node-label { opacity: .55; }
 .rubi-node-btn:focus-visible { outline: 2px solid var(--node-color, rgba(194, 105, 74, 0.9)); outline-offset: 4px; border-radius: 18px; }
+.rubi-node-status { font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; color: rgba(236, 225, 207, 0.68); }
+.rubi-command-center.has-active-node .rubi-node-btn:not(.is-active) .rubi-node-status { opacity: .55; }
 .rubi-node-label { font-size: 13px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.25; text-align: center; color: rgba(236, 225, 207, 0.92); }
 .rubi-node-badge {
   position: absolute; top: -4px; right: -4px; min-width: 24px; height: 24px; padding: 0 7px;

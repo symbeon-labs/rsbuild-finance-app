@@ -1,6 +1,7 @@
 "use client";
 
 import { formatDateTimePtBr } from "@/lib/date-format";
+import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
 import { AGENT_BRAIN_STATE_LABEL, consumptionRatio, deriveAgentBrainState } from "@/lib/agent-brain";
 import {
   AGENT_CREDENTIAL_DEFAULT_MODELS,
@@ -78,9 +79,8 @@ type ApiCredential = {
   lastError: string | null;
 };
 
-type MotherJevResult = {
+type MotherDecisionResult = {
   ok: boolean;
-  model?: string;
   proposal: {
     action: string;
     confidence: number;
@@ -100,24 +100,24 @@ type MotherJevResult = {
   } | null;
 };
 
-const MOTHER_JEV_ACTION_LABEL: Record<string, string> = {
+const MOTHER_DECISION_ACTION_LABEL: Record<string, string> = {
   revisar_concessoes: "Revisar concessões",
   revisar_propostas_pendentes: "Revisar propostas pendentes",
   completar_credenciais: "Completar credenciais",
   aguardar: "Aguardar"
 };
 
-const MOTHER_JEV_REASON_LABEL: Record<string, string> = {
+const MOTHER_DECISION_REASON_LABEL: Record<string, string> = {
   jev_mother_only: "Disponível só na Rubi mãe RSBUILD operacional.",
   jev_sem_grant: "Concessão de governança da Rubi mãe ausente ou fora do escopo.",
-  jev_sem_atribuicao: "Atribuição do JEV à Rubi mãe ausente ou inativa.",
-  jev_not_configured: "Credencial do JEV ainda não verificada no cofre da mãe.",
-  jev_low_confidence: "O JEV respondeu com confiança baixa; nenhuma proposta foi criada.",
-  jev_unreachable: "JEV inalcançável agora; nenhuma proposta foi criada.",
-  jev_rejected: "O JEV recusou a consulta; nenhuma proposta foi criada.",
-  jev_invalid_response: "Resposta do JEV fora do contrato; nenhuma proposta foi criada.",
-  diagnostico_indisponivel: "Resumo determinístico indisponível; o JEV não foi consultado.",
-  auditoria_indisponivel: "Auditoria indisponível; o JEV não foi consultado."
+  jev_sem_atribuicao: "Decisão ainda não atribuída à Rubi mãe.",
+  jev_not_configured: "Decisão ainda não verificada.",
+  jev_low_confidence: "Confiança baixa; nenhuma proposta foi criada.",
+  jev_unreachable: "Decisão inalcançável agora; nenhuma proposta foi criada.",
+  jev_rejected: "Consulta recusada; nenhuma proposta foi criada.",
+  jev_invalid_response: "Resposta fora do contrato; nenhuma proposta foi criada.",
+  diagnostico_indisponivel: "Resumo indisponível; decisão não consultada.",
+  auditoria_indisponivel: "Auditoria indisponível; decisão não consultada."
 };
 
 type AgentsData = {
@@ -162,9 +162,9 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   const [credModel, setCredModel] = useState(AGENT_CREDENTIAL_DEFAULT_MODELS.groq);
   const [credKey, setCredKey] = useState("");
   const [credBusy, setCredBusy] = useState(false);
-  const [motherJevBusy, setMotherJevBusy] = useState(false);
-  const [motherJevResult, setMotherJevResult] = useState<MotherJevResult | null>(null);
-  const [motherJevError, setMotherJevError] = useState("");
+  const [motherDecisionBusy, setMotherJevBusy] = useState(false);
+  const [motherDecisionResult, setMotherDecisionResult] = useState<MotherDecisionResult | null>(null);
+  const [motherDecisionError, setMotherJevError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -227,7 +227,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     }
   }
 
-  async function consultMotherJev() {
+  async function consultMotherDecision() {
     setMotherJevBusy(true);
     setMotherJevError("");
     try {
@@ -238,9 +238,9 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Erro ${res.status}`);
-      setMotherJevResult(json as MotherJevResult);
+      setMotherDecisionResult(json as MotherDecisionResult);
     } catch (e) {
-      setMotherJevError(e instanceof Error ? e.message : "Falha ao consultar o JEV da mãe.");
+      setMotherJevError(e instanceof Error ? e.message : "Falha ao consultar a decisão.");
     } finally {
       setMotherJevBusy(false);
     }
@@ -264,6 +264,12 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function openSection(id: string) {
+    const target = document.getElementById(id);
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   if (loading) {
@@ -296,36 +302,103 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   const jevCredentialLabel = credentialOrganization?.environment === "qa"
     ? "Jev (decisor, QA)"
     : "Jev (decisor)";
+  const motherCredentials = motherOrganization
+    ? credentials.filter((cred) => cred.organizationId === motherOrganization.id)
+    : [];
+  const decisionReady = motherCredentials.some((cred) => cred.agentSlug === "rubi-jev" && cred.status === "verified");
+  const conversationReady = motherCredentials.some((cred) => cred.agentSlug === "rubi" && cred.status === "verified");
+  const auditEventCount = motherDecisionResult?.deterministic?.recentGovernanceAuditEvents7Days
+    ?? data.brain?.recentEvents.length
+    ?? null;
+  const centralState = motherDecisionBusy
+    ? "pensando"
+    : motherDecisionResult?.ok && motherDecisionResult.proposal
+      ? "propondo"
+      : pending.length > 0
+        ? "aguardando"
+        : "observando";
+  const centralLine = motherDecisionBusy
+    ? "Consultando a decisão…"
+    : `${activeAgents.length} agentes · ${activeGrants.length} concessões · ${pending.length} propostas`;
+  const centralResult = motherDecisionError ? (
+    <div role="alert" style={{ color: "#f0a08a", fontSize: 13.5, lineHeight: 1.5 }}>{motherDecisionError}</div>
+  ) : motherDecisionResult ? (
+    <div role="status" style={{ display: "grid", gap: 4, justifyItems: "center", color: "#ece1cf", fontSize: 13.5, lineHeight: 1.5 }}>
+      <strong>
+        {motherDecisionResult.ok && motherDecisionResult.proposal
+          ? `Proposta: ${MOTHER_DECISION_ACTION_LABEL[motherDecisionResult.proposal.action] ?? "Revisar"} · ${Math.round(motherDecisionResult.proposal.confidence * 100)}%`
+          : MOTHER_DECISION_REASON_LABEL[motherDecisionResult.reason ?? ""] ?? "Nenhuma proposta foi criada."}
+      </strong>
+      {motherDecisionResult.deterministic && (
+        <span style={{ color: "rgba(236,225,207,.72)", fontSize: 12.5 }}>
+          {motherDecisionResult.deterministic.organizations.total} empresas · {motherDecisionResult.deterministic.credentials.verified}/{motherDecisionResult.deterministic.credentials.expected} inteligências verificadas · {motherDecisionResult.deterministic.proposals.pending} propostas
+        </span>
+      )}
+      <span style={{ color: "#8fd0c2", fontWeight: 700, fontSize: 12.5 }}>Nada executado.</span>
+    </div>
+  ) : null;
 
   return (
-    <section style={{ display: "grid", gap: 20 }}>
-      {/* Header */}
-      <div className="card cockpit-card" style={{ padding: "20px 24px", borderLeft: "4px solid #7C3AED" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 24 }}>🤖</span>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: "var(--ink)" }}>
-                Agentes de IA & Governança
-              </h2>
-              <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)", maxWidth: 720 }}>
-                Plano de controle RSBUILD: agentes propõem ações sobre os tenants; nenhuma execução ocorre sem decisão humana (HITL). Agentes não possuem membership — atuam via escopo explícito e auditável.
-              </p>
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 6, background: "rgba(124,58,237,0.12)", color: "#7C3AED" }}>
-              {activeAgents.length} agente(s) ativo(s)
-            </span>
-            <span style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 6, background: "rgba(37,99,235,0.12)", color: "#2563EB" }}>
-              {activeGrants.length} concessão(ões) ativa(s)
-            </span>
-            <span style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 6, background: pending.length ? "rgba(245,158,11,0.15)" : "rgba(16,185,129,0.12)", color: pending.length ? "#D97706" : "#059669" }}>
-              {pending.length} proposta(s) pendente(s)
-            </span>
-          </div>
-        </div>
-      </div>
+    <section style={{ display: "grid", gap: 16 }}>
+      <RubiCommandCenter
+        eyebrow="Central de Neurônios · Rubi mãe"
+        line={centralLine}
+        state={centralState}
+        primaryLabel={motherDecisionBusy ? "Consultando…" : "Consultar decisão"}
+        primaryDisabled={!motherOrganization || motherDecisionBusy}
+        onPrimary={() => void consultMotherDecision()}
+        result={centralResult}
+        honestMotion
+        ariaLabel="Central de Neurônios da Rubi mãe"
+        modules={[
+          {
+            label: "Decisão",
+            icon: "analytics",
+            status: decisionReady ? "verificada" : "aguardando",
+            hint: decisionReady ? "Decisão verificada" : "Decisão aguardando verificação",
+            onClick: () => motherOrganization && !motherDecisionBusy ? void consultMotherDecision() : openSection("agents-configuration")
+          },
+          {
+            label: "Conversa",
+            icon: "integration",
+            status: conversationReady ? "verificada" : "aguardando",
+            hint: conversationReady ? "Conversa verificada" : "Conversa aguardando verificação",
+            onClick: () => openSection("agents-configuration")
+          },
+          {
+            label: "Concessões",
+            icon: "guardian",
+            badge: activeGrants.length,
+            status: `${activeGrants.length} ativas`,
+            hint: `${activeGrants.length} concessões ativas`,
+            onClick: () => openSection("agents-grants")
+          },
+          {
+            label: "Propostas",
+            icon: "approval",
+            badge: pending.length,
+            status: pending.length ? `${pending.length} aguardando` : "em dia",
+            hint: pending.length ? `${pending.length} propostas aguardando` : "Nenhuma proposta pendente",
+            onClick: () => openSection("agents-proposals")
+          },
+          {
+            label: "Auditoria",
+            icon: "audit",
+            badge: auditEventCount ?? 0,
+            status: auditEventCount === null ? "sem leitura" : `${auditEventCount} eventos`,
+            hint: auditEventCount === null ? "Auditoria sem leitura" : `${auditEventCount} eventos recentes`,
+            onClick: () => openSection("agents-brain")
+          },
+          {
+            label: "Empresas",
+            icon: "users",
+            badge: data.organizations?.length ?? 0,
+            status: `${data.organizations?.length ?? 0} conectadas`,
+            hint: `${data.organizations?.length ?? 0} empresas conectadas`,
+            onClick: () => openSection("agents-grants")
+          }
+        ]}
+      />
 
       {notice && (
         <div className="notice" role="status" style={{ margin: 0 }}>
@@ -334,72 +407,10 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
         </div>
       )}
 
-
-      {/* Cérebro operacional — todos os agentes */}
-      <div className="card cockpit-card" style={{ padding: "20px 24px", borderLeft: "4px solid #0F766E" }}>
-        <h3 style={{ margin: "0 0 4px", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Cérebro Operacional dos Agentes
-        </h3>
-        <p style={{ margin: "0 0 16px", fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
-          Cada agente tem alma (identidade, papel e capacidades) e memória durável governada
-          (decisões registradas, propostas e eventos auditados). Provedor e chave vivem no cofre
-          da organização, cadastrados aqui — nunca em chat. Estado honesto: sem chave verificada
-          ou sem concessão ativa, o agente não opera; aprovado nunca é executado.
-          {!data.brain && " Leitura de consumo/memória indisponível agora — sem número inventado."}
-        </p>
-        {motherOrganization && (
-          <div style={{ padding: "14px 16px", marginBottom: 14, borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)", display: "grid", gap: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-              <div>
-                <strong style={{ fontSize: 14, color: "var(--ink)" }}>Rubi mãe · JEV de governança</strong>
-                <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>
-                  Contagens determinísticas primeiro; o JEV só propõe a próxima revisão.
-                </div>
-              </div>
-              <button
-                type="button"
-                className="primary-button"
-                disabled={motherJevBusy}
-                onClick={() => void consultMotherJev()}
-                style={{ minHeight: 44, padding: "10px 16px", fontSize: 13.5, fontWeight: 700 }}
-              >
-                {motherJevBusy ? "Consultando JEV…" : "Consultar JEV da mãe"}
-              </button>
-            </div>
-            {motherJevError && (
-              <div role="alert" style={{ fontSize: 13, color: "#DC2626" }}>{motherJevError}</div>
-            )}
-            {motherJevResult && (
-              <div role="status" style={{ display: "grid", gap: 8 }}>
-                {motherJevResult.ok && motherJevResult.proposal ? (
-                  <div style={{ fontSize: 13.5, color: "var(--ink)", lineHeight: 1.55 }}>
-                    <strong>Proposta: {MOTHER_JEV_ACTION_LABEL[motherJevResult.proposal.action] ?? motherJevResult.proposal.action}</strong>
-                    {" · "}confiança {Math.round(motherJevResult.proposal.confidence * 100)}%
-                    {motherJevResult.proposal.priority !== null && ` · prioridade ${motherJevResult.proposal.priority}`}
-                    {motherJevResult.proposal.governanceRisk !== null && ` · risco ${Math.round(motherJevResult.proposal.governanceRisk * 100)}%`}
-                  </div>
-                ) : (
-                  <div style={{ fontSize: 13.5, color: "var(--ink)", lineHeight: 1.55 }}>
-                    {MOTHER_JEV_REASON_LABEL[motherJevResult.reason ?? ""] ?? "Nenhuma proposta foi criada."}
-                  </div>
-                )}
-                {motherJevResult.deterministic && (
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", fontSize: 12.5, color: "var(--muted)" }}>
-                    <span>{motherJevResult.deterministic.organizations.total} organizações</span>
-                    <span>· {motherJevResult.deterministic.intelligenceAssignments.active} atribuições ativas</span>
-                    <span>· {motherJevResult.deterministic.credentials.verified}/{motherJevResult.deterministic.credentials.expected} credenciais verificadas</span>
-                    <span>· {motherJevResult.deterministic.agentGrants.active} concessões ativas</span>
-                    <span>· {motherJevResult.deterministic.proposals.pending} propostas pendentes</span>
-                    <span>· {motherJevResult.deterministic.recentGovernanceAuditEvents7Days} eventos em 7 dias</span>
-                  </div>
-                )}
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: "#0F766E" }}>
-                  Proposta, nada executado.
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+      <details id="agents-brain" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
+        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
+          Cérebro e memória
+        </summary>
         <div style={{ display: "grid", gap: 12 }}>
           {data.agents.map((agent) => {
             const agentGrants = data.grants.filter((g) => g.agentId === agent.id);
@@ -498,13 +509,12 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             </div>
           </div>
         )}
-      </div>
+      </details>
 
-      {/* Registry */}
-      <div className="card cockpit-card" style={{ padding: "20px 24px" }}>
-        <h3 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Registro de Agentes
-        </h3>
+      <details className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
+        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
+          Agentes
+        </summary>
         <div style={{ display: "grid", gap: 12 }}>
           {data.agents.map((agent) => (
             <div key={agent.id} style={{ padding: "14px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)" }}>
@@ -536,13 +546,12 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhum agente registrado.</p>
           )}
         </div>
-      </div>
+      </details>
 
-      {/* Grants */}
-      <div className="card cockpit-card" style={{ padding: "20px 24px" }}>
-        <h3 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Escopo por Organização
-        </h3>
+      <details id="agents-grants" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
+        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
+          Concessões
+        </summary>
         <div style={{ display: "grid", gap: 10 }}>
           {data.grants.map((grant) => (
             <div key={grant.id} style={{ padding: "12px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -565,15 +574,14 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma concessão de agente registrada.</p>
           )}
         </div>
-      </div>
+      </details>
 
-      {/* API credentials */}
-      <div className="card cockpit-card" style={{ padding: "20px 24px", borderLeft: "4px solid #059669" }}>
-        <h3 style={{ margin: "0 0 4px", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          API do Agente por Organização
-        </h3>
-        <p style={{ margin: "0 0 16px", fontSize: 12, color: "var(--muted)" }}>
-          Provedor, modelo e chave da Rubi são configurados aqui, na governança RSBUILD, e guardados no cofre de cada organização. O workspace do cliente nunca vê esta configuração — só conversa com a Rubi.
+      <details id="agents-configuration" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
+        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
+          Configuração RSBUILD
+        </summary>
+        <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--muted)" }}>
+          Provedor, modelo e chave ficam só nesta área administrativa.
         </p>
         <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
           {credentials.map((cred) => {
@@ -624,15 +632,14 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             </button>
           </div>
         )}
-      </div>
+      </details>
 
-      {/* HITL Queue */}
-      <div className="card cockpit-card" style={{ padding: "20px 24px", borderLeft: "4px solid #F59E0B" }}>
-        <h3 style={{ margin: "0 0 4px", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-          Fila de Aprovação Humana (HITL)
-        </h3>
-        <p style={{ margin: "0 0 16px", fontSize: 12, color: "var(--muted)" }}>
-          Ações propostas por agentes aguardando decisão. Aprovar não executa a ação — registra a autorização para a camada de execução.
+      <details id="agents-proposals" className="card cockpit-card" style={{ padding: "6px 20px 20px" }} open={pending.length > 0}>
+        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
+          Propostas{pending.length ? ` · ${pending.length}` : ""}
+        </summary>
+        <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--muted)" }}>
+          Aprovar não executa.
         </p>
         <div style={{ display: "grid", gap: 12 }}>
           {pending.map((p) => (
@@ -677,14 +684,13 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
             <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhuma proposta pendente.</p>
           )}
         </div>
-      </div>
+      </details>
 
-      {/* History */}
       {decided.length > 0 && (
-        <div className="card cockpit-card" style={{ padding: "20px 24px" }}>
-          <h3 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
-            Decisões Recentes
-          </h3>
+        <details className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
+          <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
+            Histórico
+          </summary>
           <div style={{ display: "grid", gap: 10 }}>
             {decided.slice(0, 10).map((p) => (
               <div key={p.id} style={{ padding: "10px 14px", borderRadius: 6, background: "var(--surface)", border: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -699,7 +705,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
               </div>
             ))}
           </div>
-        </div>
+        </details>
       )}
     </section>
   );
