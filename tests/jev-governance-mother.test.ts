@@ -199,8 +199,16 @@ test("contrato local: migration estreita, rota da mãe auditada e UI sem execuç
   assert.match(qaRoute, /consultJevAfterDeterministic/);
 
   const ui = readFileSync("app/components/admin/agents-governance-view.tsx", "utf8");
-  assert.match(ui, /Consultar JEV da mãe/);
-  assert.match(ui, /Proposta, nada executado\./);
+  assert.match(ui, /Central de Neurônios · Rubi mãe/);
+  assert.match(ui, /Consultar decisão/);
+  assert.match(ui, /label: "Decisão"/);
+  assert.match(ui, /label: "Conversa"/);
+  assert.match(ui, /label: "Concessões"/);
+  assert.match(ui, /label: "Propostas"/);
+  assert.match(ui, /label: "Auditoria"/);
+  assert.match(ui, /label: "Empresas"/);
+  assert.match(ui, /honestMotion/);
+  assert.match(ui, /Nada executado\./);
   assert.match(ui, /org\.slug === "rsbuild" && org\.environment === "production"/);
   assert.match(ui, /Jev \(decisor\)/);
 });
