@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { NavSection } from "@/app/types/workspace";
+import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
+import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 import {
   buildLocalRubiAssistReply,
   canAccessRubiAdvancedChannel,
@@ -108,10 +110,9 @@ export function RubiChannelDrawer({
       {
         id: "welcome",
         role: "rubi",
-        badge: `${sectionMeta.domain} · ${sectionMeta.title}`,
         text: workspaceContext?.selectedReconciliation
-          ? `Estou alinhada ao contexto de ${companyLabel} na tela "${sectionMeta.title}" e tenho o movimento selecionado. Posso explicar os dados e as evidências do título sugerido; a confirmação da baixa continua sendo sua.`
-          : `Estou alinhada ao contexto de ${companyLabel} na tela "${sectionMeta.title}". Escolha uma skill operacional abaixo ou envie uma pergunta para o canal.`
+          ? "Tenho o movimento selecionado. Posso explicar os dados e as evidências; a confirmação continua sendo sua."
+          : "Estou nesta tela com você. Pergunte ou toque numa capacidade."
       }
     ]);
   }, [isOpen, companyLabel, sectionMeta.domain, sectionMeta.title, workspaceContext?.selectedReconciliation]);
@@ -169,7 +170,7 @@ export function RubiChannelDrawer({
               : data.mode === "conversation"
                 ? "Rubi · Conversa"
                 : data.aiConfigured === false
-                  ? "IA não configurada · contexto local"
+                  ? "Contexto local"
                   : matchedSkill?.statusLabel || "Canal Contextual · Local",
             text: data.reply,
             suggestedSection: matchedSkill?.targetSection ?? data.suggestedSection,
@@ -233,273 +234,81 @@ export function RubiChannelDrawer({
     }
   }
 
-  const statusLabel = !intelligenceStatus.checked
-    ? "Verificando inteligência…"
+  // Estado honesto por função, dito uma vez: sem inteligência ligada neste
+  // workspace ela responde com o contexto local; o próximo passo é ligar
+  // a Decisão/Conversa do filho (governança RSBUILD), sem fingir conversa.
+  const functionLine = !intelligenceStatus.checked
+    ? "Lendo o estado deste workspace…"
     : !intelligenceStatus.connected
-      ? "Inteligência não configurada"
+      ? "Contexto local ativo · Decisão e Conversa ainda não ligadas neste workspace"
       : intelligenceStatus.executionEnabled
-        ? "Execução ligada"
-        : "Execução desligada";
+        ? "Conversa ligada · execução governada, proposta antes de agir"
+        : "Conversa ligada · execução desligada, nada age sozinho";
+  const hasPendingProposal = messages.some((msg) => msg.proposals?.some((item) => item.status === "pending"));
+  const expression: RubiPresenceState = busy ? "pensando" : hasPendingProposal ? "aguardando" : "observando";
+  const skillIcon = (skill: RubiSkill): RsbuildIconName =>
+    skill.statusLabel.includes("Conciliação") ? "reconciliation"
+      : skill.statusLabel.includes("Finanças") ? "finance"
+        : skill.statusLabel.includes("Logística") ? "logistics"
+          : skill.statusLabel.includes("Segurança") ? "guardian"
+            : skill.statusLabel.includes("Decisão") ? "approval"
+              : "matching";
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="rubi-channel-title"
+      className="rubi-channel-overlay"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 9998,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "16px",
-        background: "rgba(12, 13, 16, 0.7)",
-        backdropFilter: "blur(6px)",
-        WebkitBackdropFilter: "blur(6px)"
-      }}
     >
-      <div
-        id="rubi-channel-dialog"
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          width: "100%",
-          maxWidth: "700px",
-          maxHeight: "min(88dvh, 720px)",
-          background: "var(--surface)",
-          border: "1px solid var(--line)",
-          borderRadius: "14px",
-          boxShadow: "0 24px 64px rgba(0,0,0,0.34), 0 0 0 1px rgba(181, 88, 60, 0.22)",
-          color: "var(--ink)",
-          overflow: "hidden"
-        }}
-      >
-        {/* Cabeçalho */}
-        <div
-          style={{
-            flexShrink: 0,
-            padding: "16px 20px 14px",
-            borderBottom: "1px solid var(--line)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            gap: "12px",
-            background: "color-mix(in srgb, var(--rsbuild-terracotta, #B5583C) 8%, var(--surface))"
-          }}
-        >
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "6px" }}>
-              <span
-                style={{
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  color: "var(--rsbuild-terracotta, #B5583C)",
-                  background: "color-mix(in srgb, var(--rsbuild-terracotta, #B5583C) 14%, transparent)",
-                  border: "1px solid color-mix(in srgb, var(--rsbuild-terracotta, #B5583C) 28%, transparent)",
-                  padding: "2px 8px",
-                  borderRadius: "999px"
-                }}
-              >
-                Canal Operacional · {companyLabel}
-              </span>
-              <span
-                style={{
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  color: intelligenceStatus.executionEnabled ? "#15803d" : intelligenceStatus.connected ? "#a16207" : "var(--muted)",
-                  background: intelligenceStatus.executionEnabled ? "rgba(22, 163, 74, 0.12)" : intelligenceStatus.connected ? "rgba(202, 138, 4, 0.12)" : "var(--bg)",
-                  border: intelligenceStatus.executionEnabled ? "1px solid rgba(22, 163, 74, 0.3)" : "1px solid var(--line)",
-                  padding: "2px 8px",
-                  borderRadius: "999px"
-                }}
-              >
-                {statusLabel}
-              </span>
-            </div>
-            <h2 id="rubi-channel-title" style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>
-              Rubi · Canal Contextual ({sectionMeta.title})
-            </h2>
-            {intelligenceStatus.checked && !intelligenceStatus.connected && (
-              <p style={{ margin: "6px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-                Inteligência não configurada. A Rubi responde só com o contexto local e não executa ferramentas.
-              </p>
-            )}
-            {intelligenceStatus.checked && intelligenceStatus.connected && !intelligenceStatus.executionEnabled && (
-              <p style={{ margin: "6px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-                Execução desligada nesta organização. A conversa continua, sem ferramentas.
-              </p>
-            )}
+      <div id="rubi-channel-dialog" className="rubi-channel">
+        <header className="rubi-channel-head">
+          <RubiPresence state={expression} size={92} />
+          <div className="rubi-channel-head-copy">
+            <span className="rubi-channel-eyebrow">{companyLabel} · {sectionMeta.title}</span>
+            <h2 id="rubi-channel-title">Falar com a Rubi</h2>
+            <p role="status">{functionLine}</p>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar canal da Rubi"
-            style={{
-              flexShrink: 0,
-              background: "transparent",
-              border: "1px solid var(--line)",
-              color: "var(--muted)",
-              width: "30px",
-              height: "30px",
-              borderRadius: "8px",
-              display: "grid",
-              placeItems: "center",
-              cursor: "pointer"
-            }}
-          >
+          <button type="button" onClick={onClose} aria-label="Fechar canal da Rubi" className="rubi-channel-close">
             ✕
           </button>
-        </div>
+        </header>
 
-        {/* Corpo rolável */}
-        <div
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: "auto",
-            padding: "16px 20px",
-            display: "grid",
-            gap: "14px",
-            alignContent: "start"
-          }}
-        >
-          {/* Skills contextuais: catálogo privado não é renderizado para perfis comuns */}
-          {skills.length > 0 && <div>
-            <div
-              style={{
-                fontSize: "12.5px",
-                fontWeight: 700,
-                textTransform: "uppercase",
-                letterSpacing: "0.06em",
-                color: "var(--muted)",
-                marginBottom: "8px"
-              }}
-            >
-              Capacidades deste Workspace
-            </div>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                gap: "8px"
-              }}
-            >
-              {skills.slice(0, 4).map((skill) => (
-                <button
-                  key={skill.id}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void submitPrompt(skill.promptTemplate, skill)}
-                  style={{
-                    textAlign: "left",
-                    padding: "10px 12px",
-                    borderRadius: "10px",
-                    border: "1px solid var(--line)",
-                    background: "var(--bg)",
-                    color: "var(--ink)",
-                    cursor: "pointer",
-                    display: "grid",
-                    gap: "4px"
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "6px", alignItems: "center" }}>
-                    <span style={{ fontSize: "12.5px", fontWeight: 700 }}>{skill.title}</span>
-                    <span
-                      style={{
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        color: "var(--rsbuild-terracotta, #B5583C)",
-                        whiteSpace: "nowrap"
-                      }}
-                    >
-                      {skill.statusLabel}
-                    </span>
-                  </div>
-                  <span style={{ fontSize: "11.5px", color: "var(--muted)", lineHeight: 1.4 }}>
-                    {skill.subtitle}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>}
-
-          {/* Trilha de conversa */}
-          <div style={{ display: "grid", gap: "10px" }}>
+        <div className="rubi-channel-body">
+          <div className="rubi-channel-thread" aria-live="polite">
             {messages.map((msg) => (
-              <div
-                key={msg.id}
-                style={{
-                  justifySelf: msg.role === "user" ? "end" : "stretch",
-                  maxWidth: msg.role === "user" ? "84%" : "100%",
-                  padding: "11px 14px",
-                  borderRadius: "10px",
-                  border:
-                    msg.role === "user"
-                      ? "1px solid color-mix(in srgb, var(--rsbuild-terracotta, #B5583C) 35%, transparent)"
-                      : "1px solid var(--line)",
-                  background:
-                    msg.role === "user"
-                      ? "color-mix(in srgb, var(--rsbuild-terracotta, #B5583C) 10%, var(--surface))"
-                      : "var(--bg)",
-                  display: "grid",
-                  gap: "6px"
-                }}
-              >
-                {msg.badge && (
-                  <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--rsbuild-terracotta, #B5583C)" }}>
-                    {msg.badge}
-                  </span>
-                )}
-                <div style={{ fontSize: "13px", lineHeight: 1.55, whiteSpace: "pre-line" }}>{stripRubiMarkdown(msg.text)}</div>
+              <div key={msg.id} className={`rubi-channel-msg is-${msg.role}`}>
+                {msg.badge && <span className="rubi-channel-badge">{msg.badge}</span>}
+                <div className="rubi-channel-text">{stripRubiMarkdown(msg.text)}</div>
                 {msg.toolTrace && msg.toolTrace.length > 0 && (
-                  <div style={{ display: "grid", gap: "4px" }}>
+                  <div className="rubi-channel-trace">
                     {msg.toolTrace.map((trace, index) => (
-                      <div key={`${msg.id}-tool-${index}`} style={{ fontSize: "11.5px", color: "var(--muted)" }}>
-                        Ferramenta {trace.name} · {trace.status}: {trace.summary}
-                      </div>
+                      <div key={`${msg.id}-tool-${index}`}>{trace.name} · {trace.status}: {trace.summary}</div>
                     ))}
                   </div>
                 )}
                 {msg.proposals?.map((proposal) => (
-                  <div
-                    key={proposal.id}
-                    style={{
-                      border: "1px solid var(--line)",
-                      borderRadius: "8px",
-                      padding: "8px 10px",
-                      display: "grid",
-                      gap: "6px",
-                      background: "var(--surface)"
-                    }}
-                  >
-                    <strong style={{ fontSize: "12.5px" }}>{proposal.title}</strong>
-                    <span style={{ fontSize: "12px" }}>{proposal.summary}</span>
+                  <div key={proposal.id} className="rubi-channel-proposal">
+                    <strong>{proposal.title}</strong>
+                    <span>{proposal.summary}</span>
                     {proposal.previewLines.map((line) => (
-                      <span key={line} style={{ fontSize: "11.5px", color: "var(--muted)" }}>{line}</span>
+                      <span key={line} className="rubi-channel-proposal-line">{line}</span>
                     ))}
                     {proposal.status === "pending" ? (
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <button type="button" className="primary-button" disabled={busy} onClick={() => void decideProposal(msg.id, proposal, "confirm")} style={{ fontSize: "11.5px", padding: "5px 10px" }}>
+                      <div className="rubi-channel-actions">
+                        <button type="button" className="primary-button" disabled={busy} onClick={() => void decideProposal(msg.id, proposal, "confirm")}>
                           Confirmar
                         </button>
-                        <button type="button" className="secondary-button" disabled={busy} onClick={() => void decideProposal(msg.id, proposal, "decline")} style={{ fontSize: "11.5px", padding: "5px 10px" }}>
+                        <button type="button" className="secondary-button" disabled={busy} onClick={() => void decideProposal(msg.id, proposal, "decline")}>
                           Recusar
                         </button>
                       </div>
                     ) : (
-                      <span style={{ fontSize: "11.5px", fontWeight: 700 }}>
-                        {proposal.status === "approved"
-                          ? "Aprovada · sem execução"
-                          : proposal.status === "executed"
-                            ? "Executada"
-                            : "Recusada"}
+                      <span className="rubi-channel-proposal-state">
+                        {proposal.status === "approved" ? "Aprovada · sem execução" : proposal.status === "executed" ? "Executada" : "Recusada"}
                       </span>
                     )}
                   </div>
@@ -508,12 +317,11 @@ export function RubiChannelDrawer({
                   <div>
                     <button
                       type="button"
-                      className="secondary-button"
+                      className="secondary-button rubi-channel-open"
                       onClick={() => {
                         onNavigateToSection(msg.suggestedSection!);
                         onClose();
                       }}
-                      style={{ fontSize: "11.5px", padding: "5px 10px" }}
                     >
                       Abrir {getRubiSectionMeta(msg.suggestedSection).title}
                     </button>
@@ -521,101 +329,65 @@ export function RubiChannelDrawer({
                 )}
               </div>
             ))}
+            {busy && <div className="rubi-channel-msg is-rubi is-thinking" role="status">Pensando…</div>}
           </div>
+
+          {skills.length > 0 && (
+            <div className="rubi-channel-skills" aria-label="Capacidades neste contexto">
+              {skills.slice(0, 4).map((skill) => (
+                <button
+                  key={skill.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void submitPrompt(skill.promptTemplate, skill)}
+                  className="rubi-channel-chip"
+                  title={skill.subtitle}
+                >
+                  <span className="rubi-channel-chip-core" aria-hidden="true">
+                    <RsbuildIcon name={skillIcon(skill)} size={20} />
+                  </span>
+                  <span className="rubi-channel-chip-label">{skill.title}</span>
+                  <span className="rubi-channel-chip-status">{skill.statusLabel}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Entrada + Atalhos */}
-        <div
-          style={{
-            flexShrink: 0,
-            padding: "12px 20px 14px",
-            borderTop: "1px solid var(--line)",
-            background: "var(--surface)",
-            display: "grid",
-            gap: "10px"
-          }}
-        >
+        <footer className="rubi-channel-foot">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void submitPrompt(prompt);
             }}
-            style={{ display: "flex", gap: "8px" }}
+            className="rubi-channel-form"
           >
             <input
               type="text"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               maxLength={1200}
-              placeholder={`Pergunte algo sobre ${sectionMeta.title} em ${companyLabel}…`}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                padding: "9px 12px",
-                borderRadius: "8px",
-                border: "1px solid var(--line)",
-                background: "var(--bg)",
-                color: "var(--ink)",
-                fontSize: "13px"
-              }}
+              placeholder={`Pergunte sobre ${sectionMeta.title}…`}
+              aria-label="Pergunta para a Rubi"
             />
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={busy || !prompt.trim()}
-              style={{ padding: "9px 16px", fontSize: "12.5px", whiteSpace: "nowrap" }}
-            >
-              {busy ? (intelligenceStatus.executionEnabled ? "Consultando ferramentas…" : "Analisando…") : "Enviar"}
+            <button type="submit" className="primary-button" disabled={busy || !prompt.trim()}>
+              {busy ? "…" : "Enviar"}
             </button>
           </form>
-
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          {(onOpenWorkspaceMap || onOpenGuides || (isHoldingWorkspace(workspaceContext) && canSeeAdvancedDetails && onNavigateToSection)) && (
+            <div className="rubi-channel-links">
               {onOpenWorkspaceMap && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => {
-                    onClose();
-                    onOpenWorkspaceMap();
-                  }}
-                  style={{ fontSize: "11.5px", padding: "5px 10px" }}
-                >
-                  Mapa do Workspace
-                </button>
+                <button type="button" onClick={() => { onClose(); onOpenWorkspaceMap(); }}>Mapa do Workspace</button>
               )}
               {onOpenGuides && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => {
-                    onClose();
-                    onOpenGuides();
-                  }}
-                  style={{ fontSize: "11.5px", padding: "5px 10px" }}
-                >
-                  Guias de Ajuda
-                </button>
+                <button type="button" onClick={() => { onClose(); onOpenGuides(); }}>Guias de Ajuda</button>
               )}
               {isHoldingWorkspace(workspaceContext) && canSeeAdvancedDetails && onNavigateToSection && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => {
-                    onNavigateToSection("agentes");
-                    onClose();
-                  }}
-                  style={{ fontSize: "11.5px", padding: "5px 10px" }}
-                >
-                  Central de Neurônios
-                </button>
+                <button type="button" onClick={() => { onNavigateToSection("agentes"); onClose(); }}>Central de Neurônios</button>
               )}
             </div>
-            <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>
-              Ajuda contextual do workspace
-            </span>
-          </div>
-        </div>
+          )}
+        </footer>
       </div>
     </div>
   );

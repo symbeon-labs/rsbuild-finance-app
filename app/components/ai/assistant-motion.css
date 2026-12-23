@@ -1750,3 +1750,297 @@
 @media (prefers-reduced-motion: reduce) {
   .rubi-ambient { transition: none; }
 }
+
+/* Órbita viva + Rubi centrada do jeito certo (evolução pós-#387).
+   Centro geométrico exato do palco: sem plataforma deslocando, dial
+   alinhado ao centro dela e sprite preenchendo o disco negro.
+   Profundidade: atrás menor/opaco/atrás dela, frente maior/sólido.
+   Só transform/opacity; reduced-motion e celular preservados. */
+.rubi-orbit-stage .rubi-center {
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+}
+.rubi-orbit-stage .rubi-stage {
+  display: grid; place-items: center;
+}
+.rubi-presence-core {
+  position: absolute; inset: 0;
+  transform: translate(var(--rubi-gaze-x, 0px), var(--rubi-gaze-y, 0px));
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.rubi-presence .rs-rubi {
+  width: 86% !important; height: 86% !important;
+}
+.rubi-floor-shadow {
+  position: absolute; left: 50%; bottom: 2%;
+  width: 62%; height: 9%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,.55), rgba(0,0,0,0) 70%);
+  pointer-events: none;
+}
+.rubi-orbit-node.is-behind .rubi-node-core {
+  box-shadow: 0 4px 10px rgba(0,0,0,.3), inset 0 0 10px color-mix(in srgb, var(--node-color, #d98a68) 12%, transparent);
+}
+.rubi-orbit-node:not(.is-behind) .rubi-node-core {
+  box-shadow: 0 14px 26px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,244,236,.16), inset 0 -12px 18px rgba(0,0,0,.38), inset 0 0 16px color-mix(in srgb, var(--node-color, #d98a68) 24%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rubi-presence-core { transition: none; transform: none; }
+}
+
+/* Expressões canônicas — mesma Rubi no botão, na Central e no menu.
+   Linguagem de instrumento: núcleo negro, dois olhos ovais luminosos,
+   halo terracota/âmbar. Sem arco de alegria, estrela, Zzz, X ou pirueta.
+   Transição spring curta (fluidez Apple), só transform/opacity. */
+.rs-rubi[data-expression] .rs-rubi-pirouette { animation: none; transform: none; }
+.rs-rubi[data-expression] .rs-rubi-glyph { opacity: 0; }
+.rs-rubi[data-expression] .rs-rubi-eyes-joy,
+.rs-rubi[data-expression] .rs-rubi-eyes-soft,
+.rs-rubi[data-expression] .rs-rubi-eyes-calm,
+.rs-rubi[data-expression] .rs-rubi-eyes-open,
+.rs-rubi[data-expression] .rs-rubi-eyes-wide,
+.rs-rubi[data-expression] .rs-rubi-eyes-shut,
+.rs-rubi[data-expression] .rs-rubi-eyes-flat,
+.rs-rubi[data-expression] .rs-rubi-eyes-x { opacity: 0; animation: none; }
+.rs-rubi[data-expression] .rs-rubi-lid { animation: none; }
+.rs-rubi[data-expression] .rs-rubi-eye-gaze,
+.rs-rubi[data-expression] .rs-rubi-eye-mood,
+.rs-rubi[data-expression] .rs-rubi-eye-scale,
+.rs-rubi[data-expression] .rs-rubi-tilt {
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rs-rubi[data-expression] .rs-rubi-halo { transition: opacity 320ms ease, stroke 320ms ease; }
+
+/* Observando: olhos ovais abertos, olhar calmo que varre devagar. */
+.rs-rubi[data-expression="observando"] .rs-rubi-eyes-open { opacity: 1; animation: rs-rubi-blink-eyes 4.6s linear infinite; }
+.rs-rubi[data-expression="observando"] .rs-rubi-lid { animation: rs-rubi-blink-lid 4.6s linear infinite; }
+.rs-rubi[data-expression="observando"] .rs-rubi-eye-gaze { animation: rs-rubi-observe-scan 9s ease-in-out infinite; }
+.rs-rubi[data-expression="observando"] .rs-rubi-tilt { transform: rotate(0deg); }
+@keyframes rs-rubi-observe-scan {
+  0%, 38%, 100% { transform: translate(0, 0); }
+  48%, 58% { transform: translate(-2.4px, -0.6px); }
+  72%, 82% { transform: translate(2.4px, -0.6px); }
+}
+
+/* Pensando: olhar para cima varrendo, pontos discretos de raciocínio. */
+.rs-rubi[data-expression="pensando"] .rs-rubi-eyes-open { opacity: 1; }
+.rs-rubi[data-expression="pensando"] .rs-rubi-eye-scale { transform: scale(0.94, 0.9); }
+.rs-rubi[data-expression="pensando"] .rs-rubi-eye-gaze { animation: rs-rubi-think-scan 3.2s ease-in-out infinite; }
+.rs-rubi[data-expression="pensando"] .rs-rubi-tilt { transform: rotate(-3deg); }
+.rs-rubi[data-expression="pensando"] .rs-rubi-glyph-dots { opacity: 0.9; }
+.rs-rubi[data-expression="pensando"] .rs-rubi-glyph-dots .rs-rubi-dot { animation: rs-rubi-dot 1.15s ease-in-out infinite; }
+.rs-rubi[data-expression="pensando"] .rs-rubi-halo { opacity: 0.9; }
+
+/* Propondo: foco direto no operador, halo firme, sem estrela. */
+.rs-rubi[data-expression="propondo"] .rs-rubi-eyes-open { opacity: 1; animation: rs-rubi-blink-eyes 5.2s linear infinite; }
+.rs-rubi[data-expression="propondo"] .rs-rubi-lid { animation: rs-rubi-blink-lid 5.2s linear infinite; }
+.rs-rubi[data-expression="propondo"] .rs-rubi-eye-scale { transform: scale(1.02, 0.92); }
+.rs-rubi[data-expression="propondo"] .rs-rubi-eye-gaze { transform: translate(0, 0.6px); }
+.rs-rubi[data-expression="propondo"] .rs-rubi-tilt { transform: rotate(1.5deg); }
+.rs-rubi[data-expression="propondo"] .rs-rubi-halo { opacity: 0.95; stroke: #E08A63; }
+.rs-rubi[data-expression="propondo"] .rs-rubi-eye-mood { animation: rs-rubi-propose-settle 520ms cubic-bezier(0.22, 1.2, 0.36, 1); }
+@keyframes rs-rubi-propose-settle {
+  0% { transform: translateY(1.6px) scale(0.97, 0.94); }
+  60% { transform: translateY(-0.7px) scale(1.01, 1.03); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+/* Aguardando: pálpebra baixa, piscar lento, halo âmbar respirando.
+   É espera pela decisão do operador — nunca execução disfarçada. */
+.rs-rubi[data-expression="aguardando"] .rs-rubi-eyes-open { opacity: 1; animation: rs-rubi-blink-eyes 6s linear infinite; }
+.rs-rubi[data-expression="aguardando"] .rs-rubi-lid { animation: rs-rubi-blink-lid 6s linear infinite; }
+.rs-rubi[data-expression="aguardando"] .rs-rubi-eye-scale { transform: scale(0.98, 0.72); }
+.rs-rubi[data-expression="aguardando"] .rs-rubi-eye-gaze { transform: translate(0, 1.4px); }
+.rs-rubi[data-expression="aguardando"] .rs-rubi-tilt { transform: rotate(0deg); }
+.rs-rubi[data-expression="aguardando"] .rs-rubi-halo { stroke: #D9A441; animation: rs-rubi-wait-halo 2.8s ease-in-out infinite; }
+@keyframes rs-rubi-wait-halo { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }
+
+/* Concluído: arco sereno único + assentamento, sem salto de alegria. */
+.rs-rubi[data-expression="concluido"] .rs-rubi-eyes-soft { opacity: 1; }
+.rs-rubi[data-expression="concluido"] .rs-rubi-eye-mood { animation: rs-rubi-done-settle 640ms cubic-bezier(0.22, 1.2, 0.36, 1); }
+.rs-rubi[data-expression="concluido"] .rs-rubi-tilt { transform: rotate(0deg); }
+.rs-rubi[data-expression="concluido"] .rs-rubi-halo { stroke: #7FA98C; opacity: 0.9; }
+@keyframes rs-rubi-done-settle {
+  0% { transform: translateY(-2px) scale(1.04, 0.92); }
+  55% { transform: translateY(0.8px) scale(0.99, 1.02); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+/* Alerta: olhos largos contidos, olhar que confere os lados, halo âmbar. */
+.rs-rubi[data-expression="alerta"] .rs-rubi-eyes-wide { opacity: 1; transform: scale(0.88); }
+.rs-rubi[data-expression="alerta"] .rs-rubi-eye-gaze { animation: rs-rubi-alert-glance 4.4s ease-in-out infinite; }
+.rs-rubi[data-expression="alerta"] .rs-rubi-tilt { transform: rotate(0deg); }
+.rs-rubi[data-expression="alerta"] .rs-rubi-halo { stroke: #D9A441; opacity: 0.95; }
+
+/* Erro: olhos em linha, um abalo curto e seco. Sem X de desenho. */
+.rs-rubi[data-expression="erro"] .rs-rubi-eyes-flat { opacity: 1; fill: #E08A7A; }
+.rs-rubi[data-expression="erro"] .rs-rubi-face { animation: rs-rubi-error-shake 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+.rs-rubi[data-expression="erro"] .rs-rubi-tilt { transform: rotate(0deg); }
+.rs-rubi[data-expression="erro"] .rs-rubi-halo { stroke: #C65B4A; opacity: 0.95; }
+
+/* Menu: o cabeçalho usa o sprite real, não olhos desenhados à parte. */
+.rs-rubi-menu-core {
+  width: 44px; height: 44px; background: transparent; border: 0; overflow: visible;
+}
+.rs-rubi-menu-core .rs-rubi { flex: none; }
+
+/* Central: anel HUD acompanha alerta/erro/concluído na mesma paleta. */
+.rubi-presence.is-alerta .rubi-hud-arc { stroke: rgba(217, 164, 65, .9); }
+.rubi-presence.is-erro .rubi-hud-arc { stroke: rgba(198, 91, 74, .95); }
+.rubi-presence.is-concluido .rubi-hud-arc { stroke: rgba(127, 169, 140, .9); }
+.rubi-presence.is-aguardando .rubi-hud-arc { stroke: rgba(217, 164, 65, .75); animation-duration: 60s; }
+.rubi-presence.is-paused .rs-rubi-eye-gaze,
+.rubi-presence.is-paused .rs-rubi-eye-mood,
+.rubi-presence.is-paused .rs-rubi-glyph-dots .rs-rubi-dot,
+.rubi-presence.is-paused .rs-rubi-halo { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-rubi[data-expression] .rs-rubi-eye-gaze,
+  .rs-rubi[data-expression] .rs-rubi-eye-mood,
+  .rs-rubi[data-expression] .rs-rubi-face,
+  .rs-rubi[data-expression] .rs-rubi-eyes-open,
+  .rs-rubi[data-expression] .rs-rubi-lid,
+  .rs-rubi[data-expression] .rs-rubi-halo,
+  .rs-rubi[data-expression] .rs-rubi-glyph-dots .rs-rubi-dot {
+    animation: none !important;
+  }
+  .rs-rubi[data-expression] .rs-rubi-eye-gaze,
+  .rs-rubi[data-expression] .rs-rubi-eye-mood,
+  .rs-rubi[data-expression] .rs-rubi-eye-scale,
+  .rs-rubi[data-expression] .rs-rubi-tilt,
+  .rs-rubi[data-expression] .rs-rubi-halo { transition: none !important; }
+}
+.rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-eye-gaze,
+.rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-eye-mood,
+.rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-face,
+.rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-eyes-open,
+.rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-lid,
+.rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-halo,
+.rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-glyph-dots .rs-rubi-dot {
+  animation: none !important;
+}
+
+/* Canal da Rubi na linguagem da Central: palco escuro maduro, mesma Rubi
+   com expressão real, conversa primeiro, capacidades como núcleos/chips.
+   Pouco texto, estado por função dito uma vez, sem provedor/modelo. */
+.rubi-channel-overlay {
+  position: fixed; inset: 0; z-index: 9998;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(8, 7, 9, .72);
+}
+.rubi-channel {
+  display: flex; flex-direction: column;
+  width: 100%; max-width: 640px; max-height: min(88dvh, 720px);
+  overflow: hidden; border-radius: 18px;
+  color: #ece1cf;
+  border: 1px solid rgba(236,225,207,.14);
+  background:
+    radial-gradient(ellipse 60% 40% at 50% 0%, rgba(181,88,60,.10), transparent 65%),
+    linear-gradient(180deg, #161315 0%, #121013 58%, #0f0d0f 100%);
+  box-shadow: 0 24px 64px rgba(0,0,0,.5);
+}
+.rubi-channel-head {
+  flex: none; display: flex; align-items: center; gap: 14px;
+  padding: 14px 18px 10px;
+}
+.rubi-channel-head .rubi-presence { width: 92px !important; height: 92px !important; }
+.rubi-channel-head-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.rubi-channel-eyebrow {
+  font-size: 12px; font-weight: 700; letter-spacing: .07em;
+  text-transform: uppercase; color: #d98a68;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rubi-channel-head h2 { margin: 0; font-size: 19px; font-weight: 700; }
+.rubi-channel-head p { margin: 0; font-size: 12.5px; line-height: 1.45; color: rgba(236,225,207,.66); }
+.rubi-channel-close {
+  flex: none; width: 44px; height: 44px; border-radius: 12px;
+  display: grid; place-items: center; cursor: pointer;
+  background: transparent; color: rgba(236,225,207,.75);
+  border: 1px solid rgba(236,225,207,.18);
+}
+.rubi-channel-close:focus-visible, .rubi-channel-chip:focus-visible,
+.rubi-channel-links button:focus-visible {
+  outline: 2px solid rgba(217,138,104,.9); outline-offset: 2px;
+}
+.rubi-channel-body {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: grid; gap: 14px; align-content: start;
+  padding: 6px 18px 14px;
+}
+.rubi-channel-thread { display: grid; gap: 10px; }
+.rubi-channel-msg {
+  display: grid; gap: 6px; padding: 11px 14px; border-radius: 14px;
+  border: 1px solid rgba(236,225,207,.12);
+  background: rgba(236,225,207,.035);
+}
+.rubi-channel-msg.is-user {
+  justify-self: end; max-width: 84%;
+  border-color: rgba(217,138,104,.4);
+  background: rgba(181,88,60,.14);
+}
+.rubi-channel-msg.is-thinking { color: rgba(236,225,207,.6); font-size: 13px; }
+.rubi-channel-badge { font-size: 12px; font-weight: 700; color: #d98a68; }
+.rubi-channel-text { font-size: 13.5px; line-height: 1.55; white-space: pre-line; }
+.rubi-channel-trace { display: grid; gap: 4px; font-size: 12px; color: rgba(236,225,207,.6); }
+.rubi-channel-proposal {
+  display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid rgba(236,225,207,.16); background: rgba(0,0,0,.25);
+  font-size: 12.5px;
+}
+.rubi-channel-proposal-line { font-size: 12px; color: rgba(236,225,207,.66); }
+.rubi-channel-proposal-state { font-size: 12px; font-weight: 700; }
+.rubi-channel-actions { display: flex; gap: 8px; }
+.rubi-channel-actions button, .rubi-channel-open { min-height: 44px; }
+.rubi-channel-skills {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px;
+}
+.rubi-channel-chip {
+  display: grid; justify-items: center; gap: 5px;
+  min-height: 44px; padding: 10px 8px; cursor: pointer;
+  background: none; border: 0; color: #ece1cf; text-align: center;
+}
+.rubi-channel-chip-core {
+  display: grid; place-items: center;
+  width: 52px; height: 52px; border-radius: 50%;
+  color: #d98a68;
+  border: 1px solid rgba(217,138,104,.5);
+  background: radial-gradient(circle at 50% 34%, rgba(217,138,104,.30), rgba(14,12,14,.97) 74%);
+  box-shadow: 0 10px 20px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,244,236,.14);
+  transition: transform .28s cubic-bezier(0.22, 1, 0.36, 1), opacity .28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rubi-channel-chip:hover .rubi-channel-chip-core,
+.rubi-channel-chip:focus-visible .rubi-channel-chip-core { transform: scale(1.08); }
+.rubi-channel-chip:disabled { opacity: .55; cursor: default; }
+.rubi-channel-chip-label { font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+.rubi-channel-chip-status { font-size: 12px; color: rgba(236,225,207,.6); }
+.rubi-channel-foot {
+  flex: none; display: grid; gap: 8px;
+  padding: 12px 18px 14px;
+  border-top: 1px solid rgba(236,225,207,.10);
+}
+.rubi-channel-form { display: flex; gap: 8px; }
+.rubi-channel-form input {
+  flex: 1; min-width: 0; min-height: 44px;
+  padding: 9px 12px; border-radius: 12px;
+  border: 1px solid rgba(236,225,207,.18);
+  background: rgba(0,0,0,.3); color: #ece1cf; font-size: 16px;
+}
+.rubi-channel-form input::placeholder { color: rgba(236,225,207,.45); }
+.rubi-channel-form button { min-height: 44px; padding: 9px 18px; white-space: nowrap; }
+.rubi-channel-links { display: flex; gap: 14px; flex-wrap: wrap; }
+.rubi-channel-links button {
+  background: none; border: 0; padding: 6px 2px; cursor: pointer;
+  color: rgba(236,225,207,.66); font-size: 12.5px; font-weight: 600;
+}
+.rubi-channel-links button:hover { color: #ece1cf; }
+@media (max-width: 760px) {
+  .rubi-channel-overlay { padding: 8px; align-items: flex-end; }
+  .rubi-channel { max-height: 94dvh; }
+  .rubi-channel-skills { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rubi-channel-chip-core { transition: none; }
+}

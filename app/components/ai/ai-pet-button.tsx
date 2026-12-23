@@ -4,9 +4,9 @@ import { useState, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboa
 import { createPortal } from "react-dom";
 import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
 import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
-import { RubiFaceButton } from "@/app/components/ai/pet-sprite";
+import { RubiFaceButton, RubiSprite } from "@/app/components/ai/pet-sprite";
 import type { EnabledModulesConfig, ModuleType, NavSection } from "@/app/types/workspace";
-import { assistantAccessibleName, isRubiDockedInCentral, resolveAssistantState } from "@/lib/assistant-motion";
+import { assistantAccessibleName, isRubiDockedInCentral, resolveAssistantState, resolveRubiExpression } from "@/lib/assistant-motion";
 import {
   canAccessRubiAdvancedChannel,
   getRubiSectionMeta,
@@ -294,16 +294,20 @@ export function AIPetButton({
     }
   };
 
-  const assistantState = resolveAssistantState({
-    isFirstVisit,
-    isNotificationsOpen,
-    isMenuOpen: isMenuOpen || isChannelOpen,
-    hasAttention: unreadCount > 0,
-    isEngaged: isHovered || isFocused
-  });
   const hasUrgentNotice = notifications.some(
     (item) => item.priority === "urgent" || item.priority === "high" || item.type === "warning"
   );
+  const presenceInput = {
+    isFirstVisit,
+    isNotificationsOpen,
+    isMenuOpen,
+    isChannelOpen,
+    hasAttention: unreadCount > 0,
+    hasUrgentNotice,
+    isEngaged: isHovered || isFocused
+  };
+  const assistantState = resolveAssistantState(presenceInput);
+  const rubiExpression = resolveRubiExpression(presenceInput);
   const accessibleName = assistantAccessibleName(unreadCount);
   const showBubble = isFirstVisit || (isHovered && !isMenuOpen && !isNotificationsOpen);
   const isNoticeBubble = !isFirstVisit && unreadCount > 0;
@@ -339,7 +343,8 @@ export function AIPetButton({
         <RubiFaceButton
           ref={launcherRef}
           state={assistantState}
-          attention={assistantState === "attention"}
+          expression={rubiExpression}
+          attention={rubiExpression === "alerta" || rubiExpression === "aguardando"}
           arriving={isFirstVisit}
           urgent={hasUrgentNotice}
           label={accessibleName}
@@ -363,8 +368,7 @@ export function AIPetButton({
           >
             <div className="rs-rubi-menu-head">
               <span className="rs-rubi-menu-core" aria-hidden="true">
-                <span className="rs-rubi-menu-eye" />
-                <span className="rs-rubi-menu-eye" />
+                <RubiSprite state={assistantState} expression={rubiExpression} size={42} />
               </span>
               <span className="rs-rubi-menu-context">
                 <strong>Rubi</strong>
