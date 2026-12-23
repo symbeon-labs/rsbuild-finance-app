@@ -2,6 +2,11 @@
 
 import { formatDateTimePtBr } from "@/lib/date-format";
 import { AGENT_BRAIN_STATE_LABEL, consumptionRatio, deriveAgentBrainState } from "@/lib/agent-brain";
+import {
+  AGENT_CREDENTIAL_DEFAULT_MODELS,
+  credentialSaveNotice,
+  nextCredentialModel
+} from "@/lib/agent-credential-form";
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -73,6 +78,48 @@ type ApiCredential = {
   lastError: string | null;
 };
 
+type MotherJevResult = {
+  ok: boolean;
+  model?: string;
+  proposal: {
+    action: string;
+    confidence: number;
+    governanceRisk: number | null;
+    priority: number | null;
+    requiresOperatorApproval: true;
+    executes: false;
+  } | null;
+  reason: string | null;
+  deterministic: {
+    organizations: { total: number; production: number; qa: number; sandbox: number };
+    intelligenceAssignments: { active: number; expiringWithin30Days: number; expiredButActive: number };
+    credentials: { expected: number; verified: number; missingOrUnverified: number };
+    agentGrants: { active: number; expiringWithin30Days: number; expiredButActive: number; withoutExpiry: number };
+    proposals: { pending: number; pendingOlderThan7Days: number };
+    recentGovernanceAuditEvents7Days: number;
+  } | null;
+};
+
+const MOTHER_JEV_ACTION_LABEL: Record<string, string> = {
+  revisar_concessoes: "Revisar concessões",
+  revisar_propostas_pendentes: "Revisar propostas pendentes",
+  completar_credenciais: "Completar credenciais",
+  aguardar: "Aguardar"
+};
+
+const MOTHER_JEV_REASON_LABEL: Record<string, string> = {
+  jev_mother_only: "Disponível só na Rubi mãe RSBUILD operacional.",
+  jev_sem_grant: "Concessão de governança da Rubi mãe ausente ou fora do escopo.",
+  jev_sem_atribuicao: "Atribuição do JEV à Rubi mãe ausente ou inativa.",
+  jev_not_configured: "Credencial do JEV ainda não verificada no cofre da mãe.",
+  jev_low_confidence: "O JEV respondeu com confiança baixa; nenhuma proposta foi criada.",
+  jev_unreachable: "JEV inalcançável agora; nenhuma proposta foi criada.",
+  jev_rejected: "O JEV recusou a consulta; nenhuma proposta foi criada.",
+  jev_invalid_response: "Resposta do JEV fora do contrato; nenhuma proposta foi criada.",
+  diagnostico_indisponivel: "Resumo determinístico indisponível; o JEV não foi consultado.",
+  auditoria_indisponivel: "Auditoria indisponível; o JEV não foi consultado."
+};
+
 type AgentsData = {
   agents: Agent[];
   grants: Grant[];
@@ -112,9 +159,12 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   const [credentials, setCredentials] = useState<ApiCredential[]>([]);
   const [credOrg, setCredOrg] = useState("");
   const [credProvider, setCredProvider] = useState("groq");
-  const [credModel, setCredModel] = useState("openai/gpt-oss-120b");
+  const [credModel, setCredModel] = useState(AGENT_CREDENTIAL_DEFAULT_MODELS.groq);
   const [credKey, setCredKey] = useState("");
   const [credBusy, setCredBusy] = useState(false);
+  const [motherJevBusy, setMotherJevBusy] = useState(false);
+  const [motherJevResult, setMotherJevResult] = useState<MotherJevResult | null>(null);
+  const [motherJevError, setMotherJevError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -157,12 +207,8 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       });
       const json = await res.json().catch(() => ({}));
       setCredKey("");
-      if (res.ok && json.verified) {
-        setNotice("Credencial da Rubi salva e verificada no cofre da organização.");
-      } else {
-        setNotice("Credencial salva, mas o teste de conexão falhou. Confira a chave e o modelo.");
-      }
-      await loadCredentials();
+      setNotice(credentialSaveNotice(res.status, json));
+      if (json.credential) await loadCredentials();
     } catch {
       setNotice("Falha ao salvar a credencial.");
     } finally {
@@ -178,6 +224,25 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       await loadCredentials();
     } finally {
       setCredBusy(false);
+    }
+  }
+
+  async function consultMotherJev() {
+    setMotherJevBusy(true);
+    setMotherJevError("");
+    try {
+      const res = await fetch("/api/rubi/mother-jev-decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `Erro ${res.status}`);
+      setMotherJevResult(json as MotherJevResult);
+    } catch (e) {
+      setMotherJevError(e instanceof Error ? e.message : "Falha ao consultar o JEV da mãe.");
+    } finally {
+      setMotherJevBusy(false);
     }
   }
 
@@ -224,6 +289,13 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   const decided = data.proposals.filter((p) => p.status !== "pending");
   const activeAgents = data.agents.filter((a) => a.status === "active");
   const activeGrants = data.grants.filter((g) => g.status === "active");
+  const motherOrganization = (data.organizations ?? []).find(
+    (org) => org.slug === "rsbuild" && org.environment === "production"
+  );
+  const credentialOrganization = (data.organizations ?? []).find((org) => org.id === credOrg);
+  const jevCredentialLabel = credentialOrganization?.environment === "qa"
+    ? "Jev (decisor, QA)"
+    : "Jev (decisor)";
 
   return (
     <section style={{ display: "grid", gap: 20 }}>
@@ -275,6 +347,59 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
           ou sem concessão ativa, o agente não opera; aprovado nunca é executado.
           {!data.brain && " Leitura de consumo/memória indisponível agora — sem número inventado."}
         </p>
+        {motherOrganization && (
+          <div style={{ padding: "14px 16px", marginBottom: 14, borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)", display: "grid", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <strong style={{ fontSize: 14, color: "var(--ink)" }}>Rubi mãe · JEV de governança</strong>
+                <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>
+                  Contagens determinísticas primeiro; o JEV só propõe a próxima revisão.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={motherJevBusy}
+                onClick={() => void consultMotherJev()}
+                style={{ minHeight: 44, padding: "10px 16px", fontSize: 13.5, fontWeight: 700 }}
+              >
+                {motherJevBusy ? "Consultando JEV…" : "Consultar JEV da mãe"}
+              </button>
+            </div>
+            {motherJevError && (
+              <div role="alert" style={{ fontSize: 13, color: "#DC2626" }}>{motherJevError}</div>
+            )}
+            {motherJevResult && (
+              <div role="status" style={{ display: "grid", gap: 8 }}>
+                {motherJevResult.ok && motherJevResult.proposal ? (
+                  <div style={{ fontSize: 13.5, color: "var(--ink)", lineHeight: 1.55 }}>
+                    <strong>Proposta: {MOTHER_JEV_ACTION_LABEL[motherJevResult.proposal.action] ?? motherJevResult.proposal.action}</strong>
+                    {" · "}confiança {Math.round(motherJevResult.proposal.confidence * 100)}%
+                    {motherJevResult.proposal.priority !== null && ` · prioridade ${motherJevResult.proposal.priority}`}
+                    {motherJevResult.proposal.governanceRisk !== null && ` · risco ${Math.round(motherJevResult.proposal.governanceRisk * 100)}%`}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 13.5, color: "var(--ink)", lineHeight: 1.55 }}>
+                    {MOTHER_JEV_REASON_LABEL[motherJevResult.reason ?? ""] ?? "Nenhuma proposta foi criada."}
+                  </div>
+                )}
+                {motherJevResult.deterministic && (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", fontSize: 12.5, color: "var(--muted)" }}>
+                    <span>{motherJevResult.deterministic.organizations.total} organizações</span>
+                    <span>· {motherJevResult.deterministic.intelligenceAssignments.active} atribuições ativas</span>
+                    <span>· {motherJevResult.deterministic.credentials.verified}/{motherJevResult.deterministic.credentials.expected} credenciais verificadas</span>
+                    <span>· {motherJevResult.deterministic.agentGrants.active} concessões ativas</span>
+                    <span>· {motherJevResult.deterministic.proposals.pending} propostas pendentes</span>
+                    <span>· {motherJevResult.deterministic.recentGovernanceAuditEvents7Days} eventos em 7 dias</span>
+                  </div>
+                )}
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: "#0F766E" }}>
+                  Proposta, nada executado.
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <div style={{ display: "grid", gap: 12 }}>
           {data.agents.map((agent) => {
             const agentGrants = data.grants.filter((g) => g.agentId === agent.id);
@@ -486,11 +611,11 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                 <option key={org.id} value={org.id}>{org.displayName}{org.environment ? ` (${org.environment})` : ""}</option>
               ))}
             </select>
-            <select value={credProvider} onChange={(e) => { setCredProvider(e.target.value); if (e.target.value === "jev") setCredModel("jev-1.14.0"); }} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
+            <select value={credProvider} onChange={(e) => { const nextProvider = e.target.value; setCredModel(nextCredentialModel({ currentProvider: credProvider, nextProvider, currentModel: credModel })); setCredProvider(nextProvider); }} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13 }}>
               <option value="groq">Groq</option>
               <option value="gemini">Gemini</option>
               <option value="openrouter">OpenRouter</option>
-              <option value="jev">Jev (decisor, QA)</option>
+              <option value="jev">{jevCredentialLabel}</option>
             </select>
             <input value={credModel} onChange={(e) => setCredModel(e.target.value)} placeholder="Modelo" style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 200 }} />
             <input type="password" value={credKey} onChange={(e) => setCredKey(e.target.value)} placeholder="Chave da API" autoComplete="off" style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, minWidth: 220 }} />
