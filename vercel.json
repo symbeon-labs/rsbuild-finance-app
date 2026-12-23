@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/data-intake-cleanup",
       "schedule": "15 3 * * *"
+    },
+    {
+      "path": "/api/cron/rubi-mother-wake",
+      "schedule": "15 12 * * *"
     }
   ],
   "git": {

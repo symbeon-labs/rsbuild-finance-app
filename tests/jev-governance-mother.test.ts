@@ -112,7 +112,7 @@ test("JEV mãe fail-closed: fora da mãe, sem grant, sem atribuição e sem cred
   assert.equal(calls, 0);
 });
 
-test("JEV mãe propõe revisão, nunca executa; confiança baixa e ação fora do contrato falham fechado", async () => {
+test("JEV mãe propõe revisão, nunca executa; confiança baixa vira candidata e ação fora do contrato falha fechado", async () => {
   const okFetch = (async (_url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? "{}"));
     assert.equal(body.model, "jev-1.14.0");
@@ -145,17 +145,21 @@ test("JEV mãe propõe revisão, nunca executa; confiança baixa e ação fora d
   }
 
   const lowFetch = (async () => new Response(JSON.stringify({
-    answers: { proxima_acao: { choice: "aguardar", confidence: 0.49 } }
+    answers: { proxima_acao: { choice: "aguardar", confidence: 0.42 } }
   }), { status: 200 })) as typeof fetch;
-  assert.deepEqual(
-    await consultJevGovernance({
-      apiKey: "chave-teste",
-      gate: validGate,
-      summary,
-      fetchImpl: lowFetch
-    }),
-    { ok: false, reason: "jev_low_confidence", model: "jev-1.14.0" }
-  );
+  const low = await consultJevGovernance({
+    apiKey: "test-key",
+    gate: validGate,
+    summary,
+    fetchImpl: lowFetch
+  });
+  assert.equal(low.ok, true);
+  if (low.ok) {
+    assert.equal(low.proposal.action, "aguardar");
+    assert.equal(low.proposal.confidence, 0.42);
+    assert.equal(low.proposal.lowConfidence, true);
+    assert.equal(low.proposal.executes, false);
+  }
 
   assert.equal(
     parseJevGovernanceProposal({
@@ -191,8 +195,12 @@ test("contrato local: migration estreita, rota da mãe auditada e UI sem execuç
   assert.match(route, /is_platform_administrator/);
   assert.match(route, /\.eq\("slug", "rsbuild"\)/);
   assert.match(route, /consumeRateLimit/);
-  assert.match(route, /record_rubi_tool_audit/);
-  assert.match(route, /evaluateJevGovernanceGate/);
+  assert.match(route, /runMotherDecisionFlow\(\{ origin: "manual"/);
+  const flow = readFileSync("lib/mother-decision-flow.ts", "utf8");
+  assert.match(flow, /record_rubi_tool_audit/);
+  assert.match(flow, /evaluateJevGovernanceGate/);
+  assert.match(flow, /create_rubi_mother_decision_proposal/);
+  assert.match(flow, /create_rubi_mother_decision_proposal_system/);
   assert.doesNotMatch(route, /organizationId/);
 
   const qaRoute = readFileSync("app/api/rubi/jev-decision/route.ts", "utf8");
