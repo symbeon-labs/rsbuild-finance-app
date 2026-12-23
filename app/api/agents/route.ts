@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "agents_unavailable" }, { status: 502 });
     }
 
+    // Cérebro operacional (todos os agentes): consumo, eventos e memória são
+    // agregados de contagem lidos no servidor — nenhum conteúdo financeiro,
+    // descrição ou contraparte sai daqui. Falha aqui não derruba a governança:
+    // a aba mostra "sem leitura" em vez de inventar número.
+    const brain = await loadBrainAggregates().catch(() => null);
+
     const orgName = new Map((orgsRes.data ?? []).map((o: any) => [o.id, o.display_name]));
     const agentName = new Map((agentsRes.data ?? []).map((a: any) => [a.id, a.display_name]));
 
@@ -72,6 +79,10 @@ export async function GET(request: Request) {
         organizationName: orgName.get(g.organization_id) ?? null,
         capabilities: g.capabilities ?? [],
         status: g.status,
+        dailyTokenBudget: g.daily_token_budget ?? null,
+        expiresAt: g.expires_at ?? null,
+        accessMode: g.access_mode ?? null,
+        entitledEnvironments: g.entitled_environments ?? null,
         createdAt: g.created_at
       })),
       proposals: (proposalsRes.data ?? []).map((p: any) => ({
@@ -97,6 +108,7 @@ export async function GET(request: Request) {
         displayName: o.display_name,
         environment: o.execution_environment ?? null
       })),
+      brain,
       role: "platform_admin"
     }, {
       status: 200,
@@ -106,4 +118,59 @@ export async function GET(request: Request) {
     console.error("Critical error in /api/agents:", err);
     return NextResponse.json({ error: "agents_error" }, { status: 500 });
   }
+}
+
+async function loadBrainAggregates() {
+  const admin = createAdminClient();
+  const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const [usageRes, eventsRes, memoryRes] = await Promise.all([
+    admin.from("audit_events")
+      .select("organization_id, occurred_at, metadata")
+      .eq("event_type", "rubi.llm.usage")
+      .gte("occurred_at", since7d)
+      .limit(5000),
+    admin.from("audit_events")
+      .select("organization_id, event_type, occurred_at, actor_kind, agent_id")
+      .or("event_type.like.rubi.%,actor_kind.eq.agent")
+      .order("occurred_at", { ascending: false })
+      .limit(50),
+    admin.from("reconciliation_decisions")
+      .select("organization_id, decision_type, created_at")
+      .order("created_at", { ascending: false })
+      .limit(5000)
+  ]);
+  if (usageRes.error || eventsRes.error || memoryRes.error) return null;
+
+  const usageByOrg = new Map<string, { today: number; last7d: number }>();
+  for (const row of usageRes.data ?? []) {
+    const tokens = Number((row.metadata as { tokens?: unknown } | null)?.tokens);
+    if (!Number.isInteger(tokens) || tokens < 1 || tokens > 8192) continue;
+    const entry = usageByOrg.get(row.organization_id) ?? { today: 0, last7d: 0 };
+    entry.last7d += tokens;
+    if (new Date(row.occurred_at).getTime() >= startOfToday.getTime()) entry.today += tokens;
+    usageByOrg.set(row.organization_id, entry);
+  }
+
+  const memoryByOrg = new Map<string, { total: number; lastAt: string | null }>();
+  for (const row of memoryRes.data ?? []) {
+    const entry = memoryByOrg.get(row.organization_id) ?? { total: 0, lastAt: null };
+    entry.total += 1;
+    if (!entry.lastAt) entry.lastAt = row.created_at;
+    memoryByOrg.set(row.organization_id, entry);
+  }
+
+  return {
+    usageByOrganization: Object.fromEntries(usageByOrg),
+    memoryByOrganization: Object.fromEntries(memoryByOrg),
+    recentEvents: (eventsRes.data ?? []).map((e: any) => ({
+      organizationId: e.organization_id,
+      eventType: e.event_type,
+      occurredAt: e.occurred_at,
+      actorKind: e.actor_kind ?? null,
+      agentId: e.agent_id ?? null
+    }))
+  };
 }

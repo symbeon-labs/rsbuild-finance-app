@@ -24,7 +24,7 @@ export const RUBI_CAPABILITIES = CAPABILITY_REGISTRY.map((capability) => capabil
 
 
 export const RUBI_SKILL_GAPS = [
-  { skillId: "skill-jev-holding", note: "O motor JEV (TypeSafe, jev-1.14.0, contrato state+questions) fica como extensão, sem chamada." },
+  { skillId: "skill-jev-holding", note: "Jev (TypeSafe, jev-1.14.0, state+questions) é o decisor depois do motor determinístico: recebe só contagens anonimizadas e propõe a próxima ação; operador aprova, nada executa. QA primeiro, chave no cofre pelo painel RSBUILD." },
   { skillId: "skill-holding-portfolio", note: "Skill de holding permanece só conversacional. Não há ferramenta executável neste handoff." }
 ] as const;
 

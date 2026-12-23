@@ -9,11 +9,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { maskKey } from "@/lib/erp-credentials";
 import { decryptOrganizationSecret, encryptOrganizationSecret } from "@/lib/erp-tenant-keyring";
 import { resolveFreeLlmProvider, type FreeProviderId, type ProviderSpec } from "@/lib/rubi-execution/providers";
+import { JEV_AGENT_SLUG } from "@/lib/rubi-execution/jev-decisor";
+
+/** Jev é decisor, não LLM de conversa: credencial própria, slug próprio. */
+export type AgentProviderId = FreeProviderId | "jev";
 
 export interface AgentApiCredentialSummary {
   organizationId: string;
   agentSlug: string;
-  provider: FreeProviderId;
+  provider: AgentProviderId;
   model: string;
   status: "configured" | "verified" | "error" | "disabled";
   apiKeyHint: string;
@@ -43,7 +47,7 @@ export async function resolveOrgAgentProvider(
         .eq("agent_slug", agentSlug)
         .maybeSingle();
       if (error) throw new Error(error.code);
-      if (data && data.status === "verified") {
+      if (data && data.status === "verified" && data.provider !== "jev") {
         const provider = data.provider as FreeProviderId;
         return {
           provider,
@@ -75,7 +79,7 @@ export async function listAgentApiCredentialSummaries(): Promise<AgentApiCredent
   return (data ?? []).map((row) => ({
     organizationId: row.organization_id,
     agentSlug: row.agent_slug,
-    provider: row.provider as FreeProviderId,
+    provider: row.provider as AgentProviderId,
     model: row.model,
     status: row.status,
     apiKeyHint: row.api_key_hint,
@@ -88,7 +92,7 @@ export async function listAgentApiCredentialSummaries(): Promise<AgentApiCredent
 export async function saveAgentApiCredential(input: {
   organizationId: string;
   agentSlug?: string;
-  provider: FreeProviderId;
+  provider: AgentProviderId;
   model: string;
   apiKey: string;
   status: "verified" | "error";
@@ -118,7 +122,7 @@ export async function saveAgentApiCredential(input: {
   return {
     organizationId: data.organization_id,
     agentSlug: data.agent_slug,
-    provider: data.provider as FreeProviderId,
+    provider: data.provider as AgentProviderId,
     model: data.model,
     status: data.status,
     apiKeyHint: data.api_key_hint,
@@ -136,4 +140,27 @@ export async function deleteAgentApiCredential(organizationId: string, agentSlug
     .eq("organization_id", organizationId)
     .eq("agent_slug", agentSlug);
   if (error) throw new Error("agent_api_credentials_delete_failed");
+}
+
+/** Chave do Jev da organização (slug rubi-jev), só se verificada no painel. */
+export async function resolveOrgJevCredential(
+  organizationId: string
+): Promise<{ apiKey: string; model: string } | null> {
+  if (!organizationId) return null;
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("organization_agent_api_credentials")
+      .select("provider, model, api_key_encrypted, status")
+      .eq("organization_id", organizationId)
+      .eq("agent_slug", JEV_AGENT_SLUG)
+      .maybeSingle();
+    if (error || !data || data.provider !== "jev" || data.status !== "verified") return null;
+    return {
+      apiKey: await decryptOrganizationSecret(data.api_key_encrypted, organizationId),
+      model: data.model
+    };
+  } catch {
+    return null;
+  }
 }

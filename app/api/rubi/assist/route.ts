@@ -17,7 +17,7 @@ import { runRubiTurn, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
 import { evaluateOrgExecution, parseExecutionEnvironment, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
 import { JEV_DECISOR, resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
 import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
-import { resolveOrgAgentProvider } from "@/lib/agent-api-credentials-store";
+import { resolveOrgAgentProvider, resolveOrgJevCredential } from "@/lib/agent-api-credentials-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -154,7 +154,7 @@ export async function GET(request: Request) {
     configuredModel: provider?.model ?? null,
     executionEnabled: execution.executionEnabled,
     executionReason: verified ? execution.executionReason : "org_desligada",
-    jev: { vendor: JEV_DECISOR.vendor, model: JEV_DECISOR.model, contract: JEV_DECISOR.contract, configured: JEV_DECISOR.configured },
+    jev: { vendor: JEV_DECISOR.vendor, model: JEV_DECISOR.model, contract: JEV_DECISOR.contract, configured: verified?.organizationId ? (await resolveOrgJevCredential(verified.organizationId)) !== null : false },
     supportedProviders: ["gemini", "groq", "openrouter"]
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
