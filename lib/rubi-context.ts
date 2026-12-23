@@ -423,7 +423,7 @@ export function buildLocalRubiAssistReply(
     skills[0];
 
   const lines: string[] = [
-    `Contexto ativo: **${company}** · **${meta.title}** (${meta.domain}).`,
+    `Contexto ativo: ${company} · ${meta.title} (${meta.domain}).`,
     meta.brief
   ];
 
@@ -445,13 +445,13 @@ export function buildLocalRubiAssistReply(
 
   if (matchedSkill) {
     lines.push(
-      `Skill contextual sugerida: **${matchedSkill.title}** (${matchedSkill.statusLabel}) — ${matchedSkill.subtitle}.`
+      `Skill contextual sugerida: ${matchedSkill.title} (${matchedSkill.statusLabel}) — ${matchedSkill.subtitle}.`
     );
   }
 
   if (canSeeAdvancedDetails) {
     lines.push(
-      "Canal pronto para conectar **API LLM gratuita** (Gemini / Groq / OpenRouter) e o motor **JEV** via servidor sem expor chaves no navegador."
+      "Canal pronto para conectar API LLM gratuita (Gemini / Groq / OpenRouter) e o motor JEV via servidor sem expor chaves no navegador."
     );
   }
 
@@ -461,4 +461,15 @@ export function buildLocalRubiAssistReply(
     matchedSkill,
     mode: "local_context"
   };
+}
+
+
+/** Remove marcação markdown crua para exibição em texto simples no canal. */
+export function stripRubiMarkdown(text: string): string {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^[-*]\s+/gm, "• ");
 }

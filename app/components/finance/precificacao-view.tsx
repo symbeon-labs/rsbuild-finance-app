@@ -173,7 +173,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
             <select value={priceTable} onChange={(e) => { setPriceTable(e.target.value); setPage(1); }} aria-label="Filtrar por tabela de preço"
               style={{ minHeight: 44, minWidth: 220, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }}>
               <option value="">Preço de cadastro</option>
-              {(data?.priceTables ?? []).map((t) => <option key={t.code} value={t.code}>{t.name} ({t.count.toLocaleString("pt-BR")}){t.active ? "" : " · inativa"}</option>)}
+              {(data?.priceTables ?? []).map((t) => <option key={t.code} value={t.code}>{t.name} ({t.count.toLocaleString("pt-BR")} de {(data?.snapshotTotal ?? t.count).toLocaleString("pt-BR")} produtos){t.active ? "" : " · inativa"}</option>)}
             </select>
           </label>
           <label style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
@@ -232,7 +232,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
               <span role="status" style={{ fontSize: 13, color: "var(--muted)" }}>
-                {data.total.toLocaleString("pt-BR")} produto(s){priceTable ? ` · tabela ${(data.priceTables ?? []).find((t) => t.code === priceTable)?.name ?? priceTable}` : ""}{family ? ` · família ${family === "__sem_familia__" ? "Sem família" : family}` : ""}{debouncedQuery ? ` para “${debouncedQuery}”` : ""} · página {data.page} de {data.totalPages} · 50 por página{loading ? " · atualizando…" : ""}
+                {data.total.toLocaleString("pt-BR")} produto(s){priceTable ? ` na tabela ${(data.priceTables ?? []).find((t) => t.code === priceTable)?.name ?? priceTable} · ${Math.max(0, data.snapshotTotal - ((data.priceTables ?? []).find((t) => t.code === priceTable)?.count ?? data.total)).toLocaleString("pt-BR")} sem preço nesta tabela (de ${data.snapshotTotal.toLocaleString("pt-BR")} no registro)` : ""}{family ? ` · família ${family === "__sem_familia__" ? "Sem família" : family}` : ""}{debouncedQuery ? ` para “${debouncedQuery}”` : ""} · página {data.page} de {data.totalPages} · 50 por página{loading ? " · atualizando…" : ""}
               </span>
               <div style={{ display: "flex", gap: 8 }}>
                 <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={loading || page <= 1} onClick={() => setPage((v) => Math.max(1, v - 1))}>Anterior</button>

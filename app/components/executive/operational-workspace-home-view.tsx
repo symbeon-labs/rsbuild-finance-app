@@ -219,6 +219,7 @@ type Props = {
   tagline?: string;
   enabledModules: EnabledModulesConfig;
   opsStats?: OpsCenterStats;
+  opsStatsLoading?: boolean;
   onImportFile?: () => void;
   onNavigateToSection: (section: NavSection) => void;
 };
@@ -281,6 +282,7 @@ export function OperationalWorkspaceHomeView({
   tagline,
   enabledModules,
   opsStats,
+  opsStatsLoading,
   onImportFile,
   onNavigateToSection
 }: Props) {
@@ -292,7 +294,9 @@ export function OperationalWorkspaceHomeView({
   const [resourceQuery, setResourceQuery] = useState("");
   const [rubiOpen, setRubiOpen] = useState(false);
   const rubiState: RubiPresenceState = !opsStats ? "observando" : opsStats.readyToSettleCount > 0 ? "propondo" : opsStats.attentionCount > 0 ? "aguardando" : "observando";
-  const rubiLine = !opsStats
+  const rubiLine = opsStatsLoading
+    ? "Lendo a operação agora — os números aparecem assim que a leitura terminar."
+    : !opsStats
     ? "Estou observando a operação. Abra meu canal para pedir uma leitura ou uma proposta — nada executa sem sua aprovação."
     : opsStats.readyToSettleCount > 0
       ? `${opsStats.readyToSettleCount} ${opsStats.readyToSettleCount === 1 ? "item pronto" : "itens prontos"} para baixa na mesa (${brl.format(opsStats.readyToSettleAmount)}). A confirmação continua sendo sua.`
@@ -388,7 +392,16 @@ export function OperationalWorkspaceHomeView({
         onNavigateToSection={onNavigateToSection}
       />
 
-      {opsStats && (
+      {opsStatsLoading && (
+        <section aria-label="Painel do dia carregando" role="status" style={{ display: "grid", gap: 12 }}>
+          <div className="eyebrow">CENTRAL DE OPERAÇÕES</div>
+          <p style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
+          <div aria-hidden="true" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12 }}>
+            {[0,1,2,3].map((i) => <div key={i} className="card" style={{ minHeight: 118, opacity: .45 }} />)}
+          </div>
+        </section>
+      )}
+      {!opsStatsLoading && opsStats && (
         <section style={{ display: "grid", gap: 12 }}>
           <div>
             <div className="eyebrow">CENTRAL DE OPERAÇÕES</div>
