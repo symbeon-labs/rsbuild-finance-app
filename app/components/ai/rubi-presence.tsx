@@ -2,17 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { RubiSprite } from "@/app/components/ai/pet-sprite";
-import type { AssistantState } from "@/lib/assistant-motion";
+import { RUBI_EXPRESSION_LABELS, RUBI_EXPRESSION_SPRITE_STATE, type RubiExpression } from "@/lib/assistant-motion";
 
-export type RubiPresenceState = "observando" | "pensando" | "propondo" | "aguardando" | "concluido";
-
-const STATE_LABEL: Record<RubiPresenceState, string> = {
-  observando: "Observando a operação",
-  pensando: "Pensando",
-  propondo: "Propondo próximo passo",
-  aguardando: "Aguardando sua aprovação",
-  concluido: "Concluído"
-};
+/** As sete expressões canônicas, sempre de estado real. */
+export type RubiPresenceState = RubiExpression;
 
 /**
  * Identidade única: a Rubi da Central é a mesma do botão flutuante —
@@ -21,15 +14,12 @@ const STATE_LABEL: Record<RubiPresenceState, string> = {
  * orbitais HUD finos e sóbrios. Nada de personagem redesenhada,
  * nada de pentágono/teia, nada de brilho infantil.
  */
-const SPRITE_STATE: Record<RubiPresenceState, AssistantState> = {
-  observando: "idle",
-  pensando: "thinking",
-  propondo: "confident",
-  aguardando: "attention",
-  concluido: "happy"
-};
-
-export function RubiPresence({ state = "observando", size = 128 }: { state?: RubiPresenceState; size?: number }) {
+export function RubiPresence({ state = "observando", size = 128, gaze }: {
+  state?: RubiPresenceState;
+  size?: number;
+  /** Olhar acompanha o núcleo focado (direção normalizada -1..1). */
+  gaze?: { x: number; y: number } | null;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
 
@@ -54,13 +44,13 @@ export function RubiPresence({ state = "observando", size = 128 }: { state?: Rub
     };
   }, []);
 
-  const spriteSize = Math.round(size * 0.58);
+  const spriteSize = Math.round(size * 0.86);
   return (
     <div
       ref={ref}
       className={`rubi-presence is-${state}${paused ? " is-paused" : ""}`}
       role="img"
-      aria-label={`Rubi — ${STATE_LABEL[state]}`}
+      aria-label={`Rubi — ${RUBI_EXPRESSION_LABELS[state]}`}
       style={{ width: size, height: size }}
     >
       {/* Anéis orbitais HUD: linhas finas, marcas técnicas discretas e um
@@ -91,8 +81,11 @@ export function RubiPresence({ state = "observando", size = 128 }: { state?: Rub
         <circle cx="60" cy="60" r="41" fill="#101012" stroke="rgba(236,225,207,.18)" strokeWidth="1" />
       </svg>
       <span className="rubi-floor-shadow" aria-hidden="true" />
-      <span className="rubi-presence-core">
-        <RubiSprite state={SPRITE_STATE[state]} size={spriteSize} />
+      <span
+        className="rubi-presence-core"
+        style={gaze ? ({ "--rubi-gaze-x": `${(gaze.x * 6).toFixed(1)}px`, "--rubi-gaze-y": `${(gaze.y * 4).toFixed(1)}px` } as React.CSSProperties) : undefined}
+      >
+        <RubiSprite state={RUBI_EXPRESSION_SPRITE_STATE[state]} expression={state} size={spriteSize} />
       </span>
     </div>
   );

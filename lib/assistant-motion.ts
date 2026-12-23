@@ -47,21 +47,69 @@ export const ASSISTANT_STATE_LABELS: Record<AssistantState, string> = {
   processing: "Processando"
 };
 
+/**
+ * Expressões canônicas da Rubi — a régua única de leitura em qualquer
+ * superfície (botão, Central e menu). Cada uma nasce de um estado real
+ * da operação; nenhuma finge execução nem aprovação.
+ */
+export const RUBI_EXPRESSIONS = [
+  "observando",
+  "pensando",
+  "propondo",
+  "aguardando",
+  "concluido",
+  "alerta",
+  "erro"
+] as const;
+
+export type RubiExpression = (typeof RUBI_EXPRESSIONS)[number];
+
+export const RUBI_EXPRESSION_LABELS: Record<RubiExpression, string> = {
+  observando: "Observando a operação",
+  pensando: "Pensando",
+  propondo: "Propondo próximo passo",
+  aguardando: "Aguardando sua aprovação",
+  concluido: "Concluído",
+  alerta: "Alerta",
+  erro: "Erro"
+};
+
+/** Estado legado do sprite que acompanha cada expressão canônica. */
+export const RUBI_EXPRESSION_SPRITE_STATE: Record<RubiExpression, AssistantState> = {
+  observando: "idle",
+  pensando: "thinking",
+  propondo: "confident",
+  aguardando: "attention",
+  concluido: "happy",
+  alerta: "warning",
+  erro: "error"
+};
+
 export interface AssistantPresence {
   isFirstVisit: boolean;
   isNotificationsOpen: boolean;
   isMenuOpen: boolean;
   hasAttention: boolean;
   isEngaged: boolean;
+  hasUrgentNotice?: boolean;
+  isChannelOpen?: boolean;
 }
 
 export function resolveAssistantState(presence: AssistantPresence): AssistantState {
-  if (presence.isFirstVisit) return "surprised";
-  if (presence.isNotificationsOpen) return "listening";
-  if (presence.isMenuOpen) return "happy";
-  if (presence.hasAttention) return "attention";
-  if (presence.isEngaged) return "confident";
-  return "idle";
+  return RUBI_EXPRESSION_SPRITE_STATE[resolveRubiExpression(presence)];
+}
+
+/**
+ * Prioridade honesta: alerta urgente > avisos aguardando leitura >
+ * canal pensando > menu propondo ações > atenção > observando.
+ */
+export function resolveRubiExpression(presence: AssistantPresence): RubiExpression {
+  if (presence.hasUrgentNotice) return "alerta";
+  if (presence.isNotificationsOpen) return "aguardando";
+  if (presence.isChannelOpen) return "pensando";
+  if (presence.isMenuOpen) return "propondo";
+  if (presence.hasAttention) return "alerta";
+  return "observando";
 }
 
 export function assistantAccessibleName(unreadCount: number): string {

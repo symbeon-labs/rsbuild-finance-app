@@ -129,7 +129,7 @@ test("Central: palco grafite sóbrio, texto creme AA e anéis HUD finos", () => 
   assert.doesNotMatch(stage, /className="card rubi-command-center"/);
   assert.match(stage, /rubi-hud-rings/);
   assert.doesNotMatch(stage, /GEM_COLORS/);
-  assert.match(stage, /rubi-platform/);
+  assert.doesNotMatch(stage, /rubi-platform/); // plataforma deslocava o centro; sombra no plano fica na presença
   assert.match(stage, /rubi-node-btn/);
   const css = read("app/globals.css");
   assert.match(css, /\.rubi-command-center\.rubi-command-center \{[^}]*background: #121013/);
@@ -142,7 +142,7 @@ test("Central HUD: nos profissionais com icone, tooltip, conexao acende e Rubi r
   assert.match(stage, /RsbuildIcon name=\{mod\.icon/);
   assert.match(stage, /rubi-node-tip" role="tooltip"/);
   assert.match(stage, /aria-label=\{mod\.hint/);
-  assert.match(stage, /!honestMotion && activeNode !== null \? "pensando" : state/);
+  assert.doesNotMatch(stage, /activeNode !== null \? "pensando"/); // hover não finge pensamento
   assert.match(stage, /honestMotion && !reasoning/);
   assert.match(stage, /activeModule\?\.hint \?\? line/);
   const css = read("app/components/ai/assistant-motion.css");

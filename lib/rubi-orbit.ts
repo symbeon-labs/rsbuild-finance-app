@@ -13,10 +13,12 @@ export function orbitPoint(index: number, count: number, angleDeg: number, radiu
 export function orbitDepth(point: { y: number }, radiusY: number) {
   const t = radiusY > 0 ? Math.max(-1, Math.min(1, point.y / radiusY)) : 0;
   return {
-    scale: Number((0.94 + t * 0.13).toFixed(3)),
-    opacity: Number((0.82 + t * 0.18).toFixed(3)),
-    zIndex: t < -0.25 ? 1 : t > 0.25 ? 4 : 2,
-    behind: t < -0.25
+    // Profundidade legível em qualquer posição da volta: atrás encolhe e
+    // apaga de verdade, frente cresce sólido e passa na frente do aro.
+    scale: Number((0.97 + t * 0.16).toFixed(3)),
+    opacity: Number((0.8 + t * 0.2).toFixed(3)),
+    zIndex: t < -0.2 ? 1 : t > 0.2 ? 4 : 2,
+    behind: t < -0.2
   };
 }
 
@@ -53,4 +55,16 @@ export function fitOrbitRadius(stageWidth: number, stageHeight: number) {
       Math.min(RUBI_ORBIT.radiusY, cy - RUBI_ORBIT.clearanceY, stageHeight - cy - RUBI_ORBIT.clearanceY)
     )
   };
+}
+
+/**
+ * Velocidade da órbita viva (graus/s): cruzeiro elegante e visível
+ * (~40s por volta, não carrossel), hover no palco desacelera para mirar
+ * e núcleo ativo/foco pausa — o alvo nunca foge do cursor nem do teclado.
+ */
+export const RUBI_ORBIT_SPEED = { cruise: 9, hover: 2.5, active: 0 } as const;
+
+export function orbitSpeedTarget(input: { hasActiveNode: boolean; stageHovered: boolean }) {
+  if (input.hasActiveNode) return RUBI_ORBIT_SPEED.active;
+  return input.stageHovered ? RUBI_ORBIT_SPEED.hover : RUBI_ORBIT_SPEED.cruise;
 }

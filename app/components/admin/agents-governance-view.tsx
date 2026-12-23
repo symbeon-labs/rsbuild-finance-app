@@ -524,6 +524,8 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
   const presence = deriveMotherPresence({ lastWakeAt: wake?.lastWakeAt ?? null });
   const centralState = motherDecisionBusy
     ? "pensando"
+    : motherDecisionError
+      ? "erro"
     : motherDecisionResult?.ok && motherDecisionResult.proposal
       ? "propondo"
       : pending.length > 0

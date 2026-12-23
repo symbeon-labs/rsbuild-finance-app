@@ -1,10 +1,12 @@
 "use client";
 
 import { forwardRef, useId } from "react";
-import type { AssistantState } from "@/lib/assistant-motion";
+import type { AssistantState, RubiExpression } from "@/lib/assistant-motion";
 
 interface RubiSpriteProps {
   state: AssistantState;
+  /** Expressão canônica; quando presente, manda no rosto em qualquer superfície. */
+  expression?: RubiExpression;
   className?: string;
   /** Tamanho em px. O padrão é o do botão flutuante; na Central é a
    * mesma Rubi, apenas maior, encaixada no cristal. */
@@ -130,7 +132,7 @@ function Glyphs() {
   );
 }
 
-export function RubiSprite({ state, className, size = 68 }: RubiSpriteProps) {
+export function RubiSprite({ state, expression, className, size = 68 }: RubiSpriteProps) {
   const gradientId = useId().replace(/:/g, "");
   const bodyId = `${gradientId}-body`;
   const eyeId = `${gradientId}-eye`;
@@ -139,6 +141,7 @@ export function RubiSprite({ state, className, size = 68 }: RubiSpriteProps) {
     <svg
       className={["rs-rubi", className].filter(Boolean).join(" ")}
       data-state={state}
+      data-expression={expression}
       viewBox="0 0 96 96"
       width={size}
       height={size}
@@ -190,6 +193,7 @@ export function RubiSprite({ state, className, size = 68 }: RubiSpriteProps) {
 
 interface RubiFaceButtonProps {
   state: AssistantState;
+  expression?: RubiExpression;
   attention?: boolean;
   arriving?: boolean;
   urgent?: boolean;
@@ -204,6 +208,7 @@ interface RubiFaceButtonProps {
 
 export const RubiFaceButton = forwardRef<HTMLButtonElement, RubiFaceButtonProps>(function RubiFaceButton({
   state,
+  expression,
   attention = false,
   arriving = false,
   urgent = false,
@@ -239,7 +244,7 @@ export const RubiFaceButton = forwardRef<HTMLButtonElement, RubiFaceButtonProps>
     >
       <span className="rs-rubi-ring" aria-hidden="true" />
       <span className="rs-rubi-ring rs-rubi-ring-outer" aria-hidden="true" />
-      <RubiSprite state={state} />
+      <RubiSprite state={state} expression={expression} />
       {badgeCount > 0 && <span className="rs-rubi-badge">{badge}</span>}
     </button>
   );

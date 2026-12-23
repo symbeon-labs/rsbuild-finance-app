@@ -5,9 +5,12 @@ import test from "node:test";
 import { ALL_NAV_ITEMS } from "../app/types/workspace.js";
 import {
   ASSISTANT_STATES,
+  RUBI_EXPRESSIONS,
+  RUBI_EXPRESSION_SPRITE_STATE,
   assistantAccessibleName,
   isRubiDockedInCentral,
-  resolveAssistantState
+  resolveAssistantState,
+  resolveRubiExpression
 } from "../lib/assistant-motion.js";
 
 const root = process.cwd();
@@ -16,7 +19,7 @@ function source(path: string) {
   return readFileSync(join(root, path), "utf8");
 }
 
-test("Rubi tem os 18 estados e a prioridade do botão", () => {
+test("Rubi tem os 18 estados legados e a prioridade madura do botão", () => {
   assert.equal(ASSISTANT_STATES.length, 18);
   assert.equal(resolveAssistantState({
     isFirstVisit: true,
@@ -24,35 +27,35 @@ test("Rubi tem os 18 estados e a prioridade do botão", () => {
     isMenuOpen: true,
     hasAttention: true,
     isEngaged: true
-  }), "surprised");
+  }), "attention");
   assert.equal(resolveAssistantState({
     isFirstVisit: false,
     isNotificationsOpen: true,
     isMenuOpen: true,
     hasAttention: true,
     isEngaged: true
-  }), "listening");
+  }), "attention");
   assert.equal(resolveAssistantState({
     isFirstVisit: false,
     isNotificationsOpen: false,
     isMenuOpen: true,
     hasAttention: true,
     isEngaged: true
-  }), "happy");
+  }), "confident");
   assert.equal(resolveAssistantState({
     isFirstVisit: false,
     isNotificationsOpen: false,
     isMenuOpen: false,
     hasAttention: true,
     isEngaged: true
-  }), "attention");
+  }), "warning");
   assert.equal(resolveAssistantState({
     isFirstVisit: false,
     isNotificationsOpen: false,
     isMenuOpen: false,
     hasAttention: false,
     isEngaged: true
-  }), "confident");
+  }), "idle");
   assert.equal(resolveAssistantState({
     isFirstVisit: false,
     isNotificationsOpen: false,
@@ -184,7 +187,7 @@ test("Central: HUD madura sem pentágono/teia, anéis finos, tilt e reduced-moti
   assert.match(center, /rubi-hud-rings/);
   assert.match(center, /--rubi-tilt-y/);
   // órbita lenta, hover desacelera, nó ativo/foco pausa, celular não orbita
-  assert.match(center, /activeRef\.current !== null \? 0 : hoverRef\.current \? 1\.2 : 6/);
+  assert.match(center, /orbitSpeedTarget\(\{ hasActiveNode: activeRef\.current !== null, stageHovered: hoverRef\.current \}\)/);
   assert.match(center, /window\.innerWidth <= 760/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   assert.doesNotMatch(css, /rubi-pentagon|rubi-circuit|rubi-orbit-module|--gem/);
@@ -220,4 +223,48 @@ test("menu da Rubi é grade de núcleos, não lista longa de texto", () => {
   assert.match(css, /\.rs-rubi-menu \{[^}]*width: min\(300px, calc\(100vw - 32px\)\)/);
   // identidade: núcleo negro da Rubi nos nós
   assert.match(css, /\.rs-rubi-node-core \{[^}]*#17181B/);
+});
+
+test("expressões canônicas: sete estados reais, uma régua em toda superfície", () => {
+  assert.deepEqual([...RUBI_EXPRESSIONS], [
+    "observando", "pensando", "propondo", "aguardando", "concluido", "alerta", "erro"
+  ]);
+  const base = {
+    isFirstVisit: false, isNotificationsOpen: false, isMenuOpen: false,
+    hasAttention: false, isEngaged: false
+  };
+  assert.equal(resolveRubiExpression(base), "observando");
+  assert.equal(resolveRubiExpression({ ...base, isChannelOpen: true }), "pensando");
+  assert.equal(resolveRubiExpression({ ...base, isMenuOpen: true }), "propondo");
+  assert.equal(resolveRubiExpression({ ...base, isNotificationsOpen: true, isMenuOpen: true }), "aguardando");
+  assert.equal(resolveRubiExpression({ ...base, hasAttention: true }), "alerta");
+  assert.equal(resolveRubiExpression({ ...base, hasUrgentNotice: true, isNotificationsOpen: true }), "alerta");
+  // sprite legado acompanha a expressão, nunca o contrário
+  assert.equal(RUBI_EXPRESSION_SPRITE_STATE.erro, "error");
+  assert.equal(RUBI_EXPRESSION_SPRITE_STATE.concluido, "happy");
+
+  const sprite = source("app/components/ai/pet-sprite.tsx");
+  const presence = source("app/components/ai/rubi-presence.tsx");
+  const button = source("app/components/ai/ai-pet-button.tsx");
+  const css = source("app/components/ai/assistant-motion.css");
+  // identidade contínua: botão, Central e menu usam o mesmo sprite+expressão
+  assert.match(sprite, /data-expression=\{expression\}/);
+  assert.match(presence, /expression=\{state\}/);
+  assert.match(presence, /RUBI_EXPRESSION_SPRITE_STATE/);
+  assert.match(button, /expression=\{rubiExpression\}/);
+  assert.match(button, /<RubiSprite state=\{assistantState\} expression=\{rubiExpression\} size=\{42\} \/>/);
+  assert.doesNotMatch(button, /rs-rubi-menu-eye/);
+  // Central conhece alerta/erro/concluído na mesma paleta do HUD
+  assert.match(css, /\.rubi-presence\.is-alerta \.rubi-hud-arc/);
+  assert.match(css, /\.rubi-presence\.is-erro \.rubi-hud-arc/);
+  assert.match(css, /\.rubi-presence\.is-concluido \.rubi-hud-arc/);
+  // madura: expressão canônica apaga glifo infantil e pirueta
+  assert.match(css, /\.rs-rubi\[data-expression\] \.rs-rubi-pirouette \{ animation: none/);
+  assert.match(css, /\.rs-rubi\[data-expression\] \.rs-rubi-glyph \{ opacity: 0; \}/);
+  assert.match(css, /data-expression="erro"\] \.rs-rubi-eyes-flat/);
+  assert.match(css, /data-expression="aguardando"\] \.rs-rubi-halo/);
+  assert.match(css, /data-expression="pensando"\] \.rs-rubi-glyph-dots/);
+  // fluidez spring + reduced-motion na camada de expressão
+  assert.match(css, /cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?data-expression[\s\S]*?animation: none !important/);
 });
