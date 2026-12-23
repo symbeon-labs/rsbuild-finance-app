@@ -81,13 +81,26 @@ type ApiCredential = {
 
 type MotherDecisionResult = {
   ok: boolean;
+  outcome?: string;
   proposal: {
     action: string;
     confidence: number;
+    lowConfidence?: boolean;
     governanceRisk: number | null;
     priority: number | null;
     requiresOperatorApproval: true;
     executes: false;
+  } | null;
+  proposalRecord?: {
+    id: string;
+    created: boolean;
+    reused: boolean;
+    status: string;
+    title: string;
+    summary: string;
+    expiresAt: string;
+    nextStep: string;
+    redactedByConversation: boolean;
   } | null;
   reason: string | null;
   deterministic: {
@@ -112,7 +125,7 @@ const MOTHER_DECISION_REASON_LABEL: Record<string, string> = {
   jev_sem_grant: "Concessão de governança da Rubi mãe ausente ou fora do escopo.",
   jev_sem_atribuicao: "Decisão ainda não atribuída à Rubi mãe.",
   jev_not_configured: "Decisão ainda não verificada.",
-  jev_low_confidence: "Confiança baixa; nenhuma proposta foi criada.",
+  proposta_indisponivel: "Decisão respondeu, mas a proposta não pousou no fluxo. Tente de novo.",
   jev_unreachable: "Decisão inalcançável agora; nenhuma proposta foi criada.",
   jev_rejected: "Consulta recusada; nenhuma proposta foi criada.",
   jev_invalid_response: "Resposta fora do contrato; nenhuma proposta foi criada.",
@@ -126,6 +139,14 @@ type AgentsData = {
   proposals: Proposal[];
   organizations?: Organization[];
   brain?: Brain;
+  motherWake?: {
+    awake: boolean;
+    lastWakeAt: string | null;
+    lastOutcome: string | null;
+    lastOrigin: string | null;
+    nextWakeAt: string;
+    lastProposal: { id: string; title: string; status: string; requestedAt: string } | null;
+  } | null;
   role: string;
 };
 
@@ -165,6 +186,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
   const [motherDecisionBusy, setMotherJevBusy] = useState(false);
   const [motherDecisionResult, setMotherDecisionResult] = useState<MotherDecisionResult | null>(null);
   const [motherDecisionError, setMotherJevError] = useState("");
+  const [highlightProposalId, setHighlightProposalId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -239,6 +261,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Erro ${res.status}`);
       setMotherDecisionResult(json as MotherDecisionResult);
+      await load();
     } catch (e) {
       setMotherJevError(e instanceof Error ? e.message : "Falha ao consultar a decisão.");
     } finally {
@@ -246,7 +269,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     }
   }
 
-  async function decide(proposalId: string, decision: "approved" | "rejected") {
+  async function decide(proposalId: string, decision: "approved" | "rejected", proposal?: Proposal) {
     setBusyId(proposalId);
     setNotice("");
     try {
@@ -257,8 +280,20 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Erro ${res.status}`);
-      setNotice(decision === "approved" ? "Proposta aprovada." : "Proposta rejeitada.");
       await load();
+      if (decision === "approved") {
+        setNotice("Proposta aprovada. Nada foi executado — abrindo a seção alvo para você agir.");
+        const action = typeof proposal?.payload?.action === "string" ? proposal.payload.action : "";
+        const target = json.nextStep ?? ({
+          revisar_propostas_pendentes: "agents-proposals",
+          revisar_concessoes: "agents-grants",
+          completar_credenciais: "agents-configuration",
+          aguardar: "agents-brain"
+        } as Record<string, string>)[action];
+        if (target) openSection(target);
+      } else {
+        setNotice("Proposta rejeitada e registrada.");
+      }
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Falha ao registrar decisão.");
     } finally {
@@ -270,6 +305,14 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
     const target = document.getElementById(id);
     if (target instanceof HTMLDetailsElement) target.open = true;
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function openProposal(proposalId: string) {
+    setHighlightProposalId(proposalId);
+    openSection("agents-proposals");
+    window.setTimeout(() => {
+      document.getElementById(`proposal-${proposalId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
   }
 
   if (loading) {
@@ -317,26 +360,61 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       : pending.length > 0
         ? "aguardando"
         : "observando";
+  const wake = data.motherWake;
+  const wakeOutcomeLabel: Record<string, string> = {
+    proposal_created: "proposta criada",
+    proposal_reused: "proposta já aguardando",
+    no_change: "sem mudança no fato",
+    no_actionable_signal: "observação sem sinal acionável",
+    rejected: "despertar recusado"
+  };
+  const wakeLine = wake
+    ? `Mãe acordada · ${wake.lastWakeAt ? `último despertar ${formatDateTimePtBr(wake.lastWakeAt)}${wake.lastOrigin === "cron" ? " (programado)" : wake.lastOrigin === "manual" ? " (manual)" : ""}` : "ainda sem despertar registrado"} · próxima revisão ${formatDateTimePtBr(wake.nextWakeAt)}`
+    : "Mãe acordada · despertar programado 1x ao dia";
   const centralLine = motherDecisionBusy
     ? "Consultando a decisão…"
     : `${activeAgents.length} agentes · ${activeGrants.length} concessões · ${pending.length} propostas`;
+  const record = motherDecisionResult?.proposalRecord;
+  const candidate = motherDecisionResult?.proposal;
   const centralResult = motherDecisionError ? (
     <div role="alert" style={{ color: "#f0a08a", fontSize: 13.5, lineHeight: 1.5 }}>{motherDecisionError}</div>
   ) : motherDecisionResult ? (
-    <div role="status" style={{ display: "grid", gap: 4, justifyItems: "center", color: "#ece1cf", fontSize: 13.5, lineHeight: 1.5 }}>
+    <div role="status" style={{ display: "grid", gap: 6, justifyItems: "center", color: "#ece1cf", fontSize: 13.5, lineHeight: 1.5, maxWidth: 640 }}>
       <strong>
-        {motherDecisionResult.ok && motherDecisionResult.proposal
-          ? `Proposta: ${MOTHER_DECISION_ACTION_LABEL[motherDecisionResult.proposal.action] ?? "Revisar"} · ${Math.round(motherDecisionResult.proposal.confidence * 100)}%`
-          : MOTHER_DECISION_REASON_LABEL[motherDecisionResult.reason ?? ""] ?? "Nenhuma proposta foi criada."}
+        {record
+          ? candidate?.lowConfidence
+            ? `Confiança baixa (${Math.round(candidate.confidence * 100)}%) — proposta de revisão ${record.created ? "criada" : "já aguardando"} para você decidir`
+            : `Proposta ${record.created ? "criada" : "já aguardando"}: ${candidate ? MOTHER_DECISION_ACTION_LABEL[candidate.action] ?? "Revisar" : record.title}${candidate ? ` · ${Math.round(candidate.confidence * 100)}%` : ""}`
+          : motherDecisionResult.outcome === "no_change"
+            ? "Sem mudança no fato — observação registrada, nenhuma proposta nova."
+            : motherDecisionResult.outcome === "no_actionable_signal"
+              ? "Observação registrada — nenhum sinal acionável agora."
+              : MOTHER_DECISION_REASON_LABEL[motherDecisionResult.reason ?? ""] ?? "Nenhuma proposta foi criada."}
       </strong>
+      {record?.summary && <span style={{ color: "rgba(236,225,207,.82)", fontSize: 12.5 }}>{record.summary}</span>}
       {motherDecisionResult.deterministic && (
         <span style={{ color: "rgba(236,225,207,.72)", fontSize: 12.5 }}>
-          {motherDecisionResult.deterministic.organizations.total} empresas · {motherDecisionResult.deterministic.credentials.verified}/{motherDecisionResult.deterministic.credentials.expected} inteligências verificadas · {motherDecisionResult.deterministic.proposals.pending} propostas
+          {motherDecisionResult.deterministic.organizations.total} empresas · {motherDecisionResult.deterministic.credentials.verified}/{motherDecisionResult.deterministic.credentials.expected} inteligências verificadas · {pending.length} propostas aguardando
         </span>
+      )}
+      <span style={{ color: "rgba(236,225,207,.72)", fontSize: 12.5 }}>{wakeLine}</span>
+      {record && (
+        <button
+          type="button"
+          onClick={() => openProposal(record.id)}
+          style={{ minHeight: 44, padding: "10px 18px", borderRadius: 999, border: "1px solid rgba(236,225,207,.45)", background: "rgba(236,225,207,.1)", color: "#ece1cf", fontWeight: 700, cursor: "pointer" }}
+        >
+          Abrir proposta
+        </button>
       )}
       <span style={{ color: "#8fd0c2", fontWeight: 700, fontSize: 12.5 }}>Nada executado.</span>
     </div>
-  ) : null;
+  ) : (
+    <div role="status" style={{ display: "grid", gap: 4, justifyItems: "center", color: "rgba(236,225,207,.82)", fontSize: 12.5, lineHeight: 1.5 }}>
+      <span>{wakeLine}</span>
+      {wake?.lastOutcome && <span>Última observação: {wakeOutcomeLabel[wake.lastOutcome] ?? wake.lastOutcome}{wake.lastProposal ? ` · ${wake.lastProposal.title}` : ""}</span>}
+    </div>
+  );
 
   return (
     <section style={{ display: "grid", gap: 16 }}>
@@ -643,7 +721,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
         </p>
         <div style={{ display: "grid", gap: 12 }}>
           {pending.map((p) => (
-            <div key={p.id} style={{ padding: "14px 16px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-raised)" }}>
+            <div key={p.id} id={`proposal-${p.id}`} style={{ padding: "14px 16px", borderRadius: 8, border: highlightProposalId === p.id ? "2px solid #C05621" : "1px solid var(--line)", background: "var(--surface-raised)", boxShadow: highlightProposalId === p.id ? "0 0 0 4px rgba(192,86,33,.15)" : undefined }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
                 <div style={{ flex: 1, minWidth: 260 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -653,6 +731,26 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                   <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>
                     {p.agentName ?? "Agente"} → {p.organizationName ?? "—"} · {p.actionType} · {formatDateTimePtBr(p.requestedAt)}
                   </div>
+                  {p.payload?.source === "decisao" && (
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "rgba(192,86,33,.12)", color: "#9C4221" }}>Origem: Decisão</span>
+                      {typeof p.payload.confidence === "number" && (
+                        <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 999, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
+                          Confiança {Math.round(p.payload.confidence * 100)}%{p.payload.lowConfidence ? " · baixa" : ""}
+                        </span>
+                      )}
+                      {typeof p.payload.priority === "number" && (
+                        <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 999, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
+                          Prioridade {p.payload.priority.toFixed(2)}
+                        </span>
+                      )}
+                      {typeof p.payload.governanceRisk === "number" && (
+                        <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 999, background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }}>
+                          Risco {Math.round(p.payload.governanceRisk * 100)}%
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {p.summary && (
                     <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "var(--ink)", lineHeight: 1.55 }}>{p.summary}</p>
                   )}
@@ -662,7 +760,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                     <button
                       className="secondary-button"
                       disabled={busyId === p.id}
-                      onClick={() => decide(p.id, "approved")}
+                      onClick={() => decide(p.id, "approved", p)}
                       style={{ borderColor: "#059669", color: "#059669", fontSize: 12, padding: "6px 12px" }}
                     >
                       Aprovar
@@ -670,7 +768,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
                     <button
                       className="secondary-button"
                       disabled={busyId === p.id}
-                      onClick={() => decide(p.id, "rejected")}
+                      onClick={() => decide(p.id, "rejected", p)}
                       style={{ borderColor: "#DC2626", color: "#DC2626", fontSize: 12, padding: "6px 12px" }}
                     >
                       Rejeitar
@@ -687,7 +785,7 @@ export function AgentsGovernanceView({ canDecide }: { canDecide: boolean }) {
       </details>
 
       {decided.length > 0 && (
-        <details className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
+        <details id="agents-history" className="card cockpit-card" style={{ padding: "6px 20px 20px" }}>
           <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
             Histórico
           </summary>

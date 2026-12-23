@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { nextMotherWakeAt } from "@/lib/rubi-execution/mother-wake";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,7 @@ export async function GET(request: Request) {
     // descrição ou contraparte sai daqui. Falha aqui não derruba a governança:
     // a aba mostra "sem leitura" em vez de inventar número.
     const brain = await loadBrainAggregates().catch(() => null);
+    const motherWake = await loadMotherWake(orgsRes.data ?? []).catch(() => null);
 
     const orgName = new Map((orgsRes.data ?? []).map((o: any) => [o.id, o.display_name]));
     const agentName = new Map((agentsRes.data ?? []).map((a: any) => [a.id, a.display_name]));
@@ -109,6 +111,7 @@ export async function GET(request: Request) {
         environment: o.execution_environment ?? null
       })),
       brain,
+      motherWake,
       role: "platform_admin"
     }, {
       status: 200,
@@ -172,5 +175,38 @@ async function loadBrainAggregates() {
       actorKind: e.actor_kind ?? null,
       agentId: e.agent_id ?? null
     }))
+  };
+}
+
+async function loadMotherWake(orgs: Array<{ id: string; slug: string }>) {
+  const mother = orgs.find((o) => o.slug === "rsbuild");
+  if (!mother) return null;
+  const admin = createAdminClient();
+  const [{ data: wake }, { data: proposal }] = await Promise.all([
+    admin.from("audit_events")
+      .select("occurred_at, metadata")
+      .eq("organization_id", mother.id)
+      .eq("event_type", "rubi.mother.wake")
+      .order("occurred_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin.from("agent_action_proposals")
+      .select("id, title, status, requested_at")
+      .eq("organization_id", mother.id)
+      .eq("tool_name", "decisao_governanca_mae")
+      .order("requested_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+  ]);
+  const meta = (wake?.metadata ?? {}) as Record<string, unknown>;
+  return {
+    awake: true,
+    lastWakeAt: wake?.occurred_at ?? null,
+    lastOutcome: typeof meta.outcome === "string" ? meta.outcome : null,
+    lastOrigin: typeof meta.origin === "string" ? meta.origin : null,
+    nextWakeAt: nextMotherWakeAt().toISOString(),
+    lastProposal: proposal
+      ? { id: proposal.id, title: proposal.title, status: proposal.status, requestedAt: proposal.requested_at }
+      : null
   };
 }
