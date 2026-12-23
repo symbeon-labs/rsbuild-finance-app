@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     admin.from("intelligence_assignments")
       .select("id,intelligence_id,organization_id,status,access_mode,environments,expires_at,created_by,approved_by,approved_at,created_at,updated_at")
       .order("updated_at", { ascending: false }),
-    admin.from("organizations").select("id,slug,display_name").order("display_name"),
+    admin.from("organizations").select("id,slug,display_name,execution_environment").order("display_name"),
     admin.from("intelligence_registry").select("id,name,intelligence_type,provider,status,legacy_agent_id").order("name")
   ]);
   if (error || !organizations || !intelligences) return NextResponse.json({ error: "assignments_unavailable" }, { status: 502 });
@@ -57,9 +57,12 @@ export async function POST(request: Request) {
   if (!UUID.test(intelligenceId) || !UUID.test(organizationId) ||
       !MODES.includes(accessMode as typeof MODES[number]) ||
       !Array.isArray(environments) || environments.length === 0 ||
-      environments.some((value: unknown) => !ENVIRONMENTS.includes(String(value) as typeof ENVIRONMENTS[number])) ||
-      (environments.includes("production") && accessMode !== "contractual")) {
+      environments.some((value: unknown) => !ENVIRONMENTS.includes(String(value) as typeof ENVIRONMENTS[number]))) {
     return NextResponse.json({ error: "invalid_assignment_payload" }, { status: 400 });
+  }
+  if (environments.includes("production") &&
+      (accessMode !== "contractual" || environments.some((value: unknown) => value !== "production"))) {
+    return NextResponse.json({ error: "environment_organization_mismatch" }, { status: 400 });
   }
   let expiresAt: string | null = null;
   if (expiresAtRaw) {
@@ -82,7 +85,9 @@ export async function POST(request: Request) {
     const status = error.code === "42501" ? 403 : error.code === "23503" ? 409 : error.code === "22023" ? 400 : 502;
     return NextResponse.json({ error: message.includes("registered_intelligence_required") ? "registered_intelligence_required" :
       message.includes("organization_not_found") ? "organization_not_found" :
+      message.includes("production_organization_required") ? "production_organization_required" :
       message.includes("qa_organization_required") ? "qa_organization_required" :
+      message.includes("environment_organization_mismatch") ? "environment_organization_mismatch" :
       message.includes("invalid_assignment_policy") ? "invalid_assignment_policy" :
       message.includes("audit_organization_missing") ? "audit_unavailable" : "assignment_save_failed" }, { status });
   }
