@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { RUBI_ORBIT, fitOrbitRadius, orbitPoint, pulsePoint } from "../lib/rubi-orbit";
+import { RUBI_ORBIT, RUBI_ORBIT_SPEED, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget, pulsePoint } from "../lib/rubi-orbit";
 
 test("nós distribuem em elipse ao redor do centro e orbitam com o ângulo", () => {
   const top = orbitPoint(0, 6, 0, 292, 196);
@@ -20,7 +20,7 @@ test("pulso viaja do centro ao nó sem passar do alvo", () => {
 
 test("órbita pausa no foco, celular estático e reduced-motion parado", () => {
   const source = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
-  assert.match(source, /activeRef\.current !== null \? 0/);
+  assert.match(source, /orbitSpeedTarget\(\{ hasActiveNode: activeRef\.current !== null/);
   assert.match(source, /prefers-reduced-motion: reduce/);
   assert.match(source, /window\.innerWidth <= 760/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
@@ -37,7 +37,7 @@ test("núcleos têm cor própria, hover acende e órbita gira sem interação", 
   assert.match(source, /"--node-color": moduleColor\(mod\)/);
   assert.match(source, /fill=\{moduleColor\(mod\)\}/);
   // sem interação gira; hover desacelera; ativo pausa, com velocidade suavizada
-  assert.match(source, /hoverRef\.current \? 1\.2 : 6/);
+  assert.match(source, /stageHovered: hoverRef\.current \}\)/);
   assert.match(source, /speed \+= \(target - speed\)/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   assert.match(css, /\.rubi-node-btn:hover \.rubi-node-core[^{]*\{[^}]*var\(--node-color/);
@@ -79,4 +79,40 @@ test("raciocínio honesto intensifica pulsos, anel e olhos só em pensando/propo
   assert.match(css, /\.rubi-presence\.is-pensando \.rubi-hud-arc/);
   assert.match(css, /\.rubi-command-center\.is-reasoning \.rubi-neural-line/);
   assert.match(css, /is-tip-below/);
+});
+
+test("órbita viva: cruzeiro visível, hover desacelera, ativo pausa", () => {
+  assert.equal(orbitSpeedTarget({ hasActiveNode: false, stageHovered: false }), RUBI_ORBIT_SPEED.cruise);
+  assert.ok(RUBI_ORBIT_SPEED.cruise >= 8 && RUBI_ORBIT_SPEED.cruise <= 12, "volta elegante, não carrossel");
+  assert.ok(orbitSpeedTarget({ hasActiveNode: false, stageHovered: true }) < RUBI_ORBIT_SPEED.cruise);
+  assert.equal(orbitSpeedTarget({ hasActiveNode: true, stageHovered: true }), 0);
+});
+
+test("profundidade coerente em toda a volta: atrás menor/opaco/atrás dela, frente maior/sólido", () => {
+  const back = orbitDepth({ y: -168 }, 168);
+  const front = orbitDepth({ y: 168 }, 168);
+  const side = orbitDepth({ y: 0 }, 168);
+  assert.ok(back.scale < side.scale && side.scale < front.scale);
+  assert.ok(back.opacity < 0.7 && front.opacity === 1);
+  assert.equal(back.behind, true);
+  assert.ok(back.zIndex < 3, "atrás da Rubi (z 3) ao cruzar");
+  assert.ok(front.zIndex > 3, "na frente do aro ao cruzar");
+  for (let angle = 0; angle < 360; angle += 10) {
+    const point = orbitPoint(0, 6, angle, 292, 168);
+    const depth = orbitDepth(point, 168);
+    assert.equal(depth.behind, point.y < -168 * 0.2);
+  }
+});
+
+test("Rubi centrada do jeito certo e olhar acompanha sem fingir pensamento", () => {
+  const source = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  assert.doesNotMatch(source, /rubi-platform/);
+  assert.match(source, /size=\{232\} gaze=\{gaze\}/);
+  assert.match(source, /const effectiveState: RubiPresenceState = state;/);
+  assert.doesNotMatch(source, /activeNode !== null \? "pensando"/);
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.match(css, /\.rubi-orbit-stage \.rubi-center \{[^}]*left: 50%; top: 50%;[^}]*translate\(-50%, -50%\)/);
+  assert.match(css, /\.rubi-presence \.rs-rubi \{[^}]*width: 86% !important/);
+  assert.match(css, /--rubi-gaze-x/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.rubi-presence-core \{ transition: none; transform: none; \}/);
 });

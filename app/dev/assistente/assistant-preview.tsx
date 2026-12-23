@@ -7,6 +7,10 @@ import {
   ASSISTANT_STATE_LABELS,
   assistantAccessibleName,
   resolveAssistantState,
+  resolveRubiExpression,
+  RUBI_EXPRESSIONS,
+  RUBI_EXPRESSION_LABELS,
+  RUBI_EXPRESSION_SPRITE_STATE,
   type AssistantState
 } from "@/lib/assistant-motion";
 
@@ -59,6 +63,7 @@ export function AssistantPreview() {
     isEngaged: hovered || focused
   };
   const state = resolveAssistantState(presence);
+  const expression = resolveRubiExpression(presence);
   const unread = scenario === "attention" ? 2 : 0;
 
   function onLaunch() {
@@ -100,6 +105,7 @@ export function AssistantPreview() {
           theme="light"
           title="Tema claro"
           state={state}
+          expression={expression}
           label={assistantAccessibleName(unread)}
           unread={unread}
           interactive
@@ -113,6 +119,7 @@ export function AssistantPreview() {
           theme="dark"
           title="Tema escuro"
           state={state}
+          expression={expression}
           label={assistantAccessibleName(unread)}
           unread={unread}
         />
@@ -123,7 +130,15 @@ export function AssistantPreview() {
         <p className="rs-rubi-preview-lead">
           Rosto focado em olhos expressivos e luminosos estilo display digital, sem sobrancelhas nem boca. No repouso os olhos são arcos quentes que piscam suavemente a cada 3 s. Nos outros estados a expressão vem do formato dos olhos (arcos, cápsulas, círculos, cruzes) e de glifos sutis. A cada 6 s a Rubi olha para os lados ou faz um giro suave no ar. Com movimento reduzido, o rosto permanece sereno e estático.
         </p>
-        <section className="rs-rubi-gallery" aria-label="Estados da Rubi">
+        <section className="rs-rubi-gallery" aria-label="Expressões canônicas da Rubi">
+          {RUBI_EXPRESSIONS.map((item) => (
+            <article key={item} className="rs-rubi-card" data-rubi-expression={item}>
+              <RubiSprite state={RUBI_EXPRESSION_SPRITE_STATE[item]} expression={item} />
+              <strong>{RUBI_EXPRESSION_LABELS[item]}</strong>
+            </article>
+          ))}
+        </section>
+        <section className="rs-rubi-gallery" aria-label="Estados legados da Rubi">
           {ASSISTANT_STATES.map((item) => (
             <article key={item} className="rs-rubi-card" data-rubi-state={item}>
               <RubiSprite state={item} />
@@ -175,6 +190,7 @@ function Stage({
   theme,
   title,
   state,
+  expression,
   label,
   unread,
   interactive = false,
@@ -187,6 +203,7 @@ function Stage({
   theme: "light" | "dark";
   title: string;
   state: AssistantState;
+  expression: import("@/lib/assistant-motion").RubiExpression;
   label: string;
   unread: number;
   interactive?: boolean;
@@ -219,7 +236,8 @@ function Stage({
         {interactive ? (
           <RubiFaceButton
             state={state}
-            attention={state === "attention"}
+            expression={expression}
+            attention={expression === "alerta" || expression === "aguardando"}
             arriving={scenario === "arrive"}
             label={label}
             expanded={scenario === "menu" || scenario === "listen"}
@@ -231,7 +249,7 @@ function Stage({
         ) : (
           <div className={state === "attention" ? "rs-rubi-button is-attention" : "rs-rubi-button"}>
             <span className="rs-rubi-ring" />
-            <RubiSprite state={state} />
+            <RubiSprite state={state} expression={expression} />
             {unread > 0 && <span className="rs-rubi-badge">{unread}</span>}
           </div>
         )}

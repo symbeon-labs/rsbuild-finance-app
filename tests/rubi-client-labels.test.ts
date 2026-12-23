@@ -50,5 +50,30 @@ test("Central de Neurônios não nomeia fornecedor e pulso é honesto", () => {
 
   const stage = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
   assert.match(stage, /honestMotion && !reasoning/);
-  assert.match(stage, /!honestMotion && activeNode !== null/);
+  // hover só acompanha com o olhar; nunca finge pensamento
+  assert.doesNotMatch(stage, /activeNode !== null \? "pensando"/);
+  assert.match(stage, /gaze=\{gaze\}/);
+});
+
+test("canal da Rubi fala a linguagem da Central, sem parede de texto", () => {
+  const drawer = readFileSync("app/components/ai/rubi-channel-drawer.tsx", "utf8");
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  // mesma Rubi, expressão por estado real
+  assert.match(drawer, /<RubiPresence state=\{expression\}/);
+  assert.match(drawer, /busy \? "pensando" : hasPendingProposal \? "aguardando" : "observando"/);
+  // estado por função dito uma vez, sem repetir "não configurada"
+  assert.doesNotMatch(drawer, /Inteligência não configurada/);
+  assert.doesNotMatch(drawer, /IA não configurada/);
+  assert.match(drawer, /Contexto local ativo · Decisão e Conversa ainda não ligadas neste workspace/);
+  // conversa primeiro, capacidades como chips/núcleos com ícone
+  assert.ok(drawer.indexOf("rubi-channel-thread") < drawer.indexOf("rubi-channel-skills"));
+  assert.match(drawer, /rubi-channel-chip-core/);
+  assert.match(drawer, /<RsbuildIcon name=\{skillIcon\(skill\)\}/);
+  assert.doesNotMatch(drawer, /Capacidades deste Workspace/);
+  assert.doesNotMatch(drawer, /Canal Contextual \(/);
+  // palco escuro maduro, alvo de toque e celular
+  assert.match(css, /\.rubi-channel \{[^}]*linear-gradient\(180deg, #161315/);
+  assert.match(css, /\.rubi-channel-close \{[^}]*width: 44px; height: 44px/);
+  assert.match(css, /\.rubi-channel-form input \{[^}]*font-size: 16px/);
+  assert.match(css, /\.rubi-channel-skills \{ grid-template-columns: repeat\(2, 1fr\); \}/);
 });

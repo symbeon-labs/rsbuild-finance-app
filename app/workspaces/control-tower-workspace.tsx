@@ -37,7 +37,7 @@ import { FeedbackAdminPanel } from "@/app/components/feedback/feedback-admin-pan
 import { PetNotificationsAdmin } from "@/app/components/ai/pet-notifications-admin";
 import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
-import { rubiCentralState, rubiPanelAttention, type RubiPanelStatus } from "@/lib/rubi-panel-status";
+import { rubiExpressionFromChain, rubiPanelAttention, type RubiPanelStatus } from "@/lib/rubi-panel-status";
 import { buildReasoningChain, type ReasoningChain } from "@/lib/rubi-reasoning-chain";
 import { deriveChildren } from "@/lib/agent-layer";
 
@@ -441,7 +441,7 @@ export default function ControlTowerWorkspace({
               <RubiCommandCenter
                 eyebrow="RUBI · CENTRAL DE CONTROLE RSBUILD"
                 line={rubiLine}
-                state={rubiCentralState(effectivePanelStatus)}
+                state={rubiExpressionFromChain(motherChain, effectivePanelStatus)}
                 reasoningChain={motherChain}
                 reasoningChainLoading={isPlatformAdministrator && !motherChain}
                 honestMotion
