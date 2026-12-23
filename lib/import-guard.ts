@@ -1,5 +1,6 @@
 import { parseCsv, parseOfx, type FinancialRecord } from "./finance";
 import { canonicalBankFolder } from "./document-bank-folder";
+import { statementCompetence } from "./document-month-folder";
 
 export type ImportPreview = {
   bankName: string; bankCode?: string; accountId?: string;
@@ -83,7 +84,7 @@ export function inspectStatement(fileName: string, text: string): ImportPreview 
     bankCode: parsed.metadata?.bankId ?? parsed.records[0]?.bankCode,
     accountId: parsed.metadata?.accountId ?? parsed.records[0]?.accountId,
     periodStart: dates[0], periodEnd: dates[dates.length - 1],
-    competence: dates[0]?.slice(0, 7),
+    competence: statementCompetence(dates),
     count: parsed.records.length, totalIn, totalOut, net: totalIn - totalOut,
     identities: parsed.records.map(r => r.sourceRecordId ?? `${r.date}|${r.amount}|${r.direction}|${r.description}`)
   };
