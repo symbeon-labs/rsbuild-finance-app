@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DataIntakeDocumentType, FinancialDocumentRole } from "@/lib/data-intake-validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { guardStatementImport, inspectStatement, routeStatementToFolder } from "@/lib/import-guard";
+import { canonicalBankFolder, documentBankFolder } from "@/lib/document-bank-folder";
 import { decodeImportText } from "@/lib/finance";
 
 type DocumentItem = {
@@ -82,22 +83,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
     setExtraFolders(f => f.filter(m => m !== month));
     if (folder === month) setFolder("2026-11");
   };
-  const canonicalBank = (text: string) => {
-    const n = text.toUpperCase();
-    if (n.includes("ITAU") || n.includes("ITAÚ") || n.includes("341")) return "Itaú";
-    if (n.includes("SAFRA") || n.includes("422")) return "Safra";
-    if (n.includes("INTER") || n.includes("077")) return "Inter";
-    if (n.includes("BRADESCO") || n.includes("237")) return "Bradesco";
-    if (n.includes("NUBANK") || n.includes("NU PAGAMENTOS") || n.includes("260")) return "Nubank";
-    if (n.includes("BNB") || n.includes("NORDESTE") || n.includes("004")) return "BNB";
-    if (n.includes("LUNE")) return "Lune";
-    if (n.includes("OMIE") || n.includes("FITBANK") || n.includes("450")) return "Omie.CASH";
-    return text.trim();
-  };
-  const bankOf = (name: string) => {
-    const bank = canonicalBank(name);
-    return mappedBanks.includes(bank) ? bank : "Outros documentos";
-  };
+  const bankOf = (name: string) => documentBankFolder(name, mappedBanks);
   const BANK_FOLDERS = [
     ...mappedBanks,
     ...(documents.some(d => bankOf(d.original_filename) === "Outros documentos") ? ["Outros documentos"] : [])
@@ -114,7 +100,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
         const accountsResponse = await fetch(`/api/financial-accounts?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
         const accountsPayload = await accountsResponse.json();
         const banks = Array.from(new Set((Array.isArray(accountsPayload.accounts) ? accountsPayload.accounts : [])
-          .map((account: { institution?: string; name?: string; bank_code?: string }) => canonicalBank(account.institution?.trim() || account.bank_code?.trim() || account.name?.trim() || ""))
+          .map((account: { institution?: string; name?: string; bank_code?: string }) => canonicalBankFolder(account.institution?.trim() || account.bank_code?.trim() || account.name?.trim() || ""))
           .filter(Boolean))).sort() as string[];
         setMappedBanks(banks);
       } catch { setMappedBanks([]); }
@@ -172,7 +158,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       const guard = guardStatementImport({ fileName: file.name, text, folderBank: route.bank!, folderMonth: route.month ?? folder, fileSha256: sha, existingSha256: documents.map(d => d.file_sha256) });
       if (!guard.ok) { setError(guard.errors.join(" ")); if (inputRef.current) inputRef.current.value = ""; return; }
       const p = guard.preview;
-      const ok = window.confirm(`Confirmar importação?\nBanco: ${p.bankName}${p.accountId ? ` · conta ${p.accountId}` : ""}\nPeríodo: ${p.periodStart} a ${p.periodEnd}\nMovimentos: ${p.count}\nEntradas: R$ ${p.totalIn.toFixed(2)} · Saídas: R$ ${p.totalOut.toFixed(2)} · Líquido: R$ ${p.net.toFixed(2)}`);
+      const ok = window.confirm(`Confirmar importação?\nBanco: ${p.bankName}${p.accountId ? ` · conta ${p.accountId}` : ""}\nPasta destino: ${route.month ?? folder} › ${route.bank}\nPeríodo: ${p.periodStart} a ${p.periodEnd}\nMovimentos: ${p.count}\nEntradas: R$ ${p.totalIn.toFixed(2)} · Saídas: R$ ${p.totalOut.toFixed(2)} · Líquido: R$ ${p.net.toFixed(2)}`);
       if (!ok) { if (inputRef.current) inputRef.current.value = ""; return; }
     }
     setUploading(true);

@@ -1,4 +1,5 @@
-import { parseCsv, parseOfx } from "./finance";
+import { parseCsv, parseOfx, type FinancialRecord } from "./finance";
+import { canonicalBankFolder } from "./document-bank-folder";
 
 export type ImportPreview = {
   bankName: string; bankCode?: string; accountId?: string;
@@ -11,11 +12,65 @@ export type GuardResult = { ok: boolean; errors: string[]; preview: ImportPrevie
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
 export function bankMatchesFolder(bankName: string, folderBank: string): boolean {
   if (!folderBank || folderBank === "Outros documentos") return true;
+  // Nome ou código (0004, 341, 077...) resolvem para a mesma pasta canônica;
+  // substring solta não casa ("interno" não é Inter, conta não é código).
+  const bank = canonicalBankFolder(bankName);
+  const folder = canonicalBankFolder(folderBank);
+  if (bank && folder && bank === folder) return true;
   const b = norm(bankName), f = norm(folderBank);
-  if (f === "BNB") return b.includes("NORDESTE") || b.includes("BNB");
-  if (f === "OMIE.CASH") return b.includes("OMIE") || b.includes("FITBANK");
-  if (f === "ITAU") return b.includes("ITAU");
-  return b.includes(f) || f.includes(b);
+  return b === f;
+}
+
+export type ImportPreviewSummary = {
+  total: number; newCount: number; duplicateCount: number; allDuplicates: boolean;
+};
+
+const amountMinor = (amount: number) => Math.round(amount * 100);
+const bankCodeKey = (record: FinancialRecord) =>
+  record.bankCode ? record.bankCode.replace(/\D/g, "").replace(/^0+/, "") : "";
+const descriptionKey = (record: FinancialRecord) =>
+  norm(record.description).replace(/\s+/g, " ").trim();
+
+// Prévia honesta: quantos movimentos do arquivo já estão importados.
+// Duplicado exige identidade forte (FITID + data + valor + direção, banco
+// compatível) ou a tupla exata sem FITID; repetição dentro do arquivo conta.
+export function summarizeImportPreview(
+  pending: FinancialRecord[],
+  existing: FinancialRecord[]
+): ImportPreviewSummary {
+  const byFitid = new Map<string, FinancialRecord[]>();
+  const byTuple = new Map<string, FinancialRecord[]>();
+  const fitidKey = (r: FinancialRecord) =>
+    r.sourceRecordId ? `${norm(r.sourceRecordId).trim()}|${r.date}|${amountMinor(r.amount)}|${r.direction}` : "";
+  const tupleKey = (r: FinancialRecord) =>
+    `${r.date}|${amountMinor(r.amount)}|${r.direction}|${descriptionKey(r)}`;
+  for (const record of existing) {
+    const fitid = fitidKey(record);
+    if (fitid) byFitid.set(fitid, [...(byFitid.get(fitid) ?? []), record]);
+    const tuple = tupleKey(record);
+    byTuple.set(tuple, [...(byTuple.get(tuple) ?? []), record]);
+  }
+  const bankCompatible = (a: FinancialRecord, b: FinancialRecord) => {
+    const [ca, cb] = [bankCodeKey(a), bankCodeKey(b)];
+    return !ca || !cb || ca === cb;
+  };
+  const seenInFile = new Set<string>();
+  let duplicateCount = 0;
+  for (const record of pending) {
+    const fitid = fitidKey(record);
+    const tuple = tupleKey(record);
+    const fileKey = fitid || tuple;
+    // Com FITID, só o FITID decide: tupla igual com FITID diferente é
+    // ocorrência nova (ex.: tarifas repetidas), não duplicado.
+    const alreadyImported = fitid
+      ? (byFitid.get(fitid) ?? []).some(other => bankCompatible(record, other))
+      : (byTuple.get(tuple) ?? []).some(other => bankCompatible(record, other));
+    if (alreadyImported || seenInFile.has(fileKey)) duplicateCount += 1;
+    seenInFile.add(fileKey);
+  }
+  const total = pending.length;
+  const newCount = total - duplicateCount;
+  return { total, newCount, duplicateCount, allDuplicates: total > 0 && newCount === 0 };
 }
 
 export function inspectStatement(fileName: string, text: string): ImportPreview {
@@ -47,7 +102,7 @@ export function guardStatementImport(input: {
   if (preview.count && !months.has(input.folderMonth))
     errors.push(`Competência divergente: o extrato cobre ${preview.periodStart} a ${preview.periodEnd}, mas a pasta é ${input.folderMonth}.`);
   if (input.fileSha256 && input.existingSha256?.includes(input.fileSha256))
-    errors.push("Arquivo duplicado: este extrato já foi recebido nesta organização (mesmo hash).");
+    errors.push(`Arquivo já arquivado nesta organização (mesmo hash): 0 documento novo, ${preview.count} movimento(s) já importado(s).`);
   const dup = preview.identities.filter(id => input.existingIdentities?.includes(id));
   if (dup.length) errors.push(`Movimentos duplicados: ${dup.length} lançamento(s) já importados (mesma identidade).`);
   return { ok: errors.length === 0, errors, preview };
