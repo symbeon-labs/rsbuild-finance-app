@@ -4,9 +4,9 @@ import { createWhatsAppPorts } from "./rubi-whatsapp-service";
 import { dailyAuditAnomalies, formatDailyAuditSummary, isDailyAuditDue, whatsappConfigFromEnv, type DailyAuditFacts } from "./rubi-whatsapp";
 
 /**
- * Auditoria diária determinística da Rubi filha: fato primeiro, sem gastar
+ * Auditoria diária determinística da Rubi do Workspace: fato primeiro, sem gastar
  * inteligência. Grava na auditoria/memória do workspace, escalona anomalia
- * à mãe como agregado e envia resumo curto só a telefones ativos com escopo
+ * à Rubi Central como agregado e envia resumo curto só a telefones ativos com escopo
  * auditoria_diaria. Nada executa; achado vira proposta/revisão na plataforma.
  * QA primeiro: organização fora de QA é recusada.
  */
@@ -83,16 +83,16 @@ export async function runDailyAudits(now: Date = new Date()): Promise<DailyAudit
     });
     if (auditError) { results.push({ organizationId, outcome: "failed", recipients: 0, anomalies }); continue; }
 
-    // Escalação à mãe como agregado, sem detalhe cru do cliente.
+    // Escalação à Rubi Central como agregado, sem detalhe cru do cliente.
     if (anomalies.length) {
       const { data: mother } = await admin.from("organizations")
         .select("id").eq("slug", "rsbuild").maybeSingle();
       if (mother) {
         await admin.from("audit_events").insert({
           organization_id: mother.id, actor_id: null,
-          event_type: "rubi.child.escalation", entity_type: "rubi_whatsapp",
+          event_type: "rubi.workspace.escalation", entity_type: "rubi_whatsapp",
           entity_id: `auditoria_diaria_${dayKey}`,
-          metadata: { childSlug: slug, anomalyCount: anomalies.length, executes: false },
+          metadata: { workspaceSlug: slug, anomalyCount: anomalies.length, executes: false },
           actor_kind: "agent"
         });
       }

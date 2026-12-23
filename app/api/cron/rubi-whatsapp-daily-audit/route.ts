@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Auditoria diária da Rubi filha — 1x/dia após o despertar da mãe.
+ * Auditoria diária da Rubi do Workspace — 1x/dia após o despertar da Rubi Central.
  * Horário por workspace é respeitado como piso (config local_time);
  * dedupe por organização/dia no evento de auditoria. Fail-closed sem
  * CRON_SECRET. Nada executa.
