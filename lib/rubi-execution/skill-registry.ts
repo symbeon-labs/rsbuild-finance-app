@@ -21,7 +21,7 @@ export const RUBI_SKILL_REGISTRY: RubiSkill[] = [
     subtitle: "Priorizar riscos, aprovações pendentes e desvios de governança",
     category: "governance",
     engine: "jev",
-    statusLabel: "JEV · Decisão",
+    statusLabel: "Decisão",
     targetSection: "torre-controle",
     requiredModule: "audit",
     operationalOnly: true,
@@ -47,7 +47,7 @@ export const RUBI_SKILL_REGISTRY: RubiSkill[] = [
     subtitle: "Mapear matches exatos, agrupados, parciais e transferências entre contas",
     category: "reconciliation",
     engine: "jev",
-    statusLabel: "JEV · Conciliação",
+    statusLabel: "Decisão · Conciliação",
     targetSection: "conciliacao",
     requiredModule: "reconciliation",
     operationalOnly: true,
@@ -60,12 +60,12 @@ export const RUBI_SKILL_REGISTRY: RubiSkill[] = [
     subtitle: "Identificar títulos divergentes e regras sugeridas de conciliação",
     category: "reconciliation",
     engine: "jev",
-    statusLabel: "JEV · Conciliação",
+    statusLabel: "Decisão · Conciliação",
     targetSection: "baixas",
     requiredModule: "reconciliation",
     operationalOnly: true,
     prioritySections: ["baixas", "conciliacao"],
-    promptTemplate: "Quais critérios o motor JEV e a conciliação usam para destravar baixas divergentes?"
+    promptTemplate: "Quais critérios a decisão e a conciliação usam para destravar baixas divergentes?"
   },
   {
     id: "skill-logistics-proof",
@@ -94,15 +94,15 @@ export const RUBI_SKILL_REGISTRY: RubiSkill[] = [
   },
   {
     id: "skill-jev-holding",
-    title: "Orquestrar JEV & IAs conectadas",
-    subtitle: "Gerenciar catálogo intelligence_registry, APIs LLM e permissões",
+    title: "Orquestrar inteligências conectadas",
+    subtitle: "Gerenciar inteligências e permissões",
     category: "jev",
     engine: "jev",
-    statusLabel: "JEV · Orquestração",
+    statusLabel: "Inteligência · Orquestração",
     targetSection: "agentes",
     holdingOnly: true,
     prioritySections: ["agentes", "workspace", "projetos"],
-    promptTemplate: "Explique como conectar o motor JEV, uma skill do sistema e uma API LLM gratuita com segurança multi-tenant."
+    promptTemplate: "Explique como conectar decisão, conversa e capacidades do sistema com segurança por empresa."
   },
   {
     id: "skill-holding-portfolio",
@@ -110,7 +110,7 @@ export const RUBI_SKILL_REGISTRY: RubiSkill[] = [
     subtitle: "Consolidar entregas de sprints, workspaces e pendências críticas",
     category: "governance",
     engine: "llm",
-    statusLabel: "Canal LLM · Holding",
+    statusLabel: "Conversa · Holding",
     targetSection: "projetos",
     holdingOnly: true,
     prioritySections: ["workspace", "projetos", "sandbox", "mensagens"],

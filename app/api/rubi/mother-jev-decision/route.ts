@@ -171,7 +171,7 @@ export async function POST(request: Request) {
   const gateReason = evaluateJevGovernanceGate(gate);
   if (gateReason) {
     return NextResponse.json(
-      { ok: false, model: JEV_MODEL, proposal: null, reason: gateReason, deterministic: null },
+      { ok: false, proposal: null, reason: gateReason, deterministic: null },
       NO_STORE
     );
   }
@@ -179,7 +179,7 @@ export async function POST(request: Request) {
   const deterministic = await loadGovernanceSummary(admin, now).catch(() => null);
   if (!deterministic) {
     return NextResponse.json(
-      { ok: false, model: JEV_MODEL, proposal: null, reason: "diagnostico_indisponivel", deterministic: null },
+      { ok: false, proposal: null, reason: "diagnostico_indisponivel", deterministic: null },
       NO_STORE
     );
   }
@@ -194,7 +194,7 @@ export async function POST(request: Request) {
   });
   if (requestedAudit.error) {
     return NextResponse.json(
-      { ok: false, model: JEV_MODEL, proposal: null, reason: "auditoria_indisponivel", deterministic },
+      { ok: false, proposal: null, reason: "auditoria_indisponivel", deterministic },
       NO_STORE
     );
   }
@@ -202,7 +202,6 @@ export async function POST(request: Request) {
   const credential = await resolveOrgJevCredential(organization.id);
   const decision = await consultJevGovernance({
     apiKey: credential && credential.model === JEV_MODEL ? credential.apiKey : null,
-    model: credential?.model,
     gate,
     summary: deterministic,
     signal: AbortSignal.timeout(15_000)
@@ -233,7 +232,6 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       ok: decision.ok,
-      model: decision.model,
       proposal: decision.ok ? decision.proposal : null,
       reason: decision.ok ? null : decision.reason,
       deterministic
