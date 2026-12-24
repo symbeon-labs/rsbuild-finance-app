@@ -70,7 +70,7 @@ test("nenhum núcleo corta o painel em nenhum ângulo, largura ou altura", () =>
 test("raciocínio honesto intensifica pulsos, anel e olhos só em pensando/propondo", () => {
   const source = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
   assert.match(source, /effectiveState === "pensando" \|\| effectiveState === "propondo"/);
-  assert.match(source, /reasoning \? 1900 : 3600/);
+  assert.match(source, /reasoning \? 1900 : 5200/);
   assert.match(source, /is-reasoning/);
   assert.match(source, /echoRefs/);
   const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
@@ -128,9 +128,9 @@ test("regressão pós-#388: re-render do pai não reinicia a órbita nem volta �
   assert.doesNotMatch(source, /\}, \[modules, honestMotion\]\);/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   // linhas só no foco; uma elipse só; concluído de olhos abertos
-  assert.match(css, /\.rubi-neural-line \{ opacity: 0; \}/);
+  assert.match(css, /\.rubi-neural-line \{ opacity: \.2; stroke-width: \.8; \}/);
   assert.match(css, /\.rubi-hud-ring\.is-inner \{ display: none; \}/);
-  assert.match(css, /\[data-expression="concluido"\] \.rs-rubi-eyes-open \{ opacity: 1;/);
+  assert.match(css, /\[data-expression="concluido"\] \.rs-rubi-eyes-joy \{ opacity: 1;/);
   assert.ok(RUBI_ORBIT_SPEED.cruise >= 12, "cruzeiro legível, não sensação estática");
   assert.ok(RUBI_ORBIT_SPEED.hover >= 4, "hover desacelera sem congelar");
 });

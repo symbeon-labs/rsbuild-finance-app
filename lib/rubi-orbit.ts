@@ -35,10 +35,10 @@ export function pulsePoint(node: { x: number; y: number }, t: number) {
  * corta em cima, embaixo ou nas laterais em nenhum ângulo da órbita.
  */
 export const RUBI_ORBIT = {
-  stageHeight: 462,
+  stageHeight: 510,
   centerRatio: 0.5,
-  radiusX: 292,
-  radiusY: 132,
+  radiusX: 330,
+  radiusY: 168,
   clearanceX: 64,
   clearanceY: 74
 } as const;

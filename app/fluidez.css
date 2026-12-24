@@ -89,11 +89,11 @@ img { max-width: 100%; }
   .rubi-node-btn:hover .rubi-node-core { transform: none; }
 }
 
-/* Central compacta sem corte: 462px é a altura mínima em que o núcleo
+/* Central compacta sem corte: 486px é a altura mínima em que o núcleo
    inteiro (círculo + rótulo + zoom) cabe na órbita — raio derivado do
    palco em lib/rubi-orbit.ts, anéis alinhados à trajetória real. */
 .rubi-command-center { padding-block: 10px 14px; }
-.rubi-orbit-stage { height: 462px; }
+.rubi-orbit-stage { height: 510px; }
 .rubi-hud-ring.is-orbit { height: 336px; }
 .rubi-hud-ring.is-inner { height: 240px; }
 @media (max-width: 760px) { .rubi-orbit-stage { height: auto; } }

@@ -1,6 +1,6 @@
 /** Cor livre da Rubi por workspace: qualquer cor, brilho com luminância
  *  ajustada para nunca apagar olhos/texto (identidade intacta). */
-export const RUBI_COLOR_PRESETS = ["#c2694a", "#d9a441", "#6fb3a6", "#7fa3c0", "#a58ac2", "#d97a7a"] as const;
+export const RUBI_COLOR_PRESETS = ["#b5583c", "#b98a3e", "#4f8a7d", "#5f7f9e", "#7d6a9e", "#a85d5d"] as const;
 export const RUBI_DEFAULT_COLOR = "#c2694a";
 
 export function rubiColorStorageKey(workspaceKey: string) {

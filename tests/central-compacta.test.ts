@@ -16,5 +16,5 @@ test("título da busca maior, convidativo e centralizado acima da barra", () => 
   assert.ok(view.includes('justifyItems: "center", textAlign: "center"'));
 });
 test("painel compacto mantendo órbita", () => {
-  assert.ok(css.includes(".rubi-orbit-stage { height: 462px; }")); // mínima sem cortar núcleo do topo
+  assert.ok(css.includes(".rubi-orbit-stage { height: 510px; }")); // mínima sem cortar núcleo do topo
 });

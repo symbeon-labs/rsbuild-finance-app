@@ -143,7 +143,7 @@ test("Central HUD: nos profissionais com icone, tooltip, conexao acende e Rubi r
   assert.match(stage, /rubi-node-tip" role="tooltip"/);
   assert.match(stage, /aria-label=\{mod\.hint/);
   assert.doesNotMatch(stage, /activeNode !== null \? "pensando"/); // hover não finge pensamento
-  assert.match(stage, /honestMotion && !reasoning/);
+  assert.match(stage, /honestMotion && !pendingFlowRef\.current/);
   assert.match(stage, /activeModule\?\.hint \?\? line/);
   const css = read("app/components/ai/assistant-motion.css");
   assert.match(css, /\.rubi-neural-line\.is-active/);

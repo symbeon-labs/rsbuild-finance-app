@@ -49,7 +49,7 @@ test("Central de Neurônios não nomeia fornecedor e pulso é honesto", () => {
   assert.match(central, /honestMotion/);
 
   const stage = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
-  assert.match(stage, /honestMotion && !reasoning/);
+  assert.match(stage, /honestMotion && !pendingFlowRef\.current/);
   // hover só acompanha com o olhar; nunca finge pensamento
   assert.doesNotMatch(stage, /activeNode !== null \? "pensando"/);
   assert.match(stage, /gaze=\{gaze\}/);

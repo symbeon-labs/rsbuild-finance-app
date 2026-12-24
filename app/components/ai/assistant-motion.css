@@ -1597,7 +1597,7 @@
    conexões neurais na cor de cada módulo e pulso viajando até o núcleo.
    Sem interação os núcleos giram ao redor da Rubi; hover desacelera,
    núcleo ativo pausa e acende. Celular grade estática. */
-.rubi-orbit-stage { position: relative; height: 462px; }
+.rubi-orbit-stage { position: relative; height: 510px; }
 .rubi-hud-rings { position: absolute; inset: 0; pointer-events: none; }
 .rubi-hud-ring {
   position: absolute; left: 50%; top: 50%;
@@ -1858,7 +1858,7 @@
 @keyframes rs-rubi-wait-halo { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }
 
 /* Concluído: arco sereno único + assentamento, sem salto de alegria. */
-.rs-rubi[data-expression="concluido"] .rs-rubi-eyes-soft { opacity: 1; }
+.rs-rubi[data-expression="concluido"] .rs-rubi-eyes-joy { opacity: 1; }
 .rs-rubi[data-expression="concluido"] .rs-rubi-eye-mood { animation: rs-rubi-done-settle 640ms cubic-bezier(0.22, 1.2, 0.36, 1); }
 .rs-rubi[data-expression="concluido"] .rs-rubi-tilt { transform: rotate(0deg); }
 .rs-rubi[data-expression="concluido"] .rs-rubi-halo { stroke: #7FA98C; opacity: 0.9; }
@@ -2045,14 +2045,13 @@
   .rubi-channel-chip-core { transition: none; }
 }
 
-/* Correção da regressão pós-#388 (leitura de teia/estática do print):
-   uma elipse só, linhas só no foco, núcleos sólidos em repouso e
-   concluído de olhos abertos — nunca dormindo/desligada. */
+/* Teia de transmissão (direção de JX): linhas finas em repouso,
+   acompanhando a órbita; a do foco acende. Uma elipse só. */
 .rubi-hud-ring.is-inner { display: none; }
-.rubi-neural-line { opacity: 0; }
-.rubi-command-center.is-reasoning .rubi-neural-line { opacity: 0; }
-.rubi-command-center.has-active-node .rubi-neural-line:not(.is-active) { opacity: 0; }
-.rubi-neural-line.is-active { opacity: .95; }
+.rubi-neural-line { opacity: .2; stroke-width: .8; }
+.rubi-command-center.is-reasoning .rubi-neural-line { opacity: .38; }
+.rubi-command-center.has-active-node .rubi-neural-line:not(.is-active) { opacity: .07; }
+.rubi-neural-line.is-active { opacity: .95; stroke-width: 1.4; }
 .rubi-node-core {
   width: 70px; height: 70px;
   color: #f3ead9;
@@ -2060,15 +2059,14 @@
   background: radial-gradient(circle at 50% 32%, color-mix(in srgb, var(--node-color, #d98a68) 58%, rgba(22,19,21,.96)), color-mix(in srgb, var(--node-color, #d98a68) 34%, rgba(14,12,14,.97)) 76%);
 }
 .rubi-orbit-node.is-behind .rubi-node-label { opacity: .88; }
-.rs-rubi[data-expression="concluido"] .rs-rubi-eyes-soft { opacity: 0; }
-.rs-rubi[data-expression="concluido"] .rs-rubi-eyes-open { opacity: 1; animation: rs-rubi-blink-eyes 5.2s linear infinite; }
+.rs-rubi[data-expression="concluido"] .rs-rubi-eyes-joy { opacity: 1; animation: rs-rubi-blink-eyes 5.2s linear infinite; }
 .rs-rubi[data-expression="concluido"] .rs-rubi-lid { animation: rs-rubi-blink-lid 5.2s linear infinite; }
 .rs-rubi[data-expression="concluido"] .rs-rubi-eye-scale { transform: scale(1.02, .94); }
 @media (max-width: 760px) { .rubi-node-core { width: 58px; height: 58px; } }
-/* Olhar legível + cruzamento real: aro alinhado à trajetória (rx 292,
-   ry 132) para o núcleo cruzar atrás/frente do disco da Rubi. */
+/* Olhar legível + cruzamento real: aro alinhado à trajetória (rx 330,
+   ry 168) para o núcleo cruzar atrás/frente do disco da Rubi. */
 .rubi-hud-ring.is-orbit {
-  width: min(584px, calc(100% - 128px)); height: 264px; aspect-ratio: auto;
+  width: min(660px, calc(100% - 128px)); height: 336px; aspect-ratio: auto;
   transform: translate(-50%, -50%);
 }
 .rubi-presence-core {
@@ -2076,30 +2074,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .rubi-presence-core { transform: none; } }
 
-/* Biblioteca de expressões legível: sobrancelha + boca por estado real,
-   morfando com spring curta; respiração/flutuação sempre vivas. */
-.rs-rubi-brow, .rs-rubi-mouth {
-  fill: none; stroke: #F0C2A4; stroke-width: 2.2; stroke-linecap: round;
-  opacity: 0; transition: opacity 320ms ease, transform 420ms cubic-bezier(0.22,1.2,0.36,1);
-  transform-origin: 48px 48px;
-}
-.rs-rubi-mouth-o { fill: #F0C2A4; stroke: none; }
-.rs-rubi[data-expression="observando"] .rs-rubi-brow,
-.rs-rubi[data-expression="observando"] .rs-rubi-mouth-calm { opacity: .75; }
-.rs-rubi[data-expression="pensando"] .rs-rubi-brow { opacity: .9; transform: translateY(-1.5px); }
-.rs-rubi[data-expression="pensando"] .rs-rubi-brow-l { transform: translateY(-2.5px) rotate(-4deg); }
-.rs-rubi[data-expression="pensando"] .rs-rubi-mouth-flat { opacity: .8; transform: translateX(1.5px); }
-.rs-rubi[data-expression="propondo"] .rs-rubi-brow,
-.rs-rubi[data-expression="propondo"] .rs-rubi-mouth-smile { opacity: .95; }
-.rs-rubi[data-expression="aguardando"] .rs-rubi-brow { opacity: .8; transform: translateY(1.5px); }
-.rs-rubi[data-expression="aguardando"] .rs-rubi-mouth-calm { opacity: .7; }
-.rs-rubi[data-expression="concluido"] .rs-rubi-brow,
-.rs-rubi[data-expression="concluido"] .rs-rubi-mouth-smile { opacity: 1; }
-.rs-rubi[data-expression="alerta"] .rs-rubi-brow { opacity: 1; transform: translateY(-3px); }
-.rs-rubi[data-expression="alerta"] .rs-rubi-mouth-o { opacity: .95; }
-.rs-rubi[data-expression="erro"] .rs-rubi-brow-l { opacity: 1; transform: rotate(9deg); }
-.rs-rubi[data-expression="erro"] .rs-rubi-brow-r { opacity: 1; transform: rotate(-9deg); }
-.rs-rubi[data-expression="erro"] .rs-rubi-mouth-flat { opacity: .9; transform: translateY(1px); }
+/* Expressões maduras: só forma/abertura dos olhos em arco, olhar e respiração. Sem sobrancelha, sem boca, sem emoji. */
 .rs-rubi[data-expression] .rs-rubi-breathe { animation: rs-rubi-breathe 3.8s ease-in-out infinite; }
 .rs-rubi[data-expression] .rs-rubi-sway { animation: rs-rubi-sway 5.3s ease-in-out infinite; }
 
@@ -2121,7 +2096,7 @@
 .rubi-orbit-node:active .rubi-node-core { transform: scale(.94); }
 .rubi-node-core { position: relative; }
 @media (prefers-reduced-motion: reduce) {
-  .rs-rubi-brow, .rs-rubi-mouth, .rubi-command-input { transition: none; }
+  .rubi-command-input { transition: none; }
   .rs-rubi[data-expression] .rs-rubi-breathe, .rs-rubi[data-expression] .rs-rubi-sway { animation: none; }
 }
 
@@ -2146,15 +2121,76 @@
 }
 .rs-rubi-halo { stroke: var(--rubi-accent, #c2694a); }
 .rubi-ambient { background: radial-gradient(ellipse 58% 52% at 50% 40%, color-mix(in srgb, var(--active-node-color, var(--rubi-accent, #c2694a)) 17%, transparent), transparent 68%); }
-.rubi-color-picker { display: flex; gap: 8px; align-items: center; }
+.rubi-color-control { position: absolute; top: 14px; right: 14px; z-index: 8; }
+.rubi-color-toggle {
+  width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
+  border: 1px solid rgba(236,225,207,.22); background: rgba(22,19,21,.72); color: rgba(236,225,207,.78);
+}
+.rubi-color-toggle:hover, .rubi-color-toggle:focus-visible { border-color: var(--rubi-accent, #b5583c); color: #ece1cf; }
+.rubi-color-toggle-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--rubi-accent, #b5583c); border: 1px solid rgba(236,225,207,.5); }
+.rubi-color-panel {
+  position: absolute; top: 52px; right: 0; width: 196px; padding: 14px; border-radius: 14px;
+  border: 1px solid rgba(236,225,207,.16); background: rgba(18,16,19,.97);
+  box-shadow: 0 18px 36px rgba(0,0,0,.5); display: grid; gap: 12px;
+}
+.rubi-color-panel-title { font-size: 12.5px; font-weight: 700; letter-spacing: .04em; color: rgba(236,225,207,.86); }
+.rubi-color-picker { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .rubi-color-picker button, .rubi-color-picker label {
   width: 28px; height: 28px; min-width: 28px; border-radius: 50%; cursor: pointer;
-  border: 2px solid rgba(236,225,207,.25); padding: 0; display: grid; place-items: center;
+  border: 2px solid rgba(236,225,207,.22); padding: 0; display: grid; place-items: center;
 }
-.rubi-color-picker button.is-selected { border-color: #ece1cf; transform: scale(1.12); }
-.rubi-color-picker input[type="color"] { width: 28px; height: 28px; border: 0; padding: 0; background: conic-gradient(#d97a7a,#d9a441,#6fb3a6,#7fa3c0,#a58ac2,#d97a7a); border-radius: 50%; cursor: pointer; }
+.rubi-color-picker button.is-selected { border-color: #ece1cf; }
+.rubi-color-picker input[type="color"] { width: 28px; height: 28px; border: 0; padding: 0; background: transparent; border-radius: 50%; cursor: pointer; }
 .rubi-color-picker input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 .rubi-color-picker input[type="color"]::-webkit-color-swatch { border: 2px solid rgba(236,225,207,.35); border-radius: 50%; }
-/* Botão flutuante: mesma biblioteca legível no tamanho pequeno. */
-.rs-rubi-button .rs-rubi-brow, .rs-rubi-button .rs-rubi-mouth { stroke-width: 3; }
+.rubi-color-free { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: rgba(236,225,207,.72); }
+/* Botão flutuante: mesma Rubi, olhos em arco legíveis no tamanho pequeno. */
+.rs-rubi-button .rs-rubi-eyes-joy, .rs-rubi-button .rs-rubi-eyes-soft, .rs-rubi-button .rs-rubi-eyes-calm { stroke-width: 3.4px; }
 .rs-rubi-button:hover .rs-rubi-eye-gaze, .rs-rubi-button:focus-visible .rs-rubi-eye-gaze { transform: translateY(-1px); }
+
+/* Correção estética pós-print 2026-12-23: núcleos sólidos e legíveis,
+   luz sutil sem brilho de brinquedo, olhos em arco ciano-brancos. */
+.rubi-command-center { position: relative; }
+.rs-rubi-eyes-joy, .rs-rubi-eyes-soft, .rs-rubi-eyes-calm { stroke: #EAFBFF; }
+.rubi-node-core {
+  color: #F7F0E2;
+  border-color: color-mix(in srgb, var(--node-color, #d98a68) 82%, rgba(236,225,207,.35));
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--node-color, #d98a68) 52%, rgba(22,19,21,.97)), color-mix(in srgb, var(--node-color, #d98a68) 30%, rgba(12,11,13,.98)) 78%);
+  box-shadow: 0 12px 24px rgba(0,0,0,.46), inset 0 1px 0 rgba(255,244,236,.12), inset 0 -10px 16px rgba(0,0,0,.42);
+}
+.rubi-node-core::after { background: radial-gradient(ellipse at center, rgba(255,248,240,.16), transparent 70%); }
+.rubi-node-core svg { stroke-width: 2; filter: none; }
+.rubi-node-label { color: #F3EAD9; font-size: 13.5px; text-shadow: 0 1px 8px rgba(0,0,0,.75); }
+.rubi-orbit-node.is-behind .rubi-node-label { opacity: .94; }
+.rubi-node-status { color: rgba(243,234,217,.78); }
+
+/* HUD Person of Interest, madura: grade finíssima, varredura discreta,
+   brackets de mira no foco, etiqueta técnica curta. Sem neon. */
+.rubi-orbit-stage {
+  background:
+    linear-gradient(rgba(236,225,207,.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(236,225,207,.028) 1px, transparent 1px);
+  background-size: 44px 44px;
+  background-position: center;
+}
+.rubi-orbit-stage::after {
+  content: ""; position: absolute; left: 4%; right: 4%; top: 8%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(236,225,207,.14), transparent);
+  animation: rubi-hud-scan 11s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes rubi-hud-scan { from { transform: translateY(0); opacity: .35; } to { transform: translateY(380px); opacity: .7; } }
+.rubi-node-brackets { position: absolute; inset: -9px; opacity: 0; transition: opacity .22s ease; pointer-events: none; }
+.rubi-node-brackets i { position: absolute; width: 13px; height: 13px; border: 0 solid var(--node-color, #d98a68); }
+.rubi-node-brackets i:nth-child(1) { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; }
+.rubi-node-brackets i:nth-child(2) { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; }
+.rubi-node-brackets i:nth-child(3) { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+.rubi-node-brackets i:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+.rubi-orbit-node.is-active .rubi-node-brackets,
+.rubi-orbit-node:focus-visible .rubi-node-brackets { opacity: .95; }
+.rubi-node-status { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; font-size: 11px; }
+@media (prefers-reduced-motion: reduce) {
+  .rubi-orbit-stage::after { animation: none; opacity: .25; }
+  .rubi-node-brackets { transition: none; }
+}
+@media (max-width: 760px) { .rubi-orbit-stage::after { display: none; } }
