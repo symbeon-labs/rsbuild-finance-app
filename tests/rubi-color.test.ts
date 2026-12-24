@@ -46,3 +46,16 @@ test("cor escolhida tinge a Rubi em si, padrão original sem escolha, olhos AA",
   const contrast = (relLum([255, 248, 244]) + 0.05) / (relLum(worstBody) + 0.05);
   assert.ok(contrast >= 4.5, `contraste do olho ${contrast.toFixed(2)} >= 4.5`);
 });
+
+test("opção Original remove a escolha e volta ao intacto, selecionada quando ativa", () => {
+  const lib = readFileSync("lib/rubi-color.ts", "utf8");
+  assert.match(lib, /export function resetRubiColor/);
+  assert.match(lib, /localStorage\.removeItem\(rubiColorStorageKey\(workspaceKey\)\)/);
+  assert.match(lib, /paintRubiColor\(RUBI_DEFAULT_COLOR, false\)/);
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  // Original é a primeira opção do seletor, com amostra e estado visível.
+  assert.ok(center.indexOf("rubi-color-original") < center.indexOf("RUBI_COLOR_PRESETS.map"));
+  assert.match(center, /aria-pressed=\{rubiOriginal\}/);
+  assert.match(center, /resetRubiColor\(workspaceKey\)/);
+  assert.match(center, /hasRubiColorChoice\(workspaceKey\)/);
+});

@@ -6,7 +6,7 @@ import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-p
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget, pulsePoint } from "@/lib/rubi-orbit";
 import type { ReasoningChain } from "@/lib/rubi-reasoning-chain";
-import { RUBI_COLOR_PRESETS, applyRubiColor, syncRubiColor } from "@/lib/rubi-color";
+import { RUBI_COLOR_PRESETS, RUBI_DEFAULT_COLOR, applyRubiColor, hasRubiColorChoice, resetRubiColor, syncRubiColor } from "@/lib/rubi-color";
 import { RubiTransparencyHud } from "@/app/components/ai/rubi-transparency-hud";
 import { playNodeTone, readRubiSound, unlockRubiSound, writeRubiSound } from "@/lib/rubi-sound";
 
@@ -323,7 +323,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
 
   const activeModule = activeNode === null ? null : modules[activeNode];
   const [rubiColor, setRubiColor] = useState("#c2694a");
-  useEffect(() => { setRubiColor(syncRubiColor(workspaceKey)); }, [workspaceKey]);
+  const [rubiOriginal, setRubiOriginal] = useState(true);
+  useEffect(() => { setRubiColor(syncRubiColor(workspaceKey)); setRubiOriginal(!hasRubiColorChoice(workspaceKey)); }, [workspaceKey]);
   const [commandQuery, setCommandQuery] = useState("");
   const [commandFocused, setCommandFocused] = useState(false);
   const [colorPanelOpen, setColorPanelOpen] = useState(false);
@@ -371,16 +372,22 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           <div className="rubi-color-panel" role="group" aria-label="Cor da Rubi">
             <span className="rubi-color-panel-title">Cor da Rubi</span>
             <div className="rubi-color-picker">
+              <button type="button" aria-label="Cor original da Rubi" title="Original" aria-pressed={rubiOriginal}
+                className={`rubi-color-original${rubiOriginal ? " is-selected" : ""}`}
+                onClick={() => { setRubiColor(resetRubiColor(workspaceKey)); setRubiOriginal(true); }}>
+                <span className="rubi-color-original-dot" style={{ background: RUBI_DEFAULT_COLOR }} aria-hidden="true" />
+                Original
+              </button>
               {RUBI_COLOR_PRESETS.map((preset) => (
                 <button key={preset} type="button" aria-label={`Cor ${preset}`} title="Cor da Rubi"
-                  className={rubiColor === preset ? "is-selected" : ""}
+                  className={!rubiOriginal && rubiColor === preset ? "is-selected" : ""} aria-pressed={!rubiOriginal && rubiColor === preset}
                   style={{ background: preset }}
-                  onClick={() => setRubiColor(applyRubiColor(workspaceKey, preset))} />
+                  onClick={() => { setRubiColor(applyRubiColor(workspaceKey, preset)); setRubiOriginal(false); }} />
               ))}
             </div>
             <label className="rubi-color-free">
               <input type="color" value={rubiColor} aria-label="Escolher qualquer cor para a Rubi"
-                onChange={(event) => setRubiColor(applyRubiColor(workspaceKey, event.target.value))} />
+                onChange={(event) => { setRubiColor(applyRubiColor(workspaceKey, event.target.value)); setRubiOriginal(false); }} />
               Qualquer cor
             </label>
           </div>
