@@ -93,7 +93,7 @@ export async function GET(request: Request) {
     // mostrando só o que já estava registrado de verdade.
   }
 
-  const [auditRes, proposalsRes, grantsRes] = await Promise.all([
+  const [auditRes, proposalsRes, grantsRes, reconRes] = await Promise.all([
     admin.from("audit_events")
       .select("id, event_type, occurred_at, metadata")
       .eq("organization_id", organizationId)
@@ -108,7 +108,15 @@ export async function GET(request: Request) {
     admin.from("agent_organization_grants")
       .select("organization_id, status, expires_at, capabilities")
       .eq("status", "active")
-      .limit(500)
+      .limit(500),
+    // Aprovações humanas de conciliação: o histórico não é só proposta
+    // da Rubi — decisão aprovada na mesa também é aprovação registrada.
+    admin.from("audit_events")
+      .select("event_type, occurred_at, actor_id, metadata")
+      .eq("organization_id", organizationId)
+      .in("event_type", ["reconciliation.decision", "reconciliation.aggregate_acknowledged", "manual_settlement.created"])
+      .order("occurred_at", { ascending: false })
+      .limit(1000)
   ]);
 
   if (auditRes.error || proposalsRes.error || grantsRes.error) {
@@ -136,7 +144,10 @@ export async function GET(request: Request) {
   }
 
   // Nome de quem decidiu, para o histórico de aprovações.
-  const deciderIds = [...new Set((proposalsRes.data ?? []).map((p: any) => p.decided_by).filter(Boolean))].slice(0, 20);
+  const deciderIds = [...new Set([
+    ...(proposalsRes.data ?? []).map((p: any) => p.decided_by),
+    ...(reconRes.data ?? []).map((a: any) => a.actor_id)
+  ].filter(Boolean))].slice(0, 20);
   const deciderNames = new Map<string, string>();
   await Promise.all(deciderIds.map(async (id: string) => {
     try {
@@ -149,12 +160,28 @@ export async function GET(request: Request) {
     ...p, decided_by_name: p.decided_by ? deciderNames.get(p.decided_by) ?? null : null
   }));
 
+  const reconItems = (a: any) => {
+    const n = a.metadata?.insertedCount ?? a.metadata?.count ?? 1;
+    return typeof n === "number" && n > 0 ? n : 1;
+  };
+  const reconLabel = (a: any) => a.event_type === "reconciliation.aggregate_acknowledged"
+    ? "Agregados reconhecidos"
+    : a.event_type === "manual_settlement.created" ? "Baixa manual aprovada" : "Decisões de conciliação aprovadas";
   const governance = buildGovernanceSummary({
     organizationId, isCentral: isCentral || backstage,
     grants: grantsRes.data ?? [],
     proposals: proposalsWithNames,
     audit: auditRes.data ?? [],
-    instances
+    instances,
+    reconciliationApprovals: {
+      totalItems: (reconRes.data ?? []).reduce((sum: number, a: any) => sum + reconItems(a), 0),
+      recent: (reconRes.data ?? []).slice(0, 5).map((a: any) => ({
+        occurred_at: a.occurred_at,
+        actor_name: a.actor_id ? deciderNames.get(a.actor_id) ?? null : null,
+        label: reconLabel(a),
+        items: reconItems(a)
+      }))
+    }
   });
 
   return NextResponse.json({

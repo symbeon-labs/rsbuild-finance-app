@@ -356,25 +356,6 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               </div>
             </div>
 
-            {/* Barra visual proporcional de liquidez */}
-            <div className="torre-liquidity-bar-container" title="Proporção da liquidez do caixa">
-              <div
-                className="torre-liquidity-bar-segment torre-liquidity-bar-segment--free"
-                style={{ width: `${liquidityClassification.freePercentage}%` }}
-                title={`Giro Operacional: ${liquidityClassification.freePercentage}%`}
-              />
-              <div
-                className="torre-liquidity-bar-segment torre-liquidity-bar-segment--reserve"
-                style={{ width: `${liquidityClassification.reservePercentage}%` }}
-                title={`Reserva Estratégica: ${liquidityClassification.reservePercentage}%`}
-              />
-              <div
-                className="torre-liquidity-bar-segment torre-liquidity-bar-segment--locked"
-                style={{ width: `${liquidityClassification.lockedPercentage}%` }}
-                title={`Recursos Vinculados (BNB): ${liquidityClassification.lockedPercentage}%`}
-              />
-            </div>
-
             {/* 3 caixas informativas com regras de liquidez da Raquel */}
             <div className="torre-liquidity-grid">
               <div className="torre-liquidity-box torre-liquidity-box--free">

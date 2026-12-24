@@ -83,3 +83,17 @@ test("caixinha oculta: só papel RSBUILD, cliente sem existência, acesso audita
   const hud = readFileSync("app/components/ai/rubi-transparency-hud.tsx", "utf8");
   assert.match(hud, /\{backstageAvailable && \(/);
 });
+
+test("histórico inclui aprovações humanas de conciliação, não só propostas", () => {
+  const items = buildGovernanceSummary({
+    ...base, isCentral: false,
+    reconciliationApprovals: {
+      totalItems: 2007,
+      recent: [{ occurred_at: "2026-12-24T10:29:00Z", actor_name: "JX", label: "Agregados reconhecidos", items: 1520 }]
+    }
+  });
+  assert.equal(items[0].value, "2008 registradas");
+  const text = JSON.stringify(items[0]);
+  assert.match(text, /2007 decisão\(ões\) aprovada\(s\) por humanos/);
+  assert.match(text, /Agregados reconhecidos \(1520 item\(ns\)\) — por JX/);
+});
