@@ -2215,3 +2215,22 @@
   .rubi-hud-arc { animation: rubi-hud-rotate 90s linear infinite; }
   .rubi-neural-pulse { display: block; }
 }
+
+/* Cristal dentro da Rubi (Central): camada interna translúcida sob os
+   olhos originais, luz na cor escolhida (--rubi-accent). Acende por
+   estado real; só opacity, sem blur animado; contraste dos olhos intacto. */
+.rs-rubi-crystal { opacity: .34; transition: opacity .6s ease; pointer-events: none; }
+.rs-rubi-crystal-facet { fill: color-mix(in srgb, var(--rubi-accent, #c2694a) 26%, transparent); stroke: color-mix(in srgb, var(--rubi-accent, #c2694a) 55%, transparent); stroke-width: .7; }
+.rs-rubi-crystal-facet.is-left { fill: color-mix(in srgb, var(--rubi-accent, #c2694a) 16%, transparent); }
+.rs-rubi-crystal-facet.is-right { fill: color-mix(in srgb, var(--rubi-accent, #c2694a) 36%, transparent); }
+.rs-rubi-crystal-core { fill: color-mix(in srgb, var(--rubi-accent, #c2694a) 48%, #fff2e6); opacity: .55; }
+.rs-rubi[data-expression="pensando"] .rs-rubi-crystal,
+.rs-rubi[data-expression="propondo"] .rs-rubi-crystal { opacity: .78; animation: rs-rubi-crystal-glow 2.6s ease-in-out infinite alternate; }
+.rs-rubi[data-expression="aguardando"] .rs-rubi-crystal,
+.rs-rubi[data-expression="alerta"] .rs-rubi-crystal { opacity: .55; }
+.rs-rubi[data-expression="concluido"] .rs-rubi-crystal { opacity: .48; }
+@keyframes rs-rubi-crystal-glow { from { opacity: .58; } to { opacity: .85; } }
+@media (prefers-reduced-motion: reduce) {
+  .rs-rubi[data-expression="pensando"] .rs-rubi-crystal,
+  .rs-rubi[data-expression="propondo"] .rs-rubi-crystal { animation-duration: 5.2s; }
+}

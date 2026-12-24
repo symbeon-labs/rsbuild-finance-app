@@ -159,3 +159,16 @@ test("Central consome a Rubi original do histórico, sem recriar personagem", ()
     assert.doesNotMatch(source, /rs-rubi-(brow|mouth)|sobrancelha|boca/i);
   }
 });
+
+test("cristal é camada interna da Rubi original, acende por estado real", () => {
+  const sprite = readFileSync("app/components/ai/pet-sprite.tsx", "utf8");
+  const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.match(sprite, /crystal\?: boolean/);
+  assert.match(sprite, /rs-rubi-crystal-facet/);
+  // cristal sob o rosto: entra antes da face no sprite
+  assert.ok(sprite.indexOf("rs-rubi-crystal") < sprite.indexOf("rs-rubi-face"));
+  assert.match(presence, /size=\{spriteSize\} crystal \/>/);
+  assert.match(css, /data-expression="pensando"\] \.rs-rubi-crystal/);
+  assert.match(css, /--rubi-accent/);
+});
