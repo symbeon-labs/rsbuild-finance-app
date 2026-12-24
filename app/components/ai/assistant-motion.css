@@ -2217,3 +2217,23 @@
   .rubi-hud-arc { animation: rubi-hud-rotate 90s linear infinite; }
   .rubi-neural-pulse { display: block; }
 }
+
+/* Olhar acompanha o ponteiro + ela sente o hover/toque (Rubi original):
+   o hook use-rubi-gaze escreve --rubi-gx/--rubi-gy/--rubi-look-tilt e
+   marca .is-tracking/.is-hovered na Central e no botão. Sem rosto novo:
+   atenção é abertura dos olhos, halo e inclinação leve. */
+.is-tracking .rs-rubi-eye-gaze {
+  animation: none;
+  transform: translate(var(--rubi-gx, 0px), var(--rubi-gy, 0px));
+  transition: none;
+}
+.is-tracking .rs-rubi-tilt { transform: rotate(var(--rubi-look-tilt, 0deg)); }
+.is-hovered .rs-rubi-eye-scale { transform: scale(1.12); }
+.is-hovered .rs-rubi-halo-hot { opacity: 0.95; }
+.is-hovered .rs-rubi-breathe { animation-duration: 2.6s; }
+.rubi-presence.is-hovered .rubi-hud-arc { stroke: rgba(217,138,104,.95); }
+@media (prefers-reduced-motion: reduce) {
+  /* Contido, sem congelar: amplitude já reduzida no hook; sem inclinação. */
+  .is-tracking .rs-rubi-tilt { transform: none; }
+  .is-hovered .rs-rubi-breathe { animation-duration: 6.5s; }
+}
