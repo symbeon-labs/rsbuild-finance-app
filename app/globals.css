@@ -10128,3 +10128,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
 .rubi-governance-line strong { color: #ece1cf; font-weight: 600; text-align: right; }
 .rubi-backstage { border-style: dashed; opacity: .92; }
 .rubi-backstage-dot { background: #c9a86a; }
+
+/* Expressões visíveis + transparência sem cobrir a cadeia FATO */
+.rubi-command-center { padding-bottom: 196px; }
+.rubi-state-chip { display:inline-flex; padding:4px 10px; border-radius:999px; border:1px solid rgba(236,225,207,.28); color:#ece1cf; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:rgba(10,9,11,.55); }
+@media (max-width:900px){ .rubi-command-center{padding-bottom:220px;} }

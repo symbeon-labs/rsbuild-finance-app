@@ -319,7 +319,7 @@ export function OperationalWorkspaceHomeView({
   const hasLogistics = enabledModules.logistics;
   const [resourceQuery, setResourceQuery] = useState("");
   const [rubiOpen, setRubiOpen] = useState(false);
-  const rubiState: RubiPresenceState = !opsStats ? "observando" : opsStats.readyToSettleCount > 0 ? "propondo" : opsStats.attentionCount > 0 ? "aguardando" : "observando";
+  const rubiState: RubiPresenceState = !opsStats ? "observando" : opsStats.readyToSettleCount > 0 ? "propondo" : opsStats.attentionCount > 0 ? "alerta" : (opsStats.suggestedCount ?? 0) > 0 ? "propondo" : "observando";
   const rubiLine = opsStatsLoading
     ? "Lendo a operação agora — os números aparecem assim que a leitura terminar."
     : !opsStats

@@ -36,7 +36,7 @@ export function rubiPanelLine(status: RubiPanelStatus): string {
 
 /**
  * Expressão da mãe na Central RSBUILD, só de estado real da cadeia:
- * fila aguardando humano > proposta na mesa > decisão recente >
+ * fila aguardando humano > proposta na mesa >
  * atenção do painel > observando. Nunca finge pensamento.
  */
 export function rubiExpressionFromChain(
@@ -65,6 +65,8 @@ function rubiExpressionDeterministic(
   const proposta = chain?.steps.find((step) => step.id === "proposta");
   if (humano?.state === "current") return "aguardando";
   if (proposta?.state === "current") return "propondo";
-  if (humano?.state === "done" && proposta?.state === "done" && chain?.live) return "concluido";
+  // Cadeia antiga já decidida não prende a expressão em "concluido":
+  // concluído é transitório pós-ação (ver palco), nunca estado permanente
+  // de uma cadeia histórica. Sem fato atual, volta à base do painel.
   return rubiCentralState(status);
 }

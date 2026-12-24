@@ -38,7 +38,7 @@ test("expressão da mãe nasce da cadeia real, nunca de hover", () => {
     lastWakeAt: "2026-12-23T23:10:00-03:00", lastOutcome: "proposal_created",
     lastProposalStatus: "approved", pendingProposals: 0, nextWakeAt: null, now
   });
-  assert.equal(rubiExpressionFromChain(decided, { unreadNotifications: 0, pendingProposals: 0 }), "concluido");
+  assert.equal(rubiExpressionFromChain(decided, { unreadNotifications: 0, pendingProposals: 0 }), "observando"); // concluído transitório, cadeia antiga não prende
   const queue = buildReasoningChain({
     lastWakeAt: "2026-12-23T23:10:00-03:00", lastOutcome: "proposal_created",
     lastProposalStatus: "approved", pendingProposals: 2, nextWakeAt: null, now

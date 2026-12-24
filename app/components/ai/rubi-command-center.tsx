@@ -107,9 +107,22 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   const activeRef = useRef<number | null>(null);
   const hoverRef = useRef(false);
   activeRef.current = activeNode;
-  // Expressão honesta: hover/foco num núcleo só faz o olhar acompanhar —
-  // nunca vira "pensando". Pensando/propondo vêm só de estado real.
-  const effectiveState: RubiPresenceState = state;
+  // Expressão contextual: base vem do estado real; hover/foco num núcleo
+  // é engajamento real com aquele módulo (propondo olhar/caminho), e o
+  // clique no centro reconhece a interação com "concluido" transitório
+  // (~1,1s) antes de voltar à base. Nunca finge execução da operação.
+  const [ackUntil, setAckUntil] = useState(0);
+  const [ackTick, setAckTick] = useState(0);
+  useEffect(() => {
+    if (!ackUntil) return;
+    const t = setTimeout(() => setAckTick((v) => v + 1), Math.max(0, ackUntil - Date.now()));
+    return () => clearTimeout(t);
+  }, [ackUntil]);
+  void ackTick;
+  const effectiveState: RubiPresenceState =
+    ackUntil > Date.now() ? "concluido"
+    : activeNode !== null && state === "observando" ? "propondo"
+    : state;
   // Ângulo/velocidade vivem em refs: o pai recria o array de módulos a
   // cada render e isso NÃO pode reiniciar a órbita no ângulo cardinal
   // (regressão pós-#388: palco parado em posições de relógio).
@@ -526,13 +539,13 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
               ))}
             </div>
           ) : onCenterClick ? (
-            <button type="button" className="rubi-stage" onClick={onCenterClick} aria-label={centerLabel} title={centerLabel} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", minHeight: 44 }}>
+            <button type="button" className="rubi-stage" onClick={() => { setAckUntil(Date.now() + 1100); onCenterClick(); }} aria-label={centerLabel} title={centerLabel} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", minHeight: 44 }}>
               <RubiPresence state={effectiveState} size={232} gaze={gaze} />
             </button>
           ) : (
-            <div className="rubi-stage">
+            <button type="button" className="rubi-stage" aria-label="Rubi" title="Rubi" onClick={() => setAckUntil(Date.now() + 1100)} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", minHeight: 44 }}>
               <RubiPresence state={effectiveState} size={232} gaze={gaze} />
-            </div>
+            </button>
           )}
         </div>
         {modules.map((mod, i) => {
@@ -596,6 +609,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       )}
       <div className="rubi-center-copy">
         <div className="eyebrow">{eyebrow}</div>
+        <span className="rubi-state-chip" role="status" aria-label={`Estado da Rubi: ${effectiveState}`}>{effectiveState}</span>
         <p style={{ margin: 0, color: "#ece1cf", fontSize: 15, lineHeight: 1.55 }}>{activeModule?.hint ?? line}</p>
         <button type="button" className="primary-button" disabled={primaryDisabled} onClick={onPrimary} style={{ minHeight: 44 }}>
           {primaryLabel}

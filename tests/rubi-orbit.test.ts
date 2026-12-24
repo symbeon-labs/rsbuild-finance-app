@@ -116,7 +116,7 @@ test("Rubi centrada do jeito certo e olhar acompanha sem fingir pensamento", () 
   const source = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
   assert.doesNotMatch(source, /rubi-platform/);
   assert.match(source, /size=\{232\} gaze=\{gaze\}/);
-  assert.match(source, /const effectiveState: RubiPresenceState = state;/);
+  assert.match(source, /activeNode !== null && state === "observando" \? "propondo"/);
   assert.doesNotMatch(source, /activeNode !== null \? "pensando"/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   assert.match(css, /\.rubi-orbit-stage \.rubi-center \{[^}]*left: 50%; top: 50%;[^}]*translate\(-50%, -50%\)/);
