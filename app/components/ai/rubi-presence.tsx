@@ -83,7 +83,7 @@ export function RubiPresence({ state = "observando", size = 128, gaze }: {
       <span className="rubi-floor-shadow" aria-hidden="true" />
       <span
         className="rubi-presence-core"
-        style={gaze ? ({ "--rubi-gaze-x": `${(gaze.x * 6).toFixed(1)}px`, "--rubi-gaze-y": `${(gaze.y * 4).toFixed(1)}px` } as React.CSSProperties) : undefined}
+        style={gaze ? ({ "--rubi-gaze-x": `${(gaze.x * 11).toFixed(1)}px`, "--rubi-gaze-y": `${(gaze.y * 7).toFixed(1)}px`, "--rubi-gaze-tilt": `${(gaze.x * 4).toFixed(1)}deg` } as React.CSSProperties) : undefined}
       >
         <RubiSprite state={RUBI_EXPRESSION_SPRITE_STATE[state]} expression={state} size={spriteSize} />
       </span>

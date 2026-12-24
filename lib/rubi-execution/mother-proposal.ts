@@ -171,7 +171,7 @@ export function buildMotherProposalDraft(input: {
     lowConfidence: candidate.lowConfidence,
     title: candidate.lowConfidence
       ? `Revisão (confiança baixa): ${actionLabel}`
-      : `Decisão da Rubi mãe: ${actionLabel}`,
+      : `Decisão da Rubi Central: ${actionLabel}`,
     summary: summaryParts.join(" "),
     payload,
     preview,

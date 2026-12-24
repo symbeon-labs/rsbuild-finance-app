@@ -352,6 +352,7 @@ export function OperationalWorkspaceHomeView({
       </section>
 
       <RubiCommandCenter
+        workspaceKey={organizationSlug}
         eyebrow="RUBI · CENTRAL DE COMANDOS"
         line={rubiLine}
         state={rubiState}

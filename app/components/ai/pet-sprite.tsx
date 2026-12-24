@@ -179,8 +179,14 @@ export function RubiSprite({ state, expression, className, size = 68 }: RubiSpri
               <circle cx="48" cy="48" r="30.5" fill="none" stroke={`url(#${gradientId}-rim)`} strokeWidth="1.4" opacity="0.8" />
               <ellipse cx="38" cy="28" rx="12" ry="6" fill="#FFFFFF" opacity="0.07" transform="rotate(-15 38 28)" />
               <g className="rs-rubi-face">
+                <path className="rs-rubi-brow rs-rubi-brow-l" d="M26 34 Q34 30.5 42 34" />
+                <path className="rs-rubi-brow rs-rubi-brow-r" d="M54 34 Q62 30.5 70 34" />
                 <Eye side="l" />
                 <Eye side="r" />
+                <path className="rs-rubi-mouth rs-rubi-mouth-calm" d="M42 63 Q48 66 54 63" />
+                <path className="rs-rubi-mouth rs-rubi-mouth-smile" d="M40 61.5 Q48 68.5 56 61.5" />
+                <path className="rs-rubi-mouth rs-rubi-mouth-flat" d="M42 64 H54" />
+                <ellipse className="rs-rubi-mouth rs-rubi-mouth-o" cx="48" cy="64" rx="3.2" ry="4" />
               </g>
               <Glyphs />
             </g>

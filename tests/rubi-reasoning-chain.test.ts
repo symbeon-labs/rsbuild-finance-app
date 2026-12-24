@@ -23,7 +23,7 @@ test("cadeia honesta: despertar, proposta aprovada e fila real", () => {
   assert.equal(chain.steps[3].state, "current");
   assert.match(chain.steps[3].detail, /2 propostas aguardando você/);
   assert.equal(chain.live, true);
-  assert.match(chain.summary, /0\/7 filhos operando/);
+  assert.match(chain.summary, /0\/7 Rubis de workspace operando/);
   assert.doesNotMatch(JSON.stringify(chain), /jev|groq|gpt-oss/i);
 });
 

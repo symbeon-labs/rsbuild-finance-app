@@ -93,7 +93,7 @@ test("profundidade coerente em toda a volta: atrás menor/opaco/atrás dela, fre
   const front = orbitDepth({ y: 168 }, 168);
   const side = orbitDepth({ y: 0 }, 168);
   assert.ok(back.scale < side.scale && side.scale < front.scale);
-  assert.ok(back.opacity < 0.7 && front.opacity === 1);
+  assert.ok(back.opacity >= 0.75 && back.opacity < front.opacity && front.opacity === 1, "atrás recua sem apagar");
   assert.equal(back.behind, true);
   assert.ok(back.zIndex < 3, "atrás da Rubi (z 3) ao cruzar");
   assert.ok(front.zIndex > 3, "na frente do aro ao cruzar");
@@ -115,4 +115,22 @@ test("Rubi centrada do jeito certo e olhar acompanha sem fingir pensamento", () 
   assert.match(css, /\.rubi-presence \.rs-rubi \{[^}]*width: 86% !important/);
   assert.match(css, /--rubi-gaze-x/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.rubi-presence-core \{ transition: none; transform: none; \}/);
+});
+
+
+test("regressão pós-#388: re-render do pai não reinicia a órbita nem volta à teia", () => {
+  const source = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  // ângulo/velocidade persistem em refs e o efeito não depende da
+  // identidade do array de módulos (recriado a cada render do pai)
+  assert.match(source, /const angleRef = useRef\(24\)/);
+  assert.match(source, /const speedRef = useRef\(0\)/);
+  assert.match(source, /\}, \[modules\.length, honestMotion\]\);/);
+  assert.doesNotMatch(source, /\}, \[modules, honestMotion\]\);/);
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  // linhas só no foco; uma elipse só; concluído de olhos abertos
+  assert.match(css, /\.rubi-neural-line \{ opacity: 0; \}/);
+  assert.match(css, /\.rubi-hud-ring\.is-inner \{ display: none; \}/);
+  assert.match(css, /\[data-expression="concluido"\] \.rs-rubi-eyes-open \{ opacity: 1;/);
+  assert.ok(RUBI_ORBIT_SPEED.cruise >= 12, "cruzeiro legível, não sensação estática");
+  assert.ok(RUBI_ORBIT_SPEED.hover >= 4, "hover desacelera sem congelar");
 });

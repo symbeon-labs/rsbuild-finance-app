@@ -51,7 +51,7 @@ test("inteligência operacional: painel lista operacional/QA e não filtra só Q
   assert.match(panel, /\["production","qa","sandbox"\]/);
   assert.match(panel, /Operacional exige modalidade contratual/);
   assert.match(panel, /organizationLabel\(o\)/);
-  assert.match(panel, /organization\.slug==="rsbuild"[\s\S]*Rubi mãe \/ governança/);
+  assert.match(panel, /organization\.slug==="rsbuild"[\s\S]*Rubi Central \/ governança/);
   assert.match(panel, /Number\(b\.slug==="rsbuild"\)-Number\(a\.slug==="rsbuild"\)/);
   assert.doesNotMatch(panel, /\.filter\(\(o:Organization\)=>o\.slug\.endsWith\("_qa"\)/);
   assert.doesNotMatch(panel, /environments\.some\(e=>e==="qa"\|\|e==="sandbox"\)/);
