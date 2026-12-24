@@ -7,6 +7,7 @@ import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 import { type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 import { RubiCommandCenter, type RubiOrbitModule } from "@/app/components/ai/rubi-command-center";
 import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
+import { RubiWhatsAppPanel } from "@/app/components/admin/rubi-whatsapp-panel";
 import { MODULE_CONFIGS } from "@/app/components/shell/sidebar";
 import { WorkspaceIdentityHeader } from "@/app/components/shell/workspace-identity-header";
 import {
@@ -527,6 +528,8 @@ export function OperationalWorkspaceHomeView({
         </section>
       )}
 
+
+      {organizationId && <RubiWhatsAppPanel organizationId={organizationId} />}
 
       <section aria-label={resourceQuery ? "Resultados da busca" : "Atalhos"} style={{ display: "grid", gap: 10 }}>
         <div className="eyebrow">{resourceQuery ? "RESULTADOS" : "ATALHOS"}</div>

@@ -4,6 +4,7 @@ import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { createClient } from "@/lib/supabase/server";
 import { getAdminClient } from "@/lib/supabase/admin";
+import { isRsbuildPlatformAdmin } from "@/lib/api/platform-admin";
 import { hashOptinCode, normalizePhoneE164, type WhatsAppScope } from "@/lib/rubi-whatsapp";
 
 export const runtime = "nodejs";
@@ -19,25 +20,18 @@ function sanitizeScopes(value: unknown): WhatsAppScope[] {
   return scopes.length ? [...new Set(scopes)] : ["estado_dia"];
 }
 
-async function isPlatformAdmin(userId: string): Promise<boolean> {
-  const admin = getAdminClient();
-  if (!admin) return false;
-  const { data } = await admin.from("platform_administrators")
-    .select("user_id").eq("user_id", userId).is("revoked_at", null).maybeSingle();
-  return Boolean(data);
-}
 
 /**
- * Cadastro pelo próprio cliente: owner/admin do workspace lista, cadastra,
- * edita e revoga os telefones da sua empresa. RSBUILD governança
- * (?scope=platform) vê só agregados e pode suspender — sem conversa crua.
+ * WhatsApp em desenvolvimento: cadastro e configuração só no bastidor
+ * RSBUILD. Cliente vê o cadeado na Central e não acessa esta rota.
+ * (?scope=platform) vê agregados — sem conversa crua.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   if (url.searchParams.get("scope") === "platform") {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user || !(await isPlatformAdmin(user.id))) {
+    if (!user || !(await (async()=>{const a=getAdminClient();return a?isRsbuildPlatformAdmin(a,user.id):false;})())) {
       return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
     }
     const admin = getAdminClient();
@@ -61,6 +55,9 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const admin = getAdminClient();
   if (!admin) return NextResponse.json({ error: "unavailable" }, { status: 503, headers: noStore });
+  if (!(await isRsbuildPlatformAdmin(admin, guard.ctx.userId))) {
+    return NextResponse.json({ error: "whatsapp_in_development", locked: true }, { status: 403, headers: noStore });
+  }
   const [{ data: identities }, { data: auditConfig }] = await Promise.all([
     admin.from("rubi_whatsapp_identities")
       .select("id, display_name, phone_e164, role, scopes, status, opt_in_at, created_at")
@@ -87,6 +84,9 @@ export async function POST(request: Request) {
   }
   const admin = getAdminClient();
   if (!admin) return NextResponse.json({ error: "unavailable" }, { status: 503, headers: noStore });
+  if (!(await isRsbuildPlatformAdmin(admin, guard.ctx.userId))) {
+    return NextResponse.json({ error: "whatsapp_in_development", locked: true }, { status: 403, headers: noStore });
+  }
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const { data, error } = await admin.from("rubi_whatsapp_identities").insert({
     organization_id: organizationId,
@@ -123,6 +123,9 @@ export async function PATCH(request: Request) {
     const organizationId = String(body?.organizationId ?? "");
     const guard = await requireOrgContext(request, organizationId, ["owner", "admin"]);
     if (!guard.ok) return guard.response;
+    if (!(await isRsbuildPlatformAdmin(admin, guard.ctx.userId))) {
+      return NextResponse.json({ error: "whatsapp_in_development", locked: true }, { status: 403, headers: noStore });
+    }
     const localTime = /^\d{2}:\d{2}$/.test(String(body?.localTime)) ? String(body?.localTime) : "09:30";
     const { error } = await admin.from("rubi_whatsapp_daily_audit_config").upsert({
       organization_id: organizationId,
@@ -154,13 +157,9 @@ export async function PATCH(request: Request) {
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  const platformAdmin = user ? await isPlatformAdmin(user.id) : false;
+  const platformAdmin = user ? await isRsbuildPlatformAdmin(admin, user.id) : false;
   if (!platformAdmin) {
-    const guard = await requireOrgContext(request, identity.organization_id, ["owner", "admin"]);
-    if (!guard.ok) return guard.response;
-  } else if (action === "update_scopes") {
-    // RSBUILD suspende/revoga; escopo é decisão do cliente.
-    return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
+    return NextResponse.json({ error: "whatsapp_in_development", locked: true }, { status: 403, headers: noStore });
   }
 
   const now = new Date().toISOString();
