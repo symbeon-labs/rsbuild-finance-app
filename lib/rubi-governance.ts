@@ -8,7 +8,7 @@
 import { capabilityLabel } from "./agent-layer";
 
 export type GovernanceItem = {
-  key: "aprovacoes" | "gaps" | "concessoes" | "propostas" | "despertar" | "escalacoes" | "auditoria" | "instancias" | "consumo";
+  key: "aprovacoes" | "privacidade" | "gaps" | "concessoes" | "propostas" | "despertar" | "escalacoes" | "auditoria" | "instancias" | "consumo";
   label: string;
   value: string;
   /** Camada que o item abre ao clicar. */
@@ -150,6 +150,18 @@ export function buildGovernanceSummary(input: {
         ]
       },
       {
+        key: "privacidade",
+        label: "Privacidade e LGPD",
+        value: "por workspace",
+        layer: "Privacidade",
+        detail: [
+          { label: "Seus dados", value: "Só deste workspace; nunca aparecem em outra empresa" },
+          { label: "Direitos do titular", value: "Acesso, correção, portabilidade e revogação de consentimento, com prazo de resposta de 15 dias" },
+          { label: "Encarregado (DPO)", value: "Contato configurado na governança do workspace" },
+          { label: "Regra", value: "A Rubi propõe, você aprova; nada é apagado sozinho" }
+        ]
+      },
+      {
         key: "despertar",
         label: "Última verificação da Rubi",
         value: lastWake ? fmtDate(lastWake.occurred_at) : "sem registro",
@@ -250,6 +262,19 @@ export function buildGovernanceSummary(input: {
       value: gaps.length ? `${gaps.length} gap(s)` : "nenhum gap",
       layer: "Auditoria",
       detail: gaps.length ? gaps.map((g) => ({ label: "Gap", value: g })) : [{ label: "Decisão", value: "Mostrado confere com o registro deste workspace" }]
+    },
+    {
+      key: "privacidade",
+      label: "Privacidade e LGPD",
+      value: "inventário ativo",
+      layer: "Privacidade",
+      detail: [
+        { label: "Camada", value: "Privacidade" },
+        { label: "Inventário", value: "Categorias, base legal, minimização e retenção registrados" },
+        { label: "Titular", value: "Solicitações com prazo de 15 dias; eliminação governada, nunca automática" },
+        { label: "Incidentes", value: "Registro com prazo de comunicação de 3 dias úteis" },
+        { label: "Protocolo", value: "Regras visíveis na governança; Decisão propõe, humano aprova, auditoria registra" }
+      ]
     },
     {
       key: "consumo",
