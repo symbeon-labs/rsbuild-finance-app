@@ -1,4 +1,5 @@
 import { isAggregateMovement } from "./reconciliation-rule";
+import { classifyMovementNature } from "./movement-nature";
 import { isExactMatch, titleComparisonAmount } from "./match-memory";
 import type { FinancialRecord } from "./finance";
 import type { ReceivableTitle } from "./reconciliation";
@@ -207,7 +208,15 @@ export function buildBatchPreparer(
   const revisao: BatchReviewItem[] = [];
 
   for (const record of records) {
-    if (isAggregateMovement(record.description)) { agregados.push(record); continue; }
+    if (isAggregateMovement(record.description)) {
+      // Transferência interna é agregado, mas se decide na aba de
+      // transferências (par saída/entrada) — a rota da trilha a recusa.
+      // Nos prontos ela só faria o lote falhar; vai para revisão nomeada.
+      if (classifyMovementNature(record.description) === "transferencia_interna") {
+        revisao.push({ record, reason: "Transferência interna — decidir o par na aba de transferências." });
+      } else agregados.push(record);
+      continue;
+    }
     if (inBatch.has(record.id)) continue;
     const candidates = [...(candidatesByBankId.get(record.id) ?? [])];
     let reason: string;
@@ -257,7 +266,7 @@ export function batchPreparerGroups(p: BatchPreparer): BatchGroupSummary[] {
 export type BatchPreparerExecutors = {
   conferir: (plan: BatchMatchPlan) => Promise<BatchMatchResult[]>;
   baixar: (items: BatchMatchItem[]) => Promise<BatchMatchResult[]>;
-  reconhecerAgregados: (records: FinancialRecord[]) => Promise<void>;
+  reconhecerAgregados: (records: FinancialRecord[]) => Promise<{ okIds: string[]; errors: string[] }>;
 };
 
 export type BatchPreparerHooks = {
@@ -270,13 +279,18 @@ export async function runBatchPreparer(p: BatchPreparer, exec: BatchPreparerExec
   hooks.onStep?.("conferencias", "inicio", []);
   const conferir = await exec.conferir(p.conferir);
   hooks.onStep?.("conferencias", "fim", conferir.filter((r) => !r.ok).map((r) => r.error ?? "Falha na conferência."));
-  let agregadosOk = 0; let agregadosError: string | undefined;
+  let agregadosOk = 0; let agregadosErrors: string[] = [];
   if (p.agregados.length) {
     await hooks.waitIfPaused?.();
     hooks.onStep?.("reconhecimentos", "inicio", []);
-    try { await exec.reconhecerAgregados(p.agregados); agregadosOk = p.agregados.length; }
-    catch (error) { agregadosError = error instanceof Error ? error.message : "Falha ao reconhecer agregados."; }
-    hooks.onStep?.("reconhecimentos", "fim", agregadosError ? [agregadosError] : []);
+    try {
+      const recognized = await exec.reconhecerAgregados(p.agregados);
+      agregadosOk = recognized.okIds.length;
+      agregadosErrors = recognized.errors;
+    } catch (error) {
+      agregadosErrors = [error instanceof Error ? error.message : "Falha ao reconhecer agregados."];
+    }
+    hooks.onStep?.("reconhecimentos", "fim", agregadosErrors);
   }
   let baixar: BatchMatchResult[] = [];
   if (p.baixar.items.length) {
@@ -288,14 +302,14 @@ export async function runBatchPreparer(p: BatchPreparer, exec: BatchPreparerExec
     }
     hooks.onStep?.("baixas", "fim", baixar.filter((r) => !r.ok).map((r) => r.error ?? "Falha na baixa."));
   }
-  return { conferir, baixar, agregadosOk, agregadosError };
+  return { conferir, baixar, agregadosOk, agregadosErrors };
 }
 
 export function batchPreparerSummary(p: BatchPreparer, r: Awaited<ReturnType<typeof runBatchPreparer>>): string {
   const parts: string[] = [];
   if (p.conferir.items.length) parts.push(`${r.conferir.filter((x) => x.ok).length}/${p.conferir.items.length} conferência(s) sem nova baixa`);
   if (p.baixar.items.length) parts.push(`${r.baixar.filter((x) => x.ok).length}/${p.baixar.items.length} baixa(s)`);
-  if (p.agregados.length) parts.push(r.agregadosError ? `agregados falharam: ${r.agregadosError}` : `${r.agregadosOk}/${p.agregados.length} agregado(s) reconhecido(s)`);
+  if (p.agregados.length) parts.push(`${r.agregadosOk}/${p.agregados.length} agregado(s) reconhecido(s)${r.agregadosErrors.length ? ` — ${r.agregadosErrors.length} falha(s): ${r.agregadosErrors.slice(0, 3).join("; ")}` : ""}`);
   const failed = [...r.conferir, ...r.baixar].filter((x) => !x.ok);
   if (failed.length) parts.push(`${failed.length} falha(s): ${failed.slice(0, 3).map((f) => f.error).join("; ")}`);
   if (p.revisao.length) parts.push(`${p.revisao.length} em revisão humana, fora do lote`);

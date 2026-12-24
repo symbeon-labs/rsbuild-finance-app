@@ -98,7 +98,7 @@ test("uma confirmação executa operações simultâneas; revisão não executa"
   const results = await runBatchPreparer(p, {
     conferir: async (plan) => plan.items.map((i) => { calls.push(`conferir:${i.record.id}`); return { recordId: i.record.id, titleId: i.title.id, ok: true }; }),
     baixar: async (items) => items.map((i) => { calls.push(`baixar:${i.record.id}`); return { recordId: i.record.id, titleId: i.title.id, ok: true }; }),
-    reconhecerAgregados: async (rs) => { calls.push(`agregado:${rs.map((r) => r.id).join(",")}`); }
+    reconhecerAgregados: async (rs) => { calls.push(`agregado:${rs.map((r) => r.id).join(",")}`); return { okIds: rs.map((r) => r.id), errors: [] }; }
   });
   assert.deepEqual(calls, ["conferir:conf", "agregado:agg", "baixar:baixa"]);
   assert.match(batchPreparerSummary(p, results), /1 em revisão humana, fora do lote/);

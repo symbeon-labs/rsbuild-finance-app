@@ -223,7 +223,18 @@ export async function POST(request: Request) {
       : error?.code === "22023" ? 422
       : error?.code === "23505" ? 409
       : 502;
-    return NextResponse.json({ error: "decisions_commit_failed" }, { status });
+    // Motivo nomeado para a tela: o operador precisa saber se já estava
+    // decidido (retomada segura) ou se é falha de verdade.
+    const reason = error?.code === "23505"
+      ? "Movimento já tem decisão ativa — provavelmente entrou numa confirmação anterior. Retomar não duplica."
+      : error?.code === "P0002"
+        ? "Movimento ou título não encontrado neste workspace."
+        : error?.code === "22023"
+          ? "Decisão fora dos padrões aceitos (vínculo ou justificativa inválidos)."
+          : error?.code === "42501"
+            ? "Sem permissão para registrar decisão neste workspace."
+            : "Falha ao gravar a decisão no servidor. Retomar não duplica.";
+    return NextResponse.json({ error: "decisions_commit_failed", reason }, { status });
   }
 
   return NextResponse.json({ insertedCount }, {

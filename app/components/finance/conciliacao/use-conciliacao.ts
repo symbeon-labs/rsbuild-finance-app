@@ -667,23 +667,42 @@ export function useConciliacao(props: ConciliacaoViewProps) {
         });
       },
       reconhecerAgregados: async (records) => {
+        // Bloco de 500 com naturezas mistas é o caso normal; a rota julga
+        // item a item. Bloco que falha não derruba os próximos, e só o
+        // que entrou muda na tela. Retomar recalcula os pendentes.
+        const okIds: string[] = [];
+        const errors: string[] = [];
         for (let i = 0; i < records.length; i += 500) {
           await process?.pause.waitIfPaused();
           const chunk = records.slice(i, i + 500);
-          const res = await fetch(`/api/reconciliation/aggregate-trail?organizationId=${encodeURIComponent(organizationId ?? "")}`, {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ recordIds: chunk.map((r) => r.id), decision: "acknowledge", justification: "Preparador de lotes: agregado reconhecível dentro dos padrões." })
-          });
-          if (!res.ok) throw new Error("Não foi possível reconhecer os agregados. Nada foi alterado nesse grupo.");
+          try {
+            const res = await fetch(`/api/reconciliation/aggregate-trail?organizationId=${encodeURIComponent(organizationId ?? "")}`, {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ recordIds: chunk.map((r) => r.id), decision: "acknowledge", justification: "Preparador de lotes: agregado reconhecível dentro dos padrões." })
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok || !Array.isArray(payload.okIds)) {
+              errors.push(`Bloco de ${chunk.length} agregados recusado (${payload.error ?? res.status}). Nada entrou nesse bloco; retomar não duplica.`);
+            } else {
+              okIds.push(...payload.okIds);
+              for (const failure of Array.isArray(payload.failures) ? payload.failures : []) {
+                const record = chunk.find((r) => r.id === failure.recordId);
+                errors.push(`${record?.description ?? failure.recordId}: ${failure.error}`);
+              }
+            }
+          } catch {
+            errors.push(`Bloco de ${chunk.length} agregados sem resposta do servidor. Retomar não duplica.`);
+          }
           process?.emit((s) => updateBatchStep(s, "reconhecimentos", {
             done: Math.min(i + chunk.length, records.length),
             status: process.pause.paused ? "pausado" : "executando"
           }));
         }
-        const ids = new Set(records.map((r) => r.id));
+        const ids = new Set(okIds);
         onRecordsUpdated(bankRecords.map((r) => ids.has(r.id)
           ? { ...r, status: "ignorado" as const, category: `${AGGREGATE_CATEGORY_PREFIX}: ${classifyMovementNature(r.description)}` }
           : r));
+        return { okIds, errors };
       }
     }, {
       waitIfPaused: process?.pause.waitIfPaused,
