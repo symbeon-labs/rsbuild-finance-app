@@ -23,8 +23,12 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
     proofs,
     onNavigateToTab,
     morningCockpit,
-    liquidityClassification
+    liquidityClassification,
+    opsStats
   } = ctx;
+  const pendingReview = Number.isFinite(opsStats?.pendingReviewCount) ? Math.max(0, Math.round(opsStats!.pendingReviewCount)) : 0;
+  const titlesOpen = Number.isFinite(opsStats?.titlesOpenCount) ? Math.max(0, Math.round(opsStats!.titlesOpenCount)) : 0;
+  const attention = Number.isFinite(opsStats?.attentionCount) ? Math.max(0, Math.round(opsStats!.attentionCount)) : 0;
 
   return (
     <>
@@ -129,12 +133,16 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   <div className="torre-action-card-title">
                     {morningCockpit.payableCount > 0
                       ? `${morningCockpit.payableCount} título(s) (${formatCurrency(morningCockpit.payableAmount)})`
-                      : "Sem vencimentos pendentes"}
+                      : titlesOpen > 0
+                        ? `${titlesOpen} título(s) em aberto no registro`
+                        : "Sem vencimentos pendentes"}
                   </div>
                   <p className="torre-action-card-detail">
                     {morningCockpit.payableCount > 0
                       ? "Aguardando liquidação e baixa."
-                      : "Nenhum compromisso financeiro pendente na carteira."}
+                      : titlesOpen > 0
+                        ? "Sem vencimento a pagar nesta leitura; títulos abertos seguem no registro."
+                        : "Nenhum compromisso financeiro pendente na carteira."}
                   </p>
                 </div>
                 <button
@@ -156,13 +164,17 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                   </div>
                   <div className="torre-action-card-title">
                     {readySettlements > 0
-                      ? `${readySettlements} correspondência(s)`
-                      : "Tudo conciliado"}
+                      ? `${readySettlements} correspondência(s) pronta(s)`
+                      : pendingReview > 0
+                        ? `${pendingReview} pendente(s) para revisar`
+                        : "Tudo conciliado"}
                   </div>
                   <p className="torre-action-card-detail">
                     {readySettlements > 0
                       ? "Prontas para homologação na mesa."
-                      : "Nenhuma correspondência pendente de homologação na mesa."}
+                      : pendingReview > 0
+                        ? `${attention} divergência(s) ou sem identificação; nenhuma baixa pronta agora.`
+                        : "Nenhuma correspondência pendente de homologação na mesa."}
                   </p>
                 </div>
                 <button
@@ -507,7 +519,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               <div style={{ width: "100%", height: "10px", background: "var(--surface-raised)", borderRadius: "5px", overflow: "hidden", border: "1px solid var(--line)" }}>
                 <div
                   style={{
-                    width: `${deliveryMetrics.coverageRate}%`,
+                    width: `${Math.min(100, Math.max(0, Number.isFinite(deliveryMetrics.coverageRate) ? deliveryMetrics.coverageRate : 0))}%`,
                     height: "100%",
                     background: "var(--green)",
                     borderRadius: "5px"

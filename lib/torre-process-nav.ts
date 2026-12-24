@@ -22,7 +22,7 @@ export type TorreProcessStep = {
   attention: boolean;
 };
 
-const fmt = (n: number) => n.toLocaleString("pt-BR");
+const fmt = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0).toLocaleString("pt-BR");
 
 export function torreProcessNav(
   opsStats: TorreOpsStats | undefined,

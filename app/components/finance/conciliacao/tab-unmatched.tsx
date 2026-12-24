@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
-import { batchFlowCounters, batchQueueProgress, batchScopeRecords, selectAllFiltered, toggleBatchSelection } from "@/lib/batch-reconciliation-selection";
+import { batchFlowCounters, batchQueueProgress, batchScopeRecords, selectAllFiltered, selectionScopeText, toggleBatchSelection } from "@/lib/batch-reconciliation-selection";
 import { batchPreparerGroups, buildBatchPreparer, type BatchPreparer } from "@/lib/batch-match-plan";
 import { formatDatePtBr } from "@/lib/date-format";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
@@ -334,11 +334,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
           <strong>Lote do recorte</strong>
           <span role="status">
             Período <strong>{counters.period}</strong> · Pendentes <strong>{counters.pending}</strong> · Filtradas <strong>{counters.filtered}</strong> · Selecionadas <strong>{counters.selectedTotal}</strong>
-            {batchSelectedIds.length > 0 ? <> · lote nas <strong>{counters.scope}</strong> selecionadas do recorte</> : <> · lote no recorte filtrado</>}
+            {batchSelectedIds.length > 0 ? <> · lote em <strong>{counters.scope}</strong> selecionada(s) dentro do recorte</> : <> · lote no recorte filtrado</>}
           </span>
         </div>
         <div className="bulk-selection-bar">
-          <span aria-live="polite"><strong>{counters.selectedInScope}</strong> de {counters.filtered} filtradas selecionadas</span>
+          <span aria-live="polite">{selectionScopeText(counters)}</span>
           <div className="bulk-selection-actions">
             <button type="button" className="secondary-button" disabled={!filteredUnmatchedBank.length}
               onClick={() => setBatchSelectedIds((cur) => selectAllFiltered(cur, filteredUnmatchedBank.map((r) => r.id)))}>

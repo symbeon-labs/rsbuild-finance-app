@@ -85,7 +85,7 @@ export function useTorreControle({
   // Prontos para baixa: mesma fonte única da Central/mesa (opsStats).
   // Sem opsStats (prévia), cai para as correspondências da sessão.
   const readySettlements = opsStats
-    ? opsStats.readyToSettleCount
+    ? (Number.isFinite(opsStats.readyToSettleCount) ? Math.max(0, Math.round(opsStats.readyToSettleCount)) : 0)
     : matches.filter((m) => m.suggestedStatus === "pronto_para_baixa").length;
 
   // Separação entre recebíveis e contas a pagar em aberto
@@ -137,7 +137,8 @@ export function useTorreControle({
       components.push({ label: "ocupação estimada da frota", score: logisticsEfficiency, weight: 0.25 });
     }
 
-    if (components.length === 0) {
+    const finiteComponents = components.filter((c) => Number.isFinite(c.score) && Number.isFinite(c.weight));
+    if (finiteComponents.length === 0) {
       return {
         healthScore: null,
         scoreCompositionText:
@@ -145,11 +146,11 @@ export function useTorreControle({
       };
     }
 
-    const totalWeight = components.reduce((sum, c) => sum + c.weight, 0);
-    const weightedSum = components.reduce((sum, c) => sum + c.score * c.weight, 0);
+    const totalWeight = finiteComponents.reduce((sum, c) => sum + c.weight, 0);
+    const weightedSum = finiteComponents.reduce((sum, c) => sum + c.score * c.weight, 0);
     const score = Math.max(0, Math.min(100, Math.round(weightedSum / totalWeight)));
 
-    const breakdown = components
+    const breakdown = finiteComponents
       .map((c) => `${c.label} (${Math.round((c.weight / totalWeight) * 100)}%)`)
       .join(", ");
 
@@ -186,7 +187,7 @@ export function useTorreControle({
   // Síntese calculada a partir dos dados disponíveis
   // Cockpit Matinal & Liquidez Real (Requisitos Mundo do Sabor / Gestão Raquel)
   const morningCockpit = useMemo(() => {
-    const payableAmount = payableTitles.reduce((acc, p) => acc + (p.amount || 0), 0);
+    const payableAmount = payableTitles.reduce((acc, p) => acc + (Number.isFinite(p.amount) ? p.amount : 0), 0);
     const payableCount = payableTitles.length;
     return {
       payableAmount,
@@ -205,7 +206,8 @@ export function useTorreControle({
     if (records.length > 0) {
       records.forEach((record) => {
         const name = (record.bankName || record.source || "").toLowerCase();
-        const amount = record.direction === "entrada" ? record.amount : -record.amount;
+        const raw = Number.isFinite(record.amount) ? record.amount : 0;
+        const amount = record.direction === "entrada" ? raw : -raw;
         if (name.includes("bnb") || name.includes("nordeste") || name.includes("financiamento") || name.includes("l2p") || name.includes("23713") || name.includes("9938")) {
           lockedFinancing += amount;
         } else if (name.includes("xp") || name.includes("invest") || name.includes("aplicação") || name.includes("reserva")) {
@@ -230,7 +232,7 @@ export function useTorreControle({
       operationalFree,
       strategicReserve,
       lockedFinancing,
-      freePercentage: Math.max(5, Math.round((freeBase / sumPositive) * 100)),
+      freePercentage: Math.min(100, Math.max(0, Math.round((freeBase / sumPositive) * 100))),
       reservePercentage: Math.max(0, Math.round((reserveBase / sumPositive) * 100)),
       lockedPercentage: Math.max(0, Math.round((lockedBase / sumPositive) * 100)),
     };

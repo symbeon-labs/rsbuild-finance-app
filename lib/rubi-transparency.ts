@@ -14,6 +14,8 @@ export type TransparencyLine = {
   /** Camada sintetizada que a linha abre ao clicar. */
   layer: "Auditoria" | "Memória Viva" | "Proposta";
   detail: { label: string; value: string }[];
+  /** Mesmo fato vindo de auditoria e da linha da proposta conta uma vez. */
+  dedupeKey?: string;
 };
 
 const EVENT_LABELS: Record<string, { kind: TransparencyLine["kind"]; text: string }> = {
@@ -134,7 +136,10 @@ export function transparencyLineFromAudit(row: {
       { label: "Execução", value: "Verificação determinística · nada executado sozinho" }
     );
   }
-  return { id: `audit-${row.id}`, at: String(row.occurred_at ?? ""), kind, text, layer: "Auditoria", detail };
+  const proposalId = typeof meta.proposalId === "string" ? meta.proposalId : null;
+  const dedupeKey = proposalId && eventType.startsWith("rubi.proposal.")
+    ? `proposal:${proposalId}:${eventType.replace("rubi.proposal.", "")}` : undefined;
+  return { id: `audit-${row.id}`, at: String(row.occurred_at ?? ""), kind, text, layer: "Auditoria", detail, dedupeKey };
 }
 
 export function transparencyLineFromProposal(row: {
@@ -151,6 +156,7 @@ export function transparencyLineFromProposal(row: {
     : "Proposta criada · aguardando decisão humana";
   return {
     id: `proposal-${row.id}-${status}`,
+    dedupeKey: `proposal:${row.id}:${status === "pending" ? "created" : status}`,
     at: String(row.decided_at ?? row.requested_at ?? ""),
     kind: "proposta",
     text,
@@ -184,8 +190,20 @@ export function activeInstanceOrganizationIds(grants: GrantRow[], now = new Date
 
 export function mergeTransparencyLines(lines: TransparencyLine[], limit = 30): TransparencyLine[] {
   const seen = new Set<string>();
-  return lines
-    .filter((line) => line.at && !seen.has(line.id) && seen.add(line.id))
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-    .slice(0, limit);
+  const sorted = lines
+    .filter((line) => line.at && Number.isFinite(Date.parse(line.at)))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const kept: TransparencyLine[] = [];
+  for (const line of sorted) {
+    const minute = line.at.slice(0, 16);
+    const keys = [line.id, line.dedupeKey, `${line.kind}|${line.text}|${minute}`].filter(Boolean) as string[];
+    if (keys.some((key) => seen.has(key))) continue;
+    // Repetição idêntica seguida (ex.: syncs iguais) vira só a mais recente.
+    const prev = kept[kept.length - 1];
+    if (prev && prev.kind === line.kind && prev.text === line.text) continue;
+    keys.forEach((key) => seen.add(key));
+    kept.push(line);
+    if (kept.length >= limit) break;
+  }
+  return kept;
 }

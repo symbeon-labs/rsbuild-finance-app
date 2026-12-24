@@ -6,6 +6,7 @@ import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 import type { TransparencyLine } from "@/lib/rubi-transparency";
 import {
+  safeTorreNumber,
   summarizeTorreTransparency,
   torreGauges,
   torreRubiLine,
@@ -51,16 +52,16 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
   }, [organizationId]);
 
   const modules: RubiOrbitModule[] = [
-    { label: "Operação", color: "#c98a5a", icon: "control-tower", hint: "Indicadores e ação imediata", badge: opsStats?.attentionCount || undefined, status: opsStats ? `${opsStats.pendingReviewCount} pendentes` : undefined, onClick: () => setActiveSubTab("estrategia") },
-    { label: "Caixa 7–60d", color: "#7fa3c0", icon: "analytics", hint: "Projeção de caixa", status: opsStats ? `${opsStats.titlesOpenCount} títulos abertos` : undefined, onClick: () => setActiveSubTab("fluxo") },
+    { label: "Operação", color: "#c98a5a", icon: "control-tower", hint: "Indicadores e ação imediata", badge: safeTorreNumber(opsStats?.attentionCount) || undefined, status: opsStats ? `${safeTorreNumber(opsStats.pendingReviewCount)} pendentes` : undefined, onClick: () => setActiveSubTab("estrategia") },
+    { label: "Caixa 7–60d", color: "#7fa3c0", icon: "analytics", hint: "Projeção de caixa", status: opsStats ? `${safeTorreNumber(opsStats.titlesOpenCount)} títulos abertos` : undefined, onClick: () => setActiveSubTab("fluxo") },
     { label: "Alertas e trilha", color: "#6fb3a6", icon: "guardian", hint: "Alertas e trilha", badge: controllershipSummary.totalAlerts || undefined, onClick: () => setActiveSubTab("controladoria") },
     { label: "Documentos e Omie", color: "#a58ac2", icon: "matching", hint: "Documentos e integração", badge: documentaryReviewCount || undefined, onClick: () => setActiveSubTab("sincronizacao") },
     { label: "Resultado", color: "#d9a441", icon: "finance", hint: "Resultado de caixa", onClick: () => setActiveSubTab("dre") },
-    { label: "Conciliar", color: "#d98a68", icon: "reconciliation", hint: "Mesa de conciliação", badge: opsStats?.readyToSettleCount || undefined, status: opsStats ? `${opsStats.readyToSettleCount} prontos p/ baixa` : undefined, onClick: () => onNavigateToTab("conciliacao") }
+    { label: "Conciliar", color: "#d98a68", icon: "reconciliation", hint: "Mesa de conciliação", badge: safeTorreNumber(opsStats?.readyToSettleCount) || undefined, status: opsStats ? `${safeTorreNumber(opsStats.readyToSettleCount)} prontos p/ baixa` : undefined, onClick: () => onNavigateToTab("conciliacao") }
   ];
 
   const wakeLabel = summary?.lastWakeAt
-    ? new Date(summary.lastWakeAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+    ? new Date(summary.lastWakeAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Bahia" })
     : null;
   const rubiAction = resolveRubiContextualAction({
     loading: Boolean(opsStatsLoading && !opsStats),
@@ -79,7 +80,7 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
     else if (rubiAction.target === "conversa") setRubiOpen(true);
   };
   const observedLabel = opsStats?.observedAt
-    ? new Date(opsStats.observedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    ? new Date(opsStats.observedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Bahia" })
     : null;
 
   return (
@@ -127,7 +128,7 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
                   <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, flexShrink: 0, background: RECORD_COLORS[line.kind] ?? "#d98a68" }} />
                   <span style={{ fontSize: 13.5 }}>{line.text}</span>
                   <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>
-                    {new Date(line.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                    {new Date(line.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Bahia" })}
                   </span>
                 </button>
               </li>

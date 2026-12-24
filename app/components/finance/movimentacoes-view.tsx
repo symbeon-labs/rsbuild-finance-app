@@ -59,9 +59,10 @@ export function MovimentacoesView({
   useDialogBehavior(showErpSettings, () => setShowErpSettings(false), erpDialogRef);
 
   const categories = useMemo(
-    () => [...new Set(records.map((record) => record.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
+    () => [...new Set(records.map((record) => record.category?.trim()).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, "pt-BR")),
     [records]
   );
+  const uncategorizedCount = useMemo(() => records.filter((record) => !record.category?.trim()).length, [records]);
   const institutions = useMemo(
     () => [...new Set(records.map((record) => record.bankName || record.source).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
     [records]
@@ -85,7 +86,7 @@ export function MovimentacoesView({
       return (
         (!q || searchable.includes(q)) &&
         (direction === "all" || record.direction === direction) &&
-        (category === "all" || record.category === category) &&
+        (category === "all" || (category === "__sem_categoria__" ? !record.category?.trim() : record.category?.trim() === category)) &&
         (institution === "all" || (record.bankName || record.source) === institution) &&
         (status === "all" || record.status === status) &&
         (selectedDay === "all" || record.date === selectedDay) &&
@@ -247,6 +248,7 @@ export function MovimentacoesView({
               Categoria
               <select value={category} onChange={(event) => setCategory(event.target.value)}>
                 <option value="all">Todas</option>
+                {uncategorizedCount > 0 && <option value="__sem_categoria__">Sem categoria ({uncategorizedCount})</option>}
                 {categories.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
             </label>
