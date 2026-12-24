@@ -51,10 +51,10 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
   }, [organizationId]);
 
   const modules: RubiOrbitModule[] = [
-    { label: "Visão executiva", color: "#c98a5a", icon: "control-tower", hint: "Indicadores e ação imediata", badge: opsStats?.attentionCount || undefined, status: opsStats ? `${opsStats.pendingReviewCount} pendentes` : undefined, onClick: () => setActiveSubTab("estrategia") },
-    { label: "Fluxo 7–60d", color: "#7fa3c0", icon: "analytics", hint: "Projeção de caixa", status: opsStats ? `${opsStats.titlesOpenCount} títulos abertos` : undefined, onClick: () => setActiveSubTab("fluxo") },
-    { label: "Controladoria", color: "#6fb3a6", icon: "guardian", hint: "Alertas e trilha", badge: controllershipSummary.totalAlerts || undefined, onClick: () => setActiveSubTab("controladoria") },
-    { label: "Evidências & ERP", color: "#a58ac2", icon: "matching", hint: "Documentos e integração", badge: documentaryReviewCount || undefined, onClick: () => setActiveSubTab("sincronizacao") },
+    { label: "Operação", color: "#c98a5a", icon: "control-tower", hint: "Indicadores e ação imediata", badge: opsStats?.attentionCount || undefined, status: opsStats ? `${opsStats.pendingReviewCount} pendentes` : undefined, onClick: () => setActiveSubTab("estrategia") },
+    { label: "Caixa 7–60d", color: "#7fa3c0", icon: "analytics", hint: "Projeção de caixa", status: opsStats ? `${opsStats.titlesOpenCount} títulos abertos` : undefined, onClick: () => setActiveSubTab("fluxo") },
+    { label: "Alertas e trilha", color: "#6fb3a6", icon: "guardian", hint: "Alertas e trilha", badge: controllershipSummary.totalAlerts || undefined, onClick: () => setActiveSubTab("controladoria") },
+    { label: "Documentos e Omie", color: "#a58ac2", icon: "matching", hint: "Documentos e integração", badge: documentaryReviewCount || undefined, onClick: () => setActiveSubTab("sincronizacao") },
     { label: "Resultado", color: "#d9a441", icon: "finance", hint: "Resultado de caixa", onClick: () => setActiveSubTab("dre") },
     { label: "Conciliar", color: "#d98a68", icon: "reconciliation", hint: "Mesa de conciliação", badge: opsStats?.readyToSettleCount || undefined, status: opsStats ? `${opsStats.readyToSettleCount} prontos p/ baixa` : undefined, onClick: () => onNavigateToTab("conciliacao") }
   ];

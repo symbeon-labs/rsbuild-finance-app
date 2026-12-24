@@ -8770,6 +8770,7 @@ html:has(.inst-page) {
 .torre-icon-button--ok { border-color:var(--green); color:var(--green); background:var(--green-soft); }
 .torre-icon-button:disabled { opacity:.72; cursor:not-allowed; }
 .torre-command-tab--end { margin-left:auto; }
+.torre-process-arrow { align-self:center; color:var(--muted); font-size:14px; }
 .torre-card-icon { margin-bottom:8px; color:var(--accent-text); }
 .torre-card-title { font-size:13.5px; color:var(--ink); }
 .torre-coverage-ok, .torre-coverage-risk { display:inline-flex; align-items:center; gap:6px; font-weight:650; }
