@@ -8,7 +8,7 @@
 import { capabilityLabel } from "./agent-layer";
 
 export type GovernanceItem = {
-  key: "aprovacoes" | "concessoes" | "propostas" | "despertar" | "escalacoes" | "auditoria" | "instancias" | "consumo";
+  key: "aprovacoes" | "gaps" | "concessoes" | "propostas" | "despertar" | "escalacoes" | "auditoria" | "instancias" | "consumo";
   label: string;
   value: string;
   /** Camada que o item abre ao clicar. */
@@ -60,10 +60,14 @@ export function buildGovernanceSummary(input: {
     recent: { occurred_at?: string | null; actor_name?: string | null; label: string; items: number }[];
   };
   now?: Date;
+  /** Caixinha: bastidor deste workspace (não o conjunto Central). */
+  backstage?: boolean;
+  /** Contagens reais dedicadas (janela de auditoria não decide número). */
+  realCounts?: { pendingProposals?: number; auditTotal?: number; escalations?: number; omieCalls?: number; syncs?: number; lastWakeAt?: string | null; centralWakeAt?: string | null; centralPending?: number };
 }): GovernanceItem[] {
   const now = input.now ?? new Date();
   // Cliente: só concessões do próprio workspace. Central: o conjunto.
-  const grants = input.isCentral
+  const grants = input.isCentral && !input.backstage
     ? input.grants
     : input.grants.filter((g) => g.organization_id === input.organizationId);
   const activeGrants = grants.filter(
@@ -75,11 +79,12 @@ export function buildGovernanceSummary(input: {
     .filter((e): e is string => Boolean(e))
     .sort()[0];
 
+  const pendingCount = input.realCounts?.pendingProposals;
   const pending = input.proposals.filter((p) => (p.status ?? "pending") === "pending");
   const oldestPending = pending.map((p) => p.requested_at).filter(Boolean).sort()[0] ?? null;
 
   const wakes = input.audit.filter((a) => String(a.event_type ?? "").endsWith(".wake"));
-  const lastWake = wakes[0] ?? null;
+  const lastWake = wakes[0] ?? (input.realCounts?.lastWakeAt ? { occurred_at: input.realCounts.lastWakeAt, metadata: {} } : null);
   const escalations = input.audit.filter((a) => String(a.event_type ?? "").includes("escalation"));
   const syncs = input.audit.filter((a) => a.event_type === "integration.omie_titles_synced");
   const omieCalls = syncs.reduce((sum, a) => {
@@ -126,10 +131,10 @@ export function buildGovernanceSummary(input: {
       {
         key: "propostas",
         label: "Aguardando sua decisão",
-        value: String(pending.length),
+        value: String(pendingCount ?? pending.length),
         layer: "Proposta",
         detail: [
-          { label: "Aguardando você", value: String(pending.length) },
+          { label: "Aguardando você", value: String(pendingCount ?? pending.length) },
           ...(oldestPending ? [{ label: "Mais antiga desde", value: fmtDate(oldestPending) }] : []),
           { label: "Como funciona", value: "A Rubi propõe, você decide; nada acontece sem sua aprovação" }
         ]
@@ -157,6 +162,11 @@ export function buildGovernanceSummary(input: {
     ];
   }
 
+  const gaps: string[] = [];
+  if (input.backstage && !lastWake) gaps.push(`Rubi deste workspace sem Despertar registrado${input.realCounts?.centralWakeAt ? `; Rubi Central despertou ${fmtDate(input.realCounts.centralWakeAt)}` : ""} — conectar Decisão/Conversa deste workspace`);
+  if (input.backstage && (pendingCount ?? pending.length) === 0 && (input.realCounts?.centralPending ?? 0) > 0) gaps.push(`${input.realCounts?.centralPending} proposta(s) aguardando na Rubi Central, nenhuma neste workspace`);
+  if (activeGrants.length && !lastWake) gaps.push("Concessão ativa sem Despertar: instância concedida ainda sem inteligência operando");
+  if ((input.realCounts?.syncs ?? syncs.length) > 0 && (input.realCounts?.omieCalls ?? omieCalls) === 0) gaps.push("Sincronizações sem consumo registrado: chamadas ao ERP não contadas nos syncs antigos");
   return [
     approvals,
     {
@@ -174,11 +184,11 @@ export function buildGovernanceSummary(input: {
     {
       key: "propostas",
       label: "Propostas aguardando",
-      value: String(pending.length),
+      value: String(pendingCount ?? pending.length),
       layer: "Proposta",
       detail: [
         { label: "Camada", value: "Proposta · Memória Viva" },
-        { label: "Aguardando humano", value: String(pending.length) },
+        { label: "Aguardando humano", value: String(pendingCount ?? pending.length) },
         ...(oldestPending ? [{ label: "Mais antiga desde", value: fmtDate(oldestPending) }] : []),
         { label: "Regra", value: "Quem propõe não confirma" }
       ]
@@ -198,11 +208,11 @@ export function buildGovernanceSummary(input: {
     {
       key: "escalacoes",
       label: "Escalações",
-      value: String(escalations.length),
+      value: String(input.realCounts?.escalations ?? escalations.length),
       layer: "Auditoria",
       detail: [
         { label: "Camada", value: "Auditoria" },
-        { label: "Registradas", value: String(escalations.length) },
+        { label: "Registradas", value: String(input.realCounts?.escalations ?? escalations.length) },
         ...(escalations[0] ? [{ label: "Última em", value: fmtDate(escalations[0].occurred_at) }] : []),
         { label: "Destino", value: "Rubi Central" }
       ]
@@ -210,11 +220,11 @@ export function buildGovernanceSummary(input: {
     {
       key: "auditoria",
       label: "Auditoria",
-      value: `${input.audit.length} registros`,
+      value: `${input.realCounts?.auditTotal ?? input.audit.length} registros`,
       layer: "Auditoria",
       detail: [
         { label: "Camada", value: "Auditoria" },
-        { label: "Registros recentes", value: String(input.audit.length) },
+        { label: "Registros no workspace", value: String(input.realCounts?.auditTotal ?? input.audit.length) },
         { label: "Consultas à Decisão", value: String(decisions) },
         { label: "Fonte", value: "Registro real do workspace; nada simulado" }
       ]
@@ -235,14 +245,21 @@ export function buildGovernanceSummary(input: {
       ]
     },
     {
+      key: "gaps",
+      label: "Gaps apontados pela Decisão",
+      value: gaps.length ? `${gaps.length} gap(s)` : "nenhum gap",
+      layer: "Auditoria",
+      detail: gaps.length ? gaps.map((g) => ({ label: "Gap", value: g })) : [{ label: "Decisão", value: "Mostrado confere com o registro deste workspace" }]
+    },
+    {
       key: "consumo",
       label: "Consumo",
-      value: `${omieCalls} chamadas ao ERP`,
+      value: `${input.realCounts?.omieCalls ?? omieCalls} chamadas ao ERP`,
       layer: "Auditoria",
       detail: [
         { label: "Camada", value: "Auditoria" },
-        { label: "Chamadas ao ERP registradas", value: String(omieCalls) },
-        { label: "Sincronizações", value: String(syncs.length) },
+        { label: "Chamadas ao ERP registradas", value: String(input.realCounts?.omieCalls ?? omieCalls) },
+        { label: "Sincronizações", value: String(input.realCounts?.syncs ?? syncs.length) },
         { label: "Regra", value: "Abrir tela não chama o ERP; só o botão sincronizar" }
       ]
     }
