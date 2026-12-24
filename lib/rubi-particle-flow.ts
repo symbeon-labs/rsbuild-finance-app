@@ -23,7 +23,7 @@ export type ParticleLane = {
   radius: number;
 };
 
-export const RUBI_PARTICLE_MAX = 6;
+export const RUBI_PARTICLE_MAX = 4;
 
 export type ParticleFlowInput = {
   /** Pendências reais do módulo (badge). */
@@ -44,8 +44,8 @@ export type ParticleFlowInput = {
 };
 
 const REST: Record<ParticleDirection, ParticleLane> = {
-  outbound: { count: 2, opacity: 0.22, periodMs: 9000, radius: 2 },
-  inbound: { count: 2, opacity: 0.18, periodMs: 9800, radius: 2 }
+  outbound: { count: 1, opacity: 0.22, periodMs: 9000, radius: 2 },
+  inbound: { count: 1, opacity: 0.18, periodMs: 9800, radius: 2 }
 };
 
 function stronger(a: ParticleLane, b: ParticleLane): ParticleLane {
@@ -63,7 +63,7 @@ export function particleFlow(input: ParticleFlowInput): Record<ParticleDirection
   if (input.observation) {
     // Varredura da Torre: fluxo de reporte contínuo e contido das áreas
     // para ela; orientação dela só acompanha, sem virar comando.
-    inbound = { count: 3, opacity: 0.34, periodMs: 6400, radius: 2.2 };
+    inbound = { count: 2, opacity: 0.34, periodMs: 6400, radius: 2.2 };
     outbound = { count: 1, opacity: 0.14, periodMs: 12000, radius: 1.8 };
   }
 
@@ -72,20 +72,20 @@ export function particleFlow(input: ParticleFlowInput): Record<ParticleDirection
     // Módulo com pendência reporta para a Rubi: inbound cresce com a
     // pendência (log, teto no máximo), outbound só acompanha.
     const scale = Math.min(3, Math.ceil(Math.log10(badge + 1) * 2));
-    inbound = stronger(inbound, { count: 2 + scale, opacity: 0.55, periodMs: 4200, radius: 2.4 });
-    outbound = stronger(outbound, { count: 3, opacity: 0.4, periodMs: 5200, radius: 2.2 });
+    inbound = stronger(inbound, { count: 1 + scale, opacity: 0.55, periodMs: 4200, radius: 2.4 });
+    outbound = stronger(outbound, { count: 2, opacity: 0.4, periodMs: 5200, radius: 2.2 });
   }
   if (input.reasoning) {
-    outbound = stronger(outbound, { count: 5, opacity: 0.85, periodMs: 1900, radius: 2.8 });
-    inbound = stronger(inbound, { count: 3, opacity: 0.5, periodMs: 2600, radius: 2.4 });
+    outbound = stronger(outbound, { count: 4, opacity: 0.85, periodMs: 1900, radius: 2.8 });
+    inbound = stronger(inbound, { count: 2, opacity: 0.5, periodMs: 2600, radius: 2.4 });
   }
   if (input.alert) {
-    inbound = stronger(inbound, { count: 5, opacity: 0.8, periodMs: 2400, radius: 2.6 });
+    inbound = stronger(inbound, { count: 4, opacity: 0.8, periodMs: 2400, radius: 2.6 });
   }
   const recent = input.recentEventAgeMs;
   if (recent != null && recent >= 0 && recent < 60_000) {
     const fade = 1 - recent / 60_000;
-    inbound = stronger(inbound, { count: 4, opacity: 0.35 + 0.45 * fade, periodMs: 3000, radius: 2.5 });
+    inbound = stronger(inbound, { count: 3, opacity: 0.35 + 0.45 * fade, periodMs: 3000, radius: 2.5 });
   }
   const burst = input.burstAgeMs;
   if (burst != null && burst >= 0 && burst < 2600) {
@@ -95,7 +95,7 @@ export function particleFlow(input: ParticleFlowInput): Record<ParticleDirection
     inbound = stronger(inbound, lane);
   }
   if (input.active) {
-    const lane: ParticleLane = { count: 5, opacity: 0.95, periodMs: 2400, radius: 3.2 };
+    const lane: ParticleLane = { count: 4, opacity: 0.95, periodMs: 2400, radius: 3.2 };
     outbound = stronger(outbound, lane);
     inbound = stronger(inbound, lane);
   }
@@ -103,7 +103,7 @@ export function particleFlow(input: ParticleFlowInput): Record<ParticleDirection
     // Reduz, nunca mata: menos partículas, mais lentas e mais fracas —
     // o fluxo continua legível para quem desligou animação no sistema.
     const calm = (lane: ParticleLane): ParticleLane => ({
-      count: Math.min(lane.count, 3),
+      count: Math.min(lane.count, 2),
       opacity: lane.opacity * 0.75,
       periodMs: lane.periodMs * 2.5,
       radius: lane.radius

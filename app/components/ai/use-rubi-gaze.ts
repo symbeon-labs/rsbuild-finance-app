@@ -25,6 +25,8 @@ export function useRubiGaze<T extends HTMLElement>() {
     let currentX = 0;
     let currentY = 0;
     let tracking = false;
+    let rect = el.getBoundingClientRect();
+    const refreshRect = () => { rect = el.getBoundingClientRect(); };
 
     const apply = () => {
       const amp = reduced ? 0.4 : 1;
@@ -47,7 +49,7 @@ export function useRubiGaze<T extends HTMLElement>() {
 
     const onPointerMove = (event: PointerEvent) => {
       if (!visible || document.hidden) return;
-      const rect = el.getBoundingClientRect();
+      if (!rect.width) refreshRect();
       if (!rect.width) return;
       const dx = event.clientX - (rect.left + rect.width / 2);
       const dy = event.clientY - (rect.top + rect.height / 2);
@@ -72,6 +74,8 @@ export function useRubiGaze<T extends HTMLElement>() {
     observer?.observe(el);
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("resize", refreshRect, { passive: true });
+    window.addEventListener("scroll", refreshRect, { passive: true });
     el.addEventListener("pointerenter", onEnter);
     el.addEventListener("pointerleave", onLeave);
     el.addEventListener("pointerdown", onDown);
@@ -81,6 +85,8 @@ export function useRubiGaze<T extends HTMLElement>() {
       if (raf) cancelAnimationFrame(raf);
       observer?.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("resize", refreshRect);
+      window.removeEventListener("scroll", refreshRect);
       el.removeEventListener("pointerenter", onEnter);
       el.removeEventListener("pointerleave", onLeave);
       el.removeEventListener("pointerdown", onDown);
