@@ -32,6 +32,7 @@ import { buildExactConferenceDecision, classifyMatchSituation } from "@/lib/reco
 import { finishBatchProcess, initialBatchProcess, updateBatchStep, type BatchPauseControl, type BatchProcessState } from "@/lib/batch-process";
 import { batchMatchSummary, batchPreparerSummary, runBatchMatchPlan, runBatchMatchPlanChunked, runBatchPreparer, type BatchMatchItem, type BatchMatchPlan, type BatchPreparer } from "@/lib/batch-match-plan";
 import { AGGREGATE_CATEGORY_PREFIX } from "@/lib/aggregate-trail";
+import { reconciledCounter } from "@/lib/reconciled-counter";
 
 const EMPTY_BANK_IDS: string[] = [];
 
@@ -186,6 +187,13 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     [activeDecisionByBankId]
   );
 
+  // Fonte única do contador Conciliado: decisões ativas + agregados
+  // reconhecidos + status conciliado, sem duplicar (lib/reconciled-counter).
+  const reconciled = useMemo(
+    () => reconciledCounter(bankRecords, activeBankRecordIds),
+    [bankRecords, activeBankRecordIds]
+  );
+
   const activeErpMovementIds = useMemo(
     () => new Set([...activeDecisionByBankId.values()]
       .map((decision) => decision.erpMovementId ? String(decision.erpEvidenceType ?? "movement") + ":" + decision.erpMovementId : null)
@@ -325,7 +333,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       }
       totals[key].total += record.amount;
       totals[key].count += 1;
-      if (activeBankRecordIds.has(record.id)) {
+      if (reconciled.resolvedIds.has(record.id)) {
         totals[key].matched += record.amount;
       } else {
         totals[key].unmatched += record.amount;
@@ -334,13 +342,13 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     }
 
     return totals;
-  }, [bankRecords, activeBankRecordIds]);
+  }, [bankRecords, reconciled]);
 
   const kpis = useMemo(() => {
     const totalBankCount = bankRecords.length;
-    const matchedCount = matched.length;
-    const matchedPercentage = totalBankCount > 0 ? Math.round((matchedCount / totalBankCount) * 100) : 0;
-    const matchedAmount = matched.reduce((acc, item) => acc + item.bankRecord.amount, 0);
+    const matchedCount = reconciled.count;
+    const matchedPercentage = reconciled.percentage;
+    const matchedAmount = reconciled.amount;
     const unmatchedBankAmount = unmatchedBank.reduce((acc, item) => acc + item.amount, 0);
     const suggestedCount = summary.suggestedCount;
     const titlesCount = titles.length;
@@ -366,7 +374,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       titlesConferenceAmount,
       titlesSuggestedCount
     };
-  }, [bankRecords.length, matched, unmatchedBank, summary, internalTransfers.length, suggestedTransfers.length, titles.length, matchStats, titleCandidatesByBankId.size]);
+  }, [bankRecords.length, reconciled, unmatchedBank, summary, internalTransfers.length, suggestedTransfers.length, titles.length, matchStats, titleCandidatesByBankId.size]);
 
   const selectedBankRecord = useMemo(
     () => unmatchedBank.find((record) => record.id === selectedBankId) ?? null,
