@@ -152,9 +152,9 @@ export function RubiSprite({ state, expression, className, size = 68 }: RubiSpri
     >
       <defs>
         <radialGradient id={bodyId} cx="40%" cy="34%" r="72%">
-          <stop offset="0%" stopColor="#2E3036" />
-          <stop offset="68%" stopColor="#232428" />
-          <stop offset="100%" stopColor="#17181B" />
+          <stop className="rs-rubi-body-stop-hi" offset="0%" stopColor="#2E3036" />
+          <stop className="rs-rubi-body-stop-mid" offset="68%" stopColor="#232428" />
+          <stop className="rs-rubi-body-stop-lo" offset="100%" stopColor="#17181B" />
         </radialGradient>
         <radialGradient id={eyeId} cx="38%" cy="34%" r="70%">
           <stop offset="0%" stopColor="#FBE6DC" />
@@ -162,9 +162,9 @@ export function RubiSprite({ state, expression, className, size = 68 }: RubiSpri
           <stop offset="100%" stopColor="#C2694A" />
         </radialGradient>
         <linearGradient id={`${gradientId}-rim`} x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#F0C2A4" stopOpacity="0.75" />
-          <stop offset="45%" stopColor="#B5583C" stopOpacity="0.3" />
-          <stop offset="100%" stopColor="#17181B" stopOpacity="0.05" />
+          <stop className="rs-rubi-rim-stop-hi" offset="0%" stopColor="#F0C2A4" stopOpacity="0.75" />
+          <stop className="rs-rubi-rim-stop-mid" offset="45%" stopColor="#B5583C" stopOpacity="0.3" />
+          <stop className="rs-rubi-rim-stop-lo" offset="100%" stopColor="#17181B" stopOpacity="0.05" />
         </linearGradient>
       </defs>
 

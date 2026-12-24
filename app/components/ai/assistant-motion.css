@@ -148,7 +148,7 @@
 
 :root[data-theme="dark"] .rs-rubi-body,
 .rs-rubi-theme-dark .rs-rubi-body {
-  stroke: #F0E6D6;
+  stroke: color-mix(in srgb, var(--rubi-accent, #c2694a) calc(var(--rubi-tint-strength, 0%) * 1.6), #F0E6D6);
   stroke-width: 1.8px;
 }
 
@@ -2120,6 +2120,17 @@
   background: radial-gradient(ellipse at center, rgba(255,248,240,.34), transparent 70%);
 }
 .rs-rubi-halo { stroke: var(--rubi-accent, #c2694a); }
+/* Cor escolhida tinge a Rubi em si: corpo/casca e brilho do sprite
+   original (Central e botão leem as mesmas variáveis). Sem escolha,
+   --rubi-tint-strength é 0% e ela fica exatamente a original. Olhos
+   seguem brancos e sólidos por cima — contraste AA em qualquer cor,
+   porque o tingimento tem teto sobre o corpo escuro. */
+.rs-rubi-body-stop-hi { stop-color: color-mix(in srgb, var(--rubi-accent, #c2694a) var(--rubi-tint-strength, 0%), #2E3036); }
+.rs-rubi-body-stop-mid { stop-color: color-mix(in srgb, var(--rubi-accent, #c2694a) var(--rubi-tint-strength, 0%), #232428); }
+.rs-rubi-body-stop-lo { stop-color: color-mix(in srgb, var(--rubi-accent, #c2694a) calc(var(--rubi-tint-strength, 0%) * 0.7), #17181B); }
+.rs-rubi-rim-stop-hi { stop-color: color-mix(in srgb, var(--rubi-accent, #c2694a) calc(var(--rubi-tint-strength, 0%) * 2.2), #F0C2A4); }
+.rs-rubi-rim-stop-mid { stop-color: color-mix(in srgb, var(--rubi-accent, #c2694a) calc(var(--rubi-tint-strength, 0%) * 2.2), #B5583C); }
+.rs-rubi-body { stroke: color-mix(in srgb, var(--rubi-accent, #c2694a) calc(var(--rubi-tint-strength, 0%) * 1.6), #E6D7C3); }
 .rubi-ambient { background: radial-gradient(ellipse 58% 52% at 50% 40%, color-mix(in srgb, var(--active-node-color, var(--rubi-accent, #c2694a)) 17%, transparent), transparent 68%); }
 .rubi-color-control { position: absolute; top: 14px; right: 14px; z-index: 8; }
 .rubi-color-toggle {
