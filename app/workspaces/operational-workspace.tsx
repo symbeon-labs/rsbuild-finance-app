@@ -209,6 +209,8 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               evaluations={evaluations}
               orders={orders}
               hubAcaiMetrics={hubAcaiMetrics}
+              opsStats={opsStats}
+              opsStatsLoading={opsStatsLoading}
               hasSprintZone={canAccessSprintZone(effectiveRole, organizationSlug) || isDeveloperAuthorized}
               onNavigateToTab={navigateTo}
             />

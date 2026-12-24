@@ -2,6 +2,7 @@ import type { FinancialRecord } from "@/lib/finance";
 import type { ReceivableTitle, ReconciliationMatch } from "@/lib/reconciliation";
 import type { DeliveryProof, DeliveryMetrics, ProtestoEvaluation } from "@/lib/delivery";
 import type { ParsedWhatsAppOrder } from "@/lib/orders";
+import type { TorreOpsStats } from "@/lib/torre-rubi";
 
 export interface TorreControleViewProps {
   organizationId?: string;
@@ -25,6 +26,9 @@ export interface TorreControleViewProps {
     totalRevenue: number;
     hrOccupancy: number;
   };
+  /** Fonte única da Central (motor da mesa + registro): Torre não recalcula. */
+  opsStats?: TorreOpsStats;
+  opsStatsLoading?: boolean;
   hasSprintZone?: boolean; // Zona das Sprints apenas para RSBUILD
   onNavigateToTab: (tab: any) => void;
 }

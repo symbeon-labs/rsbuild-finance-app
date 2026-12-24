@@ -1,0 +1,148 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { RubiCommandCenter, type RubiOrbitModule } from "@/app/components/ai/rubi-command-center";
+import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
+import { RsbuildIcon } from "@/app/components/rsbuild-icons";
+import type { TransparencyLine } from "@/lib/rubi-transparency";
+import {
+  summarizeTorreTransparency,
+  torreGauges,
+  torreRubiLine,
+  torreRubiState,
+  type TorreTransparencySummary
+} from "@/lib/torre-rubi";
+import type { TorreContext } from "./use-torre-controle";
+
+/**
+ * Rubi na Torre de Controle: a mesma Central (expressões, partículas
+ * nos dois sentidos, terminal de transparência), orbitando as áreas
+ * da Torre com badge de estado real. Mostradores abaixo leem a mesma
+ * fonte única da Central — nenhum contador recalculado aqui.
+ */
+export function TorreRubi({ ctx }: { ctx: TorreContext }) {
+  const [rubiOpen, setRubiOpen] = useState(false);
+  const [summary, setSummary] = useState<TorreTransparencySummary | null>(null);
+  const [instances, setInstances] = useState<{ total: number; scope: string } | null>(null);
+  const { organizationId, organizationSlug, companyName, opsStats, opsStatsLoading, onNavigateToTab, setActiveSubTab, controllershipSummary, documentaryReviewCount } = ctx;
+
+  useEffect(() => {
+    if (!organizationId) return;
+    let alive = true;
+    const load = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(`/api/rubi/transparency?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!alive) return;
+        const lines: TransparencyLine[] = Array.isArray(data.lines) ? data.lines : [];
+        setSummary(summarizeTorreTransparency(lines));
+        setInstances(data.instances ?? null);
+      } catch { /* sem registro inventado: resumo simplesmente não aparece */ }
+    };
+    void load();
+    const timer = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [organizationId]);
+
+  const modules: RubiOrbitModule[] = [
+    { label: "Visão executiva", icon: "control-tower", hint: "Indicadores e ação imediata", badge: opsStats?.attentionCount || undefined, status: opsStats ? `${opsStats.pendingReviewCount} pendentes` : undefined, onClick: () => setActiveSubTab("estrategia") },
+    { label: "Fluxo 7–60d", icon: "analytics", hint: "Projeção de caixa", status: opsStats ? `${opsStats.titlesOpenCount} títulos abertos` : undefined, onClick: () => setActiveSubTab("fluxo") },
+    { label: "Controladoria", icon: "guardian", hint: "Alertas e trilha", badge: controllershipSummary.totalAlerts || undefined, onClick: () => setActiveSubTab("controladoria") },
+    { label: "Evidências & ERP", icon: "matching", hint: "Documentos e integração", badge: documentaryReviewCount || undefined, onClick: () => setActiveSubTab("sincronizacao") },
+    { label: "Resultado", icon: "finance", hint: "Resultado de caixa", onClick: () => setActiveSubTab("dre") },
+    { label: "Conciliar", icon: "reconciliation", hint: "Mesa de conciliação", badge: opsStats?.readyToSettleCount || undefined, status: opsStats ? `${opsStats.readyToSettleCount} prontos p/ baixa` : undefined, onClick: () => onNavigateToTab("conciliacao") }
+  ];
+
+  const wakeLabel = summary?.lastWakeAt
+    ? new Date(summary.lastWakeAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+    : null;
+  const observedLabel = opsStats?.observedAt
+    ? new Date(opsStats.observedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    : null;
+
+  return (
+    <section aria-label="Rubi na Torre de Controle" style={{ display: "grid", gap: 14 }}>
+      <RubiCommandCenter
+        workspaceKey={organizationSlug || "torre"}
+        organizationId={organizationId || undefined}
+        eyebrow="RUBI · TORRE DE CONTROLE"
+        line={torreRubiLine(opsStats, Boolean(opsStatsLoading))}
+        state={torreRubiState(opsStats)}
+        primaryLabel="Falar com a Rubi"
+        onPrimary={() => setRubiOpen(true)}
+        ariaLabel="Rubi na Torre de Controle"
+        modules={modules}
+      />
+
+      {summary && (
+        <div aria-label="Propostas, Despertar e escalações registrados" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <SummaryChip icon="approval" label={`${summary.pendingProposals} proposta(s) aguardando humano`} onClick={() => onNavigateToTab("auditoria")} />
+          <SummaryChip icon="guardian" label={wakeLabel ? `Último Despertar · ${wakeLabel}` : "Sem Despertar registrado ainda"} onClick={() => onNavigateToTab("auditoria")} />
+          <SummaryChip icon="matching" label={`${summary.escalations} escalação(ões) registradas`} onClick={() => onNavigateToTab("auditoria")} />
+          <SummaryChip icon="analytics" label={`${summary.routines} rotina(s) de verificação registradas`} onClick={() => onNavigateToTab("auditoria")} />
+          {instances && (
+            <SummaryChip icon="control-tower" label={instances.scope === "central" ? `${instances.total} instância(s) operacionais` : instances.total > 0 ? "Rubi operacional neste workspace" : "Rubi em espera neste workspace"} onClick={() => onNavigateToTab("auditoria")} />
+          )}
+        </div>
+      )}
+
+      {opsStatsLoading && !opsStats ? (
+        <p role="status" style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
+      ) : opsStats ? (
+        <div>
+          <div className="eyebrow">OBSERVABILIDADE · O QUE A RUBI ESTÁ VENDO</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12, marginTop: 10 }}>
+            {torreGauges(opsStats).map((gauge) => (
+              <button
+                key={gauge.id}
+                type="button"
+                onClick={() => onNavigateToTab(gauge.target)}
+                className="card cockpit-card"
+                aria-label={`${gauge.label}: ${gauge.value}. Fonte: ${gauge.source}. Abrir camada.`}
+                style={{ display: "grid", gap: 6, padding: 16, borderRadius: 14, textAlign: "left", color: "var(--ink)", cursor: "pointer", minHeight: 44 }}
+              >
+                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                  <strong style={{ fontSize: 26, lineHeight: 1 }}>{gauge.value}</strong>
+                  {gauge.alert && <span style={{ color: "var(--rsbuild-terracotta)", fontSize: 11, fontWeight: 800, letterSpacing: ".6px" }}>ATENÇÃO</span>}
+                </span>
+                <span style={{ fontSize: 13.5, fontWeight: 650 }}>{gauge.label}</span>
+                <span style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.45 }}>{gauge.hint}</span>
+                {typeof gauge.proportion === "number" && (
+                  <span aria-hidden="true" style={{ height: 6, borderRadius: 999, background: "var(--line)", overflow: "hidden" }}>
+                    <span style={{ display: "block", height: "100%", width: `${Math.min(100, Math.max(0, gauge.proportion * 100))}%`, background: "var(--rsbuild-terracotta)" }} />
+                  </span>
+                )}
+                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                  Fonte: {gauge.source}{observedLabel ? ` · leitura ${observedLabel}` : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <RubiChannelDrawer
+        isOpen={rubiOpen}
+        onClose={() => setRubiOpen(false)}
+        workspaceContext={{ organizationId, organizationSlug, companyName, currentSection: "torre-controle" }}
+        onNavigateToSection={onNavigateToTab}
+      />
+    </section>
+  );
+}
+
+function SummaryChip({ icon, label, onClick }: { icon: "approval" | "guardian" | "matching" | "analytics" | "control-tower"; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="secondary-button"
+      style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 44 }}
+    >
+      <RsbuildIcon name={icon} size={16} tone="primary" aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
+}
