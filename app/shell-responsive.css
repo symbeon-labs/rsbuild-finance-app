@@ -744,9 +744,14 @@ body {
     width: 100%;
     min-height: 48px;
   }
-  .rubi-command-center .rubi-terminal {
+  .rubi-command-center .rubi-hud-stack {
     position: static;
     order: 5;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .rubi-command-center .rubi-terminal {
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;

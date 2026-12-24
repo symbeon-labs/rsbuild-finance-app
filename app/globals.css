@@ -10102,7 +10102,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
 
 /* Terminal de transparência + instâncias (HUD discreta da Central) */
 .rubi-command-center { position: relative; }
-.rubi-terminal { position: absolute; left: 14px; bottom: 14px; z-index: 6; width: min(320px, 42%); background: rgba(10,9,11,.72); border: 1px solid rgba(236,225,207,.16); border-radius: 10px; backdrop-filter: blur(6px); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.rubi-hud-stack { position: absolute; left: 14px; bottom: 14px; z-index: 6; width: min(320px, 42%); display: grid; gap: 8px; }
+.rubi-terminal { width: 100%; background: rgba(10,9,11,.72); border: 1px solid rgba(236,225,207,.16); border-radius: 10px; backdrop-filter: blur(6px); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .rubi-terminal-head { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 36px; padding: 6px 10px; background: none; border: 0; color: rgba(236,225,207,.85); font: inherit; font-size: 11px; letter-spacing: .04em; cursor: pointer; text-align: left; }
 .rubi-terminal-head:focus-visible { outline: 2px solid var(--rubi-accent, #d98a68); outline-offset: 2px; }
 .rubi-terminal-dot { width: 6px; height: 6px; border-radius: 50%; background: #8ab08a; flex: none; }
@@ -10114,7 +10115,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
 .rubi-instances-label { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: rgba(236,225,207,.6); }
 .rubi-instances-total { font-size: 22px; line-height: 1.1; color: #ece1cf; font-variant-numeric: tabular-nums; }
 .rubi-instances-list { font-size: 11px; color: rgba(236,225,207,.65); }
-@media (max-width: 900px) { .rubi-terminal { width: min(260px, 62%); } .rubi-terminal-body { max-height: 84px; } .rubi-instances { padding: 6px 9px; } .rubi-instances-total { font-size: 17px; } }
+@media (max-width: 900px) { .rubi-hud-stack { width: min(260px, 62%); } .rubi-terminal-body { max-height: 84px; } .rubi-instances { padding: 6px 9px; } .rubi-instances-total { font-size: 17px; } }
 
 .rubi-terminal-line:hover, .rubi-terminal-line:focus-visible { background: rgba(236,225,207,.08); outline: none; }
 .rubi-terminal-detail { border-top: 1px solid rgba(236,225,207,.16); padding: 8px 10px 10px; display: grid; gap: 4px; }
@@ -10145,3 +10146,10 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
   .sync-spin-icon { animation-duration: 3.5s; }
   .sync-packet { animation-duration: 4.5s; }
 }
+
+.rubi-governance-dot { background: #d98a68; }
+.rubi-governance-body { max-height: 190px; }
+.rubi-governance-line { justify-content: space-between; align-items: baseline; }
+.rubi-governance-line strong { color: #ece1cf; font-weight: 600; text-align: right; }
+.rubi-backstage { border-style: dashed; opacity: .92; }
+.rubi-backstage-dot { background: #c9a86a; }

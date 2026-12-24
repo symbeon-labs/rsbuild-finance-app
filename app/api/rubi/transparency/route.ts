@@ -9,6 +9,7 @@ import {
   transparencyLineFromProposal
 } from "@/lib/rubi-transparency";
 import { RUBI_ROUTINE_EVENT, routineCheckDue, type RubiRoutineFacts } from "@/lib/rubi-routines";
+import { buildGovernanceSummary } from "@/lib/rubi-governance";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,32 @@ export async function GET(request: Request) {
   const { data: org } = await admin
     .from("organizations").select("slug, display_name").eq("id", organizationId).maybeSingle();
   const isCentral = isRsbuildOrganizationSlug(org?.slug ?? null);
+
+  // Caixinha oculta: bastidor daquele workspace só para papel RSBUILD
+  // (owner/admin da organização rsbuild). Cliente nunca vê existência:
+  // sem papel, a resposta nem carrega o campo. Fail-closed em erro.
+  let isPlatformAdmin = false;
+  try {
+    const { data: platformMembership } = await admin
+      .from("organization_memberships")
+      .select("role, organizations!inner(slug)")
+      .eq("user_id", guard.ctx.userId)
+      .in("role", ["owner", "admin"])
+      .eq("organizations.slug", "rsbuild")
+      .maybeSingle();
+    isPlatformAdmin = Boolean(platformMembership);
+  } catch { isPlatformAdmin = false; }
+  const wantsBackstage = new URL(request.url).searchParams.get("backstage") === "1";
+  const backstage = isPlatformAdmin && !isCentral && wantsBackstage;
+  if (backstage) {
+    // Acesso ao bastidor é auditado no workspace observado.
+    await admin.from("audit_events").insert({
+      organization_id: organizationId, actor_id: guard.ctx.userId,
+      event_type: "rubi.backstage.viewed", entity_type: "rubi_backstage",
+      entity_id: null, metadata: { scope: "governance_drawer", executes: false },
+      actor_kind: "human"
+    });
+  }
 
   // Rotina real da Rubi: quando o intervalo vence, ela executa a
   // verificação determinística do workspace e REGISTRA na auditoria —
@@ -74,12 +101,12 @@ export async function GET(request: Request) {
       .order("occurred_at", { ascending: false })
       .limit(40),
     admin.from("agent_action_proposals")
-      .select("id, status, requested_at, decided_at")
+      .select("id, status, requested_at, decided_at, decided_by, title, action_type, executed_at")
       .eq("organization_id", organizationId)
       .order("requested_at", { ascending: false })
       .limit(15),
     admin.from("agent_organization_grants")
-      .select("organization_id, status, expires_at")
+      .select("organization_id, status, expires_at, capabilities")
       .eq("status", "active")
       .limit(500)
   ]);
@@ -108,7 +135,32 @@ export async function GET(request: Request) {
     instances = { total: mine ? 1 : 0, workspaces: mine ? [org?.display_name ?? "Este workspace"] : [], scope: "workspace" };
   }
 
-  return NextResponse.json({ lines, instances }, {
+  // Nome de quem decidiu, para o histórico de aprovações.
+  const deciderIds = [...new Set((proposalsRes.data ?? []).map((p: any) => p.decided_by).filter(Boolean))].slice(0, 20);
+  const deciderNames = new Map<string, string>();
+  await Promise.all(deciderIds.map(async (id: string) => {
+    try {
+      const { data } = await admin.auth.admin.getUserById(id);
+      const name = data.user?.user_metadata?.full_name || data.user?.user_metadata?.name;
+      if (name) deciderNames.set(id, String(name));
+    } catch { /* sem nome, o histórico diz "pessoa da equipe" */ }
+  }));
+  const proposalsWithNames = (proposalsRes.data ?? []).map((p: any) => ({
+    ...p, decided_by_name: p.decided_by ? deciderNames.get(p.decided_by) ?? null : null
+  }));
+
+  const governance = buildGovernanceSummary({
+    organizationId, isCentral: isCentral || backstage,
+    grants: grantsRes.data ?? [],
+    proposals: proposalsWithNames,
+    audit: auditRes.data ?? [],
+    instances
+  });
+
+  return NextResponse.json({
+    lines, instances, governance,
+    ...(isPlatformAdmin && !isCentral ? { backstageAvailable: true } : {})
+  }, {
     headers: { "Cache-Control": "private, no-store" }
   });
 }

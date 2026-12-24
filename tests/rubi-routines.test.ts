@@ -65,7 +65,7 @@ test("celular: Central empilha em fluxo, terminal e mostrador sem sobreposição
   const css = readFileSync("app/shell-responsive.css", "utf8");
   const mobile = css.slice(css.lastIndexOf("Central da Rubi no celular"));
   assert.match(mobile, /flex-direction: column/);
-  assert.match(mobile, /\.rubi-terminal \{\s+position: static/);
+  assert.match(mobile, /\.rubi-hud-stack \{\s+position: static/);
   assert.match(mobile, /\.rubi-instances \{\s+position: static/);
   assert.match(mobile, /\.rubi-color-control \{\s+position: static/);
   assert.match(mobile, /min\(168px, 46vw\)/);
