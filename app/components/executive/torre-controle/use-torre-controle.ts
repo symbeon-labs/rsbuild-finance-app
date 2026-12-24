@@ -27,6 +27,8 @@ export function useTorreControle({
   evaluations,
   orders,
   hubAcaiMetrics,
+  opsStats,
+  opsStatsLoading,
   onNavigateToTab
 }: TorreControleViewProps) {
   const [activeSubTab, setActiveSubTab] = useState<TorreSubTab>("estrategia");
@@ -80,11 +82,11 @@ export function useTorreControle({
   const documentaryReviewCount = evaluations.length;
   const incompleteEvidenceCount = evaluations.filter((e) => e.risk !== "metadata_complete").length;
 
-  // Títulos prontos para baixa
-  const readySettlements = useMemo(
-    () => matches.filter((m) => m.suggestedStatus === "pronto_para_baixa").length,
-    [matches]
-  );
+  // Prontos para baixa: mesma fonte única da Central/mesa (opsStats).
+  // Sem opsStats (prévia), cai para as correspondências da sessão.
+  const readySettlements = opsStats
+    ? opsStats.readyToSettleCount
+    : matches.filter((m) => m.suggestedStatus === "pronto_para_baixa").length;
 
   // Separação entre recebíveis e contas a pagar em aberto
   const { receivableTitles, payableTitles } = useMemo(() => {
@@ -384,7 +386,10 @@ export function useTorreControle({
   return {
     // props relevantes para as abas
     organizationId,
+    organizationSlug,
     companyName,
+    opsStats,
+    opsStatsLoading,
     currentUserEmail,
     isPlatformAdministrator,
     canAdminIntegration,

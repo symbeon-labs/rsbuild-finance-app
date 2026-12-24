@@ -11,6 +11,7 @@ import { TorreFluxoTab } from "./torre-controle/tab-fluxo";
 import { TorreControladoriaTab } from "./torre-controle/tab-controladoria";
 import { TorreSincronizacaoTab } from "./torre-controle/tab-sincronizacao";
 import { TorreDreTab } from "./torre-controle/tab-dre";
+import { TorreRubi } from "./torre-controle/rubi-torre";
 
 export function TorreControleView(props: TorreControleViewProps) {
   const ctx = useTorreControle(props);
@@ -19,6 +20,7 @@ export function TorreControleView(props: TorreControleViewProps) {
   return (
     <div className="torre-control-center">
       <TorreHeader ctx={ctx} hasSprintZone={hasSprintZone} onNavigateToTab={onNavigateToTab} />
+      <TorreRubi ctx={ctx} />
 
       {ctx.activeSubTab === "estrategia" && <TorreEstrategiaTab ctx={ctx} />}
       {ctx.activeSubTab === "fluxo" && <TorreFluxoTab ctx={ctx} />}
