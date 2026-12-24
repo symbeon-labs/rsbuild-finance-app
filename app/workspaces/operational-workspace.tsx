@@ -12,7 +12,6 @@ import { WorkspaceModal } from "@/app/components/shell/workspace-modal";
 import { DevZonePanel } from "@/app/components/dev/dev-zone-panel";
 import { VisaoGeralView } from "@/app/components/finance/visao-geral-view";
 import { MovimentacoesView } from "@/app/components/finance/movimentacoes-view";
-import { OperacoesLoteView } from "@/app/components/finance/operacoes-lote-view";
 import { ImportacoesView } from "@/app/components/finance/importacoes-view";
 import { CicloMensalView } from "@/app/components/finance/ciclo-mensal-view";
 import { competenceFromPeriod } from "@/lib/monthly-cycle";
@@ -272,25 +271,6 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
 
           {(section === "conciliacao" || section === "baixas" || section === "operacoes-lote") && (
             <>
-            {section === "operacoes-lote" && enabledModules.reconciliation && (
-              <details className="panel" open={section === "operacoes-lote"}>
-                <summary className="disclosure-summary">Lote — selecionar movimentações</summary>
-                <OperacoesLoteView
-                  records={filteredRecords}
-                  ledgerRecords={records}
-                  onOpenReconciliation={(recordIds) => {
-                    setPendingReconciliationIds(batchSelectionIds(recordIds, records.map((record) => record.id)));
-                    navigateTo("conciliacao");
-                    window.requestAnimationFrame(() => {
-                      window.setTimeout(() => {
-                        document.getElementById("mesa-conciliacao")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                      }, 60);
-                    });
-                  }}
-                  canOpenReconciliation={enabledModules.reconciliation}
-                />
-              </details>
-            )}
             <div id="mesa-conciliacao">
             <ConciliacaoView
               organizationId={organizationId}
@@ -319,25 +299,6 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               omieApiSyncAvailable={isOmieApiSyncEnabledForSlug(organizationSlug)}
             />
             </div>
-            {section !== "operacoes-lote" && enabledModules.reconciliation && (
-              <details className="panel">
-                <summary className="disclosure-summary">Lote — selecionar movimentações</summary>
-                <OperacoesLoteView
-                  records={filteredRecords}
-                  ledgerRecords={records}
-                  onOpenReconciliation={(recordIds) => {
-                    setPendingReconciliationIds(batchSelectionIds(recordIds, records.map((record) => record.id)));
-                    navigateTo("conciliacao");
-                    window.requestAnimationFrame(() => {
-                      window.setTimeout(() => {
-                        document.getElementById("mesa-conciliacao")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                      }, 60);
-                    });
-                  }}
-                  canOpenReconciliation={enabledModules.reconciliation}
-                />
-              </details>
-            )}
             </>
           )}
           {section === "canhotos" && (

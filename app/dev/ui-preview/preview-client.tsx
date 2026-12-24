@@ -9,7 +9,6 @@ import { Dialog } from "@/app/components/ui/dialog";
 import { Icon } from "@/app/components/ui/rs-icon";
 import { TorreControleView } from "@/app/components/executive/torre-controle-view";
 import { MovimentacoesView } from "@/app/components/finance/movimentacoes-view";
-import { OperacoesLoteView } from "@/app/components/finance/operacoes-lote-view";
 import { ConciliacaoView } from "@/app/components/finance/conciliacao-view";
 import { RubiFaceButton } from "@/app/components/ai/pet-sprite";
 import type { FinancialRecord, OmieRecord } from "@/lib/finance";
@@ -121,7 +120,6 @@ const SCREENS = [
   { id: "biblioteca", label: "Biblioteca" },
   { id: "torre", label: "Torre" },
   { id: "lancamentos", label: "Lançamentos" },
-  { id: "lote", label: "Lote" },
   { id: "conciliacao", label: "Conciliação" },
   { id: "rubi", label: "Rubi" }
 ] as const;
@@ -226,9 +224,6 @@ export function UiPreviewClient() {
         <MovimentacoesView records={demoRecords} onOpenImport={() => undefined} onExportOmie={() => undefined} />
       )}
 
-      {screen === "lote" && (
-        <OperacoesLoteView records={demoRecords} onOpenReconciliation={() => undefined} canOpenReconciliation />
-      )}
 
       {screen === "conciliacao" && (
         <ConciliacaoView

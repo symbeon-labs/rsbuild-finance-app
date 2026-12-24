@@ -84,7 +84,7 @@ test("sem seleção o lote fica ocioso, mesmo com o ledger carregando", () => {
 
 test("o workspace usa o ledger completo e não monta o painel antigo de avisos", () => {
   const workspace = readFileSync(join(root, "app/workspaces/operational-workspace.tsx"), "utf8");
-  assert.match(workspace, /ledgerRecords=\{records\}/);
+  assert.doesNotMatch(workspace, /OperacoesLoteView/);
   assert.match(workspace, /bankRecords=\{records\}/);
   assert.match(workspace, /isLoadingBankRecords=\{isLoadingRecords\}/);
   assert.doesNotMatch(workspace, /bankRecords=\{filteredRecords\}/);
