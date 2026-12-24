@@ -26,7 +26,7 @@ function env(overrides: Partial<RubiExecutionEnv> = {}): RubiExecutionEnv {
 }
 
 function grant(capabilities: readonly string[] = RUBI_CAPABILITIES): RubiOrgGrant {
-  return { status: "active", capabilities: [...capabilities], expiresAt: null, dailyTokenBudget: null, accessMode: "contractual", entitledEnvironments: ["qa", "production", "sandbox"] };
+  return { status: "active", capabilities: [...capabilities], expiresAt: "2027-03-19T00:00:00Z", dailyTokenBudget: 200000, accessMode: "contractual", entitledEnvironments: ["qa", "production", "sandbox"] };
 }
 
 function context(overrides: Partial<RubiWorkspaceContext> = {}): RubiWorkspaceContext {

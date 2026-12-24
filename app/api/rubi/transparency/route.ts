@@ -54,7 +54,7 @@ export async function GET(request: Request) {
       organization_id: organizationId, actor_id: guard.ctx.userId,
       event_type: "rubi.backstage.viewed", entity_type: "rubi_backstage",
       entity_id: null, metadata: { scope: "governance_drawer", executes: false },
-      actor_kind: "human"
+      actor_kind: "user"
     });
   }
 
@@ -107,7 +107,7 @@ export async function GET(request: Request) {
       .order("requested_at", { ascending: false })
       .limit(15),
     admin.from("agent_organization_grants")
-      .select("organization_id, status, expires_at, capabilities")
+      .select("organization_id, status, expires_at, daily_token_budget, capabilities")
       .eq("status", "active")
       .limit(500),
     // Aprovações humanas de conciliação: o histórico não é só proposta
@@ -202,6 +202,24 @@ export async function GET(request: Request) {
     centralWakeAt = w.data?.occurred_at ?? null; centralPending = c;
   }
   const syncRows = syncEvents.data ?? [];
+  // DPO real do workspace. Tabela ainda não aplicada = indisponível
+  // declarado, nunca contato presumido.
+  let privacy: { available: boolean; controllerName: string | null; dpoName: string | null; dpoEmail: string | null } =
+    { available: false, controllerName: null, dpoName: null, dpoEmail: null };
+  try {
+    const { data: settings, error: settingsError } = await admin
+      .from("organization_privacy_settings")
+      .select("controller_name, dpo_name, dpo_email")
+      .eq("organization_id", organizationId).maybeSingle();
+    if (!settingsError) {
+      privacy = {
+        available: true,
+        controllerName: settings?.controller_name ?? null,
+        dpoName: settings?.dpo_name ?? null,
+        dpoEmail: settings?.dpo_email ?? null,
+      };
+    }
+  } catch { /* mantém indisponível declarado */ }
   const governance = buildGovernanceSummary({
     organizationId, isCentral: isCentral || backstage, backstage,
     realCounts: {
@@ -223,6 +241,7 @@ export async function GET(request: Request) {
       return { locked: status.locked, connected: status.connected,
         piecesPresent: status.pieces.filter((piece) => piece.present).length, piecesTotal: status.pieces.length };
     })(),
+    privacy,
     grants: grantsRes.data ?? [],
     proposals: proposalsWithNames,
     audit: auditRes.data ?? [],

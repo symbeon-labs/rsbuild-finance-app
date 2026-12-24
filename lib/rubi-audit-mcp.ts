@@ -47,14 +47,15 @@ export function decideRubiAuditMcpCall(input: {
   return { allowed: true };
 }
 
-/** Capability concedida em concessão ativa e não expirada. */
+import { assessAgentGrant } from "./agent-grant-policy";
+
+/** Capability só em concessão operacional: validade futura e teto diário. */
 export function hasAuditMcpCapability(
-  grants: { status?: string | null; expires_at?: string | null; capabilities?: unknown }[],
+  grants: { status?: string | null; expires_at?: string | null; daily_token_budget?: number | null; capabilities?: unknown }[],
   now = new Date()
 ): boolean {
   return grants.some((g) =>
-    g.status === "active" &&
-    (!g.expires_at || Date.parse(g.expires_at) > now.getTime()) &&
+    assessAgentGrant(g, now).operational &&
     Array.isArray(g.capabilities) &&
     g.capabilities.includes(RUBI_AUDIT_MCP_CAPABILITY)
   );

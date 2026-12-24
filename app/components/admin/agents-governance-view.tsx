@@ -5,6 +5,8 @@ import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
 import { RubiPresence } from "@/app/components/ai/rubi-presence";
 import { RUBI_EXPRESSIONS, RUBI_EXPRESSION_LABELS } from "@/lib/assistant-motion";
 import { OmieMcpPanel } from "@/app/components/admin/omie-mcp-panel";
+import { LgpdPrivacyPanel } from "@/app/components/admin/lgpd-privacy-panel";
+import { assessAgentGrant, grantIssueSummary } from "@/lib/agent-grant-policy";
 import { AGENT_BRAIN_STATE_LABEL, consumptionRatio, deriveAgentBrainState } from "@/lib/agent-brain";
 import {
   ACCESS_MODE_LABEL,
@@ -318,6 +320,8 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
   const [memoryChildId, setMemoryChildId] = useState("");
   const [memoryFilter, setMemoryFilter] = useState<ChildMemoryCategory | "todos">("todos");
   const [memorySearch, setMemorySearch] = useState("");
+  const [grantDrafts, setGrantDrafts] = useState<Record<string, { expiresAt: string; dailyTokenBudget: string }>>({});
+  const [grantBusyId, setGrantBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -439,6 +443,35 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
     }
   }
 
+  async function regularizeGrant(grant: Grant) {
+    const draft = grantDrafts[grant.id] ?? {
+      expiresAt: grant.expiresAt ? grant.expiresAt.slice(0, 10) : "",
+      dailyTokenBudget: grant.dailyTokenBudget ? String(grant.dailyTokenBudget) : "",
+    };
+    if (!draft.expiresAt || !draft.dailyTokenBudget) {
+      setNotice("Informe validade futura e teto diário para regularizar a concessão.");
+      return;
+    }
+    setGrantBusyId(grant.id); setNotice("");
+    try {
+      const res = await fetch("/api/agent-grants", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          grantId: grant.id,
+          expiresAt: new Date(`${draft.expiresAt}T23:59:59-03:00`).toISOString(),
+          dailyTokenBudget: Number(draft.dailyTokenBudget),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.detail || json.error || "Falha ao regularizar concessão.");
+      setNotice("Concessão regularizada com validade e teto diário; antes/depois auditados.");
+      await load();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Falha ao regularizar concessão.");
+    } finally { setGrantBusyId(null); }
+  }
+
   function openSection(id: string) {
     const target = document.getElementById(id);
     if (target instanceof HTMLDetailsElement) target.open = true;
@@ -476,7 +509,8 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
 
   const pending = data.proposals.filter((p) => p.status === "pending");
   const decided = data.proposals.filter((p) => p.status !== "pending");
-  const activeGrants = data.grants.filter((g) => g.status === "active");
+  const activeGrants = data.grants.filter((g) => assessAgentGrant(g).operational);
+  const irregularGrants = data.grants.filter((g) => g.status === "active" && !assessAgentGrant(g).operational);
   const motherOrganization = (data.organizations ?? []).find(
     (org) => org.slug === "rsbuild" && org.environment === "production"
   );
@@ -962,8 +996,8 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
       </details>
 
       <details id="agents-grants" className="card cockpit-card" style={panelStyle}>
-        <PanelSummary title="Concessões" status={`${activeGrants.length} ativas`} />
-        <p style={{ margin: "0 0 12px", ...mutedStyle }}>Quem pode o quê, onde e até quando.</p>
+        <PanelSummary title="Concessões" status={`${activeGrants.length} operacionais${irregularGrants.length ? ` · ${irregularGrants.length} em espera por limite` : ""}`} />
+        <p style={{ margin: "0 0 12px", ...mutedStyle }}>Quem pode o quê, onde, até quando e com qual teto diário. Sem validade futura e teto, fica em espera e não opera.</p>
         <div className="agents-cards">
           {data.grants.map((grant) => (
             <article key={grant.id} style={cardStyle}>
@@ -972,6 +1006,9 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
                 <span style={{ color: "var(--muted)" }}>→</span>
                 <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>{grant.organizationName ?? "—"}</strong>
                 <StatusBadge status={grant.status} />
+                {grant.status === "active" && !assessAgentGrant(grant).operational && (
+                  <span style={{ ...chipStyle, color: "#B42318" }}>Em espera · {grantIssueSummary(grant)}</span>
+                )}
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {grant.capabilities.map((cap) => (
@@ -991,6 +1028,25 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
                     : "sem teto diário"
                 ].filter(Boolean).join(" · ")}
               </div>
+              {grant.status === "active" && !assessAgentGrant(grant).operational && (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8, alignItems: "end" }}>
+                  <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>
+                    Validade
+                    <input type="date" value={(grantDrafts[grant.id]?.expiresAt ?? grant.expiresAt?.slice(0, 10) ?? "")}
+                      onChange={(e) => setGrantDrafts((current) => ({ ...current, [grant.id]: { expiresAt: e.target.value, dailyTokenBudget: current[grant.id]?.dailyTokenBudget ?? (grant.dailyTokenBudget ? String(grant.dailyTokenBudget) : "") } }))}
+                      style={{ minHeight: 44, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }} />
+                  </label>
+                  <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>
+                    Teto diário (tokens)
+                    <input type="number" min={1} max={2000000} inputMode="numeric" value={(grantDrafts[grant.id]?.dailyTokenBudget ?? (grant.dailyTokenBudget ? String(grant.dailyTokenBudget) : ""))}
+                      onChange={(e) => setGrantDrafts((current) => ({ ...current, [grant.id]: { expiresAt: current[grant.id]?.expiresAt ?? grant.expiresAt?.slice(0, 10) ?? "", dailyTokenBudget: e.target.value } }))}
+                      style={{ minHeight: 44, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }} />
+                  </label>
+                  <button type="button" className="primary-button" disabled={grantBusyId === grant.id} onClick={() => regularizeGrant(grant)} style={{ minHeight: 44 }}>
+                    {grantBusyId === grant.id ? "Regularizando…" : "Regularizar limites"}
+                  </button>
+                </div>
+              )}
               <details>
                 <summary style={{ ...summaryStyle, fontSize: 12.5, color: "var(--muted)" }}>Detalhe técnico</summary>
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
@@ -1008,6 +1064,8 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
           )}
         </div>
       </details>
+
+      <LgpdPrivacyPanel organizations={data.organizations ?? []} />
 
       <details id="agents-brain" className="card cockpit-card" style={panelStyle}>
         <PanelSummary title="Memória viva do workspace" status={memoryTotal === null ? "sem leitura" : `${memoryTotal} registros`} />

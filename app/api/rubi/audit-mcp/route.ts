@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   const since = new Date(); since.setHours(0, 0, 0, 0);
   const [grantsRes, callsRes] = await Promise.all([
     admin.from("agent_organization_grants")
-      .select("status, expires_at, capabilities")
+      .select("status, expires_at, daily_token_budget, capabilities")
       .eq("organization_id", organizationId).limit(100),
     admin.from("audit_events").select("id", { count: "exact", head: true })
       .eq("organization_id", organizationId)

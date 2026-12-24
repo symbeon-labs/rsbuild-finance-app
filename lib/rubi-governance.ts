@@ -6,6 +6,7 @@
  */
 
 import { capabilityLabel } from "./agent-layer";
+import { assessAgentGrant, grantIssueSummary } from "./agent-grant-policy";
 
 export type GovernanceItem = {
   key: "aprovacoes" | "memoria" | "whatsapp" | "privacidade" | "gaps" | "concessoes" | "propostas" | "despertar" | "escalacoes" | "auditoria" | "instancias" | "consumo";
@@ -20,7 +21,15 @@ export type GovernanceGrant = {
   organization_id: string;
   status?: string | null;
   expires_at?: string | null;
+  daily_token_budget?: number | null;
   capabilities?: unknown;
+};
+
+export type GovernancePrivacy = {
+  available: boolean;
+  controllerName?: string | null;
+  dpoName?: string | null;
+  dpoEmail?: string | null;
 };
 
 export type GovernanceAudit = {
@@ -68,15 +77,17 @@ export function buildGovernanceSummary(input: {
   memory?: { total: number; decisions: number; proposals: number; observations: number; recent: { occurred_at?: string | null; label: string }[] };
   /** WhatsApp: estado sem segredo; cliente só vê o cadeado. */
   whatsapp?: { locked: boolean; connected: boolean; piecesPresent: number; piecesTotal: number };
+  /** DPO real do workspace; ausência é dita, nunca presumida. */
+  privacy?: GovernancePrivacy;
 }): GovernanceItem[] {
   const now = input.now ?? new Date();
   // Cliente: só concessões do próprio workspace. Central: o conjunto.
   const grants = input.isCentral && !input.backstage
     ? input.grants
     : input.grants.filter((g) => g.organization_id === input.organizationId);
-  const activeGrants = grants.filter(
-    (g) => g.status === "active" && (!g.expires_at || Date.parse(g.expires_at) > now.getTime())
-  );
+  const activeGrants = grants.filter((g) => assessAgentGrant(g, now).operational);
+  const irregularGrants = grants.filter((g) => g.status === "active" && !assessAgentGrant(g, now).operational);
+  const irregularSummary = [...new Set(irregularGrants.map((g) => grantIssueSummary(g, now)).filter(Boolean))].join("; ");
   const capabilities = [...new Set(activeGrants.flatMap((g) => capabilityNames(g.capabilities)))];
   const nextExpiry = activeGrants
     .map((g) => g.expires_at)
@@ -96,14 +107,15 @@ export function buildGovernanceSummary(input: {
   const memoria: GovernanceItem = {
     key: "memoria",
     label: "Memória Viva",
-    value: mem && mem.total ? `${mem.total} registros` : "sem registro ainda",
+    value: mem && mem.total ? `${mem.total} registros neste workspace` : "sem registro ainda",
     layer: "Memória Viva",
     detail: mem && mem.total ? [
       { label: "Decisões registradas", value: String(mem.decisions) },
       { label: "Propostas registradas", value: String(mem.proposals) },
       { label: "Observações da Rubi", value: String(mem.observations) },
       ...mem.recent.slice(0, 5).map((r) => ({ label: fmtDate(r.occurred_at), value: r.label })),
-      { label: "Regra", value: "Memória só deste workspace; aprendizado vira regra só com revisão humana" }
+      { label: "Escopo", value: "Só registros deste workspace; não soma a Rubi Central nem outras empresas" },
+      { label: "Regra", value: "Aprendizado vira regra só com revisão humana" }
     ] : [{ label: "Memória", value: "Nenhum registro ainda neste workspace" }]
   };
   const wa = input.whatsapp;
@@ -140,7 +152,7 @@ export function buildGovernanceSummary(input: {
   const approvals: GovernanceItem = {
     key: "aprovacoes",
     label: "Histórico de aprovações",
-    value: approvalTotal ? `${approvalTotal} registrada${approvalTotal > 1 ? "s" : ""}` : "nenhuma ainda",
+    value: approvalTotal ? `${approvalTotal} registrada${approvalTotal > 1 ? "s" : ""} neste workspace` : "nenhuma ainda",
     layer: "Histórico de aprovações",
     detail: approvalTotal
       ? [
@@ -181,19 +193,26 @@ export function buildGovernanceSummary(input: {
         value: activeGrants.length ? "ativo" : "em espera",
         layer: "Permissões",
         detail: [
-          { label: "Permissões", value: capabilities.length ? capabilities.join(" · ") : "nenhuma ativa neste workspace" },
-          { label: "Validade", value: nextExpiry ? `até ${fmtDate(nextExpiry)}` : "sem prazo registrado" }
+          { label: "Escopo", value: "Só este workspace" },
+          { label: "Permissões", value: capabilities.length ? capabilities.join(" · ") : "nenhuma operacional neste workspace" },
+          { label: "Validade", value: nextExpiry ? `até ${fmtDate(nextExpiry)}` : "sem validade operacional registrada" },
+          ...(irregularGrants.length ? [{ label: "Regularização necessária", value: `${irregularGrants.length} concessão(ões) em espera: ${irregularSummary}. Sem validade e teto diário, a Rubi não opera.` }] : [])
         ]
       },
       {
         key: "privacidade",
         label: "Privacidade e LGPD",
-        value: "por workspace",
+        value: input.privacy?.dpoEmail ? "DPO configurado" : "DPO a configurar",
         layer: "Privacidade",
         detail: [
-          { label: "Seus dados", value: "Só deste workspace; nunca aparecem em outra empresa" },
+          { label: "Escopo", value: "Só deste workspace; nunca aparece em outra empresa" },
+          { label: "Controlador", value: input.privacy?.controllerName || "não configurado neste workspace" },
+          { label: "Encarregado (DPO)", value: input.privacy?.dpoEmail
+            ? `${input.privacy.dpoName ? `${input.privacy.dpoName} · ` : ""}${input.privacy.dpoEmail}`
+            : input.privacy && !input.privacy.available
+              ? "Configuração ainda indisponível neste ambiente; nenhum contato presumido"
+              : "Não configurado — proprietário ou administrador cadastra em Agentes · Privacidade e LGPD" },
           { label: "Direitos do titular", value: "Acesso, correção, portabilidade e revogação de consentimento, com prazo de resposta de 15 dias" },
-          { label: "Encarregado (DPO)", value: "Contato configurado na governança do workspace" },
           { label: "Regra", value: "A Rubi propõe, você aprova; nada é apagado sozinho" }
         ]
       },
@@ -214,6 +233,8 @@ export function buildGovernanceSummary(input: {
   const gaps: { gap: string; next: string }[] = [];
   if (input.backstage && !lastWake) gaps.push({ gap: `Rubi deste workspace sem Despertar registrado${input.realCounts?.centralWakeAt ? `; Rubi Central despertou ${fmtDate(input.realCounts.centralWakeAt)}` : ""}`, next: "Conectar Decisão e depois Conversa deste workspace, com credenciais próprias no cofre" });
   if (input.backstage && (pendingCount ?? pending.length) === 0 && (input.realCounts?.centralPending ?? 0) > 0) gaps.push({ gap: `${input.realCounts?.centralPending} proposta(s) aguardando na Rubi Central, nenhuma neste workspace`, next: "Decidir as propostas na Central; workspace entra no ciclo ao conectar a inteligência" });
+  if (irregularGrants.length) gaps.push({ gap: `${irregularGrants.length} concessão(ões) ativa(s) sem limite completo: ${irregularSummary}`, next: "Regularizar validade e teto diário em Agentes · Concessões; até lá ficam em espera e não executam" });
+  if (!input.privacy?.dpoEmail) gaps.push({ gap: input.privacy && !input.privacy.available ? "Configuração de privacidade indisponível neste ambiente; DPO sem contato verificável" : "DPO sem contato configurado neste workspace", next: "Cadastrar controlador, nome e e-mail do DPO em Agentes · Privacidade e LGPD" });
   if (activeGrants.length && !lastWake) gaps.push({ gap: "Concessão ativa sem Despertar: instância concedida ainda sem inteligência operando", next: "Atribuir Decisão/Conversa à concessão e despertar uma vez para registrar" });
   if ((input.realCounts?.syncs ?? syncs.length) > 0 && (input.realCounts?.omieCalls ?? omieCalls) === 0) gaps.push({ gap: "Sincronizações sem consumo registrado: chamadas ao ERP não contadas nos syncs antigos", next: "Nada a refazer: syncs novos já contam; conferir no próximo sync pelo botão" });
   if (mem && mem.total === 0) gaps.push({ gap: "Memória Viva sem registro neste workspace", next: "Primeira decisão ou proposta registrada já alimenta a memória" });
@@ -229,8 +250,10 @@ export function buildGovernanceSummary(input: {
       detail: [
         { label: "Camada", value: "Concessões" },
         { label: "Capacidades concedidas", value: capabilities.length ? capabilities.join(" · ") : "nenhuma registrada" },
-        { label: "Validade", value: nextExpiry ? `até ${fmtDate(nextExpiry)}` : "sem expiração registrada" },
-        { label: "Regra", value: "Concessão não executa sozinha; aprovado ≠ executado" }
+        { label: "Escopo", value: input.backstage ? "Só concessões deste workspace" : "Conjunto de workspaces sob governança da Rubi Central" },
+        { label: "Validade", value: nextExpiry ? `até ${fmtDate(nextExpiry)}` : "sem validade operacional registrada" },
+        ...(irregularGrants.length ? [{ label: "Em espera por limite", value: `${irregularGrants.length} concessão(ões): ${irregularSummary}` }] : []),
+        { label: "Regra", value: "Sem validade futura e teto diário não opera; concessão não executa sozinha; aprovado ≠ executado" }
       ]
     },
     {
@@ -240,6 +263,7 @@ export function buildGovernanceSummary(input: {
       layer: "Proposta",
       detail: [
         { label: "Camada", value: "Proposta · Memória Viva" },
+        { label: "Escopo", value: input.backstage ? "Só propostas deste workspace" : "Propostas da Rubi Central" },
         { label: "Aguardando humano", value: String(pendingCount ?? pending.length) },
         ...(oldestPending ? [{ label: "Mais antiga desde", value: fmtDate(oldestPending) }] : []),
         { label: "Regra", value: "Quem propõe não confirma" }
@@ -274,12 +298,13 @@ export function buildGovernanceSummary(input: {
     {
       key: "auditoria",
       label: "Auditoria",
-      value: `${input.realCounts?.auditTotal ?? input.audit.length} registros`,
+      value: `${input.realCounts?.auditTotal ?? input.audit.length} registros neste workspace`,
       layer: "Auditoria",
       detail: [
         { label: "Camada", value: "Auditoria" },
         { label: "Registros no workspace", value: String(input.realCounts?.auditTotal ?? input.audit.length) },
         { label: "Consultas à Decisão", value: String(decisions) },
+        { label: "Escopo", value: "Só eventos deste workspace" },
         { label: "Fonte", value: "Registro real do workspace; nada simulado" }
       ]
     },

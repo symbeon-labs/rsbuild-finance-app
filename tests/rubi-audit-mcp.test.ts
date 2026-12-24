@@ -12,7 +12,7 @@ test("porta MCP auditoria: fail-closed, cliente recusado, escrita recusada, teto
   assert.equal(decideRubiAuditMcpCall({ ...ok, callsToday: 100 }).refusal, "daily_limit");
 });
 test("capability só em concessão ativa não expirada", () => {
-  assert.equal(hasAuditMcpCapability([{ status: "active", capabilities: ["rubi_audit_mcp_read"] }]), true);
+  assert.equal(hasAuditMcpCapability([{ status: "active", expires_at: "2027-03-19T00:00:00Z", daily_token_budget: 200000, capabilities: ["rubi_audit_mcp_read"] }]), true);
   assert.equal(hasAuditMcpCapability([{ status: "active", expires_at: "2020-01-01", capabilities: ["rubi_audit_mcp_read"] }]), false);
-  assert.equal(hasAuditMcpCapability([{ status: "active", capabilities: ["ler_acessos_auditoria"] }]), false);
+  assert.equal(hasAuditMcpCapability([{ status: "active", expires_at: "2027-03-19T00:00:00Z", daily_token_budget: 200000, capabilities: ["ler_acessos_auditoria"] }]), false);
 });

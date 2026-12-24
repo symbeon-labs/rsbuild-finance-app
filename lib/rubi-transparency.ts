@@ -5,6 +5,7 @@
  */
 
 import { RUBI_ROUTINE_EVENT, formatRoutineCheck, sanitizeRoutineFacts } from "./rubi-routines";
+import { assessAgentGrant } from "./agent-grant-policy";
 
 export type TransparencyLine = {
   id: string;
@@ -175,14 +176,14 @@ export type GrantRow = {
   organization_id: string;
   status?: string | null;
   expires_at?: string | null;
+  daily_token_budget?: number | null;
 };
 
-/** Instância ativa = concessão ativa e não expirada, uma por workspace. */
+/** Instância operacional = concessão com validade futura e teto diário. */
 export function activeInstanceOrganizationIds(grants: GrantRow[], now = new Date()): string[] {
   const ids = new Set<string>();
   for (const grant of grants) {
-    if (grant.status !== "active") continue;
-    if (grant.expires_at && Date.parse(grant.expires_at) <= now.getTime()) continue;
+    if (!assessAgentGrant(grant, now).operational) continue;
     ids.add(grant.organization_id);
   }
   return [...ids];

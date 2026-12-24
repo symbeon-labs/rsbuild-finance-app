@@ -6,7 +6,7 @@ import { buildGovernanceSummary } from "../lib/rubi-governance.js";
 const base = {
   organizationId: "org-cliente",
   grants: [
-    { organization_id: "org-cliente", status: "active", expires_at: "2027-03-19T00:00:00Z", capabilities: ["ler_acessos_auditoria"] },
+    { organization_id: "org-cliente", status: "active", expires_at: "2027-03-19T00:00:00Z", daily_token_budget: 200000, capabilities: ["ler_acessos_auditoria"] },
     { organization_id: "org-outra", status: "active", expires_at: null, capabilities: ["generate_executive_memo"] },
     { organization_id: "org-cliente", status: "active", expires_at: "2020-01-01T00:00:00Z", capabilities: ["generate_executive_memo"] }
   ],
@@ -42,7 +42,8 @@ test("Rubi Central vê o conjunto de concessões", () => {
     ...base, isCentral: true,
     instances: { total: 2, workspaces: ["Cliente", "RSBUILD"], scope: "central" }
   });
-  assert.equal(items.find((i) => i.key === "concessoes")?.value, "2 ativas");
+  assert.equal(items.find((i) => i.key === "concessoes")?.value, "1 ativa");
+  assert.match(JSON.stringify(items.find((i) => i.key === "gaps")), /sem validade definida/);
   assert.equal(items.find((i) => i.key === "instancias")?.value, "2");
   assert.equal(items.find((i) => i.key === "escalacoes")?.value, "1");
   assert.equal(items.find((i) => i.key === "consumo")?.value, "12 chamadas ao ERP");
@@ -92,7 +93,7 @@ test("histórico inclui aprovações humanas de conciliação, não só proposta
       recent: [{ occurred_at: "2026-12-24T10:29:00Z", actor_name: "JX", label: "Agregados reconhecidos", items: 1520 }]
     }
   });
-  assert.equal(items[0].value, "2008 registradas");
+  assert.equal(items[0].value, "2008 registradas neste workspace");
   const text = JSON.stringify(items[0]);
   assert.match(text, /2007 decisão\(ões\) aprovada\(s\) por humanos/);
   assert.match(text, /Agregados reconhecidos \(1520 item\(ns\)\) — por JX/);
@@ -102,7 +103,7 @@ test("caixinha: dados reais do workspace e gaps da Decisão", () => {
   const items = buildGovernanceSummary({ ...base, isCentral: true, backstage: true, proposals: [], audit: [],
     realCounts: { pendingProposals: 0, auditTotal: 285, escalations: 0, syncs: 10, omieCalls: 0, lastWakeAt: null, centralWakeAt: "2026-12-24T15:13:00Z", centralPending: 2 } });
   assert.equal(items.find((i) => i.key === "concessoes")?.value, "1 ativa");
-  assert.equal(items.find((i) => i.key === "auditoria")?.value, "285 registros");
+  assert.equal(items.find((i) => i.key === "auditoria")?.value, "285 registros neste workspace");
   const gaps = JSON.stringify(items.find((i) => i.key === "gaps"));
   assert.match(gaps, /sem Despertar/); assert.match(gaps, /Rubi Central/); assert.match(gaps, /consumo/);
 });
@@ -113,7 +114,7 @@ test("Memória Viva visível e clicável; última verificação usa rotina real"
   ], memory: { total: 2025, decisions: 2000, proposals: 3, observations: 22,
     recent: [{ occurred_at: "2026-12-24T13:29:00Z", label: "Decisão de conciliação registrada" }] },
     whatsapp: { locked: true, connected: false, piecesPresent: 0, piecesTotal: 4 } });
-  assert.equal(items.find((i) => i.key === "memoria")?.value, "2025 registros");
+  assert.equal(items.find((i) => i.key === "memoria")?.value, "2025 registros neste workspace");
   assert.match(JSON.stringify(items.find((i) => i.key === "memoria")), /Decisão de conciliação registrada/);
   assert.notEqual(items.find((i) => i.key === "despertar")?.value, "sem registro");
   assert.match(items.find((i) => i.key === "whatsapp")?.value ?? "", /em desenvolvimento/);

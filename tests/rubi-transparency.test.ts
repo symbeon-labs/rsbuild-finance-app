@@ -47,10 +47,10 @@ test("proposta pendente diz aguardando humano", () => {
     assert.match(transparencyLineFromProposal({ id: "p1", status: "pending", requested_at: "2026-12-24T12:00:00Z" }).text, /aguardando decisão humana/);
   });
 
-test("instância ativa exige concessão ativa e não expirada, uma por workspace", () => {
+test("instância operacional exige validade futura e teto diário, uma por workspace", () => {
     const now = new Date("2026-12-24T00:00:00Z");
     assert.deepEqual(activeInstanceOrganizationIds([
-      { organization_id: "a", status: "active", expires_at: "2027-03-23T00:00:00Z" },
+      { organization_id: "a", status: "active", expires_at: "2027-03-23T00:00:00Z", daily_token_budget: 200000 },
       { organization_id: "a", status: "active", expires_at: null },
       { organization_id: "b", status: "active", expires_at: "2026-01-01T00:00:00Z" },
       { organization_id: "c", status: "revoked", expires_at: null }

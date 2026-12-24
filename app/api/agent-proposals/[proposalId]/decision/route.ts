@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import { recordAuditEvent } from "@/lib/api/audit";
+import { assessAgentGrant } from "@/lib/agent-grant-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -67,13 +68,12 @@ export async function POST(
     if (decision === "approved" && proposal.capability) {
       const { data: grant } = await supabase
         .from("agent_organization_grants")
-        .select("status, capabilities, expires_at")
+        .select("status, capabilities, expires_at, daily_token_budget")
         .eq("organization_id", proposal.organization_id)
         .eq("agent_id", proposal.agent_id)
         .eq("status", "active")
         .maybeSingle();
-      const grantExpired = grant?.expires_at && Date.parse(grant.expires_at) <= Date.now();
-      if (!grant || grantExpired || !(grant.capabilities ?? []).includes(proposal.capability)) {
+      if (!grant || !assessAgentGrant(grant).operational || !(grant.capabilities ?? []).includes(proposal.capability)) {
         return NextResponse.json({ error: "grant_no_longer_valid" }, { status: 409 });
       }
     }
