@@ -3,7 +3,7 @@ import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AGGREGATE_CATEGORY_PREFIX } from "@/lib/aggregate-trail";
-import { AGGREGATE_NATURES, classifyMovementNature } from "@/lib/movement-nature";
+import { partitionAggregateBatch } from "@/lib/aggregate-batch";
 
 export const dynamic = "force-dynamic";
 
@@ -94,63 +94,69 @@ export async function POST(request: Request) {
     if (error) return NextResponse.json({ error: "records_unavailable" }, { status: 502 });
     records.push(...(data ?? []));
   }
-  if (records.length !== recordIds.length) {
-    return NextResponse.json({ error: "records_not_found" }, { status: 404 });
-  }
+  // Naturezas mistas no mesmo bloco são o caso normal do preparador
+  // (tarifa + resumo + lote + rendimento). Cada item é julgado sozinho:
+  // elegível entra pela sua natureza, inelegível volta nomeado — nunca
+  // mais tudo-ou-nada recusando 500 por causa de um.
+  const found = new Map(records.map((r) => [r.id, r]));
+  const missing = recordIds.filter((id) => !found.has(id));
+  const { byNature, failures } = partitionAggregateBatch(records, decision);
+  for (const id of missing) failures.push({ recordId: id, error: "Movimento não encontrado neste workspace." });
 
-  const natures = new Set(records.map((r) => classifyMovementNature(r.description ?? "")));
-  const eligible = records.every((record) => {
-    const nature = classifyMovementNature(record.description ?? "");
-    if (!AGGREGATE_NATURES.has(nature) || nature === "transferencia_interna") return false;
-    return decision === "acknowledge"
-      ? record.status === "pendente"
-      : record.status === "ignorado" &&
-          String(record.category ?? "").startsWith(AGGREGATE_CATEGORY_PREFIX);
-  });
-  if (!eligible || natures.size !== 1) {
-    return NextResponse.json({ error: "group_not_eligible" }, { status: 422 });
-  }
-  const nature = [...natures][0];
-  const totalMinor = records.reduce((acc, r) => acc + Math.abs(Number(r.amount_minor ?? 0)), 0);
-
-  for (let i = 0; i < recordIds.length; i += 500) {
-    const chunk = recordIds.slice(i, i + 500);
-    const { error } =
-      decision === "acknowledge"
-        ? await admin
-            .from("financial_records")
-            .update({ status: "ignorado", category: `${AGGREGATE_CATEGORY_PREFIX}: ${nature}` })
-            .eq("organization_id", organizationId)
-            .in("id", chunk)
-            .eq("status", "pendente")
-        : await admin
-            .from("financial_records")
-            .update({ status: "pendente", category: "Não classificado" })
-            .eq("organization_id", organizationId)
-            .in("id", chunk)
-            .eq("status", "ignorado");
-    if (error) return NextResponse.json({ error: "update_failed" }, { status: 500 });
-  }
-
-  await recordAuditEvent({
-    organizationId,
-    actorId: guard.ctx.userId,
-    actorEmail: guard.ctx.userEmail,
-    eventType:
-      decision === "acknowledge"
-        ? "reconciliation.aggregate_acknowledged"
-        : "reconciliation.aggregate_reopened",
-    entityType: "financial_record",
-    entityId: recordIds[0],
-    metadata: {
-      nature,
-      count: records.length,
-      totalMinor,
-      justification: justification || null,
-      recordIds,
-      settlementCreated: false
+  const okIds: string[] = [];
+  for (const [nature, group] of byNature) {
+    const ids = group.map((r) => r.id);
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = ids.slice(i, i + 500);
+      const { data: updated, error } =
+        decision === "acknowledge"
+          ? await admin
+              .from("financial_records")
+              .update({ status: "ignorado", category: `${AGGREGATE_CATEGORY_PREFIX}: ${nature}` })
+              .eq("organization_id", organizationId)
+              .in("id", chunk)
+              .eq("status", "pendente")
+              .select("id")
+          : await admin
+              .from("financial_records")
+              .update({ status: "pendente", category: "Não classificado" })
+              .eq("organization_id", organizationId)
+              .in("id", chunk)
+              .eq("status", "ignorado")
+              .select("id");
+      if (error) {
+        for (const id of chunk) failures.push({ recordId: id, error: `Falha ao gravar o reconhecimento (${nature}). Retomar não duplica.` });
+        continue;
+      }
+      const updatedIds = new Set((updated ?? []).map((r: any) => r.id));
+      for (const id of chunk) {
+        if (updatedIds.has(id)) okIds.push(id);
+        else failures.push({ recordId: id, error: "Estado mudou durante o lote — já decidido ou reconhecido. Retomar não duplica." });
+      }
     }
-  }).catch(() => undefined);
+    const groupOk = group.filter((r) => okIds.includes(r.id));
+    if (groupOk.length) {
+      await recordAuditEvent({
+        organizationId,
+        actorId: guard.ctx.userId,
+        actorEmail: guard.ctx.userEmail,
+        eventType:
+          decision === "acknowledge"
+            ? "reconciliation.aggregate_acknowledged"
+            : "reconciliation.aggregate_reopened",
+        entityType: "financial_record",
+        entityId: groupOk[0].id,
+        metadata: {
+          nature,
+          count: groupOk.length,
+          totalMinor: groupOk.reduce((acc, r) => acc + Math.abs(Number(r.amount_minor ?? 0)), 0),
+          justification: justification || null,
+          recordIds: groupOk.map((r) => r.id),
+          settlementCreated: false
+        }
+      }).catch(() => undefined);
+    }
+  }
 
-  return NextResponse.json({ ok: true, decision, nature, count: records.length, totalMinor });
+  return NextResponse.json({ ok: failures.length === 0, decision, count: okIds.length, okIds, failures });
 }

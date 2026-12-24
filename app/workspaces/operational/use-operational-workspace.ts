@@ -674,7 +674,7 @@ export function useOperationalWorkspace({
       body: JSON.stringify({ decisions: [{ financialRecordId: recordId, decisionType, erpMovementId: decisionType === "unmatch" ? undefined : erpMovementId, erpEvidenceType: decisionType === "unmatch" ? undefined : evidenceType, counterpartLabel, justification }] })
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || "A decisão não foi persistida. Atualize a tela antes de continuar.");
+    if (!response.ok) throw new Error(payload.reason || payload.error || "A decisão não foi persistida. Atualize a tela antes de continuar.");
     const refresh = await fetch(`/api/imports?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
     const refreshed = await refresh.json().catch(() => ({}));
     if (!refresh.ok || !Array.isArray(refreshed.records)) throw new Error("A decisão foi registrada, mas não foi possível confirmar a atualização dos movimentos. Recarregue a tela para conferir.");
@@ -702,7 +702,7 @@ export function useOperationalWorkspace({
         })) })
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || "O bloco de decisões não foi persistido.");
+      if (!response.ok) throw new Error(payload.reason || payload.error || "O bloco de decisões não foi persistido.");
       onProgress?.(Math.min(i + chunk.length, decisions.length), decisions.length);
     }
     const refresh = await fetch(`/api/imports?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });

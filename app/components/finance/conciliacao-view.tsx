@@ -75,16 +75,19 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ recordIds: group.recordIds, decision, justification: aggregateJustification })
       });
-      if (!res.ok) { setAggregateError("Não foi possível registrar a decisão do grupo. Nada foi alterado; tente de novo."); return; }
-      const ids = new Set(group.recordIds);
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(payload.okIds)) { setAggregateError("Não foi possível registrar a decisão do grupo. Nada foi alterado; tente de novo."); return; }
+      const ids = new Set<string>(payload.okIds);
+      const failures: Array<{ error?: string }> = Array.isArray(payload.failures) ? payload.failures : [];
       onRecordsUpdated(bankRecords.map((r) => ids.has(r.id)
         ? decision === "acknowledge"
           ? { ...r, status: "ignorado" as const, category: `${AGGREGATE_CATEGORY_PREFIX}: ${group.nature}` }
           : { ...r, status: "pendente" as const, category: "Não classificado" }
         : r));
-      setAggregateFeedback(decision === "acknowledge"
-        ? `Grupo reconhecido como agregado: ${group.count} movimento(s) fora da fila título a título. Sem baixa.`
-        : `Grupo reaberto: ${group.count} movimento(s) de volta à fila.`);
+      setAggregateFeedback((decision === "acknowledge"
+        ? `Grupo reconhecido como agregado: ${ids.size} movimento(s) fora da fila título a título. Sem baixa.`
+        : `Grupo reaberto: ${ids.size} movimento(s) de volta à fila.`)
+        + (failures.length ? ` ${failures.length} não entraram: ${failures[0]?.error ?? "motivo não informado"}` : ""));
       setPendingGroup(null); setAggregateJustification("");
     } catch {
       setAggregateError("Não foi possível registrar a decisão do grupo. Nada foi alterado; tente de novo.");
