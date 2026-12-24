@@ -97,3 +97,12 @@ test("histórico inclui aprovações humanas de conciliação, não só proposta
   assert.match(text, /2007 decisão\(ões\) aprovada\(s\) por humanos/);
   assert.match(text, /Agregados reconhecidos \(1520 item\(ns\)\) — por JX/);
 });
+
+test("caixinha: dados reais do workspace e gaps da Decisão", () => {
+  const items = buildGovernanceSummary({ ...base, isCentral: true, backstage: true, proposals: [], audit: [],
+    realCounts: { pendingProposals: 0, auditTotal: 285, escalations: 0, syncs: 10, omieCalls: 0, lastWakeAt: null, centralWakeAt: "2026-12-24T15:13:00Z", centralPending: 2 } });
+  assert.equal(items.find((i) => i.key === "concessoes")?.value, "1 ativa");
+  assert.equal(items.find((i) => i.key === "auditoria")?.value, "285 registros");
+  const gaps = JSON.stringify(items.find((i) => i.key === "gaps"));
+  assert.match(gaps, /sem Despertar/); assert.match(gaps, /Rubi Central/); assert.match(gaps, /consumo/);
+});

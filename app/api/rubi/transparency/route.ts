@@ -167,8 +167,41 @@ export async function GET(request: Request) {
   const reconLabel = (a: any) => a.event_type === "reconciliation.aggregate_acknowledged"
     ? "Agregados reconhecidos"
     : a.event_type === "manual_settlement.created" ? "Baixa manual aprovada" : "Decisões de conciliação aprovadas";
+  // Contagens reais dedicadas: janela de 40 eventos não decide número
+  // da Caixinha (consumo/despertar somem da janela e viram zero falso).
+  const countWhere = async (table: string, apply: (q: any) => any) => {
+    const { count } = await apply(admin.from(table).select("id", { count: "exact", head: true }));
+    return count ?? 0;
+  };
+  const [pendingCount, auditTotal, escalationCount, syncEvents, lastWakeRes, centralOrg] = await Promise.all([
+    countWhere("agent_action_proposals", (q) => q.eq("organization_id", organizationId).eq("status", "pending")),
+    countWhere("audit_events", (q) => q.eq("organization_id", organizationId)),
+    countWhere("audit_events", (q) => q.eq("organization_id", organizationId).like("event_type", "%escalation%")),
+    admin.from("audit_events").select("metadata").eq("organization_id", organizationId)
+      .eq("event_type", "integration.omie_titles_synced").order("occurred_at", { ascending: false }).limit(200),
+    admin.from("audit_events").select("occurred_at").eq("organization_id", organizationId)
+      .like("event_type", "%.wake").order("occurred_at", { ascending: false }).limit(1).maybeSingle(),
+    admin.from("organizations").select("id").eq("slug", "rsbuild").maybeSingle()
+  ]);
+  let centralWakeAt: string | null = null; let centralPending = 0;
+  const centralId = centralOrg.data?.id;
+  if (backstage && centralId) {
+    const [w, c] = await Promise.all([
+      admin.from("audit_events").select("occurred_at").eq("organization_id", centralId)
+        .eq("event_type", "rubi.mother.wake").order("occurred_at", { ascending: false }).limit(1).maybeSingle(),
+      countWhere("agent_action_proposals", (q) => q.eq("organization_id", centralId).eq("status", "pending"))
+    ]);
+    centralWakeAt = w.data?.occurred_at ?? null; centralPending = c;
+  }
+  const syncRows = syncEvents.data ?? [];
   const governance = buildGovernanceSummary({
-    organizationId, isCentral: isCentral || backstage,
+    organizationId, isCentral: isCentral || backstage, backstage,
+    realCounts: {
+      pendingProposals: pendingCount, auditTotal, escalations: escalationCount,
+      syncs: syncRows.length,
+      omieCalls: syncRows.reduce((sum: number, a: any) => sum + (typeof a.metadata?.omieCalls?.calls === "number" ? a.metadata.omieCalls.calls : 0), 0),
+      lastWakeAt: lastWakeRes.data?.occurred_at ?? null, centralWakeAt, centralPending
+    },
     grants: grantsRes.data ?? [],
     proposals: proposalsWithNames,
     audit: auditRes.data ?? [],
