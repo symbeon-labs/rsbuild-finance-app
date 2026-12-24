@@ -2308,3 +2308,36 @@
 .rubi-orbit-stage { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .rubi-orbit-stage:active, .rubi-orbit-stage.is-dragging, .rubi-orbit-stage.is-dragging * { cursor: grabbing !important; }
 .rubi-orbit-node, .rubi-center button { cursor: pointer; }
+
+/* Torre de Controle: presença de observação, distinta da Central.
+   Mesma Rubi; o entorno muda — elipse mais achatada, varredura lenta
+   de instrumento sobre as áreas e respiração mais contida. */
+.rubi-command-center.is-torre .rubi-hud-ring.is-orbit {
+  width: min(640px, calc(100% - 128px));
+  transform: translate(-50%, -50%) rotateX(64deg);
+}
+.rubi-command-center.is-torre .rubi-hud-ring.is-inner {
+  transform: translate(-50%, -50%) rotateX(64deg);
+}
+.rubi-torre-scan {
+  position: absolute; left: 50%; top: 50%;
+  width: min(640px, calc(100% - 128px)); aspect-ratio: 1;
+  border-radius: 50%; pointer-events: none;
+  transform: translate(-50%, -50%) rotateX(64deg);
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(217, 138, 104, .16) 26deg, transparent 58deg);
+  animation: rubi-torre-sweep 14s linear infinite;
+}
+@keyframes rubi-torre-sweep {
+  from { transform: translate(-50%, -50%) rotateX(64deg) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotateX(64deg) rotate(-360deg); }
+}
+.rubi-command-center.is-torre .rubi-presence-core { animation-duration: 7.5s; }
+.rubi-command-center.is-torre .rubi-neural-line { opacity: .2; }
+.rubi-command-center.is-torre.has-active-node .rubi-neural-line.is-active { opacity: .95; }
+@media (prefers-reduced-motion: reduce) {
+  /* Reduz sem matar: varredura bem mais lenta e fraca. */
+  .rubi-torre-scan { animation-duration: 56s; opacity: .45; }
+}
+@media (max-width: 760px) {
+  .rubi-torre-scan { display: none; }
+}

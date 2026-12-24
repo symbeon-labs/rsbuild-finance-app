@@ -148,10 +148,19 @@ export function assistantAccessibleName(unreadCount: number): string {
 }
 
 /**
- * Uma Rubi só: na Central (section "workspace") a presença é o núcleo
- * central, então o botão flutuante recolhe; fora dela ele volta ao canto.
- * Painel/canal aberto mantém o flutuante visível para não quebrar o fluxo.
+ * Uma Rubi só: nos palcos onde ela já está presente em tamanho real —
+ * Central ("workspace"), Torre de Controle ("torre-controle") e Central de Neurônios ("agentes") —
+ * o botão flutuante recolhe e some; fora deles ele volta ao canto.
+ * Nunca as duas ao mesmo tempo, nem com painel aberto: ao entrar no
+ * palco os painéis do botão fecham (ver AIPetButton) e a conversa
+ * continua pelo próprio palco.
  */
+export const RUBI_STAGE_SECTIONS = ["workspace", "torre-controle", "agentes"] as const;
+
+export function isRubiOnStage(currentSection: string): boolean {
+  return (RUBI_STAGE_SECTIONS as readonly string[]).includes(currentSection);
+}
+
 export function isRubiDockedInCentral(input: {
   currentSection: string;
   isMenuOpen?: boolean;
@@ -159,6 +168,5 @@ export function isRubiDockedInCentral(input: {
   isChannelOpen?: boolean;
   isGuidesModalOpen?: boolean;
 }): boolean {
-  if (input.currentSection !== "workspace") return false;
-  return !(input.isMenuOpen || input.isNotificationsOpen || input.isChannelOpen || input.isGuidesModalOpen);
+  return isRubiOnStage(input.currentSection);
 }

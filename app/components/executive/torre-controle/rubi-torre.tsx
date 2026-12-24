@@ -15,8 +15,9 @@ import {
 import type { TorreContext } from "./use-torre-controle";
 
 /**
- * Rubi na Torre de Controle: a mesma Central (expressões, partículas
- * nos dois sentidos, terminal de transparência), orbitando as áreas
+ * Rubi na Torre de Controle: mesma identidade da Central, presença
+ * própria de observação (órbita lenta contrária, varredura, áreas
+ * reportando), orbitando as áreas
  * da Torre com badge de estado real. Mostradores abaixo leem a mesma
  * fonte única da Central — nenhum contador recalculado aqui.
  */
@@ -65,6 +66,7 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
   return (
     <section aria-label="Rubi na Torre de Controle" style={{ display: "grid", gap: 14 }}>
       <RubiCommandCenter
+        variant="torre"
         workspaceKey={organizationSlug || "torre"}
         organizationId={organizationId || undefined}
         eyebrow="RUBI · TORRE DE CONTROLE"
