@@ -3,6 +3,7 @@
 import { formatDatePtBr } from "@/lib/date-format";
 import { priorityBadges, statusLabels, type Project } from "./shared";
 import type { ProjectPortfolioCtx } from "./use-project-portfolio";
+import { SprintDelegationPanel } from "./sprint-delegation";
 
 function formatProjectCurrency(amountMinor: number, currency?: string | null) {
   const candidate = typeof currency === "string" ? currency.trim().toUpperCase() : "";
@@ -334,6 +335,7 @@ export function SprintDetailPanel({ ctx, canContribute, project }: { ctx: Projec
                               </ul>
                             </div>
                           )}
+                          <SprintDelegationPanel projectId={selectedProject.id} sprintId={selectedSprint.id} workspaceOrganizationId={selectedProject.client_organization_id} workspaceLabel={selectedProject.client_display_name} canContribute={canContribute} />
                         </div>
   );
 }

@@ -95,7 +95,7 @@ export async function GET(request: Request) {
   const { data, error } = await supabase
     .from("projects")
     .select(`
-      id, project_key, name, client_display_name, description, status,
+      id, project_key, name, client_display_name, client_organization_id, managing_organization_id, description, status,
       start_date, target_date, created_at, updated_at,
       engagement_type, budget_minor, currency, contract_start_date, contract_end_date, billing_model, hourly_rate_minor,
       project_dependencies (id, sprint_id, task_id, title, description, dependency_type, status, responsible_label, due_date, evidence_url),
