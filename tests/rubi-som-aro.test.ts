@@ -21,10 +21,17 @@ test("som sintetizado, baixo, só após gesto, desligável com preferência salv
 
 test("aro girável com inércia, núcleos clicáveis, swipe no celular", () => {
   assert.match(center, /onStagePointerDown/);
-  assert.match(center, /closest\("button, input, a"\)/);
+  // regressão: arrasto nasce também sobre Rubi/núcleos (button não bloqueia)
+  assert.doesNotMatch(center, /closest\("button, input, a"\)/);
+  assert.match(center, /closest\("input, select, textarea, a, \[data-no-drag\]"\)/);
+  assert.match(center, /suppressClick/);
+  assert.match(center, /onClickCapture=\{onStageClickCapture\}/);
+  assert.match(center, /\(event\.clientX - drag\.lastX\) \* 0\.35/);
+  assert.match(center, /applyAngleRef/);
+  assert.match(css, /is-dragging/);
   assert.match(center, /drag\.velocity/);
   assert.match(center, /Inércia suave do arrasto/);
-  assert.match(center, /swipe gira a seleção/);
+  assert.match(center, /swipe horizontal intencional gira a seleção/);
   assert.match(center, /prefers-reduced-motion: reduce/);
-  assert.match(css, /\.rubi-orbit-stage \{ cursor: grab; touch-action: pan-y; \}/);
+  assert.match(css, /\.rubi-orbit-stage \{ cursor: grab; touch-action: pan-y;/);
 });
