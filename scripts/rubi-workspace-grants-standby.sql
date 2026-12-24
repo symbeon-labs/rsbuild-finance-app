@@ -22,7 +22,7 @@ insert into public.agent_organization_grants (
 select
   a.id,
   o.id,
-  '["generate_executive_memo","listar_lancamentos_sem_classificacao","sugerir_classificacao_lancamentos","checar_importacao_ofx","reconcile_bank_statement","build_batch_settlement","evaluate_protest_risk","gerar_lista_cobranca_documentos","parse_whatsapp_order","compute_fleet_cubage","audit_sefaz_nfe_key","ler_acessos_auditoria"]'::jsonb,
+  '["generate_executive_memo","listar_lancamentos_sem_classificacao","sugerir_classificacao_lancamentos","checar_importacao_ofx","reconcile_bank_statement","build_batch_settlement","evaluate_protest_risk","gerar_lista_cobranca_documentos","parse_whatsapp_order","compute_fleet_cubage","audit_sefaz_nfe_key","ler_acessos_auditoria","omie_mcp_read"]'::jsonb,
   'suspended',
   t.access_mode,
   t.entitled_environments,

@@ -2,6 +2,7 @@
 
 import { formatDateTimePtBr } from "@/lib/date-format";
 import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
+import { OmieMcpPanel } from "@/app/components/admin/omie-mcp-panel";
 import { AGENT_BRAIN_STATE_LABEL, consumptionRatio, deriveAgentBrainState } from "@/lib/agent-brain";
 import {
   ACCESS_MODE_LABEL,
@@ -1294,6 +1295,7 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
             </button>
           </div>
         )}
+        <OmieMcpPanel organizations={(data.organizations ?? []).map((org) => ({ id: org.id, name: org.displayName }))} />
         {children && <div style={{ display: "grid", gap: 20 }}>{children}</div>}
       </details>
     </section>
