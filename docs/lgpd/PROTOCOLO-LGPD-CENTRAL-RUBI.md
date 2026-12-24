@@ -99,3 +99,4 @@ consentimento. Personalização que tente passar do prazo legal o
 ## Versão universal + personalização por workspace
 
 Núcleo universal para todo o RSBUILD OS: isolamento, prazo máximo de 15 dias, incidente em 3 dias úteis, retenção financeira mínima de 5 anos, eliminação nunca automática, aprovação humana e auditoria. Cada workspace personaliza controlador, DPO, aviso, prazo mais curto e retenções acima do mínimo; personalização que afrouxe o núcleo é recusada em `resolveLgpdProtocol`.
+
