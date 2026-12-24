@@ -12,6 +12,20 @@ import type { ConciliacaoCtx } from "./use-conciliacao";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { createBatchPauseControl, initialBatchProcess, type BatchPauseControl, type BatchProcessState, type BatchStepStatus } from "@/lib/batch-process";
 import { Icon, type IconName } from "@/app/components/ui/rs-icon";
+import { classifyMatchSituation } from "@/lib/reconciliation-journey";
+
+const SITUATION_CHIPS = [
+  { id: "all", label: "Todas", icon: "matching" },
+  { id: "exact", label: "Exato", icon: "check" },
+  { id: "partial", label: "Parcial", icon: "warning" },
+  { id: "none", label: "Sem sugestão", icon: "search" }
+] as const;
+const NATURE_LABELS: Record<string, string> = {
+  pix: "PIX", boleto: "Boleto", ted_doc: "TED/DOC", cheque: "Cheque",
+  tarifa_bancaria: "Tarifa bancária", resumo_cartao: "Resumo de cartão",
+  lote_pagamento: "Lote de pagamento", transferencia_interna: "Transferência interna",
+  rendimento: "Rendimento", outro: "Outro"
+};
 
 const STEP_ICON: Record<BatchStepStatus, string> = {
   pendente: "○", executando: "◐", pausado: "❚❚", concluido: "✓", com_erros: "!", vazio: "—"
@@ -94,59 +108,77 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const exactConferenceCount = preparer.conferir.items.length;
   const exactReadyCount = exactConferenceCount + preparer.baixar.items.length;
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
+  // Chips de situação com contagem real, mesma régua do filtro.
+  const situationCounts = { all: unmatchedBank.length, exact: 0, partial: 0, none: 0 };
+  for (const record of unmatchedBank) {
+    situationCounts[classifyMatchSituation(record, titleCandidatesByBankId.get(record.id))] += 1;
+  }
+  const advancedActiveCount = [directionFilter !== "all", natureFilter !== "all",
+    dateFromFilter, dateToFilter, amountMinFilter, amountMaxFilter].filter(Boolean).length;
+  const currentStep = batchResult ? 6 : executableCount ? 3 : 1;
+  const journeySteps: { label: string; state: string; icon: IconName }[] = [
+    { label: "Entradas", state: `${counters.period} mov. · ${omieRecords.length + titles.length} títulos`, icon: "import" },
+    { label: "Filtro", state: `${counters.filtered} de ${counters.pending}`, icon: "search" },
+    { label: "Seleção", state: batchSelectedIds.length ? `${counters.selectedInScope} no recorte` : "opcional", icon: "check" },
+    { label: "Preparador", state: `${executableCount} executáveis`, icon: "matching" },
+    { label: "Confirmação", state: batchResult ? "registrada" : "aguardando você", icon: "approval" },
+    { label: "Baixas / planilha", state: "modelo da empresa", icon: "document" },
+    { label: "Fechamento", state: "resumo do ciclo", icon: "analytics" }
+  ];
+  const activeChips: { key: string; label: string; clear: () => void }[] = [
+    ...(searchQuery ? [{ key: "search", label: `“${searchQuery}”`, clear: () => setSearchQuery("") }] : []),
+    ...(bankAccountKeyFilter !== "all" ? [{ key: "bank", label: bankAccountOptions.find((o) => o.key === bankAccountKeyFilter)?.label ?? "Conta", clear: () => setBankAccountKeyFilter("all") }] : []),
+    ...(directionFilter !== "all" ? [{ key: "direction", label: directionFilter === "entrada" ? "Só entradas" : "Só saídas", clear: () => setDirectionFilter("all") }] : []),
+    ...(natureFilter !== "all" ? [{ key: "nature", label: NATURE_LABELS[natureFilter] ?? natureFilter, clear: () => setNatureFilter("all") }] : []),
+    ...(dateFromFilter ? [{ key: "from", label: `desde ${formatDatePtBr(dateFromFilter)}`, clear: () => setDateFromFilter("") }] : []),
+    ...(dateToFilter ? [{ key: "to", label: `até ${formatDatePtBr(dateToFilter)}`, clear: () => setDateToFilter("") }] : []),
+    ...(amountMinFilter ? [{ key: "min", label: `≥ R$ ${amountMinFilter}`, clear: () => setAmountMinFilter("") }] : []),
+    ...(amountMaxFilter ? [{ key: "max", label: `≤ R$ ${amountMaxFilter}`, clear: () => setAmountMaxFilter("") }] : [])
+  ];
 
   return (
     <section className="panel">
-      {/* Jornada ponta a ponta, estado honesto por etapa */}
-      <nav aria-label="Fluxo completo da conciliação" style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginBottom:12, fontSize:12.5 }}>
-        {[
-          ["Entradas", `${counters.period} movimentos · ${omieRecords.length + titles.length} títulos persistidos`],
-          ["Filtro", `${counters.filtered} de ${counters.pending} pendentes`],
-          ["Seleção", batchSelectedIds.length ? `${counters.selectedInScope} no recorte` : "opcional — recorte inteiro"],
-          ["Preparador", `${executableCount} executáveis`],
-          ["Confirmação", batchResult ? "registrada" : "aguardando você"],
-          ["Baixas / planilha", "modelo da empresa"],
-          ["Fechamento", "resumo do ciclo"]
-        ].map(([label, state], i) => (
-          <span key={label} style={{ display:"inline-flex", gap:6, alignItems:"center" }}>
-            {i > 0 && <span aria-hidden="true" style={{ color:"var(--muted)" }}>→</span>}
-            <span style={{ padding:"6px 10px", border:"1px solid var(--line)", borderRadius:999, background:"var(--surface-raised)" }}>
-              <strong>{label}</strong> <span style={{ color:"var(--muted)" }}>{state}</span>
-            </span>
+      {/* Jornada como trilha: onde estou, estado de cada etapa, próximo passo */}
+      <nav className="desk-journey" aria-label="Fluxo completo da conciliação">
+        <ol className="desk-journey-trail">
+          {journeySteps.map((step, i) => (
+            <li key={step.label} className={`desk-journey-step${i < currentStep ? " is-done" : i === currentStep ? " is-current" : ""}`}
+              aria-current={i === currentStep ? "step" : undefined}>
+              <span className="desk-journey-node" aria-hidden="true">
+                <Icon name={i < currentStep ? "check" : step.icon} size={15} />
+              </span>
+              <span className="desk-journey-text">
+                <strong>{step.label}</strong>
+                <small>{step.state}</small>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <div className="desk-journey-next">
+          <span role="status">
+            <strong>Próximo passo:</strong> {batchResult ? "conferir Baixas, gerar a planilha no modelo da empresa e fechar o ciclo." : executableCount ? "preparar o lote e confirmar na prévia." : "filtrar ou selecionar movimentações com match pronto."}
           </span>
-        ))}
-        <span role="status" style={{ color:"var(--muted)" }}>
-          Próximo passo: {batchResult ? "conferir Baixas, gerar a planilha no modelo da empresa e fechar o ciclo." : executableCount ? "preparar o lote e confirmar na prévia." : "filtrar ou selecionar movimentações com match pronto."}
-        </span>
-        {batchResult && <button type="button" className="secondary-button" style={{ minHeight:44 }} onClick={() => setSelectedTab("summary")}>Ver fechamento</button>}
-      </nav>
-      {/* Guia rápido em 1 linha */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12, padding: "10px 12px", background: "var(--surface-raised)", border: "1px solid var(--line)", borderRadius: 8 }}>
-        <div style={{ fontSize: "12.5px", color: "var(--ink)" }}>
-          {exactReadyCount > 0 ? (
-            <><strong>1.</strong> Clique em <strong>Confirmar conferência</strong> nos exatos já liquidados no Omie ({exactConferenceCount}) ou <strong>Baixar agora</strong> nos exatos em aberto · <strong>2.</strong> Toque na linha para revisar parciais e outros casos.</>
-          ) : (
-            <>Nenhum item exato pronto para baixar agora. Toque numa linha para revisar candidatos, ou busque o título manualmente nas linhas sem sugestão.</>
-          )}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-            <strong>{totalItems}</strong> movimentos pendentes · <strong>{withSuggestions}</strong> com sugestão de título/lançamento ({progress}%)
-          </div>
-          <div style={{ width: 96, height: 6, background: "var(--line)", borderRadius: 3, overflow: "hidden" }}>
-            <div style={{ width: `${progress}%`, height: "100%", background: "var(--success)", borderRadius: 3 }} />
-          </div>
+          <span className="desk-journey-progress" role="status" aria-label={`${totalItems} movimentos pendentes, ${withSuggestions} com sugestão (${progress}%)`}>
+            <strong>{withSuggestions}</strong>/{totalItems} com sugestão
+            <span className="desk-journey-bar" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>
+          </span>
           {batchQueue.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setExpandedBankId(expandedBankId === "batch" ? null : "batch")}
-              style={{ fontSize: "12px", padding: "4px 8px", background: "var(--accent-soft)", border: "1px solid var(--accent-action)", borderRadius: 4, cursor: "pointer" }}
-            >
-              {expandedBankId === "batch" ? "▼ Ocultar fila" : "▶ Fila (" + batchQueue.length + ")"}
+            <button type="button" className="text-button" onClick={() => setExpandedBankId(expandedBankId === "batch" ? null : "batch")}>
+              {expandedBankId === "batch" ? "Ocultar fila" : `Fila (${batchQueue.length})`}
             </button>
           )}
+          {batchResult && <button type="button" className="secondary-button desk-journey-close" onClick={() => setSelectedTab("summary")}>Ver fechamento</button>}
         </div>
-      </div>
+        {exactReadyCount > 0 ? (
+          <p className="desk-journey-hint">
+            <Icon name="zap" size={14} /> {exactReadyCount} exato(s) pronto(s): <strong>Confirmar conferência</strong> ({exactConferenceCount} já liquidado(s)) ou <strong>Baixar agora</strong> na linha.
+          </p>
+        ) : (
+          <p className="desk-journey-hint">
+            <Icon name="info" size={14} /> Nenhum item exato pronto para baixar agora — toque numa linha para revisar candidatos.
+          </p>
+        )}
+      </nav>
 
       {/* Batch Queue Colapsável */}
       {batchQueue.length > 0 && expandedBankId === "batch" && (
@@ -190,104 +222,109 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
       {/* Filtro primeiro: monta o recorte; o lote nasce dele, logo abaixo. */}
       <div className="desk-filters" aria-label="Filtros da mesa de conciliação">
         <div className="desk-filters-head">
-          <span className="desk-filters-title"><Icon name="search" size={16} /> Filtrar pendentes</span>
+          <span className="desk-filters-title"><Icon name="search" size={16} /> Recorte</span>
           <span className="desk-filters-count" role="status">
-            <strong>{filteredUnmatchedBank.length}</strong> de {unmatchedBank.length} neste recorte
-            {activeFilterCount > 0 ? <> · <strong>{activeFilterCount}</strong> filtro(s) ativo(s)</> : null}
+            <strong>{filteredUnmatchedBank.length}</strong> de {unmatchedBank.length} pendentes
+            {activeFilterCount > 0 ? <> · <strong>{activeFilterCount}</strong> filtro(s)</> : null}
           </span>
+          <button type="button" className="text-button desk-filters-clear" onClick={clearDeskFilters} disabled={activeFilterCount === 0}>
+            <Icon name="x" size={15} /> Limpar{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+          </button>
         </div>
-        <div className="desk-filters-grid">
-          <label className={`desk-field desk-field-search${searchQuery ? " is-active" : ""}`}>
-            <span>Buscar</span>
-            <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Contraparte, documento, descrição ou valor" />
-          </label>
-          <label className={`desk-field${situationFilter !== "all" ? " is-active" : ""}`}>
-            <span>Situação do match</span>
-            <select value={situationFilter} onChange={(e) => setSituationFilter(e.target.value as typeof situationFilter)}>
-              <option value="all">Todas</option>
-              <option value="exact">Exato</option>
-              <option value="partial">Parcial · conferir</option>
-              <option value="none">Sem sugestão</option>
-            </select>
-          </label>
-          <label className={`desk-field${bankAccountKeyFilter !== "all" ? " is-active" : ""}`}>
-            <span>Banco / conta</span>
-            <select value={bankAccountKeyFilter} onChange={(e) => setBankAccountKeyFilter(e.target.value)}>
-              <option value="all">Todos</option>
+        <label className={`desk-search${searchQuery ? " is-active" : ""}`}>
+          <Icon name="search" size={18} />
+          <span className="sr-only">Buscar pendentes</span>
+          <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Contraparte, documento, descrição ou valor" />
+          {searchQuery && (
+            <button type="button" aria-label="Limpar busca" onClick={() => setSearchQuery("")}>
+              <Icon name="x" size={16} />
+            </button>
+          )}
+        </label>
+        <div className="desk-chips" role="group" aria-label="Situação do match">
+          {SITUATION_CHIPS.map((chip) => (
+            <button key={chip.id} type="button" aria-pressed={situationFilter === chip.id}
+              className={`desk-chip is-${chip.id}${situationFilter === chip.id ? " is-selected" : ""}`}
+              onClick={() => setSituationFilter(chip.id)}>
+              <Icon name={chip.icon} size={15} /> {chip.label}
+              <strong>{situationCounts[chip.id]}</strong>
+            </button>
+          ))}
+          <label className={`desk-chip-select${bankAccountKeyFilter !== "all" ? " is-active" : ""}`}>
+            <span className="sr-only">Banco / conta</span>
+            <select value={bankAccountKeyFilter} onChange={(e) => setBankAccountKeyFilter(e.target.value)} aria-label="Banco / conta">
+              <option value="all">Banco / conta · todos</option>
               {bankAccountOptions.map((option) => <option key={option.key} value={option.key}>{option.label} ({option.count})</option>)}
             </select>
           </label>
+          <button type="button" className="desk-chip desk-chip-more" aria-expanded={showMoreFilters}
+            onClick={() => setShowMoreFilters((v) => !v)}>
+            Mais filtros{advancedActiveCount > 0 ? <strong>{advancedActiveCount}</strong> : null}
+            <Icon name="chevron-down" size={15} className={showMoreFilters ? "desk-filters-chevron is-open" : "desk-filters-chevron"} />
+          </button>
         </div>
-        <button type="button" className="secondary-button desk-filters-toggle" aria-expanded={showMoreFilters}
-          onClick={() => setShowMoreFilters((v) => !v)}>
-          {showMoreFilters ? "Ocultar mais filtros" : "Mais filtros: natureza, período e valor"}
-          <Icon name="chevron-down" size={16} className={showMoreFilters ? "desk-filters-chevron is-open" : "desk-filters-chevron"} />
-        </button>
         <div className={`desk-filters-more${showMoreFilters ? " is-open" : ""}`}>
-          <div className="desk-filters-group">
-            <h4>Match e origem</h4>
-            <div className="desk-filters-grid">
-              <label className={`desk-field${directionFilter !== "all" ? " is-active" : ""}`}>
-                <span>Direção</span>
-                <select value={directionFilter} onChange={(e) => setDirectionFilter(e.target.value as typeof directionFilter)}>
-                  <option value="all">Entradas e saídas</option>
-                  <option value="entrada">Só entradas</option>
-                  <option value="saída">Só saídas</option>
-                </select>
-              </label>
-              <label className={`desk-field${natureFilter !== "all" ? " is-active" : ""}`}>
-                <span>Natureza</span>
-                <select value={natureFilter} onChange={(e) => setNatureFilter(e.target.value as typeof natureFilter)}>
-                  <option value="all">Todas</option>
-                  <option value="pix">PIX</option><option value="boleto">Boleto</option>
-                  <option value="ted_doc">TED/DOC</option><option value="cheque">Cheque</option>
-                  <option value="tarifa_bancaria">Tarifa bancária</option>
-                  <option value="resumo_cartao">Resumo de cartão</option>
-                  <option value="lote_pagamento">Lote de pagamento</option>
-                  <option value="transferencia_interna">Transferência interna</option>
-                  <option value="rendimento">Rendimento</option><option value="outro">Outro</option>
-                </select>
-              </label>
-              <label className="desk-field">
-                <span>Ordenar por</span>
-                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
-                  <option value="suggestions">Sugestões primeiro</option>
-                  <option value="amount_desc">Maior valor</option>
-                  <option value="date_asc">Mais antigo</option>
-                </select>
-              </label>
+          <div className="desk-filters-grid">
+            <div className="desk-field">
+              <span>Direção</span>
+              <div className="desk-chips desk-chips-small" role="group" aria-label="Direção">
+                {([["all", "Entradas e saídas"], ["entrada", "Entradas"], ["saída", "Saídas"]] as const).map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={directionFilter === id}
+                    className={`desk-chip${directionFilter === id ? " is-selected" : ""}`}
+                    onClick={() => setDirectionFilter(id)}>{label}</button>
+                ))}
+              </div>
             </div>
+            <label className={`desk-field${natureFilter !== "all" ? " is-active" : ""}`}>
+              <span>Natureza</span>
+              <select value={natureFilter} onChange={(e) => setNatureFilter(e.target.value as typeof natureFilter)}>
+                <option value="all">Todas</option>
+                {Object.entries(NATURE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            <label className="desk-field">
+              <span>Ordenar por</span>
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
+                <option value="suggestions">Sugestões primeiro</option>
+                <option value="amount_desc">Maior valor</option>
+                <option value="date_asc">Mais antigo</option>
+              </select>
+            </label>
           </div>
-          <div className="desk-filters-group">
-            <h4>Período e valor</h4>
-            <div className="desk-filters-grid">
-              <label className={`desk-field${dateFromFilter ? " is-active" : ""}`}>
-                <span>Data inicial</span>
-                <input type="date" value={dateFromFilter} onChange={(e) => setDateFromFilter(e.target.value)} />
-              </label>
-              <label className={`desk-field${dateToFilter ? " is-active" : ""}`}>
-                <span>Data final</span>
-                <input type="date" value={dateToFilter} onChange={(e) => setDateToFilter(e.target.value)} />
-              </label>
-              <label className={`desk-field${amountMinFilter ? " is-active" : ""}`}>
-                <span>Valor mínimo (R$)</span>
-                <input inputMode="decimal" value={amountMinFilter} onChange={(e) => setAmountMinFilter(e.target.value)} placeholder="0,00" />
-              </label>
-              <label className={`desk-field${amountMaxFilter ? " is-active" : ""}`}>
-                <span>Valor máximo (R$)</span>
-                <input inputMode="decimal" value={amountMaxFilter} onChange={(e) => setAmountMaxFilter(e.target.value)} placeholder="Sem teto" />
-              </label>
-            </div>
+          <div className="desk-filters-grid">
+            <label className={`desk-field${dateFromFilter ? " is-active" : ""}`}>
+              <span>Data inicial</span>
+              <input type="date" value={dateFromFilter} onChange={(e) => setDateFromFilter(e.target.value)} />
+            </label>
+            <label className={`desk-field${dateToFilter ? " is-active" : ""}`}>
+              <span>Data final</span>
+              <input type="date" value={dateToFilter} onChange={(e) => setDateToFilter(e.target.value)} />
+            </label>
+            <label className={`desk-field${amountMinFilter ? " is-active" : ""}`}>
+              <span>Valor mínimo (R$)</span>
+              <input inputMode="decimal" value={amountMinFilter} onChange={(e) => setAmountMinFilter(e.target.value)} placeholder="0,00" />
+            </label>
+            <label className={`desk-field${amountMaxFilter ? " is-active" : ""}`}>
+              <span>Valor máximo (R$)</span>
+              <input inputMode="decimal" value={amountMaxFilter} onChange={(e) => setAmountMaxFilter(e.target.value)} placeholder="Sem teto" />
+            </label>
           </div>
         </div>
         <div className="desk-filters-actions">
-          <span style={{ fontSize: 13.5, color: "var(--muted)" }}>
+          <span role="status">
             {activeFilterCount > 0 ? "Recorte ativo: o lote abaixo já reflete este filtro." : "Sem filtro: o lote abaixo cobre todos os pendentes."}
           </span>
-          <button type="button" className="secondary-button desk-filters-clear" onClick={clearDeskFilters} disabled={activeFilterCount === 0}>
-            <Icon name="x" size={16} /> Limpar filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
-          </button>
+          {activeChips.length > 0 && (
+            <span className="desk-active-chips">
+              {activeChips.map((chip) => (
+                <button key={chip.key} type="button" className="desk-active-chip" onClick={chip.clear}
+                  aria-label={`Remover filtro ${chip.label}`}>
+                  {chip.label} <Icon name="x" size={13} />
+                </button>
+              ))}
+            </span>
+          )}
         </div>
       </div>
 
