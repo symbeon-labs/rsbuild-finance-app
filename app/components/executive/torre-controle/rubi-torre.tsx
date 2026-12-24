@@ -13,6 +13,7 @@ import {
   type TorreTransparencySummary
 } from "@/lib/torre-rubi";
 import type { TorreContext } from "./use-torre-controle";
+import { RUBI_CONVERSATION_LABEL, resolveRubiContextualAction } from "@/lib/rubi-contextual-action";
 
 /**
  * Rubi na Torre de Controle: mesma identidade da Central, presença
@@ -61,6 +62,22 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
   const wakeLabel = summary?.lastWakeAt
     ? new Date(summary.lastWakeAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
     : null;
+  const rubiAction = resolveRubiContextualAction({
+    loading: Boolean(opsStatsLoading && !opsStats),
+    readyToSettleCount: opsStats?.readyToSettleCount,
+    readyToConferenceCount: opsStats?.readyToConferenceCount,
+    attentionCount: opsStats?.attentionCount,
+    suggestedCount: opsStats?.suggestedCount,
+    pendingReviewCount: opsStats?.pendingReviewCount,
+    proofsPendingCount: opsStats?.proofsPendingCount,
+    pendingProposals: summary?.pendingProposals
+  });
+  const runRubiAction = () => {
+    if (rubiAction.target === "conciliacao") onNavigateToTab("conciliacao");
+    else if (rubiAction.target === "canhotos") onNavigateToTab("canhotos");
+    else if (rubiAction.target === "propostas" || rubiAction.target === "memoria") onNavigateToTab("auditoria");
+    else if (rubiAction.target === "conversa") setRubiOpen(true);
+  };
   const observedLabel = opsStats?.observedAt
     ? new Date(opsStats.observedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
     : null;
@@ -74,8 +91,11 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
         eyebrow="TORRE DE CONTROLE · CÉREBRO DA OPERAÇÃO"
         line={torreRubiLine(opsStats, Boolean(opsStatsLoading))}
         state={torreRubiState(opsStats)}
-        primaryLabel="Falar com a Rubi"
-        onPrimary={() => setRubiOpen(true)}
+        primaryLabel={rubiAction.label}
+        primaryDisabled={rubiAction.disabled}
+        onPrimary={runRubiAction}
+        secondaryLabel={RUBI_CONVERSATION_LABEL}
+        onSecondary={() => setRubiOpen(true)}
         ariaLabel="Torre de Controle escaneando as áreas"
         modules={modules}
       />

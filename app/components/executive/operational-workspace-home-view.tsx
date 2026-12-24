@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { searchPlatformResources } from "@/lib/resource-search";
+import { RUBI_CONVERSATION_LABEL, resolveRubiContextualAction } from "@/lib/rubi-contextual-action";
 
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 import { type RubiPresenceState } from "@/app/components/ai/rubi-presence";
@@ -320,6 +321,40 @@ export function OperationalWorkspaceHomeView({
   const hasLogistics = enabledModules.logistics;
   const [resourceQuery, setResourceQuery] = useState("");
   const [rubiOpen, setRubiOpen] = useState(false);
+  // Propostas aguardando humano: mesmo registro da transparência/governança.
+  const [pendingProposals, setPendingProposals] = useState<number | null>(null);
+  useEffect(() => {
+    if (!organizationId) return;
+    let alive = true;
+    fetch(`/api/rubi/transparency?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!alive || !data) return;
+        const item = Array.isArray(data.governance)
+          ? data.governance.find((g: { key?: string }) => g.key === "propostas")
+          : null;
+        const value = item ? Number(item.value) : NaN;
+        if (Number.isFinite(value)) setPendingProposals(value);
+      })
+      .catch(() => { /* sem número inventado: ação segue pelos fatos da mesa */ });
+    return () => { alive = false; };
+  }, [organizationId]);
+  const rubiAction = resolveRubiContextualAction({
+    loading: Boolean(opsStatsLoading && !opsStats),
+    readyToSettleCount: opsStats?.readyToSettleCount,
+    readyToConferenceCount: opsStats?.readyToConferenceCount,
+    attentionCount: opsStats?.attentionCount,
+    suggestedCount: opsStats?.suggestedCount,
+    pendingReviewCount: opsStats?.pendingReviewCount,
+    proofsPendingCount: opsStats?.proofsPendingCount,
+    pendingProposals
+  });
+  const runRubiAction = () => {
+    if (rubiAction.target === "conciliacao") onNavigateToSection("conciliacao");
+    else if (rubiAction.target === "canhotos") onNavigateToSection("canhotos");
+    else if (rubiAction.target === "propostas" || rubiAction.target === "memoria") onNavigateToSection("auditoria");
+    else if (rubiAction.target === "conversa") setRubiOpen(true);
+  };
   const rubiState: RubiPresenceState = !opsStats ? "observando" : opsStats.readyToSettleCount > 0 ? "propondo" : opsStats.attentionCount > 0 ? "alerta" : (opsStats.suggestedCount ?? 0) > 0 ? "propondo" : "observando";
   const rubiLine = opsStatsLoading
     ? "Lendo a operação agora — os números aparecem assim que a leitura terminar."
@@ -384,8 +419,11 @@ export function OperationalWorkspaceHomeView({
         eyebrow="RUBI · CENTRAL DE COMANDOS"
         line={rubiLine}
         state={rubiState}
-        primaryLabel="Falar com a Rubi"
-        onPrimary={() => setRubiOpen(true)}
+        primaryLabel={rubiAction.label}
+        primaryDisabled={rubiAction.disabled}
+        onPrimary={runRubiAction}
+        secondaryLabel={RUBI_CONVERSATION_LABEL}
+        onSecondary={() => setRubiOpen(true)}
         modules={rubiModules}
       />
 
