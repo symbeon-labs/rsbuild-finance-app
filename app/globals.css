@@ -9696,6 +9696,23 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
   .desk-filters-more.is-open{display:grid}
 }
 
+/* Barra de lote no topo da mesa, fixa enquanto a lista rola: o filtro
+   prepara o recorte e o lote nasce dele, sem rolar até o fim da página. */
+.desk-batch{position:sticky;top:8px;z-index:6;display:grid;gap:8px;margin-bottom:12px;padding:12px 14px;border:1px solid var(--accent-action);border-radius:14px;background:var(--surface-raised);box-shadow:0 4px 14px rgba(20,21,23,.10)}
+.desk-batch-head{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13.5px}
+.desk-batch-head>span{color:var(--muted)}
+.desk-batch-head strong{color:var(--ink)}
+.desk-batch-actions{display:flex;gap:8px;flex-wrap:wrap}
+.desk-batch-button{flex:1 1 180px;min-height:44px;display:grid;gap:2px;align-content:center;justify-items:center;text-align:center}
+.desk-batch-button small{font-size:12.5px;color:var(--muted);font-weight:500}
+.desk-batch-group{flex:1 1 180px;display:grid;gap:2px;align-content:center;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font-size:13.5px}
+.desk-batch-group small{font-size:12.5px;color:var(--muted);line-height:1.4}
+.desk-batch-result{font-size:13.5px}
+@media (max-width:760px){
+  .desk-batch{top:4px;padding:10px 12px}
+  .desk-batch-button{flex:1 1 100%}
+}
+
 /* Barra lateral do protótipo Central de Comandos, adaptada: rail escuro
    recolhido em ícones, expande sobre o conteúdo no hover/foco, item ativo
    em gradiente ember com filete. Nomes, rotas e ordem da plataforma

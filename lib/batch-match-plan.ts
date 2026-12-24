@@ -136,3 +136,120 @@ export function batchMatchSummary(plan: BatchMatchPlan, results: BatchMatchResul
   if (!failed.length) return base;
   return `${base} ${failed.length} falha(s): ${failed.slice(0, 3).map((f) => f.error).join("; ")}`;
 }
+
+/**
+ * Preparador de lotes: separa o recorte filtrado em grupos por decisão
+ * humana necessária. Dentro dos padrões já definidos (exato liquidado,
+ * pronto a baixar, agregado reconhecível), uma confirmação executa as
+ * operações simultâneas; revisão nunca executa no lote e exceção nunca
+ * fica em silêncio — cada grupo carrega contagem, total e motivo.
+ */
+export type BatchGroupId = "prontos" | "aprovacao" | "revisao";
+
+export type BatchReviewItem = { record: FinancialRecord; reason: string };
+
+export type BatchPreparer = {
+  /** Exato já liquidado: registra conferência, nunca nova baixa. */
+  conferir: BatchMatchPlan;
+  /** Agregado reconhecível: reconhecimento na trilha, sem baixa. */
+  agregados: FinancialRecord[];
+  agregadosTotal: number;
+  /** Pronto a baixar: executa registro, exige aprovação humana na confirmação. */
+  baixar: BatchMatchPlan;
+  /** Parcial, divergência, duplicado, ambíguo ou sem título: humano decide item a item. */
+  revisao: BatchReviewItem[];
+  revisaoTotal: number;
+};
+
+export function buildBatchPreparer(
+  records: readonly FinancialRecord[],
+  candidatesByBankId: Map<string, readonly BatchMatchCandidate[]>
+): BatchPreparer {
+  const conferir = buildBatchMatchPlan("conferir", records, candidatesByBankId);
+  const baixar = buildBatchMatchPlan("baixar", records, candidatesByBankId);
+  const inBatch = new Set([...conferir.items, ...baixar.items].map((i) => i.record.id));
+  const agregados: FinancialRecord[] = [];
+  const revisao: BatchReviewItem[] = [];
+
+  for (const record of records) {
+    if (isAggregateMovement(record.description)) { agregados.push(record); continue; }
+    if (inBatch.has(record.id)) continue;
+    const candidates = [...(candidatesByBankId.get(record.id) ?? [])];
+    let reason: string;
+    if (!candidates.length) reason = "Sem título candidato — buscar manualmente.";
+    else if (candidates.length > 1) reason = "Mais de um título candidato — escolher o vínculo.";
+    else if (candidates[0].title.status === "cancelado") reason = "Título cancelado no Omie — não baixar.";
+    else if ([...conferir.exceptions, ...baixar.exceptions].some((e) => e.recordId === record.id))
+      reason = "Título já está no lote por outro movimento — possível duplicado.";
+    else if (candidates[0].title.status === "baixado") reason = "Título liquidado com valor divergente — conferir a diferença.";
+    else reason = "Parcial/divergência de valor ou contraparte — decidir item a item.";
+    revisao.push({ record, reason });
+  }
+
+  return {
+    conferir,
+    agregados,
+    agregadosTotal: agregados.reduce((s, r) => s + Math.abs(r.amount), 0),
+    baixar,
+    revisao,
+    revisaoTotal: revisao.reduce((s, i) => s + Math.abs(i.record.amount), 0)
+  };
+}
+
+export type BatchGroupSummary = { id: BatchGroupId; label: string; count: number; total: number; reason: string };
+
+export function batchPreparerGroups(p: BatchPreparer): BatchGroupSummary[] {
+  return [
+    {
+      id: "prontos", label: "Prontos nos padrões",
+      count: p.conferir.items.length + p.agregados.length,
+      total: p.conferir.totalAmount + p.agregadosTotal,
+      reason: `${p.conferir.items.length} conferência(s) de liquidado · ${p.agregados.length} agregado(s) reconhecível(is)`
+    },
+    {
+      id: "aprovacao", label: "Aprovação humana",
+      count: p.baixar.items.length, total: p.baixar.totalAmount,
+      reason: "Baixa executa registro no título — confirmar é aprovar"
+    },
+    {
+      id: "revisao", label: "Revisão humana",
+      count: p.revisao.length, total: p.revisaoTotal,
+      reason: "Fora do lote: parcial, divergência, duplicado, ambíguo ou sem título"
+    }
+  ];
+}
+
+export type BatchPreparerExecutors = {
+  conferir: (item: BatchMatchItem) => Promise<void>;
+  baixar: (items: BatchMatchItem[]) => Promise<BatchMatchResult[]>;
+  reconhecerAgregados: (records: FinancialRecord[]) => Promise<void>;
+};
+
+/** Uma confirmação, múltiplas operações; cada decisão grava individualmente. */
+export async function runBatchPreparer(p: BatchPreparer, exec: BatchPreparerExecutors) {
+  const conferir = await runBatchMatchPlan(p.conferir, exec.conferir);
+  let baixar: BatchMatchResult[] = [];
+  if (p.baixar.items.length) {
+    try { baixar = await exec.baixar(p.baixar.items); }
+    catch (error) {
+      baixar = p.baixar.items.map((i) => ({ recordId: i.record.id, titleId: i.title.id, ok: false, error: error instanceof Error ? error.message : "Falha na baixa em lote." }));
+    }
+  }
+  let agregadosOk = 0; let agregadosError: string | undefined;
+  if (p.agregados.length) {
+    try { await exec.reconhecerAgregados(p.agregados); agregadosOk = p.agregados.length; }
+    catch (error) { agregadosError = error instanceof Error ? error.message : "Falha ao reconhecer agregados."; }
+  }
+  return { conferir, baixar, agregadosOk, agregadosError };
+}
+
+export function batchPreparerSummary(p: BatchPreparer, r: Awaited<ReturnType<typeof runBatchPreparer>>): string {
+  const parts: string[] = [];
+  if (p.conferir.items.length) parts.push(`${r.conferir.filter((x) => x.ok).length}/${p.conferir.items.length} conferência(s) sem nova baixa`);
+  if (p.baixar.items.length) parts.push(`${r.baixar.filter((x) => x.ok).length}/${p.baixar.items.length} baixa(s)`);
+  if (p.agregados.length) parts.push(r.agregadosError ? `agregados falharam: ${r.agregadosError}` : `${r.agregadosOk}/${p.agregados.length} agregado(s) reconhecido(s)`);
+  const failed = [...r.conferir, ...r.baixar].filter((x) => !x.ok);
+  if (failed.length) parts.push(`${failed.length} falha(s): ${failed.slice(0, 3).map((f) => f.error).join("; ")}`);
+  if (p.revisao.length) parts.push(`${p.revisao.length} em revisão humana, fora do lote`);
+  return parts.join(" · ") + ".";
+}

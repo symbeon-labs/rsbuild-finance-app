@@ -60,3 +60,46 @@ test("um erro não trava o lote inteiro", async () => {
   assert.match(batchMatchSummary(plan, results), /2 de 3 conferência/);
   assert.match(batchMatchSummary(plan, results), /sem nova baixa/);
 });
+
+import { batchPreparerGroups, batchPreparerSummary, buildBatchPreparer, runBatchPreparer } from "../lib/batch-match-plan";
+
+test("preparador separa prontos, aprovação e revisão com motivo", () => {
+  const records = [
+    record("conf", 100), record("baixa", 200), record("agg", -0.15, "TAR PIX QR CODE SAFRAPAY"),
+    record("parcial", 290), record("sem", 50), record("amb", 80), record("dup", 100)
+  ];
+  const shared = title("tconf", 100, "baixado");
+  const map = new Map([
+    ["conf", [cand(shared)]],
+    ["baixa", [cand(title("tbaixa", 200, "pendente"))]],
+    ["parcial", [cand(title("tp", 300, "pendente"), "aproximado", -10)]],
+    ["amb", [cand(title("ta1", 80, "pendente")), cand(title("ta2", 80, "pendente"))]],
+    ["dup", [cand(shared)]]
+  ]);
+  const p = buildBatchPreparer(records, map);
+  assert.deepEqual(p.conferir.items.map((i) => i.record.id), ["conf"]);
+  assert.deepEqual(p.baixar.items.map((i) => i.record.id), ["baixa"]);
+  assert.deepEqual(p.agregados.map((r) => r.id), ["agg"]);
+  assert.deepEqual(p.revisao.map((i) => i.record.id), ["parcial", "sem", "amb", "dup"]);
+  assert.match(p.revisao.find((i) => i.record.id === "dup")!.reason, /duplicado/);
+  const groups = batchPreparerGroups(p);
+  assert.deepEqual(groups.map((g) => [g.id, g.count]), [["prontos", 2], ["aprovacao", 1], ["revisao", 4]]);
+});
+
+test("uma confirmação executa operações simultâneas; revisão não executa", async () => {
+  const records = [record("conf", 100), record("baixa", 200), record("agg", -0.15, "TAR PIX QR CODE SAFRAPAY"), record("parcial", 290)];
+  const map = new Map([
+    ["conf", [cand(title("tc", 100, "baixado"))]],
+    ["baixa", [cand(title("tb", 200, "pendente"))]],
+    ["parcial", [cand(title("tp", 300, "pendente"), "aproximado", -10)]]
+  ]);
+  const p = buildBatchPreparer(records, map);
+  const calls: string[] = [];
+  const results = await runBatchPreparer(p, {
+    conferir: async (i) => { calls.push(`conferir:${i.record.id}`); },
+    baixar: async (items) => items.map((i) => { calls.push(`baixar:${i.record.id}`); return { recordId: i.record.id, titleId: i.title.id, ok: true }; }),
+    reconhecerAgregados: async (rs) => { calls.push(`agregado:${rs.map((r) => r.id).join(",")}`); }
+  });
+  assert.deepEqual(calls, ["conferir:conf", "baixar:baixa", "agregado:agg"]);
+  assert.match(batchPreparerSummary(p, results), /1 em revisão humana, fora do lote/);
+});
