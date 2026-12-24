@@ -455,7 +455,7 @@ export function OmieReadOnlyView({
         </div>
         {syncStage && (
           <div role="status" aria-live="polite" style={{ display: "flex", gap: 12, alignItems: "center" }}>
-            <RubiPresence size={56} state={syncStage.phase === "done" ? "concluido" : syncStage.phase === "error" ? "erro" : "pensando"} />
+            <RubiPresence size={56} state={syncStage.phase === "done" ? "concluido" : syncStage.phase === "error" ? "erro" : syncStage.phase === "fetching" ? "sincronizando" : "aprendendo"} />
             <div style={{ display: "grid", gap: 4, flex: 1, minWidth: 0 }}>
               <strong style={{ fontSize: 14 }}>
                 {syncStage.phase === "done" ? "Rubi aprendeu o que mudou" : syncStage.phase === "error" ? "Rubi registrou a tentativa" : "Rubi aprendendo — atualizando só o que não temos"}

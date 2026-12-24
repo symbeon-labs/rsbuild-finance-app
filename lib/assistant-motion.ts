@@ -59,8 +59,28 @@ export const RUBI_EXPRESSIONS = [
   "aguardando",
   "concluido",
   "alerta",
-  "erro"
+  "erro",
+  "aprendendo",
+  "sincronizando"
 ] as const;
+
+/**
+ * Biblioteca adaptada do NÚKO (rig paramétrico de olhos) para a Rubi:
+ * só a pose dos olhos migra — pálpebra, assimetria, olhar, brilho e
+ * glifo de olho. Boca, sobrancelha, emoji e overlays do NÚKO ficam fora;
+ * a silhueta e os olhos ovais originais da Rubi são a identidade.
+ */
+export const RUBI_EXPRESSION_NUKO_SOURCE: Record<RubiExpression, string> = {
+  observando: "neutro + curioso",
+  pensando: "pensando + pensativo",
+  propondo: "determinado + aprovacao",
+  aguardando: "aprovacao + cansado",
+  concluido: "feliz + sucesso",
+  alerta: "surpresa + suspeito",
+  erro: "erro + careta",
+  aprendendo: "aprendendo",
+  sincronizando: "computando"
+};
 
 export type RubiExpression = (typeof RUBI_EXPRESSIONS)[number];
 
@@ -71,7 +91,9 @@ export const RUBI_EXPRESSION_LABELS: Record<RubiExpression, string> = {
   aguardando: "Aguardando sua aprovação",
   concluido: "Concluído",
   alerta: "Alerta",
-  erro: "Erro"
+  erro: "Erro",
+  aprendendo: "Aprendendo o que mudou",
+  sincronizando: "Sincronizando alterações"
 };
 
 /** Estado legado do sprite que acompanha cada expressão canônica. */
@@ -82,7 +104,9 @@ export const RUBI_EXPRESSION_SPRITE_STATE: Record<RubiExpression, AssistantState
   aguardando: "attention",
   concluido: "happy",
   alerta: "warning",
-  erro: "error"
+  erro: "error",
+  aprendendo: "analyzing",
+  sincronizando: "processing"
 };
 
 export interface AssistantPresence {
@@ -93,6 +117,8 @@ export interface AssistantPresence {
   isEngaged: boolean;
   hasUrgentNotice?: boolean;
   isChannelOpen?: boolean;
+  isLearning?: boolean;
+  isSyncing?: boolean;
 }
 
 export function resolveAssistantState(presence: AssistantPresence): AssistantState {
@@ -105,6 +131,8 @@ export function resolveAssistantState(presence: AssistantPresence): AssistantSta
  */
 export function resolveRubiExpression(presence: AssistantPresence): RubiExpression {
   if (presence.hasUrgentNotice) return "alerta";
+  if (presence.isSyncing) return "sincronizando";
+  if (presence.isLearning) return "aprendendo";
   if (presence.isNotificationsOpen) return "aguardando";
   if (presence.isChannelOpen) return "pensando";
   if (presence.isMenuOpen) return "propondo";

@@ -212,6 +212,9 @@ async function loadMotherWake(orgs: Array<{ id: string; slug: string }>) {
     lastWakeAt: wake?.occurred_at ?? null,
     lastOutcome: typeof meta.outcome === "string" ? meta.outcome : null,
     lastOrigin: typeof meta.origin === "string" ? meta.origin : null,
+    // Decisão (função, sem provedor/modelo): ação + confiança registradas.
+    decisionAction: typeof meta.action === "string" ? meta.action : null,
+    decisionConfidence: typeof meta.confidence === "number" ? meta.confidence : null,
     nextWakeAt: nextMotherWakeAt().toISOString(),
     lastProposal: proposal
       ? { id: proposal.id, title: proposal.title, status: proposal.status, requestedAt: proposal.requested_at }

@@ -1803,7 +1803,9 @@
 .rs-rubi[data-expression] .rs-rubi-eyes-wide,
 .rs-rubi[data-expression] .rs-rubi-eyes-shut,
 .rs-rubi[data-expression] .rs-rubi-eyes-flat,
-.rs-rubi[data-expression] .rs-rubi-eyes-x { opacity: 0; animation: none; }
+.rs-rubi[data-expression] .rs-rubi-eyes-bar,
+.rs-rubi[data-expression] .rs-rubi-eyes-scan,
+.rs-rubi[data-expression] .rs-rubi-eyes-x { opacity: 0; animation: none; transition: opacity 280ms ease; }
 .rs-rubi[data-expression] .rs-rubi-lid { animation: none; }
 .rs-rubi[data-expression] .rs-rubi-eye-gaze,
 .rs-rubi[data-expression] .rs-rubi-eye-mood,
@@ -1897,20 +1899,23 @@
 .rubi-presence.is-paused .rs-rubi-halo { animation-play-state: paused; }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Reduz sem matar: piscar, olhar e respiração sobrevivem mais lentos. */
   .rs-rubi[data-expression] .rs-rubi-eye-gaze,
   .rs-rubi[data-expression] .rs-rubi-eye-mood,
   .rs-rubi[data-expression] .rs-rubi-face,
   .rs-rubi[data-expression] .rs-rubi-eyes-open,
   .rs-rubi[data-expression] .rs-rubi-lid,
   .rs-rubi[data-expression] .rs-rubi-halo,
+  .rs-rubi[data-expression] .rs-rubi-bar-fill,
+  .rs-rubi[data-expression] .rs-rubi-scan-line,
   .rs-rubi[data-expression] .rs-rubi-glyph-dots .rs-rubi-dot {
-    animation: none !important;
+    animation-duration: 9s !important;
   }
   .rs-rubi[data-expression] .rs-rubi-eye-gaze,
   .rs-rubi[data-expression] .rs-rubi-eye-mood,
   .rs-rubi[data-expression] .rs-rubi-eye-scale,
   .rs-rubi[data-expression] .rs-rubi-tilt,
-  .rs-rubi[data-expression] .rs-rubi-halo { transition: none !important; }
+  .rs-rubi[data-expression] .rs-rubi-halo { transition-duration: 700ms !important; }
 }
 .rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-eye-gaze,
 .rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-eye-mood,
@@ -1919,8 +1924,50 @@
 .rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-lid,
 .rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-halo,
 .rs-rubi-force-reduce .rs-rubi[data-expression] .rs-rubi-glyph-dots .rs-rubi-dot {
-  animation: none !important;
+  animation-duration: 9s !important;
 }
+
+
+/* Biblioteca NÚKO adaptada: poses paramétricas de olho por estado real.
+   Assimetria esquerda/direita, pálpebra e brilho — sem boca/sobrancelha. */
+.rs-rubi[data-expression="observando"] .rs-rubi-eye-r .rs-rubi-eye-scale { animation: rs-rubi-curioso-lift 7.5s ease-in-out infinite; }
+@keyframes rs-rubi-curioso-lift { 0%, 82%, 100% { transform: translateY(0) scale(1, 1); } 88%, 94% { transform: translateY(-0.8px) scale(1, 1.07); } }
+.rs-rubi[data-expression="pensando"] .rs-rubi-eye-l .rs-rubi-eye-scale { transform: scale(0.92, 0.78) translateY(1px); }
+.rs-rubi[data-expression="pensando"] .rs-rubi-eye-r .rs-rubi-eye-scale { transform: scale(0.96, 1.04) translateY(-0.6px); }
+.rs-rubi[data-expression="propondo"] .rs-rubi-eye-scale { animation: rs-rubi-aprovacao-pulse 2.6s ease-in-out infinite; }
+@keyframes rs-rubi-aprovacao-pulse { 0%, 100% { transform: scale(1.02, 0.92); } 50% { transform: scale(1.06, 0.97); } }
+.rs-rubi[data-expression="aguardando"] .rs-rubi-eye-mood { animation: rs-rubi-espera-respira 4.2s ease-in-out infinite; }
+@keyframes rs-rubi-espera-respira { 0%, 100% { transform: translateY(0.4px); } 50% { transform: translateY(-0.4px); } }
+.rs-rubi[data-expression="concluido"] .rs-rubi-eyes-joy { animation: rs-rubi-sucesso-pulse 2.2s ease-in-out infinite; }
+@keyframes rs-rubi-sucesso-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+.rs-rubi[data-expression="concluido"] .rs-rubi-glyph-spark { opacity: 0.85; }
+.rs-rubi[data-expression="alerta"] .rs-rubi-eye-l .rs-rubi-eyes-wide { transform: scale(0.82, 0.9); }
+.rs-rubi[data-expression="alerta"] .rs-rubi-eye-r .rs-rubi-eyes-wide { transform: scale(0.94); }
+.rs-rubi[data-expression="erro"] .rs-rubi-eye-l .rs-rubi-eyes-flat { transform: rotate(7deg); }
+.rs-rubi[data-expression="erro"] .rs-rubi-eye-r .rs-rubi-eyes-flat { transform: rotate(-7deg); }
+
+/* Aprendendo (NÚKO aprendendo): barra de absorção preenchendo por olho,
+   defasada — só durante aprendizado/sync real, nunca decorativo. */
+.rs-rubi[data-expression="aprendendo"] .rs-rubi-eyes-bar { opacity: 1; }
+.rs-rubi[data-expression="aprendendo"] .rs-rubi-bar-track { fill: rgba(240, 194, 164, 0.22); }
+.rs-rubi[data-expression="aprendendo"] .rs-rubi-bar-fill { fill: #A8C3A0; transform-origin: -7.6px 0; animation: rs-rubi-aprende-bar 2.4s ease-in-out infinite; }
+.rs-rubi[data-expression="aprendendo"] .rs-rubi-eye-r .rs-rubi-bar-fill { animation-delay: 0.35s; }
+.rs-rubi[data-expression="aprendendo"] .rs-rubi-tilt { transform: rotate(-1.5deg); }
+.rs-rubi[data-expression="aprendendo"] .rs-rubi-halo { stroke: #7FA98C; opacity: 0.9; }
+@keyframes rs-rubi-aprende-bar { 0% { transform: scaleX(0.08); } 70% { transform: scaleX(1); } 100% { transform: scaleX(1); opacity: 0.55; } }
+
+/* Sincronizando (NÚKO computando): anel de olho com linha de varredura,
+   halo girando — processamento real em andamento. */
+.rs-rubi[data-expression="sincronizando"] .rs-rubi-eyes-scan { opacity: 1; }
+.rs-rubi[data-expression="sincronizando"] .rs-rubi-scan-ring { fill: none; stroke: #F0C2A4; stroke-width: 2.2; opacity: 0.9; }
+.rs-rubi[data-expression="sincronizando"] .rs-rubi-scan-line { stroke: #FFF4EC; stroke-width: 2; stroke-linecap: round; animation: rs-rubi-scan-sweep 1.5s ease-in-out infinite; }
+.rs-rubi[data-expression="sincronizando"] .rs-rubi-eye-r .rs-rubi-scan-line { animation-delay: 0.22s; }
+.rs-rubi[data-expression="sincronizando"] .rs-rubi-tilt { transform: rotate(0deg); }
+.rs-rubi[data-expression="sincronizando"] .rs-rubi-halo { stroke: #E08A63; opacity: 0.95; stroke-dasharray: 10 7; animation: rs-rubi-halo-spin 7s linear infinite; transform-origin: 48px 48px; }
+@keyframes rs-rubi-scan-sweep { 0%, 100% { transform: translateY(-6.5px); opacity: 0.35; } 50% { transform: translateY(6.5px); opacity: 1; } }
+@keyframes rs-rubi-halo-spin { to { transform: rotate(360deg); } }
+.rubi-presence.is-aprendendo .rubi-hud-arc { stroke: rgba(127, 169, 140, .85); }
+.rubi-presence.is-sincronizando .rubi-hud-arc { stroke: rgba(224, 138, 99, .9); animation-duration: 18s; }
 
 /* Canal da Rubi na linguagem da Central: palco escuro maduro, mesma Rubi
    com expressão real, conversa primeiro, capacidades como núcleos/chips.

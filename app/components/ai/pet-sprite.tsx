@@ -55,6 +55,14 @@ function Eye({
               </g>
               <path className="rs-rubi-eyes-shut" d="M -7.5 -1 Q 0 3.2 7.5 -1" />
               <rect className="rs-rubi-eyes-flat" x="-7.8" y="-1.4" width="15.6" height="2.8" rx="1.4" />
+              <g className="rs-rubi-eyes-bar">
+                <rect className="rs-rubi-bar-track" x="-7.6" y="-2.6" width="15.2" height="5.2" rx="2.6" />
+                <rect className="rs-rubi-bar-fill" x="-7.6" y="-2.6" width="15.2" height="5.2" rx="2.6" />
+              </g>
+              <g className="rs-rubi-eyes-scan">
+                <ellipse className="rs-rubi-scan-ring" rx="6.4" ry="8.6" />
+                <line className="rs-rubi-scan-line" x1="-6.4" y1="0" x2="6.4" y2="0" />
+              </g>
               <g className="rs-rubi-eyes-x">
                 <path d="M-5.4 -5.4L5.4 5.4" />
                 <path d="M5.4 -5.4L-5.4 5.4" />
