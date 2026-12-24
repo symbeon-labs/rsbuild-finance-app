@@ -1,0 +1,375 @@
+/**
+ * Planilhas oficiais Omie de devolução (contrato de extração §6).
+ *
+ * Gera Contas a Pagar / Contas a Receber preenchidas a partir das decisões
+ * registradas na conciliação, preservando o template oficial (abas,
+ * instruções, cabeçalho com obrigatórios *, Config, estilos e validações)
+ * por edição direta do OOXML — bibliotecas de planilha genéricas apagam
+ * estilos/validações do template.
+ *
+ * Regras duras:
+ * - obrigatório faltando = exceção nomeada, linha não é gerada, nada é
+ *   inventado (Data de Registro nunca vira emissão);
+ * - conferência de título já liquidado no Omie não vira linha de baixa;
+ * - re-gerar o mesmo lote não duplica (chave = decisão);
+ * - gerar o arquivo não é escrita no Omie.
+ */
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { isRawOmieCode } from "./title-sync";
+
+export type ReturnSide = "payable" | "receivable";
+
+export type ReturnDecisionItem = {
+  /** Chave de idempotência: id da decisão/baixa registrada. */
+  decisionKey: string;
+  side: ReturnSide;
+  /** "baixa" = decisão que baixa de verdade; "conferencia" = exato já
+   * liquidado no Omie, fora da planilha por definição. */
+  kind: "baixa" | "conferencia";
+  counterpartyName: string | null;
+  counterpartyDoc: string | null;
+  category: string | null;
+  bankAccount: string | null;
+  amountMinor: number;
+  issueDate: string | null;
+  registrationDate: string | null;
+  dueDate: string | null;
+  forecastDate: string | null;
+  settlementDate: string | null;
+  settlementAmountMinor: number | null;
+  interestMinor: number | null;
+  fineMinor: number | null;
+  discountMinor: number | null;
+  reconciliationDate: string | null;
+  observation: string | null;
+  documentType: string | null;
+  documentNumber: string | null;
+  installmentNumber: number | null;
+  installmentCount: number | null;
+  /** Código de integração: só quando couber no limite de 20 do template. */
+  integrationCode: string | null;
+};
+
+export type ReturnException = {
+  decisionKey: string;
+  side: ReturnSide;
+  documentNumber: string | null;
+  counterpartyName: string | null;
+  missing: string[];
+};
+
+export type ReturnPreview = {
+  sides: Record<ReturnSide, {
+    rows: number;
+    totalAmountMinor: number;
+    totalSettlementMinor: number;
+    exceptions: ReturnException[];
+    excludedConferences: number;
+  }>;
+  duplicatesRemoved: number;
+};
+
+const REQUIRED_LABELS: Record<ReturnSide, Record<string, string>> = {
+  payable: {
+    counterparty: "Fornecedor *",
+    category: "Categoria *",
+    bankAccount: "Conta Corrente *",
+    amount: "Valor da Conta *",
+    registrationDate: "Data de Registro *",
+    dueDate: "Data de Vencimento *",
+  },
+  receivable: {
+    counterparty: "Cliente *",
+    category: "Categoria *",
+    bankAccount: "Conta Corrente *",
+    amount: "Valor da Conta *",
+    registrationDate: "Data de Registro *",
+    dueDate: "Data de Vencimento *",
+  },
+};
+
+function isPlaceholderName(name: string | null): boolean {
+  return !name || name === "Omie" || /^Omie \d+$/.test(name.trim());
+}
+
+export function missingRequired(item: ReturnDecisionItem): string[] {
+  const labels = REQUIRED_LABELS[item.side];
+  const missing: string[] = [];
+  if (isPlaceholderName(item.counterpartyName)) missing.push(labels.counterparty);
+  if (!item.category || isRawOmieCode(item.category)) missing.push(labels.category);
+  if (!item.bankAccount || isRawOmieCode(item.bankAccount)) missing.push(labels.bankAccount);
+  if (!Number.isFinite(item.amountMinor) || item.amountMinor <= 0) missing.push(labels.amount);
+  if (!item.registrationDate) missing.push(labels.registrationDate);
+  if (!item.dueDate) missing.push(labels.dueDate);
+  return missing;
+}
+
+export type ClassifiedReturn = {
+  valid: ReturnDecisionItem[];
+  exceptions: ReturnException[];
+  excludedConferences: ReturnDecisionItem[];
+  duplicatesRemoved: number;
+};
+
+export function classifyReturnItems(items: ReturnDecisionItem[]): ClassifiedReturn {
+  const seen = new Set<string>();
+  const valid: ReturnDecisionItem[] = [];
+  const exceptions: ReturnException[] = [];
+  const excludedConferences: ReturnDecisionItem[] = [];
+  let duplicatesRemoved = 0;
+  for (const item of items) {
+    if (seen.has(item.decisionKey)) {
+      duplicatesRemoved += 1;
+      continue;
+    }
+    seen.add(item.decisionKey);
+    if (item.kind === "conferencia") {
+      excludedConferences.push(item);
+      continue;
+    }
+    const missing = missingRequired(item);
+    if (missing.length) {
+      exceptions.push({
+        decisionKey: item.decisionKey,
+        side: item.side,
+        documentNumber: item.documentNumber,
+        counterpartyName: item.counterpartyName,
+        missing,
+      });
+    } else {
+      valid.push(item);
+    }
+  }
+  return { valid, exceptions, excludedConferences, duplicatesRemoved };
+}
+
+export function buildReturnPreview(items: ReturnDecisionItem[]): ReturnPreview {
+  const classified = classifyReturnItems(items);
+  const sides = {} as ReturnPreview["sides"];
+  for (const side of ["payable", "receivable"] as const) {
+    const rows = classified.valid.filter((item) => item.side === side);
+    sides[side] = {
+      rows: rows.length,
+      totalAmountMinor: rows.reduce((sum, item) => sum + item.amountMinor, 0),
+      totalSettlementMinor: rows.reduce(
+        (sum, item) => sum + (item.settlementAmountMinor ?? 0), 0),
+      exceptions: classified.exceptions.filter((item) => item.side === side),
+      excludedConferences: classified.excludedConferences.filter(
+        (item) => item.side === side).length,
+    };
+  }
+  return { sides, duplicatesRemoved: classified.duplicatesRemoved };
+}
+
+/** ISO yyyy-mm-dd -> dd/mm/aaaa, formato da planilha oficial. */
+export function isoToBrDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+}
+
+type CellValue = string | number | null;
+
+/**
+ * Linha na ordem das colunas B.. do template (B = primeira nomeada).
+ * Pagar: 61 colunas (B–BJ). Receber: 41 colunas (B–AP). Colunas fora do
+ * mapeamento do contrato §6.1 ficam vazias — estado honesto.
+ */
+export function returnRowCells(item: ReturnDecisionItem): CellValue[] {
+  const money = (minor: number | null) =>
+    minor == null ? null : Math.round(minor) / 100;
+  const counterparty = item.counterpartyDoc
+    ? `${item.counterpartyName}`.slice(0, 60)
+    : item.counterpartyName;
+  const cells: CellValue[] = [
+    // B Código de Integração (limite 20; truncar é proibido)
+    item.integrationCode && item.integrationCode.length <= 20
+      ? item.integrationCode
+      : null,
+    counterparty, // C Fornecedor/Cliente *
+    item.category, // D Categoria *
+    item.bankAccount, // E Conta Corrente *
+    money(item.amountMinor), // F Valor da Conta *
+    null, // G Vendedor
+    null, // H Projeto
+    isoToBrDate(item.issueDate), // I Data de Emissão
+    isoToBrDate(item.registrationDate), // J Data de Registro *
+    isoToBrDate(item.dueDate), // K Data de Vencimento *
+    isoToBrDate(item.forecastDate), // L Data de Previsão
+    isoToBrDate(item.settlementDate), // M Data do Pagamento/Recebimento
+    money(item.settlementAmountMinor), // N Valor do Pagamento/Recebimento
+    money(item.interestMinor), // O Juros
+    money(item.fineMinor), // P Multa
+    money(item.discountMinor), // Q Desconto
+    isoToBrDate(item.reconciliationDate), // R Data de Conciliação
+    item.observation, // S Observações
+    item.documentType, // T Tipo de Documento
+    item.documentNumber, // U Número do Documento
+    item.installmentNumber, // V Parcela
+    item.installmentCount, // W Total de Parcelas
+  ];
+  const totalColumns = item.side === "payable" ? 61 : 41;
+  while (cells.length < totalColumns) cells.push(null);
+  return cells;
+}
+
+// ---------------------------------------------------------------------------
+// OOXML: injeta linhas na primeira aba preservando todo o restante do zip.
+// ---------------------------------------------------------------------------
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buffer: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+type ZipEntry = { name: string; method: number; data: Buffer };
+
+function readZip(buffer: Buffer): ZipEntry[] {
+  const entries: ZipEntry[] = [];
+  let offset = 0;
+  while (offset + 30 <= buffer.length && buffer.readUInt32LE(offset) === 0x04034b50) {
+    const method = buffer.readUInt16LE(offset + 8);
+    const compressedSize = buffer.readUInt32LE(offset + 18);
+    const nameLength = buffer.readUInt16LE(offset + 26);
+    const extraLength = buffer.readUInt16LE(offset + 28);
+    const name = buffer.toString("utf8", offset + 30, offset + 30 + nameLength);
+    const dataStart = offset + 30 + nameLength + extraLength;
+    const compressed = buffer.subarray(dataStart, dataStart + compressedSize);
+    const data = method === 8 ? inflateRawSync(compressed) : Buffer.from(compressed);
+    entries.push({ name, method, data });
+    offset = dataStart + compressedSize;
+  }
+  if (!entries.length) throw new Error("template_invalido: zip vazio");
+  return entries;
+}
+
+function writeZip(entries: ZipEntry[]): Buffer {
+  const chunks: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const compressed = deflateRawSync(entry.data, { level: 9 });
+    const crc = crc32(entry.data);
+    const name = Buffer.from(entry.name, "utf8");
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6); // UTF-8
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(compressed.length, 18);
+    local.writeUInt32LE(entry.data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    chunks.push(local, name, compressed);
+
+    const header = Buffer.alloc(46);
+    header.writeUInt32LE(0x02014b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(20, 6);
+    header.writeUInt16LE(0x0800, 8);
+    header.writeUInt16LE(8, 10);
+    header.writeUInt32LE(crc, 16);
+    header.writeUInt32LE(compressed.length, 20);
+    header.writeUInt32LE(entry.data.length, 24);
+    header.writeUInt16LE(name.length, 28);
+    header.writeUInt32LE(offset, 42);
+    central.push(header, name);
+    offset += local.length + name.length + compressed.length;
+  }
+  const centralSize = central.reduce((sum, chunk) => sum + chunk.length, 0);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(centralSize, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...chunks, ...central, end]);
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function columnLetters(index: number): string {
+  // index 0 = coluna B (primeira nomeada do template)
+  let n = index + 2;
+  let letters = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    letters = String.fromCharCode(65 + rem) + letters;
+    n = Math.floor((n - 1) / 26);
+  }
+  return letters;
+}
+
+/**
+ * Preenche o template oficial com as linhas válidas a partir da linha 6
+ * (cabeçalho na 5). Strings vão como inlineStr para não tocar no
+ * sharedStrings; números como valor numérico ao centavo.
+ */
+export function fillReturnTemplate(
+  template: Buffer,
+  items: ReturnDecisionItem[]
+): Buffer {
+  const entries = readZip(template);
+  const sheet = entries.find((entry) => entry.name === "xl/worksheets/sheet1.xml");
+  if (!sheet) throw new Error("template_invalido: sheet1 ausente");
+  let xml = sheet.data.toString("utf8");
+
+  if (!xml.includes('r="5"')) {
+    throw new Error("template_invalido: cabeçalho linha 5 ausente");
+  }
+  // O template traz linhas pré-formatadas (estilo por célula) a partir da
+  // linha 6: preenchemos dentro delas preservando o estilo; linha que não
+  // existir é criada na posição certa. A linha "limite" do Receber, no
+  // fim, fica intacta.
+  items.forEach((item, rowIndex) => {
+    const rowNumber = 6 + rowIndex;
+    const values = returnRowCells(item);
+    const rowPattern = new RegExp(`<row r="${rowNumber}"[^>]*>[\\s\\S]*?</row>`);
+    const existing = rowPattern.exec(xml);
+    let rowXml = existing ? existing[0] : `<row r="${rowNumber}"></row>`;
+    values.forEach((value, colIndex) => {
+      if (value == null || value === "") return;
+      const ref = `${columnLetters(colIndex)}${rowNumber}`;
+      const cellPattern = new RegExp(`<c r="${ref}"([^>]*?)(/>|>[\\s\\S]*?</c>)`);
+      const cellMatch = cellPattern.exec(rowXml);
+      const style = cellMatch ? (/ s="(\d+)"/.exec(cellMatch[1])?.[0] ?? "") : "";
+      const cellXml = typeof value === "number"
+        ? `<c r="${ref}"${style}><v>${value}</v></c>`
+        : `<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${escapeXml(String(value))}</t></is></c>`;
+      rowXml = cellMatch
+        ? rowXml.replace(cellPattern, cellXml)
+        : rowXml.replace("</row>", `${cellXml}</row>`);
+    });
+    if (existing) {
+      xml = xml.replace(rowPattern, rowXml);
+    } else {
+      const nextRow = new RegExp(`<row r="(${rowNumber + 1}|[0-9]{2,})"`).exec(xml);
+      const insertAt = nextRow ? nextRow.index : xml.indexOf("</sheetData>");
+      xml = xml.slice(0, insertAt) + rowXml + xml.slice(insertAt);
+    }
+  });
+  sheet.data = Buffer.from(xml, "utf8");
+  return writeZip(entries);
+}
+
+export const RETURN_TEMPLATE_FILES: Record<ReturnSide, string> = {
+  payable: "Omie_Contas_Pagar_v1_1_5.xlsx",
+  receivable: "Omie_Contas_Receber_v1_0_6.xlsx",
+};

@@ -1,0 +1,221 @@
+/**
+ * POST /api/omie/return-spreadsheet
+ * Body: { organizationId, mode: "preview" | "download", side?: "payable" | "receivable" }
+ *
+ * Planilhas oficiais Omie de devolução (contrato de extração §6): gera o
+ * arquivo preenchido a partir das baixas registradas na conciliação e
+ * devolve prévia com validação antes do download. Conferência de título
+ * já liquidado no Omie nunca vira linha. Gerar o arquivo não é escrita
+ * no Omie — importar continua sendo ato do operador.
+ */
+import { NextResponse } from "next/server";
+import { requireOrgContext } from "@/lib/api/org-guard";
+import { recordAuditEvent } from "@/lib/api/audit";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  buildReturnPreview,
+  classifyReturnItems,
+  fillReturnTemplate,
+  type ReturnDecisionItem,
+  type ReturnSide,
+} from "@/lib/omie/return-spreadsheet";
+import { loadReturnTemplate } from "@/lib/omie/templates";
+
+export const dynamic = "force-dynamic";
+
+type Row = Record<string, unknown>;
+const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+const dateOnly = (value: unknown) => text(value)?.slice(0, 10) ?? null;
+
+async function readAll(
+  query: () => PromiseLike<{ data: unknown; error: { message: string } | null }>
+): Promise<Row[]> {
+  const { data, error } = await query();
+  if (error) throw new Error(error.message);
+  return (Array.isArray(data) ? data : []) as Row[];
+}
+
+function titleFields(title: Row | undefined, side: ReturnSide) {
+  const t = title ?? {};
+  return {
+    counterpartyName: text(side === "payable" ? t.supplier_name : t.customer_name),
+    counterpartyDoc: text(side === "payable" ? t.supplier_document : t.customer_doc),
+    category: text(t.category),
+    bankAccount: text(t.bank_account),
+    amountMinor: num(t.amount_minor) ?? 0,
+    issueDate: dateOnly(t.issue_date),
+    // Coluna da migration 20270105000000; ausente até aplicar + sincronizar.
+    registrationDate: dateOnly(t.registration_date),
+    dueDate: dateOnly(t.due_date),
+    forecastDate: dateOnly(t.forecast_date),
+    documentNumber: text(t.document_number),
+    installmentNumber: num(t.installment_number),
+    installmentCount: num(t.installment_count),
+    integrationCode: text(t.source_reference),
+    omieObservation: text(t.omie_observation),
+    interestMinor: num(t.settlement_interest_minor),
+    fineMinor: num(t.settlement_fine_minor),
+    discountMinor: num(t.settlement_discount_minor),
+  };
+}
+
+async function loadItems(
+  admin: ReturnType<typeof createAdminClient>,
+  organizationId: string
+): Promise<ReturnDecisionItem[]> {
+  const [settlements, allocations, decisions, payables, receivables] = await Promise.all([
+    readAll(() => admin.from("settlements").select("*")
+      .eq("organization_id", organizationId).is("reversed_at", null)
+      .order("settlement_date", { ascending: true }).limit(2000)),
+    readAll(() => admin.from("payable_payment_allocations").select("*")
+      .eq("organization_id", organizationId).eq("status", "confirmed")
+      .is("reversed_at", null)
+      .order("payment_date", { ascending: true }).limit(2000)),
+    readAll(() => admin.from("reconciliation_decisions").select("*")
+      .eq("organization_id", organizationId)
+      .in("decision_type", ["manual_match", "erp_match"])
+      .order("created_at", { ascending: true }).limit(2000)),
+    readAll(() => admin.from("payable_titles").select("*")
+      .eq("organization_id", organizationId).limit(10000)),
+    readAll(() => admin.from("receivable_titles").select("*")
+      .eq("organization_id", organizationId).limit(10000)),
+  ]);
+  const payableById = new Map(payables.map((row) => [String(row.id), row]));
+  const receivableById = new Map(receivables.map((row) => [String(row.id), row]));
+  const items: ReturnDecisionItem[] = [];
+
+  for (const settlement of settlements) {
+    const fields = titleFields(receivableById.get(String(settlement.receivable_title_id)), "receivable");
+    items.push({
+      decisionKey: `settlement:${settlement.id}`,
+      side: "receivable",
+      kind: "baixa",
+      ...fields,
+      settlementDate: dateOnly(settlement.settlement_date),
+      settlementAmountMinor: num(settlement.amount_minor),
+      reconciliationDate: dateOnly(settlement.created_at),
+      observation: text(settlement.observation) ?? fields.omieObservation,
+      documentType: null,
+    });
+  }
+  for (const allocation of allocations) {
+    const fields = titleFields(payableById.get(String(allocation.payable_title_id)), "payable");
+    items.push({
+      decisionKey: `allocation:${allocation.id}`,
+      side: "payable",
+      kind: "baixa",
+      ...fields,
+      settlementDate: dateOnly(allocation.payment_date),
+      settlementAmountMinor: num(allocation.amount_minor),
+      reconciliationDate: dateOnly(allocation.created_at),
+      observation: text(allocation.observation) ?? fields.omieObservation,
+      documentType: null,
+    });
+  }
+  // Decisão sem baixa registrada = conferência (exato já liquidado no
+  // Omie): entra na prévia como excluída, nunca como linha de baixa.
+  const settledRecordIds = new Set([
+    ...settlements.map((row) => String(row.financial_record_id ?? "")),
+    ...allocations.map((row) => String(row.financial_record_id ?? "")),
+  ]);
+  for (const decision of decisions) {
+    if (settledRecordIds.has(String(decision.financial_record_id ?? ""))) continue;
+    const side: ReturnSide = decision.payable_title_id ? "payable" : "receivable";
+    const title = side === "payable"
+      ? payableById.get(String(decision.payable_title_id))
+      : receivableById.get(String(decision.receivable_title_id));
+    if (!title) continue;
+    const fields = titleFields(title, side);
+    items.push({
+      decisionKey: `decision:${decision.id}`,
+      side,
+      kind: "conferencia",
+      ...fields,
+      settlementDate: null,
+      settlementAmountMinor: null,
+      reconciliationDate: dateOnly(decision.created_at),
+      observation: fields.omieObservation,
+      documentType: null,
+    });
+  }
+  return items;
+}
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  const organizationId = String(body?.organizationId ?? "");
+  const guard = await requireOrgContext(
+    request, organizationId, ["owner", "admin", "operator"], "reconciliation");
+  if (!guard.ok) return guard.response;
+
+  const mode = body?.mode === "download" ? "download" : "preview";
+  const side: ReturnSide = body?.side === "payable" ? "payable" : "receivable";
+  const admin = createAdminClient();
+
+  let items: ReturnDecisionItem[];
+  try {
+    items = await loadItems(admin, organizationId);
+  } catch (error) {
+    return NextResponse.json(
+      { error: "return_spreadsheet_load_failed",
+        detail: error instanceof Error ? error.message.slice(0, 200) : "erro desconhecido" },
+      { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const preview = buildReturnPreview(items);
+  if (mode === "preview") {
+    return NextResponse.json(
+      { ok: true, preview },
+      { status: 200, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const classified = classifyReturnItems(items);
+  const rows = classified.valid.filter((item) => item.side === side);
+  if (!rows.length) {
+    return NextResponse.json(
+      { error: "no_valid_rows",
+        detail: "Nenhuma linha válida para gerar: confira as exceções na prévia.",
+        preview },
+      { status: 422, headers: { "Cache-Control": "no-store" } });
+  }
+
+  let file: Buffer;
+  try {
+    file = fillReturnTemplate(loadReturnTemplate(side), rows);
+  } catch (error) {
+    return NextResponse.json(
+      { error: "return_spreadsheet_template_failed",
+        detail: error instanceof Error ? error.message.slice(0, 200) : "erro desconhecido" },
+      { status: 500, headers: { "Cache-Control": "no-store" } });
+  }
+
+  await recordAuditEvent({
+    organizationId,
+    actorId: guard.ctx.userId,
+    actorEmail: guard.ctx.userEmail,
+    eventType: "omie.return_spreadsheet_generated",
+    entityType: "settlement_batch",
+    entityId: `return-${side}-${new Date().toISOString().slice(0, 10)}`,
+    metadata: {
+      side,
+      rows: rows.length,
+      totalAmountMinor: preview.sides[side].totalAmountMinor,
+      exceptions: preview.sides[side].exceptions.length,
+      excludedConferences: preview.sides[side].excludedConferences,
+      decisionKeys: rows.map((row) => row.decisionKey),
+    },
+  });
+
+  const filename = side === "payable"
+    ? `Omie_Contas_Pagar_preenchida_${new Date().toISOString().slice(0, 10)}.xlsx`
+    : `Omie_Contas_Receber_preenchida_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return new Response(new Uint8Array(file), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+}

@@ -31,6 +31,20 @@ export type SyncedTitleRow = {
   counterparty_name: string;
   counterparty_doc: string | null;
   installment: string | null;
+  /** Campos da planilha oficial de devolução (contrato §6). Null honesto
+   * quando a API não entrega; nunca substituídos por outro campo. */
+  registration_date: string | null;
+  forecast_date: string | null;
+  document_type_code: string | null;
+  category_code: string | null;
+  bank_account_code: number | null;
+  omie_observation: string | null;
+  installment_number: number | null;
+  installment_count: number | null;
+  settlement_interest_minor: number | null;
+  settlement_fine_minor: number | null;
+  settlement_discount_minor: number | null;
+  settlement_observation: string | null;
 };
 
 export type OmieTitleBalance = {
@@ -78,6 +92,21 @@ export function omieDateToIso(value: string): string | null {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 }
 
+/** Parcela Omie vem "001/003" (atual/total). Sem esse formato, null. */
+export function parseOmieInstallment(value: unknown): { number: number; count: number } | null {
+  const m = /^(\d{1,3})\/(\d{1,3})$/.exec(text(value));
+  if (!m) return null;
+  const number = Number(m[1]);
+  const count = Number(m[2]);
+  return number > 0 && count > 0 && number <= count ? { number, count } : null;
+}
+
+function minorOrNull(value: unknown): number | null {
+  if (value == null || text(String(value)) === "") return null;
+  const n = num(value);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}
+
 export function mapOmieTitle(
   organizationId: string,
   side: OmieTitleSide,
@@ -112,6 +141,10 @@ export function mapOmieTitle(
     : partialBalance && !cancelled
       ? amountMinor - balanceMinor
       : 0;
+  // Bloco da baixa (pagamento/recebimento): juros/multa/desconto e
+  // observação da baixa. Só existe quando há baixa registrada no Omie.
+  const settlementBlock = ((side === "payable" ? raw.pagamento : raw.recebimento) ??
+    raw.recebimento ?? raw.pagamento) as Record<string, unknown> | undefined;
 
   return {
     organization_id: organizationId,
@@ -153,6 +186,22 @@ export function mapOmieTitle(
     counterparty_name: name.slice(0, 200),
     counterparty_doc: (code ? enrichment?.counterpartyDocs?.get(code) : undefined) || null,
     installment: text(raw.numero_parcela) || null,
+    // Data de Registro é campo próprio (data_registro na listagem,
+    // data_entrada na escrita). Sem ele, null — emissão não substitui.
+    registration_date:
+      omieDateToIso(text(raw.data_registro)) || omieDateToIso(text(raw.data_entrada)),
+    forecast_date: omieDateToIso(text(raw.data_previsao)),
+    document_type_code: text(raw.codigo_tipo_documento) || null,
+    category_code: text(raw.codigo_categoria) || null,
+    bank_account_code: Math.trunc(num(raw.id_conta_corrente)) || null,
+    // Só vem preenchida porque pedimos exibir_obs: "S".
+    omie_observation: text(raw.observacao).slice(0, 2000) || null,
+    installment_number: parseOmieInstallment(raw.numero_parcela)?.number ?? null,
+    installment_count: parseOmieInstallment(raw.numero_parcela)?.count ?? null,
+    settlement_interest_minor: minorOrNull(settlementBlock?.juros),
+    settlement_fine_minor: minorOrNull(settlementBlock?.multa),
+    settlement_discount_minor: minorOrNull(settlementBlock?.desconto),
+    settlement_observation: text(settlementBlock?.observacao).slice(0, 2000) || null,
   };
 }
 
@@ -410,7 +459,14 @@ export type ExistingSyncedTitle = {
   balance_minor: number | null;
   counterparty_name: string | null;
   counterparty_doc: string | null;
+  category?: string | null;
+  bank_account?: string | null;
 };
+
+/** Código cru de categoria ("1.01.03") ou conta ("1816838587"), sem nome. */
+export function isRawOmieCode(value: string | null | undefined): boolean {
+  return !!value && /^[0-9]+(\.[0-9]+)*$/.test(value.trim());
+}
 
 /**
  * A sincronização não apaga baixa local ainda não refletida no Omie nem
@@ -433,6 +489,14 @@ export function preserveLocalTitleState(
     }
     if (!next.counterparty_doc && current.counterparty_doc) {
       next.counterparty_doc = current.counterparty_doc;
+    }
+    // Enriquecimento que falhou nesta rodada não apaga nome já resolvido:
+    // categoria/conta nomeadas nunca regridem para código cru.
+    if (isRawOmieCode(next.category) && current.category && !isRawOmieCode(current.category)) {
+      next.category = current.category;
+    }
+    if (isRawOmieCode(next.bank_account) && current.bank_account && !isRawOmieCode(current.bank_account)) {
+      next.bank_account = current.bank_account;
     }
     const localPaid = Math.max(0, Math.trunc(num(current.paid_amount_minor)));
     const omieStillOpen = ["open", "partially_paid", "pendente", "parcial"].includes(next.status);
@@ -481,6 +545,7 @@ export async function fetchOpenOmieTitles(
           pagina: page,
           registros_por_pagina: PAGE_SIZE,
           apenas_importado_api: "N",
+          exibir_obs: "S",
           ordenar_por: "DATA_VENCIMENTO",
           filtrar_por_data_de: window.changedFrom,
           filtrar_por_data_ate: window.changedTo,
@@ -491,6 +556,7 @@ export async function fetchOpenOmieTitles(
           pagina: page,
           registros_por_pagina: PAGE_SIZE,
           apenas_importado_api: "N",
+          exibir_obs: "S",
           filtrar_apenas_titulos_em_aberto: "S",
           ordenar_por: "DATA_VENCIMENTO",
         },
@@ -550,6 +616,7 @@ export async function fetchSettledOmieTitles(
       pagina: page,
       registros_por_pagina: PAGE_SIZE,
       apenas_importado_api: "N",
+      exibir_obs: "S",
       filtrar_apenas_titulos_em_aberto: "N",
       filtrar_por_status: "LIQUIDADO",
       filtrar_por_data_de: period.de,
