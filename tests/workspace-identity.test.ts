@@ -26,3 +26,11 @@ test("abrir workspace cai na Central e identidade fica no topo dela", () => {
   const control = readFileSync("app/workspaces/control-tower-workspace.tsx", "utf8");
   assert.match(control, /WorkspaceIdentityHeader/);
 });
+
+test("Central abre com Gestão Bancária marcada, nunca Finanças por padrão", () => {
+  const shared = readFileSync("app/workspaces/operational/shared.ts", "utf8");
+  assert.match(shared, /section === "workspace"\) return "reconciliation"/);
+  const hook = readFileSync("app/workspaces/operational/use-operational-workspace.ts", "utf8");
+  assert.doesNotMatch(hook, /defaultModule\s*\n?\s*\?\? "finance"/);
+  assert.match(hook, /nextModules\.reconciliation \? "reconciliation" : nextModules\.finance/);
+});

@@ -94,9 +94,7 @@ export function useOperationalWorkspace({
 
   const [section, setSection] = useState<NavSection>(initialSection);
   const [activeModule, setActiveModule] = useState<ModuleType>(
-    getOperationalModuleForSection(initialSection, organizationSlug)
-      ?? ORGANIZATION_PRESETS.find((preset) => preset.id === organizationSlug)?.defaultModule
-      ?? "finance"
+    getOperationalModuleForSection(initialSection, organizationSlug) ?? "reconciliation"
   );
   const sectionRef = useRef(section);
   sectionRef.current = section;
@@ -205,7 +203,7 @@ export function useOperationalWorkspace({
         setModulesResolved(true);
         if (!canAccessWorkspaceSection(sectionRef.current, nextModules)) {
           setSection("workspace");
-          setActiveModule(nextModules.finance ? "finance" : nextModules.reconciliation ? "reconciliation" : nextModules.logistics ? "logistics" : "audit");
+          setActiveModule(nextModules.reconciliation ? "reconciliation" : nextModules.finance ? "finance" : nextModules.logistics ? "logistics" : "audit");
           router.replace(`/?organizationId=${encodeURIComponent(organizationId)}&tab=workspace`, { scroll: false });
         }
       })
