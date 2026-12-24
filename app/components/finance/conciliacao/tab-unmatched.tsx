@@ -160,55 +160,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         </div>
       )}
 
-      {/* Lote no topo, junto aos filtros: filtrar monta o recorte e o lote
-          nasce dele — contagem, total e exceções visíveis sem rolar a mesa.
-          Barra fixa no topo enquanto a lista rola. */}
-      <div className="desk-batch" aria-label="Conciliação em lote por tipo de match">
-        <div className="desk-batch-head">
-          <strong>Lote do recorte</strong>
-          <span role="status">
-            <strong>{filteredUnmatchedBank.length}</strong> de {unmatchedBank.length} pendentes
-            {activeFilterCount > 0 ? <> · {activeFilterCount} filtro(s) ativo(s)</> : <> · filtre abaixo para montar o recorte</>}
-          </span>
-        </div>
-        <div className="desk-batch-actions" role="group" aria-label="Grupos do lote">
-          {preparerGroups.map((group) => {
-            const selected = selectedGroup === group.id;
-            return (
-              <button key={group.id} type="button" aria-pressed={selected}
-                className={`desk-batch-group is-${group.id}${selected ? " is-selected" : ""}${group.count === 0 ? " is-empty" : ""}`}
-                aria-label={`${group.label}: ${group.count} item(ns), ${formatCurrency(group.total)}`}
-                onClick={() => setSelectedGroup(group.id)}>
-                <span className="desk-batch-group-icon" aria-hidden="true">
-                  <Icon name={GROUP_ICONS[group.id] ?? "check"} size={18} />
-                </span>
-                <span className="desk-batch-group-main">
-                  <span className="desk-batch-group-label">{group.label}</span>
-                  <small>{GROUP_HINTS[group.id] ?? group.reason}</small>
-                </span>
-                <span className="desk-batch-group-numbers">
-                  <strong>{group.count}</strong>
-                  <small>{formatCurrency(group.total)}</small>
-                </span>
-                {selected && <span className="desk-batch-group-check" aria-hidden="true"><Icon name="check" size={12} /></span>}
-              </button>
-            );
-          })}
-          <button type="button" className="primary-button desk-batch-button"
-            disabled={!executableCount}
-            onClick={() => { setBatchResult(""); setBatchProcess(initialBatchProcess(preparer)); setPendingPreparer(preparer); }}>
-            <span className="desk-batch-button-icon" aria-hidden="true"><Icon name="matching" size={20} /></span>
-            <span className="desk-batch-button-text">
-              <strong>Preparar lote ({executableCount})</strong>
-              <small>Prévia por grupo antes de confirmar</small>
-            </span>
-            <Icon name="arrow-right" size={18} className="desk-batch-button-arrow" />
-          </button>
-        </div>
-        {batchResult && <span role="status" className="desk-batch-result">{batchResult}</span>}
-      </div>
-
-      {/* Filtros da mesa: fluxo preparador do lote, combináveis, recorte visível */}
+      {/* Filtro primeiro: monta o recorte; o lote nasce dele, logo abaixo. */}
       <div className="desk-filters" aria-label="Filtros da mesa de conciliação">
         <div className="desk-filters-head">
           <span className="desk-filters-title"><Icon name="search" size={16} /> Filtrar pendentes</span>
@@ -304,12 +256,59 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         </div>
         <div className="desk-filters-actions">
           <span style={{ fontSize: 13.5, color: "var(--muted)" }}>
-            {activeFilterCount > 0 ? "Recorte ativo: o lote no topo já reflete este filtro." : "Sem filtro: o lote no topo cobre todos os pendentes."}
+            {activeFilterCount > 0 ? "Recorte ativo: o lote abaixo já reflete este filtro." : "Sem filtro: o lote abaixo cobre todos os pendentes."}
           </span>
           <button type="button" className="secondary-button desk-filters-clear" onClick={clearDeskFilters} disabled={activeFilterCount === 0}>
             <Icon name="x" size={16} /> Limpar filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
           </button>
         </div>
+      </div>
+
+      {/* Lote logo abaixo do filtro: ordem de processo filtrar → preparar
+          lote → lista. Barra fixa ao rolar a lista, sem cobrir o filtro. */}
+      <div className="desk-batch" aria-label="Conciliação em lote por tipo de match">
+        <div className="desk-batch-head">
+          <strong>Lote do recorte</strong>
+          <span role="status">
+            <strong>{filteredUnmatchedBank.length}</strong> de {unmatchedBank.length} pendentes
+            {activeFilterCount > 0 ? <> · {activeFilterCount} filtro(s) ativo(s)</> : <> · filtre acima para montar o recorte</>}
+          </span>
+        </div>
+        <div className="desk-batch-actions" role="group" aria-label="Grupos do lote">
+          {preparerGroups.map((group) => {
+            const selected = selectedGroup === group.id;
+            return (
+              <button key={group.id} type="button" aria-pressed={selected}
+                className={`desk-batch-group is-${group.id}${selected ? " is-selected" : ""}${group.count === 0 ? " is-empty" : ""}`}
+                aria-label={`${group.label}: ${group.count} item(ns), ${formatCurrency(group.total)}`}
+                onClick={() => setSelectedGroup(group.id)}>
+                <span className="desk-batch-group-icon" aria-hidden="true">
+                  <Icon name={GROUP_ICONS[group.id] ?? "check"} size={18} />
+                </span>
+                <span className="desk-batch-group-main">
+                  <span className="desk-batch-group-label">{group.label}</span>
+                  <small>{GROUP_HINTS[group.id] ?? group.reason}</small>
+                </span>
+                <span className="desk-batch-group-numbers">
+                  <strong>{group.count}</strong>
+                  <small>{formatCurrency(group.total)}</small>
+                </span>
+                {selected && <span className="desk-batch-group-check" aria-hidden="true"><Icon name="check" size={12} /></span>}
+              </button>
+            );
+          })}
+          <button type="button" className="primary-button desk-batch-button"
+            disabled={!executableCount}
+            onClick={() => { setBatchResult(""); setBatchProcess(initialBatchProcess(preparer)); setPendingPreparer(preparer); }}>
+            <span className="desk-batch-button-icon" aria-hidden="true"><Icon name="matching" size={20} /></span>
+            <span className="desk-batch-button-text">
+              <strong>Preparar lote ({executableCount})</strong>
+              <small>Prévia por grupo antes de confirmar</small>
+            </span>
+            <Icon name="arrow-right" size={18} className="desk-batch-button-arrow" />
+          </button>
+        </div>
+        {batchResult && <span role="status" className="desk-batch-result">{batchResult}</span>}
       </div>
 
       <h3 style={{ margin: "4px 0 8px", fontSize: 14 }}>{exactReadyCount > 0 ? `Exatos primeiro (${exactReadyCount}: ${exactConferenceCount} para conferir, ${exactReadyCount - exactConferenceCount} para baixar)` : "Pendentes para revisar"}</h3>
