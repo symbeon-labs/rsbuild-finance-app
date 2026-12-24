@@ -61,7 +61,7 @@ test("um erro não trava o lote inteiro", async () => {
   assert.match(batchMatchSummary(plan, results), /sem nova baixa/);
 });
 
-import { batchPreparerGroups, batchPreparerSummary, buildBatchPreparer, runBatchPreparer } from "../lib/batch-match-plan";
+import { batchPreparerGroups, batchPreparerSummary, buildBatchPreparer, runBatchMatchPlanChunked, runBatchPreparer } from "../lib/batch-match-plan";
 
 test("preparador separa prontos, aprovação e revisão com motivo", () => {
   const records = [
@@ -96,10 +96,32 @@ test("uma confirmação executa operações simultâneas; revisão não executa"
   const p = buildBatchPreparer(records, map);
   const calls: string[] = [];
   const results = await runBatchPreparer(p, {
-    conferir: async (i) => { calls.push(`conferir:${i.record.id}`); },
+    conferir: async (plan) => plan.items.map((i) => { calls.push(`conferir:${i.record.id}`); return { recordId: i.record.id, titleId: i.title.id, ok: true }; }),
     baixar: async (items) => items.map((i) => { calls.push(`baixar:${i.record.id}`); return { recordId: i.record.id, titleId: i.title.id, ok: true }; }),
     reconhecerAgregados: async (rs) => { calls.push(`agregado:${rs.map((r) => r.id).join(",")}`); }
   });
-  assert.deepEqual(calls, ["conferir:conf", "baixar:baixa", "agregado:agg"]);
+  assert.deepEqual(calls, ["conferir:conf", "agregado:agg", "baixar:baixa"]);
   assert.match(batchPreparerSummary(p, results), /1 em revisão humana, fora do lote/);
+});
+
+test("blocos: uma chamada por bloco, progresso e fallback isola o item já decidido", async () => {
+  const records = [record("a", 100), record("b", 100), record("c", 100), record("d", 100)];
+  const map = new Map(records.map((r) => [r.id, [cand(title(`t-${r.id}`, 100, "baixado"))]]));
+  const plan = buildBatchMatchPlan("conferir", records, map);
+  const chunkCalls: number[] = []; const progress: string[] = [];
+  const ok = await runBatchMatchPlanChunked(plan,
+    async (items) => { chunkCalls.push(items.length); },
+    async () => { throw new Error("não deveria cair para item a item"); },
+    (done, total) => progress.push(`${done}/${total}`), 3);
+  assert.deepEqual(chunkCalls, [3, 1]);
+  assert.deepEqual(progress, ["3/4", "4/4"]);
+  assert.equal(ok.filter((r) => r.ok).length, 4);
+
+  // Retomada: bloco com item já decidido falha inteiro; fallback grava os
+  // demais e o duplicado vira erro isolado, sem duplicar o resto.
+  const resumed = await runBatchMatchPlanChunked(plan,
+    async () => { throw new Error("already has an active association"); },
+    async (item) => { if (item.record.id === "b") throw new Error("already has an active association"); },
+    undefined, 100);
+  assert.deepEqual(resumed.map((r) => r.ok), [true, false, true, true]);
 });

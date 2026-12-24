@@ -683,6 +683,34 @@ export function useOperationalWorkspace({
     });
   }
 
+  /** Lote de decisões: blocos de até 100 numa chamada só (a API aceita
+   *  500) e refresh dos movimentos uma vez no fim — nunca por item. */
+  async function handleReconciliationDecisionsBatch(
+    decisions: Array<{ recordId: string; counterpartLabel?: string; justification?: string; erpMovementId?: string; evidenceType?: "movement" | "payable_title" | "receivable_title" }>,
+    onProgress?: (done: number, total: number) => void
+  ) {
+    return withCriticalOperation("Decisões de conciliação em lote", async () => {
+    for (let i = 0; i < decisions.length; i += 100) {
+      const chunk = decisions.slice(i, i + 100);
+      const response = await fetch(`/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decisions: chunk.map((d) => ({
+          financialRecordId: d.recordId, decisionType: "manual_match",
+          erpMovementId: d.erpMovementId, erpEvidenceType: d.evidenceType,
+          counterpartLabel: d.counterpartLabel, justification: d.justification
+        })) })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "O bloco de decisões não foi persistido.");
+      onProgress?.(Math.min(i + chunk.length, decisions.length), decisions.length);
+    }
+    const refresh = await fetch(`/api/imports?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
+    const refreshed = await refresh.json().catch(() => ({}));
+    if (refresh.ok && Array.isArray(refreshed.records)) setRecords(refreshed.records);
+    });
+  }
+
   function handleExportOmie(targetRecords?: FinancialRecord[]) {
     const list = targetRecords && targetRecords.length ? targetRecords : filteredRecords.length ? filteredRecords : records;
     if (!list.length) {
@@ -1181,6 +1209,6 @@ export function useOperationalWorkspace({
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
     handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleConfirmBatchTitleSettlements, handleFile, handleImportProofsFileData,
     handleImportTitlesFileData, handleLoadSampleProofs, handleLogoUploadFile,
-    handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles
+    handleOmieImportPersist, handleReconciliationDecision, handleReconciliationDecisionsBatch, handleSyncOmieTitles
   };
 }

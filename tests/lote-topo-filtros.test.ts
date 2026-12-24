@@ -33,8 +33,8 @@ test("barra fixa no topo e botões com alvo de toque no celular", () => {
 });
 
 test("prévia por grupo e confirmação única governada permanecem", () => {
-  assert.match(tab, /Preparador de lotes · prévia por grupo/);
-  assert.match(tab, /handleConfirmBatchPreparer\(pendingPreparer\)/);
+  assert.match(tab, /Processo do lote/);
+  assert.match(tab, /handleConfirmBatchPreparer\(pendingPreparer,/);
   assert.match(tab, /Revisão humana fica fora/);
   assert.match(tab, /item\.reason/);
 });
