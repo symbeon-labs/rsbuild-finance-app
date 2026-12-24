@@ -2237,3 +2237,9 @@
   .is-tracking .rs-rubi-tilt { transform: none; }
   .is-hovered .rs-rubi-breathe { animation-duration: 6.5s; }
 }
+
+/* Aro girável pelo usuário + controle de som discreto. */
+.rubi-color-control { display: flex; gap: 8px; }
+.rubi-orbit-stage { cursor: grab; touch-action: pan-y; }
+.rubi-orbit-stage:active { cursor: grabbing; }
+.rubi-orbit-node, .rubi-center button { cursor: pointer; }
