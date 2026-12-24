@@ -154,7 +154,7 @@ export function RecordTable({ records }: { records: FinancialRecord[] }) {
               </div>
             )
           },
-          { id: "category", header: "Categoria", sortValue: (record) => record.category, cell: (record) => record.category },
+          { id: "category", header: "Categoria", sortValue: (record) => record.category?.trim() || "Sem categoria", cell: (record) => record.category?.trim() || "Sem categoria" },
           {
             id: "origin",
             header: "Origem / instituição",

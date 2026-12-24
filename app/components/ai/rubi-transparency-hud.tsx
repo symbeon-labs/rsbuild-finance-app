@@ -6,7 +6,7 @@ import type { GovernanceItem } from "@/lib/rubi-governance";
 
 type Instances = { total: number; workspaces: string[]; scope: "central" | "workspace" };
 
-const timeFmt = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const timeFmt = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "America/Bahia" });
 
 /**
  * Terminal de transparência + mostrador de instâncias da Central.

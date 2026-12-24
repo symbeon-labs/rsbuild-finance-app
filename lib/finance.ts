@@ -859,10 +859,11 @@ export function filterRecordsByPeriodOption<T extends { date: string }>(
   return records;
 }
 export function formatCurrency(value: number): string {
+  if (!Number.isFinite(value)) return "—";
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 }
 
 export function formatDate(value: string): string {
-  const [year, month, day] = value.split("-");
-  return `${day}/${month}/${year}`;
+  const [year, month, day] = String(value ?? "").split("-");
+  return year && month && day ? `${day}/${month}/${year}` : "—";
 }

@@ -150,3 +150,13 @@ export function selectAllFiltered(selectedIds: readonly string[], filteredIds: r
 export function batchFlowCounters(input: { period: number; pending: number; filtered: number; selectedInScope: number; selectedTotal: number }) {
   return { ...input, scope: input.selectedTotal > 0 ? input.selectedInScope : input.filtered };
 }
+
+/** Texto da seleção sem contradição: recorte, filtradas e fora do recorte. */
+export function selectionScopeText(input: { filtered: number; selectedInScope: number; selectedTotal: number }): string {
+  const filtered = Math.max(0, Math.round(Number.isFinite(input.filtered) ? input.filtered : 0));
+  const inScope = Math.min(filtered, Math.max(0, Math.round(Number.isFinite(input.selectedInScope) ? input.selectedInScope : 0)));
+  const total = Math.max(inScope, Math.round(Number.isFinite(input.selectedTotal) ? input.selectedTotal : 0));
+  const outside = total - inScope;
+  const base = `${inScope} selecionada(s) neste recorte, de ${filtered} filtrada(s)`;
+  return outside > 0 ? `${base} · ${outside} fora do recorte não entra(m) no lote` : base;
+}
