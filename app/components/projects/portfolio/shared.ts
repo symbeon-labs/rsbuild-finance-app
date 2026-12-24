@@ -54,6 +54,8 @@ export type Project = {
   project_key: string;
   name: string;
   client_display_name: string;
+  client_organization_id?: string;
+  managing_organization_id?: string;
   description: string;
   status: string;
   start_date: string | null;
