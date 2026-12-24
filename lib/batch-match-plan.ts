@@ -109,7 +109,8 @@ export type BatchMatchResult = {
 /** Executa item a item: um erro não trava o lote inteiro. */
 export async function runBatchMatchPlan(
   plan: BatchMatchPlan,
-  executor: (item: BatchMatchItem) => Promise<void>
+  executor: (item: BatchMatchItem) => Promise<void>,
+  onProgress?: (done: number, total: number) => void
 ): Promise<BatchMatchResult[]> {
   const results: BatchMatchResult[] = [];
   for (const item of plan.items) {
@@ -123,6 +124,40 @@ export async function runBatchMatchPlan(
         ok: false,
         error: error instanceof Error ? error.message : "Falha ao confirmar o item."
       });
+    }
+    onProgress?.(results.length, plan.items.length);
+  }
+  return results;
+}
+
+/**
+ * Executa em blocos no servidor: uma chamada por bloco em vez de uma por
+ * item. Se um bloco falhar (ex.: item já decidido numa retomada), cai para
+ * item a item só naquele bloco — o que já entrou não duplica porque a RPC
+ * recusa associação ativa repetida e o erro fica isolado no item.
+ */
+export async function runBatchMatchPlanChunked(
+  plan: BatchMatchPlan,
+  chunkExecutor: (items: BatchMatchItem[]) => Promise<void>,
+  itemExecutor: (item: BatchMatchItem) => Promise<void>,
+  onProgress?: (done: number, total: number) => void,
+  chunkSize = 100,
+  waitIfPaused?: () => Promise<void>
+): Promise<BatchMatchResult[]> {
+  const results: BatchMatchResult[] = [];
+  for (let i = 0; i < plan.items.length; i += chunkSize) {
+    await waitIfPaused?.();
+    const chunk = plan.items.slice(i, i + chunkSize);
+    try {
+      await chunkExecutor(chunk);
+      for (const item of chunk) results.push({ recordId: item.record.id, titleId: item.title.id, ok: true });
+      onProgress?.(results.length, plan.items.length);
+    } catch {
+      const fallback = await runBatchMatchPlan(
+        { ...plan, items: chunk }, itemExecutor,
+        (done) => onProgress?.(results.length + done, plan.items.length)
+      );
+      results.push(...fallback);
     }
   }
   return results;
@@ -220,25 +255,38 @@ export function batchPreparerGroups(p: BatchPreparer): BatchGroupSummary[] {
 }
 
 export type BatchPreparerExecutors = {
-  conferir: (item: BatchMatchItem) => Promise<void>;
+  conferir: (plan: BatchMatchPlan) => Promise<BatchMatchResult[]>;
   baixar: (items: BatchMatchItem[]) => Promise<BatchMatchResult[]>;
   reconhecerAgregados: (records: FinancialRecord[]) => Promise<void>;
 };
 
+export type BatchPreparerHooks = {
+  onStep?: (step: "conferencias" | "reconhecimentos" | "baixas", phase: "inicio" | "fim", errors: string[]) => void;
+  waitIfPaused?: () => Promise<void>;
+};
+
 /** Uma confirmação, múltiplas operações; cada decisão grava individualmente. */
-export async function runBatchPreparer(p: BatchPreparer, exec: BatchPreparerExecutors) {
-  const conferir = await runBatchMatchPlan(p.conferir, exec.conferir);
+export async function runBatchPreparer(p: BatchPreparer, exec: BatchPreparerExecutors, hooks: BatchPreparerHooks = {}) {
+  hooks.onStep?.("conferencias", "inicio", []);
+  const conferir = await exec.conferir(p.conferir);
+  hooks.onStep?.("conferencias", "fim", conferir.filter((r) => !r.ok).map((r) => r.error ?? "Falha na conferência."));
+  let agregadosOk = 0; let agregadosError: string | undefined;
+  if (p.agregados.length) {
+    await hooks.waitIfPaused?.();
+    hooks.onStep?.("reconhecimentos", "inicio", []);
+    try { await exec.reconhecerAgregados(p.agregados); agregadosOk = p.agregados.length; }
+    catch (error) { agregadosError = error instanceof Error ? error.message : "Falha ao reconhecer agregados."; }
+    hooks.onStep?.("reconhecimentos", "fim", agregadosError ? [agregadosError] : []);
+  }
   let baixar: BatchMatchResult[] = [];
   if (p.baixar.items.length) {
+    await hooks.waitIfPaused?.();
+    hooks.onStep?.("baixas", "inicio", []);
     try { baixar = await exec.baixar(p.baixar.items); }
     catch (error) {
       baixar = p.baixar.items.map((i) => ({ recordId: i.record.id, titleId: i.title.id, ok: false, error: error instanceof Error ? error.message : "Falha na baixa em lote." }));
     }
-  }
-  let agregadosOk = 0; let agregadosError: string | undefined;
-  if (p.agregados.length) {
-    try { await exec.reconhecerAgregados(p.agregados); agregadosOk = p.agregados.length; }
-    catch (error) { agregadosError = error instanceof Error ? error.message : "Falha ao reconhecer agregados."; }
+    hooks.onStep?.("baixas", "fim", baixar.filter((r) => !r.ok).map((r) => r.error ?? "Falha na baixa."));
   }
   return { conferir, baixar, agregadosOk, agregadosError };
 }

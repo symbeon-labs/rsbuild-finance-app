@@ -37,6 +37,11 @@ export interface ConciliacaoViewProps {
   onImportOmieRecordsPersist?: (records: OmieRecord[]) => Promise<void>;
   onImportTitlesFile?: (file: File) => void;
   onReconciliationDecision?: (recordId: string, decisionType: "manual_match" | "unmatch", counterpartLabel?: string, justification?: string, erpMovementId?: string, evidenceType?: import("@/lib/finance").OmieEvidenceType) => Promise<void>;
+  /** Decisões em bloco (lote): uma chamada por bloco, refresh uma vez no fim. */
+  onReconciliationDecisionsBatch?: (
+    decisions: Array<{ recordId: string; counterpartLabel?: string; justification?: string; erpMovementId?: string; evidenceType?: import("@/lib/finance").OmieEvidenceType }>,
+    onProgress?: (done: number, total: number) => void
+  ) => Promise<void>;
   initialSelectedBankIds?: string[];
   isLoadingBankRecords?: boolean;
   // Deep Integration de Títulos Omie (Receber & Pagar)

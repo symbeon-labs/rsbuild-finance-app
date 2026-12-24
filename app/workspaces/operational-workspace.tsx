@@ -82,7 +82,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
     handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleConfirmBatchTitleSettlements, handleFile, handleImportProofsFileData,
     handleImportTitlesFileData, handleLoadSampleProofs, handleLogoUploadFile,
-    handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles
+    handleOmieImportPersist, handleReconciliationDecision, handleReconciliationDecisionsBatch, handleSyncOmieTitles
   } = useOperationalWorkspace(props);
   return (
     <main className="app-shell">
@@ -301,6 +301,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onRecordsUpdated={setRecords}
               onImportOmieRecordsPersist={handleOmieImportPersist}
               onReconciliationDecision={handleReconciliationDecision}
+              onReconciliationDecisionsBatch={handleReconciliationDecisionsBatch}
               initialSelectedBankIds={pendingReconciliationIds}
               titles={titles}
               matches={matches}

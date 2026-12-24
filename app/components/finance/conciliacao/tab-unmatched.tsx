@@ -10,6 +10,11 @@ import { QUICK_JUSTIFICATIONS } from "./shared";
 import { matchMemory, isExactMatch, readyFirst, titleComparisonAmount } from "@/lib/match-memory";
 import type { ConciliacaoCtx } from "./use-conciliacao";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
+import { createBatchPauseControl, initialBatchProcess, type BatchPauseControl, type BatchProcessState, type BatchStepStatus } from "@/lib/batch-process";
+
+const STEP_ICON: Record<BatchStepStatus, string> = {
+  pendente: "○", executando: "◐", pausado: "❚❚", concluido: "✓", com_erros: "!", vazio: "—"
+};
 
 export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const {
@@ -42,6 +47,8 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const preparerGroups = batchPreparerGroups(preparer);
   const executableCount = preparer.conferir.items.length + preparer.baixar.items.length + preparer.agregados.length;
   const [pendingPreparer, setPendingPreparer] = useState<BatchPreparer | null>(null);
+  const [batchProcess, setBatchProcess] = useState<BatchProcessState | null>(null);
+  const pauseRef = useRef<BatchPauseControl | null>(null);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const activeFilterCount = [searchQuery, situationFilter !== "all", directionFilter !== "all",
     bankAccountKeyFilter !== "all", natureFilter !== "all", dateFromFilter, dateToFilter,
@@ -162,7 +169,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
           ))}
           <button type="button" className="primary-button desk-batch-button"
             disabled={!executableCount}
-            onClick={() => { setBatchResult(""); setPendingPreparer(preparer); }}>
+            onClick={() => { setBatchResult(""); setBatchProcess(initialBatchProcess(preparer)); setPendingPreparer(preparer); }}>
             <span>Preparar lote ({executableCount})</span>
             <small>Prévia por grupo antes de confirmar</small>
           </button>
@@ -714,28 +721,68 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
       </ConfirmDialog>
       <ConfirmDialog
         open={pendingPreparer !== null}
-        title="Preparador de lotes · prévia por grupo"
-        description="Uma confirmação executa conferências, baixas e reconhecimento de agregados dentro dos padrões, cada decisão gravada individualmente. Revisão humana fica fora."
-        confirmLabel={batchBusy ? "Confirmando..." : pendingPreparer ? `Confirmar lote (${pendingPreparer.conferir.items.length + pendingPreparer.baixar.items.length + pendingPreparer.agregados.length})` : "Confirmar"}
-        cancelLabel="Cancelar"
+        title="Processo do lote"
+        description="Fluxo etapa a etapa: uma confirmação executa conferências, reconhecimentos e baixas dentro dos padrões, cada decisão gravada individualmente. Revisão humana fica fora. Pausar não perde o que já entrou; retomar continua de onde parou, sem duplicar."
+        confirmLabel={batchProcess?.finished ? "Fechar" : batchBusy ? (batchProcess?.paused ? "Pausado" : "Executando…") : pendingPreparer ? `Confirmar lote (${pendingPreparer.conferir.items.length + pendingPreparer.baixar.items.length + pendingPreparer.agregados.length})` : "Confirmar"}
+        cancelLabel={batchBusy || batchProcess?.finished ? undefined : "Cancelar"}
         destructive={false}
         busy={batchBusy}
-        onClose={() => setPendingPreparer(null)}
+        onClose={() => { if (!batchBusy) { setPendingPreparer(null); setBatchProcess(null); } }}
         onConfirm={async () => {
+          if (batchProcess?.finished) { setPendingPreparer(null); setBatchProcess(null); return; }
           if (!pendingPreparer || batchBusy) return;
+          const pause = createBatchPauseControl((paused) =>
+            setBatchProcess((s) => (s ? { ...s, paused } : s)));
+          pauseRef.current = pause;
           setBatchBusy(true);
           try {
-            const summary = await handleConfirmBatchPreparer(pendingPreparer);
+            const summary = await handleConfirmBatchPreparer(pendingPreparer, {
+              emit: (fn) => setBatchProcess((s) => (s ? fn(s) : s)),
+              pause
+            });
             setBatchResult(summary);
-            setPendingPreparer(null);
           } catch (error) {
             setBatchResult(error instanceof Error ? error.message : "Não foi possível confirmar o lote.");
-            setPendingPreparer(null);
-          } finally { setBatchBusy(false); }
+          } finally { setBatchBusy(false); pauseRef.current = null; }
         }}
       >
         {pendingPreparer ? (
           <div style={{ fontSize: 13.5, lineHeight: 1.55, display: "grid", gap: 10 }}>
+            {batchProcess ? (
+              <ol aria-label="Etapas do processo do lote" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+                {batchProcess.steps.map((step) => (
+                  <li key={step.id} style={{ display: "grid", gap: 3, opacity: step.status === "vazio" ? 0.55 : 1 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                      <strong>{STEP_ICON[step.status]} {step.label}</strong>
+                      <span style={{ color: "var(--muted)" }}>
+                        {step.total > 1 || step.done > 0 ? `${step.done} de ${step.total}` : step.status === "vazio" ? "nada neste recorte" : ""}
+                      </span>
+                    </div>
+                    <div style={{ color: "var(--muted)", fontSize: 12.5 }}>{step.detail}</div>
+                    {(step.status === "executando" || step.status === "pausado") && step.total > 1 ? (
+                      <div role="progressbar" aria-valuenow={step.done} aria-valuemin={0} aria-valuemax={step.total}
+                        style={{ height: 6, borderRadius: 3, background: "var(--line)", overflow: "hidden" }}>
+                        <div style={{ height: "100%", width: `${Math.round((step.done / step.total) * 100)}%`, background: "var(--accent, #b4552d)", transition: "width .3s" }} />
+                      </div>
+                    ) : null}
+                    {step.errors.length > 0 ? (
+                      <ul style={{ margin: 0, paddingLeft: 18, color: "var(--red, #b42318)", fontSize: 12.5 }}>
+                        {step.errors.map((error, i) => <li key={i}>{error}</li>)}
+                      </ul>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            {batchBusy ? (
+              <button type="button" className="secondary-button" style={{ minHeight: 44 }}
+                onClick={() => (batchProcess?.paused ? pauseRef.current?.resume() : pauseRef.current?.pause())}>
+                {batchProcess?.paused ? "Retomar lote" : "Pausar lote"}
+              </button>
+            ) : null}
+            {batchProcess?.finished ? (
+              <p role="status" style={{ margin: 0 }}><strong>Resultado:</strong> {batchProcess.summary}</p>
+            ) : null}
             {batchPreparerGroups(pendingPreparer).map((group) => (
               <div key={group.id}>
                 <strong>{group.label} ({group.count}) · {formatCurrency(group.total)}</strong>

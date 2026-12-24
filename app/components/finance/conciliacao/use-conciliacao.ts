@@ -29,7 +29,8 @@ import {
 } from "./shared";
 import type { ReconciliationMatch, ReceivableTitle } from "@/lib/reconciliation";
 import { buildExactConferenceDecision, classifyMatchSituation } from "@/lib/reconciliation-journey";
-import { batchMatchSummary, batchPreparerSummary, runBatchMatchPlan, runBatchPreparer, type BatchMatchPlan, type BatchPreparer } from "@/lib/batch-match-plan";
+import { finishBatchProcess, initialBatchProcess, updateBatchStep, type BatchPauseControl, type BatchProcessState } from "@/lib/batch-process";
+import { batchMatchSummary, batchPreparerSummary, runBatchMatchPlan, runBatchMatchPlanChunked, runBatchPreparer, type BatchMatchItem, type BatchMatchPlan, type BatchPreparer } from "@/lib/batch-match-plan";
 import { AGGREGATE_CATEGORY_PREFIX } from "@/lib/aggregate-trail";
 
 const EMPTY_BANK_IDS: string[] = [];
@@ -45,6 +46,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     onImportOmieRecords,
     onImportOmieRecordsPersist,
     onReconciliationDecision,
+    onReconciliationDecisionsBatch,
     initialSelectedBankIds = EMPTY_BANK_IDS,
     isLoadingBankRecords = false,
     titles = [],
@@ -588,18 +590,44 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     setExpandedBankId(null);
   };
 
+  /** Conferências em blocos no servidor com progresso visível; sem o
+   *  executor em bloco, cai para item a item. Retomar não duplica: o
+   *  preparador recalculado só traz o que ainda está pendente. */
+  const runConferirPlan = async (
+    plan: BatchMatchPlan,
+    process?: { emit: (fn: (s: BatchProcessState) => BatchProcessState) => void; pause: BatchPauseControl }
+  ) => {
+    const itemExecutor = async (item: BatchMatchItem) => {
+      const decision = buildExactConferenceDecision(item.record, item.title);
+      await onReconciliationDecision?.(
+        decision.recordId, decision.decisionType, decision.counterpartLabel,
+        decision.justification, decision.evidenceId, decision.evidenceType
+      );
+    };
+    const progress = (done: number, total: number) => {
+      setBatchSelectionFeedback(`Registrando conferências… ${done} de ${total}. Não feche a tela.`);
+      process?.emit((s) => updateBatchStep(s, "conferencias", { done, status: process.pause.paused ? "pausado" : "executando" }));
+    };
+    progress(0, plan.items.length);
+    if (!onReconciliationDecisionsBatch) return runBatchMatchPlan(plan, itemExecutor, progress);
+    return runBatchMatchPlanChunked(plan, async (items) => {
+      await onReconciliationDecisionsBatch(items.map((item) => {
+        const decision = buildExactConferenceDecision(item.record, item.title);
+        return {
+          recordId: decision.recordId, counterpartLabel: decision.counterpartLabel,
+          justification: decision.justification, erpMovementId: decision.evidenceId,
+          evidenceType: decision.evidenceType
+        };
+      }));
+    }, itemExecutor, progress, 100, process?.pause.waitIfPaused);
+  };
+
   /** Lote de matches confirmado na prévia: conferir registra decisão sem
    *  baixa; baixar/sugestão baixa item a item. Um erro não trava o lote. */
   const handleConfirmBatchMatchPlan = async (plan: BatchMatchPlan): Promise<string> => {
     let results;
     if (plan.kind === "conferir") {
-      results = await runBatchMatchPlan(plan, async (item) => {
-        const decision = buildExactConferenceDecision(item.record, item.title);
-        await onReconciliationDecision?.(
-          decision.recordId, decision.decisionType, decision.counterpartLabel,
-          decision.justification, decision.evidenceId, decision.evidenceType
-        );
-      });
+      results = await runConferirPlan(plan);
       await loadDecisionHistory().catch(() => undefined);
     } else {
       if (!onConfirmBatchTitleSettlements) throw new Error("Baixa em lote não está disponível neste workspace.");
@@ -620,15 +648,13 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   /** Preparador confirmado: uma aprovação executa conferências, baixas e
    *  reconhecimento de agregados simultaneamente, cada decisão gravada
    *  individualmente. Revisão humana nunca entra. */
-  const handleConfirmBatchPreparer = async (preparer: BatchPreparer): Promise<string> => {
+  const handleConfirmBatchPreparer = async (
+    preparer: BatchPreparer,
+    process?: { emit: (fn: (s: BatchProcessState) => BatchProcessState) => void; pause: BatchPauseControl }
+  ): Promise<string> => {
+    process?.emit(() => initialBatchProcess(preparer));
     const results = await runBatchPreparer(preparer, {
-      conferir: async (item) => {
-        const decision = buildExactConferenceDecision(item.record, item.title);
-        await onReconciliationDecision?.(
-          decision.recordId, decision.decisionType, decision.counterpartLabel,
-          decision.justification, decision.evidenceId, decision.evidenceType
-        );
-      },
+      conferir: (plan) => runConferirPlan(plan, process),
       baixar: async (items) => {
         if (!onConfirmBatchTitleSettlements) throw new Error("Baixa em lote não está disponível neste workspace.");
         const settled = await onConfirmBatchTitleSettlements(
@@ -641,22 +667,37 @@ export function useConciliacao(props: ConciliacaoViewProps) {
         });
       },
       reconhecerAgregados: async (records) => {
-        for (let i = 0; i < records.length; i += 2000) {
-          const chunk = records.slice(i, i + 2000);
+        for (let i = 0; i < records.length; i += 500) {
+          await process?.pause.waitIfPaused();
+          const chunk = records.slice(i, i + 500);
           const res = await fetch(`/api/reconciliation/aggregate-trail?organizationId=${encodeURIComponent(organizationId ?? "")}`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ recordIds: chunk.map((r) => r.id), decision: "acknowledge", justification: "Preparador de lotes: agregado reconhecível dentro dos padrões." })
           });
           if (!res.ok) throw new Error("Não foi possível reconhecer os agregados. Nada foi alterado nesse grupo.");
+          process?.emit((s) => updateBatchStep(s, "reconhecimentos", {
+            done: Math.min(i + chunk.length, records.length),
+            status: process.pause.paused ? "pausado" : "executando"
+          }));
         }
         const ids = new Set(records.map((r) => r.id));
         onRecordsUpdated(bankRecords.map((r) => ids.has(r.id)
           ? { ...r, status: "ignorado" as const, category: `${AGGREGATE_CATEGORY_PREFIX}: ${classifyMovementNature(r.description)}` }
           : r));
       }
+    }, {
+      waitIfPaused: process?.pause.waitIfPaused,
+      onStep: (step, phase, errors) => process?.emit((s) => updateBatchStep(s, step, phase === "inicio"
+        ? { status: "executando" }
+        : {
+            status: errors.length ? "com_erros" : "concluido",
+            done: s.steps.find((x) => x.id === step)?.total ?? 0,
+            errors: errors.slice(0, 5)
+          }))
     });
     await loadDecisionHistory().catch(() => undefined);
     const summary = batchPreparerSummary(preparer, results);
+    process?.emit((s) => finishBatchProcess(s, summary));
     setBatchSelectionFeedback(summary);
     return summary;
   };
