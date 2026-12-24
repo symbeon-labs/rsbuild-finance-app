@@ -948,6 +948,43 @@ export function useOperationalWorkspace({
     });
   }
 
+  /** Lote da mesa já confirmado na prévia: item a item, um erro não trava
+   *  o lote, memória de raciocínio por item, refresh uma vez no fim. */
+  async function handleConfirmBatchTitleSettlements(
+    items: Array<{ titleId: string; statementRecordId: string }>
+  ): Promise<Array<{ titleId: string; ok: boolean; error?: string }>> {
+    if (!canApproveBatchSettlement(membershipRole)) {
+      return items.map((item) => ({ titleId: item.titleId, ok: false, error: "Baixa em lote exige Owner ou Admin." }));
+    }
+    const results: Array<{ titleId: string; ok: boolean; error?: string }> = [];
+    for (const item of items) {
+      const targetTitle = titles.find((t) => t.id === item.titleId);
+      const stRecord = records.find((r) => r.id === item.statementRecordId);
+      if (!targetTitle || !stRecord) {
+        results.push({ titleId: item.titleId, ok: false, error: "Título ou movimento não encontrado — sincronize e tente de novo." });
+        continue;
+      }
+      if (!canUseTransactionalBankAllocation(targetTitle, stRecord)) {
+        results.push({ titleId: item.titleId, ok: false, error: `Título ${targetTitle.documentNumber}: valor não cabe no saldo atual.` });
+        continue;
+      }
+      try {
+        const response = await fetch(`/api/reconciliation/bank-suggestions/confirm?organizationId=${encodeURIComponent(organizationId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...buildBankAllocationRequest(targetTitle, stRecord), justification: matchMemory(stRecord, targetTitle) })
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || "Falha ao confirmar a baixa.");
+        results.push({ titleId: item.titleId, ok: true });
+      } catch (error) {
+        results.push({ titleId: item.titleId, ok: false, error: `Título ${targetTitle.documentNumber}: ${error instanceof Error ? error.message : "falha ao confirmar"}` });
+      }
+    }
+    if (results.some((r) => r.ok)) await refreshTitlesAndRecordsFromServer();
+    return results;
+  }
+
   async function handleImportProofsFileData(file: File) {
     try {
       const text = await file.text();
@@ -1142,7 +1179,7 @@ export function useOperationalWorkspace({
     handleExportBatchSettlement,
     handleExportBlindageReport, handleParseWhatsApp, handleExportOmieSalesOrders,
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
-    handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,
+    handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleConfirmBatchTitleSettlements, handleFile, handleImportProofsFileData,
     handleImportTitlesFileData, handleLoadSampleProofs, handleLogoUploadFile,
     handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles
   };

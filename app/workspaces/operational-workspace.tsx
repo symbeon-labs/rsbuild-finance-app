@@ -80,7 +80,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
     handleExportBatchSettlement,
     handleExportBlindageReport, handleParseWhatsApp, handleExportOmieSalesOrders,
     confirmImport, handleConfirmParsedOrder, handleConfirmReceipt,
-    handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleFile, handleImportProofsFileData,
+    handleConfirmSettlementInSession, handleConfirmSingleTitleSettlement, handleConfirmBatchTitleSettlements, handleFile, handleImportProofsFileData,
     handleImportTitlesFileData, handleLoadSampleProofs, handleLogoUploadFile,
     handleOmieImportPersist, handleReconciliationDecision, handleSyncOmieTitles
   } = useOperationalWorkspace(props);
@@ -309,6 +309,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onImportTitlesFile={handleImportTitlesFileData}
               onConfirmSettlementInSession={handleConfirmSettlementInSession}
               onConfirmSingleTitleSettlement={handleConfirmSingleTitleSettlement}
+              onConfirmBatchTitleSettlements={handleConfirmBatchTitleSettlements}
               onAssistantMatchContextChange={setRubiSelectedReconciliation}
               onExportBatchSettlement={handleExportBatchSettlement}
               onSyncOmieTitles={handleSyncOmieTitles}

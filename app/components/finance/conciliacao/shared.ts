@@ -51,6 +51,10 @@ export interface ConciliacaoViewProps {
   proofs?: DeliveryProof[];
   onConfirmSettlementInSession?: () => void;
   onConfirmSingleTitleSettlement?: (titleId: string, statementRecordId?: string) => Promise<void>;
+  /** Baixa em lote já confirmada na prévia da mesa: item a item, resultado por item. */
+  onConfirmBatchTitleSettlements?: (
+    items: Array<{ titleId: string; statementRecordId: string }>
+  ) => Promise<Array<{ titleId: string; ok: boolean; error?: string }>>;
   onExportBatchSettlement?: () => void;
   onLoadOperationalData?: () => void;
   onSyncOmieTitles?: () => Promise<void> | void;
