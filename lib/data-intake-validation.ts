@@ -1,4 +1,5 @@
 import { inflateRawSync } from "node:zlib";
+import { isPdfContent, PDF_STATEMENT_REFUSAL } from "./import-validation";
 
 export const MAX_DATA_INTAKE_FILE_BYTES = 20 * 1024 * 1024;
 
@@ -153,6 +154,9 @@ export function validateDataIntakeFile(file: IntakeFile, bytes: Uint8Array): str
   if (file.size > MAX_DATA_INTAKE_FILE_BYTES) return "O arquivo excede o limite de 20 MiB.";
 
   const ext = file.name.trim().toLowerCase().split(".").pop() ?? "";
+  // P-06: PDF renomeado (ex.: extrato-bnb.ofx) não entra como extrato nem
+  // como planilha — recusa orientada, em vez de "bytes inválidos".
+  if (ext !== "pdf" && isPdfContent(bytes)) return PDF_STATEMENT_REFUSAL;
   if (ext === "pdf" && !startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) return "O conteúdo não corresponde a um PDF válido.";
   if (ext === "png" && !startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "O conteúdo não corresponde a uma imagem PNG.";
   if ((ext === "jpg" || ext === "jpeg") && !startsWith(bytes, [0xff, 0xd8, 0xff])) return "O conteúdo não corresponde a uma imagem JPEG.";

@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { decodeImportText, identifyBank, parseCsv, parseOfx } from "@/lib/finance";
 import { resolveImportSourceIdentity } from "@/lib/bank-identification";
 import { buildCanonicalTransactionIdentity, majorToMinor, normalizeImportCounts } from "@/lib/finance-persistence";
-import { MAX_IMPORT_FILE_BYTES, validateImportFile } from "@/lib/import-validation";
+import { MAX_IMPORT_FILE_BYTES, validateImportContent, validateImportFile } from "@/lib/import-validation";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { statementCompetence } from "@/lib/document-month-folder";
@@ -129,6 +129,10 @@ export async function POST(request: Request) {
 
 
   const bytes = Buffer.from(await file.arrayBuffer());
+  // P-06: conteúdo manda — PDF renomeado .ofx/.csv recusa orientada aqui,
+  // antes de parser, storage ou qualquer movimento gravado.
+  const contentError = validateImportContent(file, bytes);
+  if (contentError) return NextResponse.json({ error: contentError }, { status: 415 });
   const fileHash = createHash("sha256").update(bytes).digest("hex");
   let sourceText: string;
   try { sourceText = decodeImportText(bytes); }

@@ -1,4 +1,5 @@
 import { parseCsv, parseOfx, type FinancialRecord } from "./finance";
+import { isPdfText, PDF_STATEMENT_REFUSAL } from "./import-validation";
 import { canonicalBankFolder } from "./document-bank-folder";
 import { statementCompetence } from "./document-month-folder";
 
@@ -95,6 +96,9 @@ export function guardStatementImport(input: {
   fileSha256?: string; existingSha256?: string[]; existingIdentities?: string[];
 }): GuardResult {
   const preview = inspectStatement(input.fileName, input.text);
+  // P-06: PDF disfarçado de OFX/CSV — só a recusa orientada, sem culpar
+  // banco ou pasta (o operador exporta o OFX, não cadastra conta).
+  if (isPdfText(input.text)) return { ok: false, errors: [PDF_STATEMENT_REFUSAL], preview };
   const errors: string[] = [];
   if (!preview.count) errors.push("Nenhum movimento reconhecido no arquivo. Confira se é um extrato OFX/CSV válido.");
   if (!bankMatchesFolder(preview.bankName, input.folderBank))
@@ -110,6 +114,9 @@ export function guardStatementImport(input: {
 }
 
 export function routeStatementToFolder(preview: ImportPreview, mappedBanks: string[]): { ok: boolean; bank?: string; month?: string; error?: string } {
+  // Sem movimento reconhecido não há banco para mapear: orientar o arquivo,
+  // não mandar cadastrar conta (ex.: PDF renomeado, OFX vazio/corrompido).
+  if (!preview.count) return { ok: false, error: "Nenhum movimento reconhecido no arquivo. Confira se é um extrato OFX/CSV válido exportado pelo banco — PDF não importa movimentos. Nada foi importado." };
   const bank = mappedBanks.find(b => bankMatchesFolder(preview.bankName, b) || (preview.bankCode && bankMatchesFolder(preview.bankCode, b)));
   if (!bank) return { ok: false, error: `Banco ${preview.bankName} não mapeado neste workspace. Cadastre a conta antes de arquivar — nenhuma pasta foi inventada.` };
   return { ok: true, bank, month: preview.competence };

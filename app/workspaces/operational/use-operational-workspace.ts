@@ -30,6 +30,7 @@ import { matchMemory } from "@/lib/match-memory";
 import { suggestionSummary, tenantConfigFromJson, tenantConfigStorageKey } from "@/lib/reconciliation-candidates";
 import { generateSettlementErpCsv } from "@/lib/settlement-export";
 import { processReverseImport, type ReverseImportResult } from "@/lib/reverse-import";
+import { validateImportContent, validateImportFile } from "@/lib/import-validation";
 import {
   DeliveryProof,
   computeDeliveryMetrics,
@@ -537,22 +538,29 @@ export function useOperationalWorkspace({
     setPendingMetadata(null);
     setDetectedColumns([]);
     const extension = file.name.trim().toLowerCase().split(".").pop();
-    if (extension !== "csv" && extension !== "ofx") {
+    // P-06: mesma validação da rota — PDF (inclusive renomeado) recusa
+    // orientada, sem prévia nem movimento importado pela metade.
+    const fileError = validateImportFile(file);
+    if (fileError) {
+      pendingFileRef.current = null;
       setFileName(file.name);
-      setImportErrors(["Formato não suportado. Selecione um arquivo CSV ou OFX."]);
-      navigateTo("importacoes");
-      if (inputElement) inputElement.value = "";
-      return;
-    }
-    if (!file.size || file.size > 10 * 1024 * 1024) {
-      setFileName(file.name);
-      setImportErrors([!file.size ? "O arquivo está vazio." : "O arquivo excede o limite de 10 MiB."]);
+      setImportErrors([fileError]);
       navigateTo("importacoes");
       if (inputElement) inputElement.value = "";
       return;
     }
     try {
-      const text = decodeImportText(new Uint8Array(await file.arrayBuffer()));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const contentError = validateImportContent(file, bytes);
+      if (contentError) {
+        pendingFileRef.current = null;
+        setFileName(file.name);
+        setImportErrors([contentError]);
+        navigateTo("importacoes");
+        if (inputElement) inputElement.value = "";
+        return;
+      }
+      const text = decodeImportText(bytes);
       if (extension === "csv") setDetectedColumns(discoverCsvColumns(text.split(/\r?\n/, 1)[0] ?? ""));
       
       // Detectar se arquivo foi exportado pelo RSBUILD OS
