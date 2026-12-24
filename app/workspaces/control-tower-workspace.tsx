@@ -440,6 +440,7 @@ export default function ControlTowerWorkspace({
             <div style={{ marginBottom: 18 }}>
               <RubiCommandCenter
                 workspaceKey={organizationId}
+                organizationId={organizationId}
                 eyebrow="RUBI · CENTRAL DE CONTROLE RSBUILD"
                 line={rubiLine}
                 state={rubiExpressionFromChain(motherChain, effectivePanelStatus)}

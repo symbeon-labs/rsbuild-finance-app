@@ -212,6 +212,7 @@ export type OpsCenterStats = {
 
 type Props = {
   organizationSlug: OrganizationId;
+  organizationId?: string;
   organizationName: string;
   organizationDescription?: string;
   companyLogoUrl?: string;
@@ -275,6 +276,7 @@ function GadgetCard({
 
 export function OperationalWorkspaceHomeView({
   organizationSlug,
+  organizationId,
   organizationName,
   organizationDescription,
   companyLogoUrl,
@@ -353,6 +355,7 @@ export function OperationalWorkspaceHomeView({
 
       <RubiCommandCenter
         workspaceKey={organizationSlug}
+        organizationId={organizationId}
         eyebrow="RUBI · CENTRAL DE COMANDOS"
         line={rubiLine}
         state={rubiState}

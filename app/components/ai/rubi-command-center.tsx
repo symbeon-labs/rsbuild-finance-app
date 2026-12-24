@@ -7,6 +7,7 @@ import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icon
 import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget, pulsePoint } from "@/lib/rubi-orbit";
 import type { ReasoningChain } from "@/lib/rubi-reasoning-chain";
 import { RUBI_COLOR_PRESETS, applyRubiColor, syncRubiColor } from "@/lib/rubi-color";
+import { RubiTransparencyHud } from "@/app/components/ai/rubi-transparency-hud";
 import { playNodeTone, readRubiSound, unlockRubiSound, writeRubiSound } from "@/lib/rubi-sound";
 
 export type RubiOrbitModule = {
@@ -66,6 +67,8 @@ type Props = {
   modules: RubiOrbitModule[];
   /** Chave do workspace para persistir a cor da Rubi. */
   workspaceKey?: string;
+  /** UUID do workspace: liga terminal de transparência e instâncias. */
+  organizationId?: string;
 };
 
 
@@ -80,7 +83,7 @@ type Props = {
  * celular vira grade estática e reduced-motion fica parado.
  * Posições via refs + transform, sem re-render por frame.
  */
-export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, reasoningChain = null, reasoningChainLoading = false, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules, workspaceKey = "default" }: Props) {
+export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, reasoningChain = null, reasoningChainLoading = false, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules, workspaceKey = "default", organizationId }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -353,6 +356,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       onPointerLeave={() => { hoverRef.current = false; resetTilt(); }}
     >
       <div className="rubi-ambient" aria-hidden="true" />
+      {organizationId && <RubiTransparencyHud organizationId={organizationId} />}
       <div className="rubi-color-control">
         <button type="button" className="rubi-color-toggle" title={soundOn ? "Desligar sons da Central" : "Ligar sons da Central"}
           aria-label={soundOn ? "Desligar sons da Central" : "Ligar sons da Central"} aria-pressed={soundOn}
