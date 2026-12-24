@@ -11,6 +11,9 @@ interface RubiSpriteProps {
   /** Tamanho em px. O padrão é o do botão flutuante; na Central é a
    * mesma Rubi, apenas maior, encaixada no cristal. */
   size?: number;
+  /** Cristal interno translúcido (Central): camada dentro do núcleo,
+   *  sob os olhos originais — mesma Rubi, luz na cor escolhida. */
+  crystal?: boolean;
 }
 
 const EYE_LEFT = { cx: 34, cy: 47 };
@@ -132,7 +135,7 @@ function Glyphs() {
   );
 }
 
-export function RubiSprite({ state, expression, className, size = 68 }: RubiSpriteProps) {
+export function RubiSprite({ state, expression, className, size = 68, crystal = false }: RubiSpriteProps) {
   const gradientId = useId().replace(/:/g, "");
   const bodyId = `${gradientId}-body`;
   const eyeId = `${gradientId}-eye`;
@@ -178,6 +181,14 @@ export function RubiSprite({ state, expression, className, size = 68 }: RubiSpri
               <circle className="rs-rubi-body" cx="48" cy="48" r="32" fill={`url(#${bodyId})`} />
               <circle cx="48" cy="48" r="30.5" fill="none" stroke={`url(#${gradientId}-rim)`} strokeWidth="1.4" opacity="0.8" />
               <ellipse cx="38" cy="28" rx="12" ry="6" fill="#FFFFFF" opacity="0.07" transform="rotate(-15 38 28)" />
+              {crystal ? (
+                <g className="rs-rubi-crystal" aria-hidden="true">
+                  <polygon className="rs-rubi-crystal-facet is-main" points="48,22 66,42 58,72 38,72 30,42" />
+                  <polygon className="rs-rubi-crystal-facet is-left" points="48,22 30,42 38,72 48,58" />
+                  <polygon className="rs-rubi-crystal-facet is-right" points="48,22 66,42 58,72 48,58" />
+                  <polygon className="rs-rubi-crystal-core" points="48,34 56,48 48,64 40,48" />
+                </g>
+              ) : null}
               <g className="rs-rubi-face">
                 <Eye side="l" />
                 <Eye side="r" />
