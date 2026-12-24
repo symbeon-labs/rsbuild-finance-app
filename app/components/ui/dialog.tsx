@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { dialogKeyAction } from "@/lib/ui/dialog-keyboard";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -70,7 +71,9 @@ export function Dialog({ open, onClose, title, labelledBy, describedBy, children
   useDialogBehavior(open, onClose, ref);
   if (!open) return null;
 
-  return (
+  // Portal no body: ancestral com transform/filter prenderia o fixed
+  // dentro da página, obrigando a rolar para encontrar o diálogo.
+  return createPortal(
     <div
       className="rs-dialog-backdrop"
       role="presentation"
@@ -90,6 +93,7 @@ export function Dialog({ open, onClose, title, labelledBy, describedBy, children
         {title ? <h2 id={titleId} className="rs-dialog-title">{title}</h2> : null}
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

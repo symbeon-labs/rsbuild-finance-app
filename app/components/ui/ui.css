@@ -47,10 +47,16 @@
 }
 
 .rs-dialog-actions {
+  position: sticky;
+  bottom: -20px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 16px;
+  margin: 16px -20px -20px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 
 .rs-button {
@@ -196,6 +202,9 @@
 }
 
 @media (max-width: 760px) {
+  .rs-dialog-backdrop { padding: 12px; }
+  .rs-dialog { max-height: calc(100dvh - 24px); }
+  .rs-dialog-actions > * { flex: 1 1 auto; }
   .rs-datatable-scroll { display: none; }
   .rs-datatable-cards { display: grid; gap: 10px; }
   .rs-datatable-card {

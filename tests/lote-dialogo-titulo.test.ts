@@ -19,6 +19,21 @@ test("diálogo abre no topo, dentro da viewport, com rolagem interna", () => {
   assert.match(uiCss, /\.rs-dialog \{[^}]*box-sizing: border-box/);
 });
 
+test("diálogo do lote é modal fixo na viewport, sem rolar a página", () => {
+  // Portal no body: ancestral com transform não prende o fixed na página.
+  assert.match(dialog, /createPortal\(/);
+  assert.match(dialog, /document\.body/);
+  assert.match(uiCss, /\.rs-dialog-backdrop \{[^}]*position: fixed/);
+  assert.match(uiCss, /\.rs-dialog-backdrop \{[^}]*inset: 0/);
+  assert.match(uiCss, /\.rs-dialog-backdrop \{[^}]*place-items: center/);
+  // Ações sempre visíveis no rodapé, mesmo com rolagem interna.
+  assert.match(uiCss, /\.rs-dialog-actions \{[^}]*position: sticky/);
+  assert.match(uiCss, /\.rs-dialog-actions \{[^}]*bottom: -20px/);
+  // Foco preso e Esc fecha seguem no comportamento do diálogo.
+  assert.match(dialog, /dialogKeyAction/);
+  assert.match(dialog, /aria-modal="true"/);
+});
+
 test("título da lista deriva dos grupos do recorte, mesma fonte do lote", () => {
   assert.match(tab, /const exactConferenceCount = preparer\.conferir\.items\.length/);
   assert.match(tab, /const exactReadyCount = exactConferenceCount \+ preparer\.baixar\.items\.length/);
