@@ -66,17 +66,17 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
     : null;
 
   return (
-    <section aria-label="Rubi na Torre de Controle" style={{ display: "grid", gap: 14 }}>
+    <section aria-label="Torre de Controle, cérebro da operação" style={{ display: "grid", gap: 14 }}>
       <RubiCommandCenter
         variant="torre"
         workspaceKey={organizationSlug || "torre"}
         organizationId={organizationId || undefined}
-        eyebrow="RUBI · TORRE DE CONTROLE"
+        eyebrow="TORRE DE CONTROLE · CÉREBRO DA OPERAÇÃO"
         line={torreRubiLine(opsStats, Boolean(opsStatsLoading))}
         state={torreRubiState(opsStats)}
         primaryLabel="Falar com a Rubi"
         onPrimary={() => setRubiOpen(true)}
-        ariaLabel="Rubi na Torre de Controle"
+        ariaLabel="Torre de Controle escaneando as áreas"
         modules={modules}
       />
 
@@ -120,7 +120,7 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
         <p role="status" style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
       ) : opsStats ? (
         <div>
-          <div className="eyebrow">VISÃO DA DIRETORIA · O QUE A RUBI ESTÁ VENDO AGORA</div>
+          <div className="eyebrow">VISÃO DA DIRETORIA · O QUE O INSTRUMENTO ESTÁ VENDO AGORA</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12, marginTop: 10 }}>
             {torreGauges(opsStats).map((gauge) => (
               <button

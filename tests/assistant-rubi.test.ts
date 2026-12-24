@@ -141,12 +141,12 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
 
 test("uma Rubi só: flutuante recolhe nos palcos e volta fora deles", () => {
   assert.equal(isRubiDockedInCentral({ currentSection: "workspace" }), true);
-  assert.equal(isRubiDockedInCentral({ currentSection: "torre-controle" }), true);
+  assert.equal(isRubiDockedInCentral({ currentSection: "torre-controle" }), false); // Torre é instrumento, botão volta
   assert.equal(isRubiDockedInCentral({ currentSection: "agentes" }), true);
   assert.equal(isRubiDockedInCentral({ currentSection: "conciliacao" }), false);
   // Nunca botão + palco ao mesmo tempo, nem com painel aberto:
   assert.equal(isRubiDockedInCentral({ currentSection: "workspace", isChannelOpen: true }), true);
-  assert.equal(isRubiDockedInCentral({ currentSection: "torre-controle", isMenuOpen: true }), true);
+  assert.equal(isRubiDockedInCentral({ currentSection: "torre-controle", isMenuOpen: true }), false);
   const button = source("app/components/ai/ai-pet-button.tsx");
   assert.match(button, /is-docked-central/);
   const css = source("app/components/ai/assistant-motion.css");
@@ -383,4 +383,13 @@ test("Decisão propõe expressão com confiança; fato tem precedência e nada f
   // cliente vê só função Decisão: nenhum provedor/modelo na camada
   const layer = readFileSync("lib/rubi-expression-decision.ts", "utf8");
   assert.doesNotMatch(layer, /jev-1|gpt-oss|groq/i);
+});
+
+test("torre: centro é núcleo cerebral/instrumento, sem corpo da Rubi", () => {
+  const center = source("app/components/ai/rubi-command-center.tsx");
+  assert.match(center, /torre-brain-nucleus/);
+  assert.match(center, /variant === "torre" \? \(/);
+  const torre = source("app/components/executive/torre-controle/rubi-torre.tsx");
+  assert.match(torre, /CÉREBRO DA OPERAÇÃO/);
+  assert.doesNotMatch(torre, /RUBI · TORRE/);
 });
