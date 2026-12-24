@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
 import { batchQueueProgress } from "@/lib/batch-reconciliation-selection";
+import { BATCH_MATCH_KIND_LABELS, buildBatchMatchPlan, type BatchMatchKind, type BatchMatchPlan } from "@/lib/batch-match-plan";
 import { formatDatePtBr } from "@/lib/date-format";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { QUICK_JUSTIFICATIONS } from "./shared";
@@ -26,7 +27,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     selectedBankCandidateMap, selectedBankRecord,
     filteredUnmatchedOmie, unmatchedOmie, selectedOmieRecord,
     roleMeta, manualJustification, setManualJustification,
-    handleClearSelection, handleManualMatch, handleConfirmExactConference, canMatch,
+    handleClearSelection, handleManualMatch, handleConfirmExactConference, handleConfirmBatchMatchPlan, canMatch, canApproveDiscrepancy,
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
@@ -35,6 +36,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     title: (typeof titles)[number];
   } | null>(null);
   const [conferenceError, setConferenceError] = useState("");
+  const [batchPlan, setBatchPlan] = useState<BatchMatchPlan | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchResult, setBatchResult] = useState("");
+  const batchPlans = (["conferir", "baixar", "sugestao"] as BatchMatchKind[]).map((kind) =>
+    buildBatchMatchPlan(kind, filteredUnmatchedBank, titleCandidatesByBankId));
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const activeFilterCount = [searchQuery, situationFilter !== "all", directionFilter !== "all",
     bankAccountKeyFilter !== "all", natureFilter !== "all", dateFromFilter, dateToFilter,
@@ -235,6 +241,23 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
             Limpar filtros
           </button>
         </div>
+      </div>
+
+      {/* Lote de matches: selecionar por tipo no recorte visível, prévia e confirmação única */}
+      <div aria-label="Conciliação em lote por tipo de match" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "4px 0 12px" }}>
+        <strong style={{ fontSize: 13.5 }}>Lote:</strong>
+        {batchPlans.map((plan) => {
+          const blocked = plan.kind === "sugestao" && !canApproveDiscrepancy;
+          return (
+            <button key={plan.kind} type="button" className="secondary-button" style={{ minHeight: 44 }}
+              disabled={!plan.items.length || blocked}
+              title={blocked ? "Sugestão parcial é divergente: confirmação em lote exige Owner ou Admin." : undefined}
+              onClick={() => { setBatchResult(""); setBatchPlan(plan); }}>
+              {BATCH_MATCH_KIND_LABELS[plan.kind]} ({plan.items.length}) · {formatCurrency(plan.totalAmount)}
+            </button>
+          );
+        })}
+        {batchResult && <span role="status" style={{ fontSize: 13.5 }}>{batchResult}</span>}
       </div>
 
       <h3 style={{ margin: "4px 0 8px", fontSize: 14 }}>{exactReadyCount > 0 ? `Exatos primeiro (${exactReadyCount}: ${exactConferenceCount} para conferir, ${exactReadyCount - exactConferenceCount} para baixar)` : "Pendentes para revisar"}</h3>
@@ -674,6 +697,55 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
               <dd style={{ margin: 0, color: "var(--muted)" }}>{matchMemory(pendingConference.record, pendingConference.title)}</dd>
             </div>
           </dl>
+        ) : null}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={batchPlan !== null}
+        title={batchPlan ? `Lote · ${BATCH_MATCH_KIND_LABELS[batchPlan.kind]}` : "Lote"}
+        description={batchPlan?.kind === "conferir"
+          ? "Títulos já liquidados no Omie: confirmar registra as conferências e a memória de cada match, sem gerar nova baixa."
+          : batchPlan?.kind === "sugestao"
+            ? "Sugestões parciais divergentes: confirmar baixa cada título pelo valor do movimento; o saldo restante permanece em aberto."
+            : "Confirmar baixa cada título pelo valor exato do movimento. Um erro não trava o lote; o resultado vem item a item."}
+        confirmLabel={batchBusy ? "Confirmando..." : batchPlan ? `Confirmar lote (${batchPlan.items.length})` : "Confirmar"}
+        cancelLabel="Cancelar"
+        destructive={false}
+        busy={batchBusy}
+        onClose={() => setBatchPlan(null)}
+        onConfirm={async () => {
+          if (!batchPlan || batchBusy) return;
+          setBatchBusy(true);
+          try {
+            const summary = await handleConfirmBatchMatchPlan(batchPlan);
+            setBatchResult(summary);
+            setBatchPlan(null);
+          } catch (error) {
+            setBatchResult(error instanceof Error ? error.message : "Não foi possível confirmar o lote.");
+            setBatchPlan(null);
+          } finally {
+            setBatchBusy(false);
+          }
+        }}
+      >
+        {batchPlan ? (
+          <div style={{ fontSize: 13.5, lineHeight: 1.55 }}>
+            <p style={{ margin: "12px 0 8px" }}>
+              <strong>{batchPlan.items.length} item(ns) · {formatCurrency(batchPlan.totalAmount)}</strong>
+              {batchPlan.exceptions.length > 0 && <> · {batchPlan.exceptions.length} exceção(ões) fora do lote</>}
+            </p>
+            <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+              {batchPlan.items.slice(0, 8).map((item) => (
+                <li key={item.record.id}>
+                  {formatDatePtBr(item.record.date)} · {item.title.customerName} · {formatCurrency(item.amount)}
+                  {item.kind === "sugestao" && <> · dif. {formatCurrency(item.amountDifference)}</>}
+                </li>
+              ))}
+              {batchPlan.items.length > 8 && <li>… e mais {batchPlan.items.length - 8} item(ns) no mesmo recorte.</li>}
+              {batchPlan.exceptions.slice(0, 3).map((exception) => (
+                <li key={exception.recordId} style={{ color: "var(--muted)" }}>Fora do lote: {exception.reason}</li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </ConfirmDialog>
     </section>

@@ -29,6 +29,7 @@ import {
 } from "./shared";
 import type { ReconciliationMatch, ReceivableTitle } from "@/lib/reconciliation";
 import { buildExactConferenceDecision, classifyMatchSituation } from "@/lib/reconciliation-journey";
+import { batchMatchSummary, runBatchMatchPlan, type BatchMatchPlan } from "@/lib/batch-match-plan";
 
 const EMPTY_BANK_IDS: string[] = [];
 
@@ -51,6 +52,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     proofs = [],
     onConfirmSettlementInSession,
     onConfirmSingleTitleSettlement,
+    onConfirmBatchTitleSettlements,
     onExportBatchSettlement,
     onLoadOperationalData,
     onSyncOmieTitles,
@@ -157,7 +159,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   }, [omieRecords, titleEvidence]);
 
   // O histórico append-only é a fonte de verdade para correspondências confirmadas.
-  // O status de financial_records permanece independente e não é usado para inferir match.
+  // O histórico append-only manda; financial_records.status só reflete a última decisão (RPC sincroniza).
   const latestDecisionByBankId = useMemo(() => {
     const latest = new Map<string, ReconciliationDecisionHistoryItem>();
     for (const decision of decisionHistory) {
@@ -585,6 +587,35 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     setExpandedBankId(null);
   };
 
+  /** Lote de matches confirmado na prévia: conferir registra decisão sem
+   *  baixa; baixar/sugestão baixa item a item. Um erro não trava o lote. */
+  const handleConfirmBatchMatchPlan = async (plan: BatchMatchPlan): Promise<string> => {
+    let results;
+    if (plan.kind === "conferir") {
+      results = await runBatchMatchPlan(plan, async (item) => {
+        const decision = buildExactConferenceDecision(item.record, item.title);
+        await onReconciliationDecision?.(
+          decision.recordId, decision.decisionType, decision.counterpartLabel,
+          decision.justification, decision.evidenceId, decision.evidenceType
+        );
+      });
+      await loadDecisionHistory().catch(() => undefined);
+    } else {
+      if (!onConfirmBatchTitleSettlements) throw new Error("Baixa em lote não está disponível neste workspace.");
+      const settled = await onConfirmBatchTitleSettlements(
+        plan.items.map((item) => ({ titleId: item.title.id, statementRecordId: item.record.id }))
+      );
+      const byTitle = new Map(settled.map((r) => [r.titleId, r]));
+      results = plan.items.map((item) => {
+        const result = byTitle.get(item.title.id);
+        return { recordId: item.record.id, titleId: item.title.id, ok: Boolean(result?.ok), error: result?.error };
+      });
+    }
+    const summary = batchMatchSummary(plan, results);
+    setBatchSelectionFeedback(summary);
+    return summary;
+  };
+
   const handleUnmatch = async (bankId: string) => {
     const bankRecord = bankRecords.find(r => r.id === bankId);
     if (!bankRecord) return;
@@ -674,7 +705,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     titleMatchesByBankId, titleCandidatesByBankId,
     onConfirmSettlementInSession, onConfirmSingleTitleSettlement, onExportBatchSettlement,
     onLoadOperationalData, onSyncOmieTitles, isSyncingOmie, omieApiSyncAvailable,
-    handleClearSelection, handleSelectAccountCard, handleManualMatch, handleConfirmExactConference, handleUnmatch, handleOmieFile
+    handleClearSelection, handleSelectAccountCard, handleManualMatch, handleConfirmExactConference, handleConfirmBatchMatchPlan, handleUnmatch, handleOmieFile
   };
 }
 

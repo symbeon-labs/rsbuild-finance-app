@@ -2209,8 +2209,10 @@
   .rs-rubi[data-state="uncertain"] .rs-rubi-lid,
   .rs-rubi[data-state="surprised"] .rs-rubi-lid,
   .rs-rubi[data-state="attention"] .rs-rubi-lid { animation: rs-rubi-blink-lid 5.2s linear infinite !important; }
-  .rs-rubi[data-expression] .rs-rubi-eyes-joy,
-  .rs-rubi[data-expression] .rs-rubi-eyes-open { animation: rs-rubi-blink-eyes 5.2s linear infinite !important; }
+  /* Só o padrão visível pisca: animar joy+open juntos acendia os dois
+     (olho oval com arco por cima — a "carinha errada" no celular). */
+  .rs-rubi[data-expression] .rs-rubi-eyes-open,
+  .rs-rubi[data-expression="concluido"] .rs-rubi-eyes-joy { animation: rs-rubi-blink-eyes 5.2s linear infinite !important; }
   .rs-rubi[data-expression] .rs-rubi-breathe { animation: rs-rubi-breathe 6.5s ease-in-out infinite !important; }
   .rubi-hud-arc { animation: rubi-hud-rotate 90s linear infinite; }
   .rubi-neural-pulse { display: block; }

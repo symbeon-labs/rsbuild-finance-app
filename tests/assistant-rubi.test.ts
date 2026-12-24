@@ -283,6 +283,9 @@ test("biblioteca original de expressões: só olhos, sem boca/sobrancelha, cor f
   assert.match(css, /data-expression="concluido"\] \.rs-rubi-eyes-joy/);
   assert.match(css, /data-expression="alerta"\] \.rs-rubi-eyes-wide/);
   assert.match(css, /data-expression="erro"\] \.rs-rubi-eyes-flat/);
+  // reduced-motion: piscar não acende joy+open juntos (carinha errada)
+  assert.doesNotMatch(css, /\[data-expression\] \.rs-rubi-eyes-joy,\s*\.rs-rubi\[data-expression\] \.rs-rubi-eyes-open \{ animation: rs-rubi-blink-eyes/);
+  assert.match(css, /\[data-expression="concluido"\] \.rs-rubi-eyes-joy \{ animation: rs-rubi-blink-eyes 5\.2s linear infinite !important/);
   // núcleos legíveis: ícone creme com contraste e rótulo claro
   assert.match(css, /\.rubi-node-core \{[^}]*color: #F7F0E2/);
   assert.match(css, /\.rubi-node-label \{ color: #F3EAD9/);

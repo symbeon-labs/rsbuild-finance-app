@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(22);
+select plan(24);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -81,7 +81,7 @@ select is(
 
 select is(
  (select status from public.financial_records where id='11111111-1111-4111-8111-111111111111'),
- 'pendente', 'record status remains untouched by a reconciliation decision'
+ 'conciliado', 'record status reflects the registered match decision'
 );
 
 select is(
@@ -165,6 +165,11 @@ select is(
  'unmatch', 'latest history entry records the unmatch transition'
 );
 
+select is(
+ (select status from public.financial_records where id='11111111-1111-4111-8111-111111111111'),
+ 'pendente', 'unmatch reversal returns the record status to pendente'
+);
+
 select throws_ok(
  $$select public.apply_reconciliation_decisions_trusted(
   'abababab-abab-4bab-8bab-abababababab','b1111111-1111-4111-8111-111111111111',
@@ -231,6 +236,11 @@ select is(
  (select status from public.receivable_titles where id='e1111111-1111-4111-8111-111111111111'),
  'baixado',
  'reconciliation decision does not mutate the ERP title settlement status'
+);
+
+select is(
+ (select status from public.financial_records where id='99999999-9999-4999-8999-999999999999'),
+ 'conciliado', 'title-evidence conference decision marks the movement conciliado without a settlement'
 );
 
 select * from finish();
