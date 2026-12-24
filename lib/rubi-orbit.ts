@@ -64,7 +64,10 @@ export function fitOrbitRadius(stageWidth: number, stageHeight: number) {
  */
 export const RUBI_ORBIT_SPEED = { cruise: 12, hover: 5, active: 0 } as const;
 
-export function orbitSpeedTarget(input: { hasActiveNode: boolean; stageHovered: boolean }) {
+export function orbitSpeedTarget(input: { hasActiveNode: boolean; stageHovered: boolean; reducedMotion?: boolean }) {
   if (input.hasActiveNode) return RUBI_ORBIT_SPEED.active;
-  return input.stageHovered ? RUBI_ORBIT_SPEED.hover : RUBI_ORBIT_SPEED.cruise;
+  const base = input.stageHovered ? RUBI_ORBIT_SPEED.hover : RUBI_ORBIT_SPEED.cruise;
+  // Reduced-motion (ex.: efeitos de animação desligados no Windows) reduz
+  // a velocidade, nunca congela a cena: Rubi parada lê como quebrada.
+  return input.reducedMotion ? base * 0.3 : base;
 }

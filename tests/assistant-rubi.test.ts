@@ -188,7 +188,7 @@ test("Central: HUD madura sem pentágono/teia, anéis finos, tilt e reduced-moti
   assert.match(center, /rubi-hud-rings/);
   assert.match(center, /--rubi-tilt-y/);
   // órbita lenta, hover desacelera, nó ativo/foco pausa, celular não orbita
-  assert.match(center, /orbitSpeedTarget\(\{ hasActiveNode: activeRef\.current !== null, stageHovered: hoverRef\.current \}\)/);
+  assert.match(center, /orbitSpeedTarget\(\{ hasActiveNode: activeRef\.current !== null, stageHovered: hoverRef\.current, reducedMotion: reduced \}\)/);
   assert.match(center, /window\.innerWidth <= 760/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   assert.doesNotMatch(css, /rubi-pentagon|rubi-circuit|rubi-orbit-module|--gem/);

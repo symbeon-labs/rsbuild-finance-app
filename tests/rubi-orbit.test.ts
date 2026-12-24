@@ -18,7 +18,7 @@ test("pulso viaja do centro ao nó sem passar do alvo", () => {
   assert.deepEqual(pulsePoint({ x: 100, y: -50 }, 2), { x: 100, y: -50 });
 });
 
-test("órbita pausa no foco, celular estático e reduced-motion parado", () => {
+test("órbita pausa no foco, celular estático e reduced-motion lento, nunca parado", () => {
   const source = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
   assert.match(source, /orbitSpeedTarget\(\{ hasActiveNode: activeRef\.current !== null/);
   assert.match(source, /prefers-reduced-motion: reduce/);
@@ -37,7 +37,7 @@ test("núcleos têm cor própria, hover acende e órbita gira sem interação", 
   assert.match(source, /"--node-color": moduleColor\(mod\)/);
   assert.match(source, /fill=\{moduleColor\(mod\)\}/);
   // sem interação gira; hover desacelera; ativo pausa, com velocidade suavizada
-  assert.match(source, /stageHovered: hoverRef\.current \}\)/);
+  assert.match(source, /stageHovered: hoverRef\.current, reducedMotion: reduced \}\)/);
   assert.match(source, /speed \+= \(target - speed\)/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   assert.match(css, /\.rubi-node-btn:hover \.rubi-node-core[^{]*\{[^}]*var\(--node-color/);
@@ -86,6 +86,11 @@ test("órbita viva: cruzeiro visível, hover desacelera, ativo pausa", () => {
   assert.ok(RUBI_ORBIT_SPEED.cruise >= 8 && RUBI_ORBIT_SPEED.cruise <= 12, "volta elegante, não carrossel");
   assert.ok(orbitSpeedTarget({ hasActiveNode: false, stageHovered: true }) < RUBI_ORBIT_SPEED.cruise);
   assert.equal(orbitSpeedTarget({ hasActiveNode: true, stageHovered: true }), 0);
+  const reduced = orbitSpeedTarget({ hasActiveNode: false, stageHovered: false, reducedMotion: true });
+  assert.ok(reduced > 0 && reduced < RUBI_ORBIT_SPEED.cruise, "reduced-motion gira devagar, não congela");
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.match(css, /Reduced-motion reduz, não mata/);
+  assert.match(css, /\.rs-rubi-eye-blink \{ animation: rs-rubi-blink 5\.2s linear infinite !important; \}/);
 });
 
 test("profundidade coerente em toda a volta: atrás menor/opaco/atrás dela, frente maior/sólido", () => {

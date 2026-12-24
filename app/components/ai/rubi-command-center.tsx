@@ -117,7 +117,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reduced = motionQuery.matches;
     let raf = 0;
     let angle = angleRef.current;
     let speed = speedRef.current;
@@ -155,7 +156,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           if (!el) return;
           if (!animatePulses) { el.setAttribute("opacity", "0"); return; }
           if (honestMotion && !pendingFlowRef.current && !isActive) { el.setAttribute("opacity", "0"); return; }
-          const t = ((now / (reasoning ? 1900 : 5200)) + i / modulesRef.current.length + phase) % 1;
+          const period = (reasoning ? 1900 : 5200) * (reduced ? 2.5 : 1);
+          const t = ((now / period) + i / modulesRef.current.length + phase) % 1;
           const pp = pulsePoint(point, t);
           el.setAttribute("cx", String(cx + pp.x));
           el.setAttribute("cy", String(cy + pp.y));
@@ -177,7 +179,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       // Sem interação os núcleos giram visível (~30s/volta); hover no
       // palco desacelera sem congelar; nó ativo/foco pausa (alvo não foge).
       // Velocidade suavizada: entra e sai da pausa sem tranco.
-      const target = orbitSpeedTarget({ hasActiveNode: activeRef.current !== null, stageHovered: hoverRef.current });
+      const target = orbitSpeedTarget({ hasActiveNode: activeRef.current !== null, stageHovered: hoverRef.current, reducedMotion: reduced });
       speed += (target - speed) * Math.min(1, dt / 350);
       speedRef.current = speed;
       angle = (angle + (speed * dt) / 1000) % 360;
@@ -185,29 +187,32 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       position(now, true);
     };
     const start = () => {
-      position(performance.now(), !reduced && window.innerWidth > 760);
-      if (reduced || running || !visible || document.hidden) return;
+      position(performance.now(), window.innerWidth > 760);
+      if (running || !visible || document.hidden || window.innerWidth <= 760) return;
       running = true; last = performance.now(); raf = requestAnimationFrame(tick);
     };
-    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) start(); }, { threshold: 0.05 });
+    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) start(); }, { threshold: 0.01, rootMargin: "80px" });
     observer.observe(stage);
     const onVisibility = () => { if (!document.hidden) start(); };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("resize", start);
+    const onMotionChange = () => { reduced = motionQuery.matches; start(); };
+    motionQuery.addEventListener?.("change", onMotionChange);
     start();
-    return () => { cancelAnimationFrame(raf); observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("resize", start); };
+    return () => { cancelAnimationFrame(raf); observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("resize", start); motionQuery.removeEventListener?.("change", onMotionChange); };
   }, [modules.length, honestMotion]);
 
   function handlePointerMove(event: React.PointerEvent) {
     const el = sectionRef.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!el) return;
+    const tiltScale = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.3 : 1;
     const rect = el.getBoundingClientRect();
     const x = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
     const y = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
-    el.style.setProperty("--rubi-tilt-y", `${(x * 9).toFixed(2)}deg`);
-    el.style.setProperty("--rubi-tilt-x", `${(-y * 7).toFixed(2)}deg`);
-    el.style.setProperty("--rubi-shift-x", `${(x * 6).toFixed(1)}px`);
-    el.style.setProperty("--rubi-shift-y", `${(y * 4).toFixed(1)}px`);
+    el.style.setProperty("--rubi-tilt-y", `${(x * 9 * tiltScale).toFixed(2)}deg`);
+    el.style.setProperty("--rubi-tilt-x", `${(-y * 7 * tiltScale).toFixed(2)}deg`);
+    el.style.setProperty("--rubi-shift-x", `${(x * 6 * tiltScale).toFixed(1)}px`);
+    el.style.setProperty("--rubi-shift-y", `${(y * 4 * tiltScale).toFixed(1)}px`);
   }
   function resetTilt() {
     const el = sectionRef.current;

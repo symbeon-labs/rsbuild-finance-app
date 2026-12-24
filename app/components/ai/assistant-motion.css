@@ -2194,3 +2194,24 @@
   .rubi-node-brackets { transition: none; }
 }
 @media (max-width: 760px) { .rubi-orbit-stage::after { display: none; } }
+
+/* Reduced-motion reduz, não mata: com efeitos de animação desligados no
+   sistema (Windows), a Rubi congelava — olhos e órbita parados liam como
+   quebrada. Piscar/olhar/respirar continuam, mais lentos e menores;
+   deslocamentos grandes e transições seguem desligados acima. */
+@media (prefers-reduced-motion: reduce) {
+  .rs-rubi-eye-blink { animation: rs-rubi-blink 5.2s linear infinite !important; }
+  .rs-rubi[data-expression] .rs-rubi-lid,
+  .rs-rubi[data-state="idle"] .rs-rubi-lid,
+  .rs-rubi[data-state="happy"] .rs-rubi-lid,
+  .rs-rubi[data-state="confident"] .rs-rubi-lid,
+  .rs-rubi[data-state="thinking"] .rs-rubi-lid,
+  .rs-rubi[data-state="uncertain"] .rs-rubi-lid,
+  .rs-rubi[data-state="surprised"] .rs-rubi-lid,
+  .rs-rubi[data-state="attention"] .rs-rubi-lid { animation: rs-rubi-blink-lid 5.2s linear infinite !important; }
+  .rs-rubi[data-expression] .rs-rubi-eyes-joy,
+  .rs-rubi[data-expression] .rs-rubi-eyes-open { animation: rs-rubi-blink-eyes 5.2s linear infinite !important; }
+  .rs-rubi[data-expression] .rs-rubi-breathe { animation: rs-rubi-breathe 6.5s ease-in-out infinite !important; }
+  .rubi-hud-arc { animation: rubi-hud-rotate 90s linear infinite; }
+  .rubi-neural-pulse { display: block; }
+}
