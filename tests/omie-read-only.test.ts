@@ -670,9 +670,12 @@ test("a rota exige conciliação e gate de homologação, não grava e o cliente
   assert.match(route, /requireOrgContext\(/);
   assert.match(route, /"reconciliation"/);
   assert.match(route, /requireOmieGate/);
-  assert.match(route, /resolveStoredOrgOmieCredentials/);
+  // Abertura de tela lê o registro local: sem credencial descriptografada,
+  // sem chamada à Omie para mostrar estado.
+  assert.doesNotMatch(route, /resolveStoredOrgOmieCredentials|fetchOmieConnection|executeOmieCall/);
   assert.doesNotMatch(route, /readOmieEnvCredentials|OMIE_APP_KEY|OMIE_APP_SECRET/);
-  assert.match(route, /omieRouteBudget/);
+  assert.match(route, /buildLocalRegistryStatus/);
+  assert.match(route, /hasActiveStoredOmieCredentials/);
   const store = fs.readFileSync(path.join(ROOT, "lib/erp-credentials-store.ts"), "utf8");
   assert.match(store, /resolveStoredOrgOmieCredentials/);
   assert.match(store, /hasActiveStoredOmieCredentials/);
@@ -682,12 +685,11 @@ test("a rota exige conciliação e gate de homologação, não grava e o cliente
   assert.match(view, /legacyMundo/);
   assert.match(view, /Primeiro os dois lados: títulos do Omie e extrato bancário/);
   assert.match(view, /Fluxo da conciliação/);
-  assert.match(view, /Contas e cruzamento/);
+  assert.match(view, /Registro local/);
+  assert.match(view, /Abrir esta tela não chama a Omie/);
   assert.match(view, /setTitles\(null\)/);
   assert.match(view, /titles && !titlesLoading/);
-  assert.ok(view.indexOf("Verificando conexão") < view.indexOf("Títulos do mês"));
-  assert.ok(view.indexOf("Títulos do mês") < view.indexOf("Contas Omie por natureza"));
-  assert.ok(view.indexOf("Títulos do mês") < view.indexOf("Cruzamento com as contas do RSBUILD"));
+  assert.ok(view.indexOf("Registro local") < view.indexOf("Títulos do mês"));
   assert.doesNotMatch(route, /\.(insert|update|delete|upsert)\(/);
   assert.doesNotMatch(client, /console\.(log|info|debug|error|warn)/);
   assert.match(client, /assertOmieReadOnlyCall/);

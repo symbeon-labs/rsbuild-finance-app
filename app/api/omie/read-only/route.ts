@@ -1,39 +1,112 @@
 /**
  * GET /api/omie/read-only?organizationId=&resource=status|titles&year=2026&month=11
  *
- * Consulta somente leitura do Omie com credencial isolada por organização.
- * O cofre é a única fonte, inclusive no Mundo do Sabor. Não há chave global.
- * Exige sessão, membership e capability reconciliation. Não grava no Omie nem no banco.
+ * Abrir a tela lê o registro local permanente — nunca chama a API Omie
+ * para mostrar estado. `status` devolve contagens do registro, último
+ * sync com sucesso e última tentativa (com aviso honesto se ela falhou
+ * ou foi limitada). `titles` devolve os títulos do mês do banco local.
+ * A Omie só entra em POST /api/omie/sync-titles, a pedido do operador,
+ * e aí só o incremental (novos/alterados desde o watermark).
+ *
+ * Exige sessão, membership e capability reconciliation. Não grava nada.
  */
 import "server-only";
 import { NextResponse } from "next/server";
-import { requireOrgContext, type OrgContext } from "@/lib/api/org-guard";
+import { requireOrgContext } from "@/lib/api/org-guard";
 import { requireOmieGate } from "@/lib/api/omie-gate";
-import { resolveStoredOrgOmieCredentials } from "@/lib/erp-credentials-store";
-import { OmieClientError } from "@/lib/omie/read-only-policy";
-import { fetchOmieConnection, omieRouteBudget } from "@/lib/omie/read-only-service";
-import { buildOmieMonthPeriod } from "@/lib/omie/read-only-policy";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { hasActiveStoredOmieCredentials } from "@/lib/erp-credentials-store";
+import { OmieClientError, buildOmieMonthPeriod } from "@/lib/omie/read-only-policy";
 import { buildTitleReport, type TitleView } from "@/lib/omie/read-only-report";
-import type { RsbuildBankAccountView } from "@/lib/omie/read-only-report";
+import {
+  buildLocalRegistryStatus,
+  type OmieSyncAttempt,
+} from "@/lib/omie/local-registry-status";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-type AccountRow = {
-  id: string;
-  name: string;
-  institution: string | null;
-  bank_code: string | null;
-  branch_id: string | null;
-  external_reference: string | null;
-  is_active: boolean;
-};
 
 function jsonError(status: number, error: string, detail: string) {
   return NextResponse.json(
     { error, detail },
     { status, headers: { "Cache-Control": "no-store" } }
   );
+}
+
+const SYNC_EVENT_TYPES = [
+  "integration.omie_titles_synced",
+  "integration.omie_sync_failed",
+] as const;
+
+async function loadLocalStatus(organizationId: string) {
+  const admin = createAdminClient();
+  const countSide = async (table: "payable_titles" | "receivable_titles") => {
+    const { count, error } = await admin
+      .from(table)
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", organizationId)
+      .eq("source_system", "omie_api");
+    if (error) throw new OmieClientError("Não foi possível ler o registro local de títulos.", "local_registry_unavailable");
+    return count ?? 0;
+  };
+
+  const [payablesCount, receivablesCount, credentialsConfigured, events] = await Promise.all([
+    countSide("payable_titles"),
+    countSide("receivable_titles"),
+    hasActiveStoredOmieCredentials(organizationId).catch(() => false),
+    admin
+      .from("audit_events")
+      .select("event_type, occurred_at, metadata")
+      .eq("organization_id", organizationId)
+      .in("event_type", [...SYNC_EVENT_TYPES])
+      .order("occurred_at", { ascending: false })
+      .limit(10),
+  ]);
+  if (events.error) {
+    throw new OmieClientError("Não foi possível ler o histórico de sincronização local.", "local_registry_unavailable");
+  }
+
+  const attempts: OmieSyncAttempt[] = [];
+  let lastSync: ReturnType<typeof buildLocalRegistryStatus>["lastSync"] = null;
+  for (const event of events.data ?? []) {
+    const metadata = (event.metadata && typeof event.metadata === "object"
+      ? event.metadata
+      : {}) as Record<string, unknown>;
+    const at = String(event.occurred_at);
+    const omieCalls = (metadata.omieCalls as { calls?: unknown } | null)?.calls;
+    const calls = typeof omieCalls === "number" ? omieCalls : null;
+    if (event.event_type === "integration.omie_titles_synced") {
+      attempts.push({ at, outcome: "success", failureCode: null, mode: typeof metadata.mode === "string" ? metadata.mode : null, omieCalls: calls });
+      if (!lastSync) {
+        const sideSynced = (side: unknown) => {
+          const synced = (side as { synced?: unknown } | null)?.synced;
+          return typeof synced === "number" ? synced : null;
+        };
+        lastSync = {
+          at,
+          mode: typeof metadata.mode === "string" ? metadata.mode : null,
+          payablesSynced: sideSynced(metadata.payables),
+          receivablesSynced: sideSynced(metadata.receivables),
+        };
+      }
+    } else {
+      attempts.push({
+        at,
+        outcome: "failed",
+        failureCode: typeof metadata.code === "string" ? metadata.code : null,
+        mode: typeof metadata.mode === "string" ? metadata.mode : null,
+        omieCalls: calls,
+      });
+    }
+  }
+
+  return buildLocalRegistryStatus({
+    credentialsConfigured,
+    payablesCount,
+    receivablesCount,
+    lastSync,
+    attempts,
+  });
 }
 
 export async function GET(request: Request) {
@@ -51,43 +124,14 @@ export async function GET(request: Request) {
   const gate = await requireOmieGate(guard.ctx, organizationId);
   if (gate) return gate;
 
-  const { data: organization, error: organizationError } = await guard.ctx.supabase
-    .from("organizations")
-    .select("slug")
-    .eq("id", organizationId)
-    .maybeSingle();
-
-  if (organizationError || !organization) {
-    return jsonError(503, "organization_unavailable", "Não foi possível confirmar a organização.");
-  }
   if (resource !== "status" && resource !== "titles") {
     return jsonError(400, "omie_resource_invalid", "Recurso inválido. Use status ou titles.");
   }
 
-  let credentials: Awaited<ReturnType<typeof resolveStoredOrgOmieCredentials>>;
   try {
-    credentials = await resolveStoredOrgOmieCredentials(organizationId);
-  } catch {
-    return jsonError(
-      503,
-      "omie_credentials_unavailable",
-      "Não foi possível acessar as credenciais Omie deste workspace. Nenhuma consulta foi enviada ao Omie."
-    );
-  }
-  if (!credentials) {
-    return jsonError(
-      503,
-      "omie_credentials_not_configured",
-      "Configure e valide as credenciais Omie deste workspace em Governança & Identidade → Integrações ERP. Nenhuma consulta foi enviada ao Omie."
-    );
-  }
-
-  try {
-    const budget = omieRouteBudget();
     if (resource === "status") {
-      const accounts = await loadRsbuildAccounts(guard.ctx.supabase, organizationId);
-      const connection = await fetchOmieConnection(credentials, accounts, budget);
-      return NextResponse.json(connection, { status: 200, headers: { "Cache-Control": "no-store" } });
+      const status = await loadLocalStatus(organizationId);
+      return NextResponse.json(status, { status: 200, headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=60" } });
     }
 
     const year = Number(url.searchParams.get("year") ?? "2026");
@@ -133,47 +177,14 @@ export async function GET(request: Request) {
     const code = error instanceof OmieClientError ? error.code : "unknown";
     const detail = error instanceof OmieClientError
       ? error.message
-      : "Não foi possível consultar o Omie agora.";
+      : "Não foi possível ler o registro local agora.";
     console.error(JSON.stringify({
-      event: "omie_read_only_failed",
+      event: "omie_local_read_failed",
       organizationId,
       resource,
       code,
     }));
-    const status = code === "omie_period_invalid" || code === "omie_page_invalid"
-      ? 400
-      : code === "omie_rate_limited"
-        ? 429
-        : code === "TIMEOUT"
-          ? 504
-          : code === "rsbuild_accounts_unavailable"
-            ? 503
-            : 502;
-    return jsonError(status, code === "unknown" ? "omie_read_only_failed" : code, detail);
+    const status = code === "omie_period_invalid" || code === "omie_page_invalid" ? 400 : 503;
+    return jsonError(status, code === "unknown" ? "local_registry_unavailable" : code, detail);
   }
-}
-
-async function loadRsbuildAccounts(
-  supabase: OrgContext["supabase"],
-  organizationId: string
-): Promise<RsbuildBankAccountView[]> {
-  const { data, error } = await supabase
-    .from("financial_accounts")
-    .select("id, name, institution, bank_code, branch_id, external_reference, is_active")
-    .eq("organization_id", organizationId)
-    .order("name", { ascending: true });
-
-  if (error) {
-    throw new OmieClientError("Não foi possível ler as contas bancárias do RSBUILD.", "rsbuild_accounts_unavailable");
-  }
-
-  return ((data ?? []) as AccountRow[]).map((row) => ({
-    id: row.id,
-    name: row.name,
-    institution: row.institution,
-    bankCode: row.bank_code,
-    branchId: row.branch_id,
-    accountNumber: row.external_reference,
-    isActive: row.is_active,
-  }));
 }

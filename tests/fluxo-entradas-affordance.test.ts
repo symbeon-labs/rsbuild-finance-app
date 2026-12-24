@@ -17,9 +17,12 @@ test("Entradas responde o próximo passo com primário claro para a mesa", () =>
   assert.match(view, /Sincronizar alterações/);
   assert.match(view, /Sincronização completa/);
   assert.match(view, /Histórico de baixas/);
-  // Prontidão honesta: conexão + títulos + extrato, nada fingido.
-  assert.match(view, /Omie conectado/);
-  assert.match(view, /Títulos prontos/);
+  // Prontidão honesta: registro local persistido + títulos + extrato.
+  // Abrir a tela não chama a Omie; estado é o último sync registrado.
+  assert.match(view, /Registro local com/);
+  assert.match(view, /Última sincronização/);
+  assert.doesNotMatch(view, /Sem conexão|Percepção indisponível/);
+  assert.match(view, /títulos persistidos/);
   assert.match(view, /Extrato importado/);
   assert.match(view, /bankMovementsCount/);
 });
@@ -59,7 +62,7 @@ test("ação secundária e disclosure têm affordance, toque e foco", () => {
 
 test("desabilitado claro ganha motivo nas telas principais tocadas", () => {
   const view = read("app/components/finance/omie-read-only-view.tsx");
-  assert.match(view, /Disponível quando o Omie conectar/);
+  assert.match(view, /Disponível quando as credenciais Omie estiverem configuradas/);
   const exportMenu = read("app/components/finance/export-menu.tsx");
   assert.match(exportMenu, /Sem registros para exportar neste recorte/);
   assert.match(exportMenu, /aria-expanded=\{isOpen\}/);

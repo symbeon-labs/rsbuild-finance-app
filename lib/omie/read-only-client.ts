@@ -3,6 +3,7 @@
  * Toda chamada passa pela allowlist antes do fetch. Credenciais não são logadas.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   OMIE_API_ORIGIN,
   OmieClientError,
@@ -36,6 +37,28 @@ export type ExecuteOmieCallOptions = {
   maxRateLimitDelayMs?: number;
   now?: () => number;
 };
+
+/**
+ * Contabilidade de consumo por sincronização: cada fetch à Omie conta,
+ * inclusive retry. O sync lê o total e grava na auditoria/governança —
+ * orçamento de chamadas visível, sem estimativa.
+ */
+export type OmieCallAccounting = {
+  calls: number;
+  rateLimited: number;
+  byCall: Record<string, number>;
+};
+
+const accountingStorage = new AsyncLocalStorage<OmieCallAccounting>();
+
+export function runWithOmieCallAccounting<T>(fn: () => Promise<T>): Promise<T> {
+  return accountingStorage.run({ calls: 0, rateLimited: 0, byCall: {} }, fn);
+}
+
+export function omieCallAccountingSnapshot(): OmieCallAccounting | null {
+  const current = accountingStorage.getStore();
+  return current ? { calls: current.calls, rateLimited: current.rateLimited, byCall: { ...current.byCall } } : null;
+}
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => {
   setTimeout(resolve, ms);
@@ -75,6 +98,8 @@ export async function executeOmieCall<T>(options: ExecuteOmieCallOptions): Promi
   });
 
   const waitForRateLimit = async (attempt: number, faultstring: string) => {
+    const accounting = accountingStorage.getStore();
+    if (accounting) accounting.rateLimited += 1;
     const wanted = rateLimitDelayMs(attempt, faultstring);
     const cap = options.maxRateLimitDelayMs;
     const exceedsCap = cap !== undefined && wanted > cap;
@@ -97,6 +122,12 @@ export async function executeOmieCall<T>(options: ExecuteOmieCallOptions): Promi
       timeoutMs = Math.min(requestedTimeout, remaining);
     }
     let response: Response;
+    const accounting = accountingStorage.getStore();
+    if (accounting) {
+      accounting.calls += 1;
+      const name = options.call.trim();
+      accounting.byCall[name] = (accounting.byCall[name] ?? 0) + 1;
+    }
     try {
       response = await fetchImpl(url, {
         method: "POST",
