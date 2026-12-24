@@ -226,9 +226,9 @@ test("menu da Rubi é grade de núcleos, não lista longa de texto", () => {
   assert.match(css, /\.rs-rubi-node-core \{[^}]*#17181B/);
 });
 
-test("expressões canônicas: sete estados reais, uma régua em toda superfície", () => {
+test("expressões canônicas: nove estados reais, uma régua em toda superfície", () => {
   assert.deepEqual([...RUBI_EXPRESSIONS], [
-    "observando", "pensando", "propondo", "aguardando", "concluido", "alerta", "erro"
+    "observando", "pensando", "propondo", "aguardando", "concluido", "alerta", "erro", "aprendendo", "sincronizando"
   ]);
   const base = {
     isFirstVisit: false, isNotificationsOpen: false, isMenuOpen: false,
@@ -240,6 +240,9 @@ test("expressões canônicas: sete estados reais, uma régua em toda superfície
   assert.equal(resolveRubiExpression({ ...base, isNotificationsOpen: true, isMenuOpen: true }), "aguardando");
   assert.equal(resolveRubiExpression({ ...base, hasAttention: true }), "alerta");
   assert.equal(resolveRubiExpression({ ...base, hasUrgentNotice: true, isNotificationsOpen: true }), "alerta");
+  assert.equal(resolveRubiExpression({ ...base, isLearning: true }), "aprendendo");
+  assert.equal(resolveRubiExpression({ ...base, isSyncing: true, isLearning: true }), "sincronizando");
+  assert.equal(resolveRubiExpression({ ...base, isSyncing: true, hasUrgentNotice: true }), "alerta");
   // sprite legado acompanha a expressão, nunca o contrário
   assert.equal(RUBI_EXPRESSION_SPRITE_STATE.erro, "error");
   assert.equal(RUBI_EXPRESSION_SPRITE_STATE.concluido, "happy");
@@ -267,7 +270,8 @@ test("expressões canônicas: sete estados reais, uma régua em toda superfície
   assert.match(css, /data-expression="pensando"\] \.rs-rubi-glyph-dots/);
   // fluidez spring + reduced-motion na camada de expressão
   assert.match(css, /cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
-  assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?data-expression[\s\S]*?animation: none !important/);
+  assert.match(css, /Reduz sem matar: piscar, olhar e respiração sobrevivem mais lentos/);
+  assert.match(css, /data-expression\] \.rs-rubi-bar-fill,[\s\S]*?animation-duration: 9s !important/);
 });
 
 test("biblioteca original de expressões: só olhos, sem boca/sobrancelha, cor fora do palco", () => {
@@ -283,6 +287,16 @@ test("biblioteca original de expressões: só olhos, sem boca/sobrancelha, cor f
   assert.match(css, /data-expression="concluido"\] \.rs-rubi-eyes-joy/);
   assert.match(css, /data-expression="alerta"\] \.rs-rubi-eyes-wide/);
   assert.match(css, /data-expression="erro"\] \.rs-rubi-eyes-flat/);
+  // biblioteca NÚKO adaptada: barra de aprendizado e scan de sincronização, só olhos
+  assert.match(css, /data-expression="aprendendo"\] \.rs-rubi-eyes-bar/);
+  assert.match(css, /data-expression="sincronizando"\] \.rs-rubi-eyes-scan/);
+  assert.match(css, /data-expression="pensando"\] \.rs-rubi-eye-l \.rs-rubi-eye-scale/);
+  assert.match(sprite, /rs-rubi-eyes-bar/);
+  assert.match(sprite, /rs-rubi-eyes-scan/);
+  const motion = readFileSync("lib/assistant-motion.ts", "utf8");
+  assert.match(motion, /RUBI_EXPRESSION_NUKO_SOURCE/);
+  assert.match(motion, /aprendendo: "aprendendo"/);
+  assert.match(motion, /sincronizando: "computando"/);
   // reduced-motion: piscar não acende joy+open juntos (carinha errada)
   assert.doesNotMatch(css, /\[data-expression\] \.rs-rubi-eyes-joy,\s*\.rs-rubi\[data-expression\] \.rs-rubi-eyes-open \{ animation: rs-rubi-blink-eyes/);
   assert.match(css, /\[data-expression="concluido"\] \.rs-rubi-eyes-joy \{ animation: rs-rubi-blink-eyes 5\.2s linear infinite !important/);
@@ -326,4 +340,44 @@ test("teia de transmissão em repouso, órbita afastada e HUD de mira discreta",
   const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
   assert.match(center, /rubi-node-brackets/);
   assert.match(center, /pendingFlowRef/);
+});
+
+test("Decisão propõe expressão com confiança; fato tem precedência e nada finge execução", async () => {
+  const { resolveExpressionWithDecision, expressionForDecisionAction } = await import("../lib/rubi-expression-decision");
+  // confiança suficiente + contexto livre: Decisão escolhe
+  const chosen = resolveExpressionWithDecision({
+    deterministic: "observando",
+    proposal: { expression: "propondo", confidence: 0.82, reason: "fila acionável" }
+  });
+  assert.equal(chosen.expression, "propondo");
+  assert.equal(chosen.source, "decisao");
+  assert.equal(chosen.memoryRecord.executes, false);
+  assert.equal(chosen.memoryRecord.rulePromotion, "revisao_humana_obrigatoria");
+  // confiança baixa: fato manda
+  assert.equal(resolveExpressionWithDecision({
+    deterministic: "observando",
+    proposal: { expression: "propondo", confidence: 0.48, reason: "incerto" }
+  }).expression, "observando");
+  // fato urgente/sincronizando nunca é sobreposto
+  assert.equal(resolveExpressionWithDecision({
+    deterministic: "sincronizando",
+    proposal: { expression: "propondo", confidence: 0.95, reason: "x" }
+  }).expression, "sincronizando");
+  assert.equal(resolveExpressionWithDecision({
+    deterministic: "aguardando",
+    proposal: { expression: "observando", confidence: 0.95, reason: "x" }
+  }).expression, "aguardando");
+  // Decisão não inventa conclusão/erro/aprendizado
+  for (const expression of ["concluido", "erro", "aprendendo", "sincronizando"] as const) {
+    assert.equal(resolveExpressionWithDecision({
+      deterministic: "observando",
+      proposal: { expression, confidence: 0.99, reason: "x" }
+    }).expression, "observando");
+  }
+  assert.equal(expressionForDecisionAction("revisar_propostas_pendentes"), "propondo");
+  assert.equal(expressionForDecisionAction("revisar_ambiguos"), "alerta");
+  assert.equal(expressionForDecisionAction("desconhecida"), null);
+  // cliente vê só função Decisão: nenhum provedor/modelo na camada
+  const layer = readFileSync("lib/rubi-expression-decision.ts", "utf8");
+  assert.doesNotMatch(layer, /jev-1|gpt-oss|groq/i);
 });

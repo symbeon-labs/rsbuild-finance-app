@@ -138,6 +138,7 @@ export default function ControlTowerWorkspace({
   // cadeia some e a linha diz só o que a sessão enxerga.
   const [motherChain, setMotherChain] = useState<ReasoningChain | null>(null);
   const [motherPending, setMotherPending] = useState<number | null>(null);
+  const [motherDecision, setMotherDecision] = useState<{ action: string | null; confidence: number | null } | null>(null);
   useEffect(() => {
     if (isProjectCollaborator || !isPlatformAdministrator || section !== "workspace") return;
     let cancelled = false;
@@ -159,6 +160,10 @@ export default function ControlTowerWorkspace({
         });
         if (cancelled) return;
         setMotherPending(pending);
+        setMotherDecision({
+          action: data.motherWake?.decisionAction ?? null,
+          confidence: data.motherWake?.decisionConfidence ?? null
+        });
         setMotherChain(buildReasoningChain({
           lastWakeAt: data.motherWake?.lastWakeAt ?? null,
           lastOutcome: data.motherWake?.lastOutcome ?? null,
@@ -443,7 +448,7 @@ export default function ControlTowerWorkspace({
                 organizationId={organizationId}
                 eyebrow="RUBI · CENTRAL DE CONTROLE RSBUILD"
                 line={rubiLine}
-                state={rubiExpressionFromChain(motherChain, effectivePanelStatus)}
+                state={rubiExpressionFromChain(motherChain, effectivePanelStatus, motherDecision)}
                 reasoningChain={motherChain}
                 reasoningChainLoading={isPlatformAdministrator && !motherChain}
                 honestMotion

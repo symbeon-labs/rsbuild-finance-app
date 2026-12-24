@@ -1,4 +1,8 @@
 import type { RubiExpression } from "./assistant-motion";
+import {
+  expressionForDecisionAction,
+  resolveExpressionWithDecision
+} from "./rubi-expression-decision";
 import type { ReasoningChain } from "./rubi-reasoning-chain";
 
 export type RubiPanelStatus = {
@@ -36,6 +40,24 @@ export function rubiPanelLine(status: RubiPanelStatus): string {
  * atenção do painel > observando. Nunca finge pensamento.
  */
 export function rubiExpressionFromChain(
+  chain: ReasoningChain | null,
+  status: RubiPanelStatus,
+  decision?: { action: string | null; confidence: number | null } | null
+): RubiExpression {
+  const deterministic = rubiExpressionDeterministic(chain, status);
+  const proposed = expressionForDecisionAction(decision?.action);
+  if (!proposed || decision?.confidence == null) return deterministic;
+  return resolveExpressionWithDecision({
+    deterministic,
+    proposal: {
+      expression: proposed,
+      confidence: decision.confidence,
+      reason: "contexto real do Despertar registrado"
+    }
+  }).expression;
+}
+
+function rubiExpressionDeterministic(
   chain: ReasoningChain | null,
   status: RubiPanelStatus
 ): RubiExpression {
