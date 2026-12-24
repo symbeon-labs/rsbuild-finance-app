@@ -28,12 +28,44 @@ const text = (value: unknown) => (typeof value === "string" && value.trim() ? va
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const dateOnly = (value: unknown) => text(value)?.slice(0, 10) ?? null;
 
+const PAGE_SIZE = 1000;
+
+/**
+ * Lê paginando de verdade: o PostgREST corta a resposta em 1000 linhas
+ * mesmo com .limit(10000) — sem range, título vinculado fora da primeira
+ * página virava "exceção sem todos os obrigatórios" (QA 2026-12-23).
+ */
 async function readAll(
-  query: () => PromiseLike<{ data: unknown; error: { message: string } | null }>
+  query: (from: number, to: number) =>
+    PromiseLike<{ data: unknown; error: { message: string } | null }>
 ): Promise<Row[]> {
-  const { data, error } = await query();
-  if (error) throw new Error(error.message);
-  return (Array.isArray(data) ? data : []) as Row[];
+  const rows: Row[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await query(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const page = (Array.isArray(data) ? data : []) as Row[];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) return rows;
+  }
+}
+
+/** Busca só os títulos vinculados às baixas/decisões, por id, em lotes. */
+async function readTitlesByIds(
+  admin: ReturnType<typeof createAdminClient>,
+  table: "payable_titles" | "receivable_titles",
+  organizationId: string,
+  ids: string[]
+): Promise<Map<string, Row>> {
+  const byId = new Map<string, Row>();
+  const unique = [...new Set(ids.filter(Boolean))];
+  for (let i = 0; i < unique.length; i += 200) {
+    const { data, error } = await admin.from(table).select("*")
+      .eq("organization_id", organizationId)
+      .in("id", unique.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const row of (data ?? []) as Row[]) byId.set(String(row.id), row);
+  }
+  return byId;
 }
 
 function titleFields(title: Row | undefined, side: ReturnSide) {
@@ -64,29 +96,34 @@ async function loadItems(
   admin: ReturnType<typeof createAdminClient>,
   organizationId: string
 ): Promise<ReturnDecisionItem[]> {
-  const [settlements, allocations, decisions, payables, receivables] = await Promise.all([
-    readAll(() => admin.from("settlements").select("*")
+  const [settlements, allocations, decisions] = await Promise.all([
+    readAll((from, to) => admin.from("settlements").select("*")
       .eq("organization_id", organizationId).is("reversed_at", null)
-      .order("settlement_date", { ascending: true }).limit(2000)),
-    readAll(() => admin.from("payable_payment_allocations").select("*")
+      .order("settlement_date", { ascending: true }).order("id").range(from, to)),
+    readAll((from, to) => admin.from("payable_payment_allocations").select("*")
       .eq("organization_id", organizationId).eq("status", "confirmed")
       .is("reversed_at", null)
-      .order("payment_date", { ascending: true }).limit(2000)),
-    readAll(() => admin.from("reconciliation_decisions").select("*")
+      .order("payment_date", { ascending: true }).order("id").range(from, to)),
+    readAll((from, to) => admin.from("reconciliation_decisions").select("*")
       .eq("organization_id", organizationId)
       .in("decision_type", ["manual_match", "erp_match"])
-      .order("created_at", { ascending: true }).limit(2000)),
-    readAll(() => admin.from("payable_titles").select("*")
-      .eq("organization_id", organizationId).limit(10000)),
-    readAll(() => admin.from("receivable_titles").select("*")
-      .eq("organization_id", organizationId).limit(10000)),
+      .order("created_at", { ascending: true }).order("id").range(from, to)),
   ]);
-  const payableById = new Map(payables.map((row) => [String(row.id), row]));
-  const receivableById = new Map(receivables.map((row) => [String(row.id), row]));
+  const [payableById, receivableById] = await Promise.all([
+    readTitlesByIds(admin, "payable_titles", organizationId, [
+      ...allocations.map((row) => String(row.payable_title_id ?? "")),
+      ...decisions.map((row) => String(row.payable_title_id ?? "")),
+    ]),
+    readTitlesByIds(admin, "receivable_titles", organizationId, [
+      ...settlements.map((row) => String(row.receivable_title_id ?? "")),
+      ...decisions.map((row) => String(row.receivable_title_id ?? "")),
+    ]),
+  ]);
   const items: ReturnDecisionItem[] = [];
 
   for (const settlement of settlements) {
-    const fields = titleFields(receivableById.get(String(settlement.receivable_title_id)), "receivable");
+    const title = receivableById.get(String(settlement.receivable_title_id));
+    const fields = titleFields(title, "receivable");
     items.push({
       decisionKey: `settlement:${settlement.id}`,
       side: "receivable",
@@ -97,10 +134,12 @@ async function loadItems(
       reconciliationDate: dateOnly(settlement.created_at),
       observation: text(settlement.observation) ?? fields.omieObservation,
       documentType: null,
+      titleLinked: Boolean(title),
     });
   }
   for (const allocation of allocations) {
-    const fields = titleFields(payableById.get(String(allocation.payable_title_id)), "payable");
+    const title = payableById.get(String(allocation.payable_title_id));
+    const fields = titleFields(title, "payable");
     items.push({
       decisionKey: `allocation:${allocation.id}`,
       side: "payable",
@@ -111,6 +150,7 @@ async function loadItems(
       reconciliationDate: dateOnly(allocation.created_at),
       observation: text(allocation.observation) ?? fields.omieObservation,
       documentType: null,
+      titleLinked: Boolean(title),
     });
   }
   // Decisão sem baixa registrada = conferência (exato já liquidado no

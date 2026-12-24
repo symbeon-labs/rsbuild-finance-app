@@ -12,6 +12,7 @@ type SidePreview = {
     documentNumber: string | null;
     counterpartyName: string | null;
     missing: string[];
+    reason?: string;
   }>;
   excludedConferences: number;
 };
@@ -88,7 +89,7 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
           <span key={exception.decisionKey} role="alert" style={{ fontSize: 12.5 }}>
             ⚠️ {exception.documentNumber ?? "sem documento"}
             {exception.counterpartyName ? ` · ${exception.counterpartyName}` : ""}
-            {" — falta "}{exception.missing.join(", ")}
+            {" — "}{exception.reason ?? `falta ${exception.missing.join(", ")}`}
           </span>
         ))}
         <button
