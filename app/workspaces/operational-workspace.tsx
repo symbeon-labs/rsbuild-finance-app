@@ -274,6 +274,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               organizationId={organizationId}
               bankRecords={records}
               isLoadingBankRecords={isLoadingRecords}
+              countsLoading={opsStatsLoading}
               omieRecords={omieRecords}
               author={currentUserEmail}
               role={effectiveRole}

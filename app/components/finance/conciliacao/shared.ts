@@ -44,6 +44,8 @@ export interface ConciliacaoViewProps {
   ) => Promise<void>;
   initialSelectedBankIds?: string[];
   isLoadingBankRecords?: boolean;
+  /** Todas as fontes da contagem ainda lendo: indicador não mostra transitório. */
+  countsLoading?: boolean;
   // Deep Integration de Títulos Omie (Receber & Pagar)
   titles?: ReceivableTitle[];
   matches?: ReconciliationMatch[];

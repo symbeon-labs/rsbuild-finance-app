@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { createBatchPauseControl, initialBatchProcess, type BatchPauseControl, type BatchProcessState, type BatchStepStatus } from "@/lib/batch-process";
 import { Icon, type IconName } from "@/app/components/ui/rs-icon";
 import { classifyMatchSituation } from "@/lib/reconciliation-journey";
+import { canApproveBatchSettlement, canApproveDiscrepantMatch } from "@/lib/permissions";
 
 const SITUATION_CHIPS = [
   { id: "all", label: "Todas", icon: "matching" },
@@ -73,6 +74,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const preparer = buildBatchPreparer(batchScope, titleCandidatesByBankId);
   const preparerGroups = batchPreparerGroups(preparer);
   const executableCount = preparer.conferir.items.length + preparer.baixar.items.length + preparer.agregados.length;
+  // Alçada única: lote com baixa exige Owner/Admin (mesma régua do servidor);
+  // conferência/agregado sem baixa segue o papel operacional.
+  const batchNeedsExecutive = preparer.baixar.items.length > 0 && !canApproveBatchSettlement(role);
   const [pendingPreparer, setPendingPreparer] = useState<BatchPreparer | null>(null);
   const [batchProcess, setBatchProcess] = useState<BatchProcessState | null>(null);
   const pauseRef = useRef<BatchPauseControl | null>(null);
@@ -371,12 +375,12 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
             );
           })}
           <button type="button" className="primary-button desk-batch-button"
-            disabled={!executableCount}
+            disabled={!executableCount || batchNeedsExecutive}
             onClick={() => { setBatchResult(""); setBatchProcess(initialBatchProcess(preparer)); setPendingPreparer(preparer); }}>
             <span className="desk-batch-button-icon" aria-hidden="true"><Icon name="matching" size={20} /></span>
             <span className="desk-batch-button-text">
               <strong>Preparar lote ({executableCount})</strong>
-              <small>Prévia por grupo antes de confirmar</small>
+              <small>{batchNeedsExecutive ? "Baixa em lote exige Owner ou Admin" : "Prévia por grupo antes de confirmar"}</small>
             </span>
             <Icon name="arrow-right" size={18} className="desk-batch-button-arrow" />
           </button>
@@ -397,10 +401,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
             const titleCandidates = titleCandidatesByBankId?.get(record.id) ?? [];
             const hasMatch = candidates.length > 0 || titleCandidates.length > 0;
             const quickTitle = titleCandidates.length === 1 ? titleCandidates[0] : null;
+            const quickIsExact = Boolean(quickTitle && isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)));
             const canQuickSettle = Boolean(
               quickTitle &&
               onConfirmSingleTitleSettlement &&
               canConfirmBankLinkedSettlement(role) &&
+              // Parcial/divergente não fura a alçada executiva pela linha.
+              (quickIsExact || canApproveDiscrepantMatch(role)) &&
               canUseTransactionalBankAllocation(quickTitle.title, record)
             );
             const isSelected = selectedBankId === record.id;
@@ -515,7 +522,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         </div>
                         {titleCandidates.map((cand) => {
                           const isPayable = cand.title.category === "payable";
-                          const canSettle = canConfirmBankLinkedSettlement(role) && canUseTransactionalBankAllocation(cand.title, record);
+                          const candIsExact = isExactMatch(record.amount, titleComparisonAmount(cand.title));
+                          const canSettle = canConfirmBankLinkedSettlement(role) && (candIsExact || canApproveDiscrepantMatch(role)) && canUseTransactionalBankAllocation(cand.title, record);
+                          const duplicateOfRowAction = Boolean(canQuickSettle && quickTitle && quickTitle.title.id === cand.title.id);
                           const isBestMatch = titleCandidates.length === 1 || titleCandidates.indexOf(cand) === 0;
                           return (
                             <div
@@ -547,7 +556,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                   Evidências: {(cand.evidence ?? cand.notes ?? [cand.confidence === "exato" ? "Correspondência exata" : "Correspondência aproximada"]).join(" · ")}
                                 </div>
                               </div>
-                              {onConfirmSingleTitleSettlement && (
+                              {onConfirmSingleTitleSettlement && !duplicateOfRowAction && (
                                 <span style={{ display: "grid", gap: 4, justifyItems: "end" }}>
                                 <button
                                   type="button"
@@ -556,7 +565,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                   disabled={!canSettle || settlingTitleId === cand.title.id}
                                   title={!canConfirmBankLinkedSettlement(role)
                                     ? "Ação permitida para Owner, Admin ou Operador."
-                                    : !canUseTransactionalBankAllocation(cand.title, record)
+                                    : !candIsExact && !canApproveDiscrepantMatch(role)
+                                      ? "Baixa parcial/divergente exige Owner ou Admin."
+                                      : !canUseTransactionalBankAllocation(cand.title, record)
                                       ? "O movimento não pode ser alocado ao saldo atual deste título."
                                       : "Confirmar a baixa vinculada a este movimento bancário."}
                                   onClick={async (e) => {
@@ -581,7 +592,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                   <span style={{ fontSize: "12.5px", color: "var(--muted)", maxWidth: 220, textAlign: "right" }}>
                                     {!canConfirmBankLinkedSettlement(role)
                                       ? "Baixa permitida para Owner, Admin ou Operador."
-                                      : "O valor deste movimento não cabe no saldo atual do título."}
+                                      : !candIsExact && !canApproveDiscrepantMatch(role)
+                                        ? "Baixa parcial/divergente exige Owner ou Admin."
+                                        : "O valor deste movimento não cabe no saldo atual do título."}
                                   </span>
                                 )}
                                 </span>
@@ -666,10 +679,12 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           ).slice(0, 8);
                           if (!found.length) return <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Nenhum título encontrado com esse termo. Confira o nome/documento ou sincronize os títulos em Entradas.</p>;
                           return found.map((title) => {
-                            const canSettle = canConfirmBankLinkedSettlement(role) && canUseTransactionalBankAllocation(title, record);
+                            const canSettle = canConfirmBankLinkedSettlement(role) && (isExactMatch(record.amount, titleComparisonAmount(title)) || canApproveDiscrepantMatch(role)) && canUseTransactionalBankAllocation(title, record);
                             const reason = !canConfirmBankLinkedSettlement(role)
                               ? "Baixa permitida para Owner, Admin ou Operador."
-                              : !canUseTransactionalBankAllocation(title, record)
+                              : !isExactMatch(record.amount, titleComparisonAmount(title)) && !canApproveDiscrepantMatch(role)
+                                ? "Baixa parcial/divergente exige Owner ou Admin."
+                                : !canUseTransactionalBankAllocation(title, record)
                                 ? "O valor deste movimento não cabe no saldo atual do título."
                                 : null;
                             return (

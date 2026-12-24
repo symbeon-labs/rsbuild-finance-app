@@ -2388,8 +2388,13 @@ tbody tr:hover td:last-child {
 }
 
 .badge-blue {
-  background: #e0f2fe;
-  color: #0284c7;
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.badge-yellow, .badge-amber {
+  background: var(--warning-soft);
+  color: var(--warning-text);
 }
 
 .badge-orange {

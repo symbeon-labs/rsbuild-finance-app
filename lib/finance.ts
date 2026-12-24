@@ -63,7 +63,17 @@ export function decodeImportText(bytes: Uint8Array): string {
     return new TextDecoder("utf-16be", { fatal: true }).decode(bytes);
   }
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
+    // Arquivo já duplamente codificado (UTF-8 lido como Windows-1252 e
+    // regravado) chega válido, mas como "AÃ§Ã£o". Só repara quando o padrão
+    // de mojibake é inequívoco e a volta produz UTF-8 válido sem ele.
+    if (/(?:Ã.|Â.){2,}/.test(text)) {
+      try {
+        const repaired = new TextDecoder("utf-8", { fatal: true }).decode(encodeWindows1252(text));
+        if (!/(?:Ã.|Â.){2,}/.test(repaired)) return repaired;
+      } catch { /* mantém o texto original */ }
+    }
+    return text;
   } catch {
     try {
       return new TextDecoder("windows-1252", { fatal: true }).decode(bytes);

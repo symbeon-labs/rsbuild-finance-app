@@ -130,6 +130,7 @@ export function useOperationalWorkspace({
   const [detectedColumns, setDetectedColumns] = useState<ReturnType<typeof discoverCsvColumns>>([]);
 
   const [omieRecords, setOmieRecords] = useState<OmieRecord[]>([]);
+  const [isLoadingOmieRecords, setIsLoadingOmieRecords] = useState(true);
 
   const [simulatedRole, setSimulatedRole] = useState<MemberRole | null>(null);
   const effectiveRole = simulatedRole || (membershipRole as MemberRole);
@@ -220,7 +221,9 @@ export function useOperationalWorkspace({
   const [titles, setTitles] = useState<ReceivableTitle[]>([]);
   const [isLoadingTitles, setIsLoadingTitles] = useState(true);
   const [proofs, setProofs] = useState<DeliveryProof[]>([]);
+  const [isLoadingProofs, setIsLoadingProofs] = useState(true);
   const [orders, setOrders] = useState<ParsedWhatsAppOrder[]>([]);
+  const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [whatsAppText, setWhatsAppText] = useState("");
   const [parsedPreview, setParsedPreview] = useState<ParsedWhatsAppOrder | null>(null);
   const [isSyncingOmie, setIsSyncingOmie] = useState(false);
@@ -279,9 +282,10 @@ export function useOperationalWorkspace({
   useEffect(() => {
     let active = true;
     if (!modulesResolved || !enabledModules.logistics) {
-      setProofs([]);
+      setProofs([]); setIsLoadingProofs(false);
       return () => { active = false; };
     }
+    setIsLoadingProofs(true);
     fetch(`/api/proofs?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
@@ -293,16 +297,18 @@ export function useOperationalWorkspace({
       })
       .catch((error) => {
         if (active) console.error("Falha ao carregar canhotos:", error);
-      });
+      })
+      .finally(() => { if (active) setIsLoadingProofs(false); });
     return () => { active = false; };
   }, [organizationId, modulesResolved, enabledModules.logistics]);
 
   useEffect(() => {
     let active = true;
     if (!modulesResolved || !enabledModules.logistics) {
-      setOrders([]);
+      setOrders([]); setIsLoadingOrders(false);
       return () => { active = false; };
     }
+    setIsLoadingOrders(true);
     fetch(`/api/orders?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
@@ -314,16 +320,18 @@ export function useOperationalWorkspace({
       })
       .catch((error) => {
         if (active) console.error("Falha ao carregar pedidos:", error);
-      });
+      })
+      .finally(() => { if (active) setIsLoadingOrders(false); });
     return () => { active = false; };
   }, [organizationId, modulesResolved, enabledModules.logistics]);
 
   useEffect(() => {
     let active = true;
     if (!modulesResolved || (!enabledModules.finance && !enabledModules.reconciliation)) {
-      setOmieRecords([]);
+      setOmieRecords([]); setIsLoadingOmieRecords(false);
       return () => { active = false; };
     }
+    setIsLoadingOmieRecords(true);
     fetch(`/api/erp-movements?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
@@ -335,7 +343,8 @@ export function useOperationalWorkspace({
       })
       .catch((error) => {
         if (active) console.error("Falha ao carregar lançamentos ERP:", error);
-      });
+      })
+      .finally(() => { if (active) setIsLoadingOmieRecords(false); });
     return () => { active = false; };
   }, [organizationId, modulesResolved, enabledModules.finance, enabledModules.reconciliation]);
 
@@ -507,7 +516,9 @@ export function useOperationalWorkspace({
     return suggestionSummary(records.filter((r) => r.status === "pendente"), titles, omieRecords, matches, config);
   }, [records, titles, omieRecords, matches, organizationId]);
   const indicators = reconciliationIndicators(records, titles, suggestion.settleCount);
-  const opsStatsLoading = !modulesResolved || isLoadingRecords || isLoadingTitles;
+  // Mostrador só nasce com todas as fontes da contagem lidas: sem isso a
+  // mesa/Torre mostravam número transitório e depois "mudavam de ideia".
+  const opsStatsLoading = !modulesResolved || isLoadingRecords || isLoadingTitles || isLoadingOmieRecords || isLoadingProofs || isLoadingOrders;
   const opsStats = useMemo(() => opsStatsLoading ? undefined : ({
     movementsCount: filteredRecords.length,
     pendingReviewCount: indicators.pendingCount,
@@ -519,12 +530,12 @@ export function useOperationalWorkspace({
     readyToConferenceCount: suggestion.conferenceCount,
     readyToConferenceAmount: suggestion.conferenceAmount,
     suggestedCount: suggestion.suggestedCount,
-    attentionCount: matchStats.divergent.length + matchStats.pending.length,
+    attentionCount: suggestion.attentionCount,
     proofsPendingCount: proofs.filter((p) => p.status === "pendente_entrega").length,
     ordersCount: orders.length,
     totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0),
     observedAt: new Date().toISOString()
-  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, suggestion.settleCount, suggestion.settleAmount, suggestion.conferenceCount, suggestion.conferenceAmount, suggestion.suggestedCount, opsStatsLoading]);
+  }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, suggestion.settleCount, suggestion.settleAmount, suggestion.conferenceCount, suggestion.conferenceAmount, suggestion.suggestedCount, suggestion.attentionCount, opsStatsLoading]);
 
   async function handleFile(input: ChangeEvent<HTMLInputElement> | File) {
     return withCriticalOperation("Leitura de arquivo bancário", async () => {
