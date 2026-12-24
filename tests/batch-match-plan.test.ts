@@ -63,7 +63,7 @@ test("um erro não trava o lote inteiro", async () => {
 
 import { batchPreparerGroups, batchPreparerSummary, buildBatchPreparer, runBatchMatchPlanChunked, runBatchPreparer } from "../lib/batch-match-plan";
 
-test("preparador separa prontos, aprovação e revisão com motivo", () => {
+test("preparador: aprovação humana conta toda decisão aguardando confirmação", () => {
   const records = [
     record("conf", 100), record("baixa", 200), record("agg", -0.15, "TAR PIX QR CODE SAFRAPAY"),
     record("parcial", 290), record("sem", 50), record("amb", 80), record("dup", 100)
@@ -83,7 +83,7 @@ test("preparador separa prontos, aprovação e revisão com motivo", () => {
   assert.deepEqual(p.revisao.map((i) => i.record.id), ["parcial", "sem", "amb", "dup"]);
   assert.match(p.revisao.find((i) => i.record.id === "dup")!.reason, /duplicado/);
   const groups = batchPreparerGroups(p);
-  assert.deepEqual(groups.map((g) => [g.id, g.count]), [["prontos", 2], ["aprovacao", 1], ["revisao", 4]]);
+  assert.deepEqual(groups.map((g) => [g.id, g.count]), [["prontos", 2], ["aprovacao", 3], ["revisao", 4]]);
 });
 
 test("uma confirmação executa operações simultâneas; revisão não executa", async () => {

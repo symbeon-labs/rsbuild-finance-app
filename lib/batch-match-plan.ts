@@ -251,9 +251,13 @@ export function batchPreparerGroups(p: BatchPreparer): BatchGroupSummary[] {
       reason: `${p.conferir.items.length} conferência(s) de liquidado · ${p.agregados.length} agregado(s) reconhecível(is)`
     },
     {
+      // Toda decisão executável do recorte exige aprovação humana na
+      // confirmação — conferência, agregado e baixa. Contar só baixas
+      // mostrava 0 com decisões prontas aguardando a pessoa.
       id: "aprovacao", label: "Aprovação humana",
-      count: p.baixar.items.length, total: p.baixar.totalAmount,
-      reason: "Baixa executa registro no título — confirmar é aprovar"
+      count: p.conferir.items.length + p.agregados.length + p.baixar.items.length,
+      total: p.conferir.totalAmount + p.agregadosTotal + p.baixar.totalAmount,
+      reason: `Aguardando sua confirmação · ${p.conferir.items.length} conferência(s) · ${p.agregados.length} agregado(s) · ${p.baixar.items.length} baixa(s)`
     },
     {
       id: "revisao", label: "Revisão humana",

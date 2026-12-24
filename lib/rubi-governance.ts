@@ -54,6 +54,11 @@ export function buildGovernanceSummary(input: {
   }[];
   audit: GovernanceAudit[];
   instances: { total: number; workspaces: string[]; scope: "central" | "workspace" };
+  /** Decisões de conciliação aprovadas por humanos neste workspace. */
+  reconciliationApprovals?: {
+    totalItems: number;
+    recent: { occurred_at?: string | null; actor_name?: string | null; label: string; items: number }[];
+  };
   now?: Date;
 }): GovernanceItem[] {
   const now = input.now ?? new Date();
@@ -89,14 +94,22 @@ export function buildGovernanceSummary(input: {
   const decided = input.proposals
     .filter((p) => p.decided_at || ["approved", "rejected", "executed"].includes(p.status ?? ""))
     .sort((a, b) => Date.parse(b.decided_at ?? "") - Date.parse(a.decided_at ?? ""));
+  const recon = input.reconciliationApprovals;
+  const reconTotal = recon?.totalItems ?? 0;
+  const approvalTotal = decided.length + reconTotal;
   const approvals: GovernanceItem = {
     key: "aprovacoes",
     label: "Histórico de aprovações",
-    value: decided.length ? `${decided.length} registrada${decided.length > 1 ? "s" : ""}` : "nenhuma ainda",
+    value: approvalTotal ? `${approvalTotal} registrada${approvalTotal > 1 ? "s" : ""}` : "nenhuma ainda",
     layer: "Histórico de aprovações",
-    detail: decided.length
+    detail: approvalTotal
       ? [
-          ...decided.slice(0, 8).map((p) => ({
+          ...(reconTotal ? [{ label: "Conciliação", value: `${reconTotal} decisão(ões) aprovada(s) por humanos neste workspace` }] : []),
+          ...(recon?.recent ?? []).slice(0, 5).map((r) => ({
+            label: `conciliação · ${fmtDate(r.occurred_at)}`,
+            value: `${r.label} (${r.items} item(ns)) — por ${r.actor_name ?? "pessoa da equipe"}`
+          })),
+          ...decided.slice(0, 5).map((p) => ({
             label: `${STATUS_LABEL[p.status ?? "pending"] ?? p.status} · ${fmtDate(p.decided_at)}`,
             value: `${p.title ?? "Proposta da Rubi"} — por ${p.decided_by_name ?? "pessoa da equipe"}${p.status === "approved" && !p.executed_at ? " · aprovado, ainda não executado" : ""}`
           })),

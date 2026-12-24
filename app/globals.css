@@ -9228,38 +9228,6 @@ html:has(.inst-page) {
   margin: 0;
 }
 
-.torre-liquidity-bar-container {
-  display: flex;
-  width: 100%;
-  height: 14px;
-  border-radius: 7px;
-  overflow: hidden;
-  background: var(--surface-raised);
-  border: 1px solid var(--line);
-  margin-bottom: 18px;
-}
-
-.torre-liquidity-bar-segment {
-  height: 100%;
-  transition: width 0.3s ease;
-}
-
-.torre-liquidity-bar-segment--free {
-  background: var(--green);
-}
-
-.torre-liquidity-bar-segment--reserve {
-  background: #2563EB;
-}
-
-.torre-liquidity-bar-segment--locked {
-  background: #D97706;
-}
-
-[data-theme="dark"] .torre-liquidity-bar-segment--locked {
-  background: #F59E0B;
-}
-
 .torre-liquidity-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

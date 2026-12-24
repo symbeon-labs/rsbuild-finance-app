@@ -36,7 +36,6 @@ const GROUP_ICONS: Record<string, IconName> = {
   revisao: "warning"
 };
 const GROUP_HINTS: Record<string, string> = {
-  aprovacao: "Confirmar aprova a baixa",
   revisao: "Fora do lote — item a item"
 };
 
