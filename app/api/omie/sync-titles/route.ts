@@ -39,6 +39,7 @@ import {
   type OmieTitleSyncWindow,
   type SyncedTitleRow,
 } from "@/lib/omie/title-sync";
+import { captureCoverage, captureSignals } from "@/lib/omie/capture-filters";
 import {
   OMIE_PROVENANCE_ADAPTER_VERSION,
   buildProvenanceEvidence,
@@ -123,7 +124,7 @@ async function upsertSide(
   for (let from = 0; ; from += 1000) {
     const { data, error } = await admin
       .from(table)
-      .select(`deduplication_key, paid_amount_minor, balance_minor, ${nameColumn}, ${docColumn}`)
+      .select(`deduplication_key, paid_amount_minor, balance_minor, category, bank_account, ${nameColumn}, ${docColumn}`)
       .eq("organization_id", organizationId)
       .eq("source_system", "omie_api")
       .range(from, from + 999);
@@ -142,11 +143,13 @@ async function upsertSide(
         balance_minor: typeof record.balance_minor === "number" ? record.balance_minor : null,
         counterparty_name: typeof record[nameColumn] === "string" ? record[nameColumn] : null,
         counterparty_doc: typeof record[docColumn] === "string" ? record[docColumn] : null,
+        category: typeof record.category === "string" ? record.category : null,
+        bank_account: typeof record.bank_account === "string" ? record.bank_account : null,
       };
     })
   );
   const payload = preservedRows.map((row) => {
-    const { counterparty_code: _code, counterparty_name, counterparty_doc, installment, ...rest } = row;
+    const { counterparty_name, counterparty_doc, installment: _installment, ...rest } = row;
     const common = extractionId ? { ...rest, source_extraction_id: extractionId } : rest;
     return side === "payable"
       ? { ...common, supplier_name: counterparty_name, supplier_document: counterparty_doc, currency: "BRL" }
@@ -158,17 +161,29 @@ async function upsertSide(
   // resumo do run) em vez de quebrar o sync operacional. Qualquer outro
   // erro continua fatal.
   let sourceExtractionLinked = Boolean(extractionId);
+  // Colunas da devolução (migration 20270105000000) podem ainda não existir:
+  // nesse caso regrava sem elas, sinalizado no resumo — nunca quebra o sync.
+  const RETURN_SPREADSHEET_COLUMNS = [
+    "registration_date", "forecast_date", "document_type_code", "counterparty_code",
+    "category_code", "bank_account_code", "omie_observation", "installment_number",
+    "installment_count", "settlement_interest_minor", "settlement_fine_minor",
+    "settlement_discount_minor", "settlement_observation",
+  ] as const;
+  let returnFieldsLinked = true;
   for (let i = 0; i < payload.length; i += 500) {
     const chunk = payload.slice(i, i + 500);
     const { error } = await admin
       .from(table)
       .upsert(chunk, { onConflict: "organization_id,deduplication_key" });
     if (!error) continue;
-    if (extractionId && isMissingColumnError(error)) {
-      sourceExtractionLinked = false;
+    if (isMissingColumnError(error) || /column|schema cache/i.test(error.message ?? "")) {
+      if (extractionId) sourceExtractionLinked = false;
+      returnFieldsLinked = false;
       const stripped = chunk.map((row) => {
-        const { source_extraction_id: _link, ...rest } = row as typeof row & { source_extraction_id?: string };
-        return rest;
+        const copy = { ...(row as Record<string, unknown>) };
+        delete copy.source_extraction_id;
+        for (const column of RETURN_SPREADSHEET_COLUMNS) delete copy[column];
+        return copy;
       });
       const { error: retryError } = await admin
         .from(table)
@@ -221,7 +236,7 @@ async function upsertSide(
     }
     closed = staleIds.length;
   }
-  return { synced: rows.length, closed, evidenceRecords, sourceExtractionLinked };
+  return { synced: rows.length, closed, evidenceRecords, sourceExtractionLinked, returnFieldsLinked };
 }
 
 export async function POST(request: Request) {
@@ -268,7 +283,7 @@ export async function POST(request: Request) {
       if (!/^\d{2}\/\d{2}\/\d{4}$/.test(period.de) || !/^\d{2}\/\d{2}\/\d{4}$/.test(period.ate)) {
         return jsonError(400, "invalid_period", "Período do histórico deve ser dd/mm/aaaa.");
       }
-      const enrichment = { counterpartyNames: new Map(), counterpartyDocs: new Map(), categoryNames: new Map(), accountNames: new Map() };
+      const enrichment = await fetchOmieEnrichment(credentials);
       // Histórico completo (milhares de títulos, dezenas de páginas Omie)
       // estoura o teto de 60s da rota numa chamada só e a plataforma devolve
       // timeout sem JSON. O cliente pede em blocos lado x mês; sem "side",
@@ -286,7 +301,9 @@ export async function POST(request: Request) {
         eventType: "integration.omie_settled_history_synced",
         entityType: "organization_erp_credentials",
         entityId: `${organizationId}:omie`,
-        metadata: { period, side, payables: payableResult, receivables: receivableResult },
+        metadata: { period, side, payables: payableResult, receivables: receivableResult,
+          captureSignals: captureSignals([...payables.rows, ...receivables.rows]),
+          captureCoverage: captureCoverage() },
       });
       return NextResponse.json(
         {
@@ -295,6 +312,8 @@ export async function POST(request: Request) {
           period,
           payables: { ...payableResult, reportedTotal: payables.reportedTotal, complete: payables.complete },
           receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, complete: receivables.complete },
+          captureSignals: captureSignals([...payables.rows, ...receivables.rows]),
+          captureCoverage: captureCoverage(),
           syncedAt: syncStartedAt.toISOString(),
         },
         { status: 200, headers: { "Cache-Control": "no-store" } }
@@ -442,6 +461,8 @@ export async function POST(request: Request) {
         watermarkAt: syncStartedAt.toISOString(),
         payables: { ...payableResult, coverage: payables.coverage },
         receivables: { ...receivableResult, coverage: receivables.coverage },
+        captureSignals: captureSignals([...payables.rows, ...receivables.rows]),
+        captureCoverage: captureCoverage(),
         complete,
       },
     });
@@ -455,6 +476,8 @@ export async function POST(request: Request) {
         extractionStatus,
         payables: { ...payableResult, reportedTotal: payables.reportedTotal, complete: payables.complete, coverage: payables.coverage },
         receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, complete: receivables.complete, coverage: receivables.coverage },
+        captureSignals: captureSignals([...payables.rows, ...receivables.rows]),
+        captureCoverage: captureCoverage(),
         syncedAt: syncStartedAt.toISOString(),
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }

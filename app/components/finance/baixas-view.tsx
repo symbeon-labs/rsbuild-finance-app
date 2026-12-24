@@ -8,6 +8,7 @@ import { canApproveBatchSettlement, getRoleMetadata } from "@/lib/permissions";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { Metric, EmptyState } from "./common";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
+import { ReturnSpreadsheetPanel } from "./return-spreadsheet-panel";
 import { getGuide } from "@/lib/guides";
 
 interface BaixasViewProps {
@@ -29,6 +30,7 @@ interface BaixasViewProps {
   onSyncOmieTitles?: () => Promise<void> | void;
   isSyncingOmie?: boolean;
   omieApiSyncAvailable?: boolean;
+  organizationId?: string;
 }
 
 type NatureFilter = "todos" | "a_receber" | "a_pagar";
@@ -47,7 +49,8 @@ export function BaixasView({
   onLoadOperationalData,
   onSyncOmieTitles,
   isSyncingOmie = false,
-  omieApiSyncAvailable = true
+  omieApiSyncAvailable = true,
+  organizationId
 }: BaixasViewProps) {
   const titlesInputRef = useRef<HTMLInputElement>(null);
   const [natureFilter, setNatureFilter] = useState<NatureFilter>("todos");
@@ -556,6 +559,8 @@ export function BaixasView({
           />
         )}
       </section>
+
+      <ReturnSpreadsheetPanel organizationId={organizationId} />
 
       <div className="inline-note" style={{ marginTop: "16px" }}>
         <strong>Como funciona:</strong> conciliar = casar extrato com título e baixar. Na mesa <em>Pendentes</em>, clique em <em>Baixar agora</em> nos exatos; aqui ficam os títulos casados prontos para baixar em lote ou exportar.

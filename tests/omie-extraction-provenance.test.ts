@@ -33,6 +33,18 @@ function row(overrides: Partial<SyncedTitleRow> = {}): SyncedTitleRow {
     counterparty_name: "Fornecedor",
     counterparty_doc: null,
     installment: null,
+    registration_date: null,
+    forecast_date: null,
+    document_type_code: null,
+    category_code: null,
+    bank_account_code: null,
+    omie_observation: null,
+    installment_number: null,
+    installment_count: null,
+    settlement_interest_minor: null,
+    settlement_fine_minor: null,
+    settlement_discount_minor: null,
+    settlement_observation: null,
     ...overrides,
   };
 }
