@@ -2,6 +2,7 @@
 
 import { forwardRef, useId } from "react";
 import type { AssistantState, RubiExpression } from "@/lib/assistant-motion";
+import { useRubiGaze } from "@/app/components/ai/use-rubi-gaze";
 
 interface RubiSpriteProps {
   state: AssistantState;
@@ -221,10 +222,15 @@ export const RubiFaceButton = forwardRef<HTMLButtonElement, RubiFaceButtonProps>
   onFocusChange
 }, ref) {
   const badge = badgeCount > 9 ? "9+" : String(badgeCount);
+  const gazeRef = useRubiGaze<HTMLButtonElement>();
 
   return (
     <button
-      ref={ref}
+      ref={(node) => {
+        gazeRef.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) (ref as { current: HTMLButtonElement | null }).current = node;
+      }}
       type="button"
       className={[
         "rs-rubi-button",

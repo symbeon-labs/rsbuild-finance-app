@@ -7,6 +7,7 @@ import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icon
 import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget, pulsePoint } from "@/lib/rubi-orbit";
 import type { ReasoningChain } from "@/lib/rubi-reasoning-chain";
 import { RUBI_COLOR_PRESETS, applyRubiColor, readRubiColor } from "@/lib/rubi-color";
+import { playNodeTone, readRubiSound, unlockRubiSound, writeRubiSound } from "@/lib/rubi-sound";
 
 export type RubiOrbitModule = {
   label: string;
@@ -101,7 +102,14 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   const modulesRef = useRef(modules);
   modulesRef.current = modules;
   const [gaze, setGaze] = useState<{ x: number; y: number } | null>(null);
+  const [soundOn, setSoundOn] = useState(true);
+  useEffect(() => { setSoundOn(readRubiSound()); }, []);
+  const soundRef = useRef(true);
+  soundRef.current = soundOn;
+  // Arrasto do aro: delta acumulado + inércia, consumidos pelo tick.
+  const dragRef = useRef({ active: false, lastAngle: 0, delta: 0, velocity: 0, lastTime: 0, startX: 0 });
   const focusNode = (i: number | null) => {
+    if (i !== null && activeRef.current !== i) playNodeTone(i, soundRef.current);
     setActiveNode(i);
     if (i === null) { setGaze(null); return; }
     const point = orbitPoint(i, modules.length, angleRef.current, 1, 1);
@@ -179,10 +187,22 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       // Sem interação os núcleos giram visível (~30s/volta); hover no
       // palco desacelera sem congelar; nó ativo/foco pausa (alvo não foge).
       // Velocidade suavizada: entra e sai da pausa sem tranco.
-      const target = orbitSpeedTarget({ hasActiveNode: activeRef.current !== null, stageHovered: hoverRef.current, reducedMotion: reduced });
-      speed += (target - speed) * Math.min(1, dt / 350);
+      const drag = dragRef.current;
+      if (drag.active) {
+        angle = (angle + drag.delta) % 360;
+        drag.delta = 0;
+        speed = 0;
+      } else if (Math.abs(drag.velocity) > 0.5) {
+        // Inércia suave do arrasto, decaindo até o cruzeiro assumir.
+        angle = (angle + (drag.velocity * dt) / 1000) % 360;
+        drag.velocity *= Math.pow(reduced ? 0.002 : 0.02, dt / 1000);
+        speed = 0;
+      } else {
+        const target = orbitSpeedTarget({ hasActiveNode: activeRef.current !== null, stageHovered: hoverRef.current, reducedMotion: reduced });
+        speed += (target - speed) * Math.min(1, dt / 350);
+        angle = (angle + (speed * dt) / 1000) % 360;
+      }
       speedRef.current = speed;
-      angle = (angle + (speed * dt) / 1000) % 360;
       angleRef.current = angle;
       position(now, true);
     };
@@ -223,6 +243,60 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     el.style.setProperty("--rubi-shift-y", "0px");
   }
 
+  function stageAngle(event: React.PointerEvent) {
+    const stage = stageRef.current;
+    if (!stage) return 0;
+    const rect = stage.getBoundingClientRect();
+    const { rx, ry } = fitOrbitRadius(rect.width, rect.height);
+    const dx = event.clientX - (rect.left + rect.width / 2);
+    const dy = (event.clientY - (rect.top + rect.height / 2)) * (ry > 0 ? rx / ry : 1);
+    return (Math.atan2(dy, dx) * 180) / Math.PI;
+  }
+  function onStagePointerDown(event: React.PointerEvent) {
+    unlockRubiSound();
+    if ((event.target as HTMLElement).closest("button, input, a")) return;
+    const drag = dragRef.current;
+    drag.active = true;
+    drag.velocity = 0;
+    drag.delta = 0;
+    drag.startX = event.clientX;
+    drag.lastAngle = stageAngle(event);
+    drag.lastTime = performance.now();
+    stageRef.current?.setPointerCapture?.(event.pointerId);
+  }
+  function onStagePointerMove(event: React.PointerEvent) {
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    if (window.innerWidth <= 760) return; // celular: swipe no fim do gesto
+    const now = performance.now();
+    const current = stageAngle(event);
+    let delta = current - drag.lastAngle;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    drag.delta += delta;
+    const dt = Math.max(now - drag.lastTime, 1);
+    drag.velocity = (delta / dt) * 1000;
+    drag.lastAngle = current;
+    drag.lastTime = now;
+  }
+  function onStagePointerUp(event: React.PointerEvent) {
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    drag.active = false;
+    if (window.innerWidth <= 760) {
+      // Grade do celular: swipe gira a seleção entre os núcleos.
+      const dx = event.clientX - drag.startX;
+      if (Math.abs(dx) > 40 && modules.length) {
+        const current = activeRef.current ?? 0;
+        const next = (current + (dx < 0 ? 1 : -1) + modules.length) % modules.length;
+        focusNode(next);
+        nodeRefs.current[next]?.focus();
+      }
+      drag.velocity = 0;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) drag.velocity *= 0.3;
+  }
+
   const activeModule = activeNode === null ? null : modules[activeNode];
   const [rubiColor, setRubiColor] = useState("#c2694a");
   useEffect(() => { setRubiColor(applyRubiColor(workspaceKey, readRubiColor(workspaceKey))); }, [workspaceKey]);
@@ -252,11 +326,18 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       data-rubi-state={effectiveState}
       style={activeModule ? ({ "--active-node-color": moduleColor(activeModule) } as React.CSSProperties) : undefined}
       onPointerMove={handlePointerMove}
+      onPointerDown={unlockRubiSound}
+      onKeyDown={unlockRubiSound}
       onPointerEnter={() => { hoverRef.current = true; }}
       onPointerLeave={() => { hoverRef.current = false; resetTilt(); }}
     >
       <div className="rubi-ambient" aria-hidden="true" />
       <div className="rubi-color-control">
+        <button type="button" className="rubi-color-toggle" title={soundOn ? "Desligar sons da Central" : "Ligar sons da Central"}
+          aria-label={soundOn ? "Desligar sons da Central" : "Ligar sons da Central"} aria-pressed={soundOn}
+          onClick={() => { unlockRubiSound(); setSoundOn(writeRubiSound(!soundOn)); }}>
+          <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1, opacity: soundOn ? 1 : 0.45 }}>{soundOn ? "♪" : "♪̸"}</span>
+        </button>
         <button type="button" className="rubi-color-toggle" title="Cor da Rubi" aria-label="Cor da Rubi"
           aria-expanded={colorPanelOpen} onClick={() => setColorPanelOpen((open) => !open)}>
           <span className="rubi-color-toggle-dot" aria-hidden="true" />
@@ -312,7 +393,9 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           </div>
         )}
       </form>
-      <div ref={stageRef} className="rubi-orbit-stage">
+      <div ref={stageRef} className="rubi-orbit-stage" role="group" aria-label="Aro de núcleos: arraste para girar"
+        onPointerDown={onStagePointerDown} onPointerMove={onStagePointerMove}
+        onPointerUp={onStagePointerUp} onPointerCancel={onStagePointerUp}>
         <div className="rubi-hud-rings" aria-hidden="true">
           <span className="rubi-hud-ring is-orbit" />
           <span className="rubi-hud-ring is-inner" />

@@ -24,8 +24,10 @@ export function useDialogBehavior(open: boolean, onClose: () => void, containerR
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    const items = root ? focusableElements(root) : [];
-    (items[0] ?? root)?.focus();
+    // Foco sem rolar: focar o primeiro botão (ações, no fim) fazia o
+    // navegador rolar o diálogo e o título nascia cortado acima da tela.
+    if (root) root.scrollTop = 0;
+    root?.focus({ preventScroll: true });
 
     function onKeyDown(event: KeyboardEvent) {
       const current = root ? focusableElements(root) : [];

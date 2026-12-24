@@ -67,9 +67,10 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   );
   const totalItems = batchQueue.length > 0 ? batchProgress.pendingCount : unmatchedBank.length;
   const withSuggestions = batchQueue.length > 0 ? batchProgress.suggestedCount : suggestedBankIds.length;
-  // Fonte única: contadores do suggestionSummary (conferir ≠ baixar).
-  const exactConferenceCount = ctx.kpis.titlesConferenceCount;
-  const exactReadyCount = ctx.kpis.titlesReadyCount + exactConferenceCount;
+  // Fonte única: os mesmos grupos do preparador, derivados do recorte
+  // filtrado — título da lista e lote nunca divergem nem ignoram filtro.
+  const exactConferenceCount = preparer.conferir.items.length;
+  const exactReadyCount = exactConferenceCount + preparer.baixar.items.length;
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
 
   return (

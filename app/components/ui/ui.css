@@ -9,9 +9,11 @@
 }
 
 .rs-dialog {
+  box-sizing: border-box;
   width: min(100%, 520px);
-  max-height: min(90vh, 720px);
+  max-height: min(calc(100dvh - 32px), 720px);
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 20px;
   border: 1px solid var(--line);
   border-radius: 16px;

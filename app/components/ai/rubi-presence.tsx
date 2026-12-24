@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { RubiSprite } from "@/app/components/ai/pet-sprite";
+import { useRubiGaze } from "@/app/components/ai/use-rubi-gaze";
 import { RUBI_EXPRESSION_LABELS, RUBI_EXPRESSION_SPRITE_STATE, type RubiExpression } from "@/lib/assistant-motion";
 
 /** As sete expressões canônicas, sempre de estado real. */
@@ -20,7 +21,7 @@ export function RubiPresence({ state = "observando", size = 128, gaze }: {
   /** Olhar acompanha o núcleo focado (direção normalizada -1..1). */
   gaze?: { x: number; y: number } | null;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRubiGaze<HTMLDivElement>();
   const [paused, setPaused] = useState(false);
 
   // Performance: fora da tela ou aba oculta, a animação pausa.
