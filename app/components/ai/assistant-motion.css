@@ -1617,6 +1617,11 @@
 /* Raciocinando (pensando/propondo, estado real): rede neural acende */
 .rubi-command-center.is-reasoning .rubi-neural-line { opacity: .48; }
 .rubi-neural-line.is-active { stroke: var(--node-color, #c2694a); stroke-width: 1.8; opacity: .95; }
+/* Partículas Rubi ⇄ módulos: dois sentidos em pistas separadas, cor do
+   módulo, brilho contido. Intensidade/velocidade vêm do estado real
+   (lib/rubi-particle-flow); aqui só a pele. Celular: grade sem palco,
+   partículas desligadas para não pesar. */
+.rubi-particle.is-inbound { opacity: .9; }
 .rubi-command-center.has-active-node .rubi-neural-line:not(.is-active) { opacity: .1; }
 .rubi-orbit-stage .rubi-center {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);

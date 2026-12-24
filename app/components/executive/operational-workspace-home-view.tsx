@@ -208,6 +208,8 @@ export type OpsCenterStats = {
   proofsPendingCount: number;
   ordersCount: number;
   totalBoxes: number;
+  /** Quando esta leitura foi feita (ISO): mostrador declara a atualização. */
+  observedAt?: string;
 };
 
 type Props = {
@@ -232,6 +234,9 @@ function GadgetCard({
   label,
   value,
   hint,
+  source,
+  observedAt,
+  proportion,
   alert,
   onClick
 }: {
@@ -239,9 +244,18 @@ function GadgetCard({
   label: string;
   value: string;
   hint?: string;
+  /** Fonte do número: de onde a Rubi está lendo. */
+  source?: string;
+  observedAt?: string;
+  /** 0..1 quando há universo conhecido: barra do mostrador. */
+  proportion?: number;
   alert?: boolean;
   onClick: () => void;
 }) {
+  const observed = observedAt ? new Date(observedAt) : null;
+  const observedLabel = observed && Number.isFinite(observed.getTime())
+    ? observed.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    : null;
   return (
     <button
       type="button"
@@ -269,6 +283,16 @@ function GadgetCard({
         <strong style={{ fontSize: 24, fontWeight: 750, letterSpacing: "-0.02em" }}>{value}</strong>
         <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 600 }}>{label}</span>
         {hint && <span style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.5 }}>{hint}</span>}
+        {typeof proportion === "number" && (
+          <span aria-hidden="true" style={{ display: "block", height: 5, borderRadius: 999, background: "var(--line)", overflow: "hidden" }}>
+            <span style={{ display: "block", height: "100%", width: `${Math.max(0, Math.min(1, proportion)) * 100}%`, background: alert ? "var(--rsbuild-terracotta, #B5583C)" : "var(--rsbuild-terracotta, #B5583C)", borderRadius: 999 }} />
+          </span>
+        )}
+        {(source || observedLabel) && (
+          <span style={{ color: "var(--muted)", fontSize: 11.5, lineHeight: 1.45 }}>
+            {source}{source && observedLabel ? " · " : ""}{observedLabel ? `lido às ${observedLabel}` : ""}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -307,8 +331,8 @@ export function OperationalWorkspaceHomeView({
         : `${opsStats.pendingReviewCount} pendentes na mesa · ${opsStats.titlesOpenCount} títulos em aberto no registro. Sem proposta aguardando agora.`;
   const rubiModules: RubiOrbitModule[] = [
     ...(hasFinance ? [{ label: "Documentos", icon: "document" as const, hint: "Extratos e arquivos do mês", onClick: () => onNavigateToSection("importacoes") }] : []),
-    ...(hasReconciliation ? [{ label: "Conciliar", icon: "matching" as const, hint: "Entradas, mesa e fechamento", onClick: () => onNavigateToSection("conciliacao") }] : []),
-    ...(hasFinance ? [{ label: "Finanças", icon: "finance" as const, hint: "Caixa e movimentações", onClick: () => onNavigateToSection("movimentacoes") }] : []),
+    ...(hasReconciliation ? [{ label: "Conciliar", icon: "matching" as const, hint: "Entradas, mesa e fechamento", badge: opsStats?.attentionCount || undefined, status: opsStats ? `${opsStats.pendingReviewCount} pendentes` : undefined, onClick: () => onNavigateToSection("conciliacao") }] : []),
+    ...(hasFinance ? [{ label: "Finanças", icon: "finance" as const, hint: "Caixa e movimentações", status: opsStats ? `${opsStats.movementsCount} movimentos` : undefined, onClick: () => onNavigateToSection("movimentacoes") }] : []),
     ...(hasFinance ? [{ label: "Precificação", icon: "analytics" as const, hint: "Preço com margem protegida", onClick: () => onNavigateToSection("precificacao") }] : []),
     ...(hasLogistics ? [{ label: "Logística", icon: "delivery" as const, hint: "Pedidos e canhotos", onClick: () => onNavigateToSection("pedidos-ha") }] : []),
     ...(enabledModules.audit ? [{ label: "Governança", icon: "guardian" as const, hint: "Auditoria e acessos", onClick: () => onNavigateToSection("auditoria") }] : [])
@@ -364,41 +388,9 @@ export function OperationalWorkspaceHomeView({
         modules={rubiModules}
       />
 
-      <section aria-label={resourceQuery ? "Resultados da busca" : "Atalhos"} style={{ display: "grid", gap: 10 }}>
-        <div className="eyebrow">{resourceQuery ? "RESULTADOS" : "ATALHOS"}</div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
-          {resourceResults.map((resource) => (
-            <button
-              key={`${resource.section}-${resource.title}`}
-              type="button"
-              onClick={() => onNavigateToSection(resource.section)}
-              className="card cockpit-card"
-              style={{ display: "grid", alignContent: "start", gap: 12, minHeight: 124, padding: 18, borderRadius: 16, color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
-            >
-              <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ display: "grid", placeItems: "center", width: 48, height: 48, borderRadius: 12, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
-                  <RsbuildIcon name={resource.icon} size={24} tone="accent" />
-                </span>
-                <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
-              </span>
-              <span style={{ display: "grid", gap: 4 }}>
-                <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>
-                {resourceQuery && <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>}
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
-      <RubiChannelDrawer
-        isOpen={rubiOpen}
-        onClose={() => setRubiOpen(false)}
-        workspaceContext={{ organizationSlug, companyName: organizationName, currentSection: "workspace", enabledModules }}
-        onNavigateToSection={onNavigateToSection}
-      />
-
       {opsStatsLoading && (
         <section aria-label="Painel do dia carregando" role="status" style={{ display: "grid", gap: 12 }}>
-          <div className="eyebrow">CENTRAL DE OPERAÇÕES</div>
+          <div className="eyebrow">PAINEL DO DIA · O QUE A RUBI ESTÁ VENDO</div>
           <p style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
           <div aria-hidden="true" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12 }}>
             {[0,1,2,3].map((i) => <div key={i} className="card" style={{ minHeight: 118, opacity: .45 }} />)}
@@ -408,12 +400,12 @@ export function OperationalWorkspaceHomeView({
       {!opsStatsLoading && opsStats && (
         <section style={{ display: "grid", gap: 12 }}>
           <div>
-            <div className="eyebrow">CENTRAL DE OPERAÇÕES</div>
+            <div className="eyebrow">PAINEL DO DIA · TRANSPARÊNCIA DA RUBI</div>
             <h2 style={{ color: "var(--ink)", margin: "4px 0 2px", fontSize: 18 }}>
-              Painel do dia
+              O que ela está vendo agora
             </h2>
             <p style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>
-              Indicadores e atalhos das rotinas que pedem atenção agora.
+              Mesmos números da mesa e do registro — cada mostrador diz a fonte e abre a camada dele.
             </p>
           </div>
 
@@ -430,6 +422,8 @@ export function OperationalWorkspaceHomeView({
                 label="prontos para baixa"
                 value={String(opsStats.readyToSettleCount)}
                 hint={`${brl.format(opsStats.readyToSettleAmount)} p/ baixar · ${opsStats.readyToConferenceCount ?? 0} exato(s) p/ conferir (já liquidado) · ${opsStats.suggestedCount ?? 0} com sugestão`}
+                source="motor da mesa de conciliação"
+                observedAt={opsStats.observedAt}
                 alert={opsStats.attentionCount > 0}
                 onClick={() => onNavigateToSection("conciliacao")}
               />
@@ -440,6 +434,8 @@ export function OperationalWorkspaceHomeView({
                 label="divergências ou sem identificação"
                 value={String(opsStats.attentionCount)}
                 hint="Títulos que precisam de revisão manual"
+                source="mesmo motor da mesa"
+                observedAt={opsStats.observedAt}
                 alert={opsStats.attentionCount > 0}
                 onClick={() => onNavigateToSection("conciliacao")}
               />
@@ -450,6 +446,9 @@ export function OperationalWorkspaceHomeView({
                 label="movimentações no período"
                 value={String(opsStats.movementsCount)}
                 hint={`${opsStats.pendingReviewCount} pendentes na mesa de conciliação · saldo no período ${brl.format(opsStats.periodBalance)}`}
+                source="extratos importados no registro"
+                observedAt={opsStats.observedAt}
+                proportion={opsStats.movementsCount ? opsStats.pendingReviewCount / opsStats.movementsCount : 0}
                 onClick={() => onNavigateToSection("movimentacoes")}
               />
             )}
@@ -459,6 +458,9 @@ export function OperationalWorkspaceHomeView({
                 label="títulos em aberto"
                 value={String(opsStats.titlesOpenCount)}
                 hint={`de ${opsStats.titlesRegistryCount ?? opsStats.titlesOpenCount} títulos no registro permanente`}
+                source="registro permanente de títulos"
+                observedAt={opsStats.observedAt}
+                proportion={opsStats.titlesRegistryCount ? opsStats.titlesOpenCount / opsStats.titlesRegistryCount : undefined}
                 onClick={() => onNavigateToSection("baixas")}
               />
             )}
@@ -468,6 +470,8 @@ export function OperationalWorkspaceHomeView({
                 label="canhotos pendentes"
                 value={String(opsStats.proofsPendingCount)}
                 hint="Entregas aguardando comprovante"
+                source="registro de canhotos"
+                observedAt={opsStats.observedAt}
                 alert={opsStats.proofsPendingCount > 0}
                 onClick={() => onNavigateToSection("canhotos")}
               />
@@ -478,6 +482,8 @@ export function OperationalWorkspaceHomeView({
                 label="pedidos registrados"
                 value={String(opsStats.ordersCount)}
                 hint={`${opsStats.totalBoxes} caixas na operação`}
+                source="registro de pedidos"
+                observedAt={opsStats.observedAt}
                 onClick={() => onNavigateToSection("pedidos-ha")}
               />
             )}
@@ -520,6 +526,39 @@ export function OperationalWorkspaceHomeView({
           </div>
         </section>
       )}
+
+
+      <section aria-label={resourceQuery ? "Resultados da busca" : "Atalhos"} style={{ display: "grid", gap: 10 }}>
+        <div className="eyebrow">{resourceQuery ? "RESULTADOS" : "ATALHOS"}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
+          {resourceResults.map((resource) => (
+            <button
+              key={`${resource.section}-${resource.title}`}
+              type="button"
+              onClick={() => onNavigateToSection(resource.section)}
+              className="card cockpit-card"
+              style={{ display: "grid", alignContent: "start", gap: 12, minHeight: 124, padding: 18, borderRadius: 16, color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
+            >
+              <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ display: "grid", placeItems: "center", width: 48, height: 48, borderRadius: 12, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
+                  <RsbuildIcon name={resource.icon} size={24} tone="accent" />
+                </span>
+                <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
+              </span>
+              <span style={{ display: "grid", gap: 4 }}>
+                <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>
+                {resourceQuery && <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+      <RubiChannelDrawer
+        isOpen={rubiOpen}
+        onClose={() => setRubiOpen(false)}
+        workspaceContext={{ organizationSlug, companyName: organizationName, currentSection: "workspace", enabledModules }}
+        onNavigateToSection={onNavigateToSection}
+      />
 
     </section>
   );
