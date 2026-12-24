@@ -21,14 +21,16 @@ test("barra de lote fica no topo da mesa, antes dos filtros e da lista", () => {
 test("lote nasce do recorte filtrado, com contagem, total e exceções visíveis", () => {
   assert.match(tab, /buildBatchPreparer\(filteredUnmatchedBank, titleCandidatesByBankId\)/);
   assert.match(tab, /Lote do recorte/);
-  assert.match(tab, /\{group\.label\} \(\{group\.count\}\) · \{formatCurrency\(group\.total\)\}/);
+  assert.match(tab, /\{group\.label\}/);
+  assert.match(tab, /<strong>\{group\.count\}<\/strong>/);
+  assert.match(tab, /\{formatCurrency\(group\.total\)\}/);
   assert.match(tab, /Revisão humana/);
   assert.match(tab, /o lote no topo já reflete este filtro/);
 });
 
 test("barra fixa no topo e botões com alvo de toque no celular", () => {
   assert.match(css, /\.desk-batch\{position:sticky;top:8px/);
-  assert.match(css, /\.desk-batch-button\{[^}]*min-height:44px/);
+  assert.match(css, /\.desk-batch-button\{[^}]*min-height:64px/);
   assert.match(css, /@media \(max-width:760px\)\{[\s\S]*\.desk-batch-button\{flex:1 1 100%\}/);
 });
 
@@ -37,4 +39,22 @@ test("prévia por grupo e confirmação única governada permanecem", () => {
   assert.match(tab, /handleConfirmBatchPreparer\(pendingPreparer,/);
   assert.match(tab, /Revisão humana fica fora/);
   assert.match(tab, /item\.reason/);
+});
+
+test("grupos são botões selecionáveis com ícone, número em destaque e estado visível", () => {
+  assert.match(tab, /aria-pressed=\{selected\}/);
+  assert.match(tab, /desk-batch-group-icon/);
+  assert.match(tab, /GROUP_ICONS/);
+  assert.match(css, /\.desk-batch-group\{[^}]*min-height:64px[^}]*cursor:pointer/);
+  assert.match(css, /\.desk-batch-group\.is-selected\{/);
+  assert.match(css, /\.desk-batch-group:focus-visible\{/);
+  assert.match(css, /\.desk-batch-group-numbers strong\{font-size:22px/);
+});
+
+test("primário único legível: subtítulo claro sobre o terracota e disabled sem sumir", () => {
+  assert.match(tab, /desk-batch-button-text/);
+  assert.match(css, /\.desk-batch-button-text small\{[^}]*color:rgba\(255,255,255,\.92\)/);
+  assert.match(css, /\.desk-batch-button:disabled\{[^}]*opacity:1/);
+  assert.match(tab, /desk-filters-clear/);
+  assert.match(css, /\.desk-filters-clear\{min-height:44px\}/);
 });
