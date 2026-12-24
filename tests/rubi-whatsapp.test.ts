@@ -162,3 +162,39 @@ test("auditoria diária: resumo, anomalia e horário", () => {
   assert.equal(isDailyAuditDue(new Date("2026-12-24T12:30:00Z"), "09:30", "America/Bahia"), true);
   assert.equal(isDailyAuditDue(new Date("2026-12-24T11:00:00Z"), "09:30", "America/Bahia"), false);
 });
+
+import { whatsappConfigStatus, whatsappLockedView, WHATSAPP_WEBHOOK_PATH } from "../lib/rubi-whatsapp-config";
+import { readFileSync } from "node:fs";
+
+test("configuração WhatsApp: status sem segredo e cadeado do cliente", () => {
+  const env = {
+    WHATSAPP_VERIFY_TOKEN: "segredo-1", WHATSAPP_APP_SECRET: "segredo-2",
+    WHATSAPP_ACCESS_TOKEN: "segredo-3", WHATSAPP_PHONE_NUMBER_ID: "123456",
+    WHATSAPP_DISPLAY_PHONE_NUMBER: "(71) 4000-0000"
+  };
+  const status = whatsappConfigStatus(env, false);
+  assert.equal(status.connected, true);
+  assert.equal(status.officialNumber, "+557140000000");
+  assert.equal(status.webhookPath, WHATSAPP_WEBHOOK_PATH);
+  const serialized = JSON.stringify(status);
+  for (const secret of ["segredo-1", "segredo-2", "segredo-3", "123456"]) {
+    assert.ok(!serialized.includes(secret), `status vazou ${secret}`);
+  }
+  const pending = whatsappConfigStatus({}, false);
+  assert.equal(pending.connected, false);
+  assert.equal(pending.missing.length, 4);
+  assert.deepEqual(whatsappLockedView(), { state: "em_desenvolvimento", locked: true });
+});
+
+test("cadeado WhatsApp: servidor barra cliente e painel fica na Central", () => {
+  const identities = readFileSync("app/api/rubi/whatsapp/identities/route.ts", "utf8");
+  assert.ok(identities.includes("whatsapp_in_development"));
+  assert.ok(identities.includes("isRsbuildPlatformAdmin"));
+  const config = readFileSync("app/api/rubi/whatsapp/config/route.ts", "utf8");
+  assert.ok(config.includes("whatsappLockedView"));
+  const home = readFileSync("app/components/executive/operational-workspace-home-view.tsx", "utf8");
+  assert.ok(home.includes("<RubiWhatsAppPanel"));
+  const panel = readFileSync("app/components/admin/rubi-whatsapp-panel.tsx", "utf8");
+  assert.ok(panel.includes("Em desenvolvimento"));
+  assert.ok(panel.includes("Ainda não liberado para a sua empresa"));
+});
