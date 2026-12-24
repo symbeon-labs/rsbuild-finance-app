@@ -6,6 +6,7 @@ import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-p
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget, pulsePoint } from "@/lib/rubi-orbit";
 import type { ReasoningChain } from "@/lib/rubi-reasoning-chain";
+import { RUBI_COLOR_PRESETS, applyRubiColor, readRubiColor } from "@/lib/rubi-color";
 
 export type RubiOrbitModule = {
   label: string;
@@ -62,6 +63,8 @@ type Props = {
   onCenterClick?: () => void;
   centerLabel?: string;
   modules: RubiOrbitModule[];
+  /** Chave do workspace para persistir a cor da Rubi. */
+  workspaceKey?: string;
 };
 
 
@@ -76,7 +79,7 @@ type Props = {
  * celular vira grade estática e reduced-motion fica parado.
  * Posições via refs + transform, sem re-render por frame.
  */
-export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, reasoningChain = null, reasoningChainLoading = false, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules }: Props) {
+export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, reasoningChain = null, reasoningChainLoading = false, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules, workspaceKey = "default" }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -90,7 +93,13 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   // Expressão honesta: hover/foco num núcleo só faz o olhar acompanhar —
   // nunca vira "pensando". Pensando/propondo vêm só de estado real.
   const effectiveState: RubiPresenceState = state;
-  const angleRef = useRef(0);
+  // Ângulo/velocidade vivem em refs: o pai recria o array de módulos a
+  // cada render e isso NÃO pode reiniciar a órbita no ângulo cardinal
+  // (regressão pós-#388: palco parado em posições de relógio).
+  const angleRef = useRef(24);
+  const speedRef = useRef(0);
+  const modulesRef = useRef(modules);
+  modulesRef.current = modules;
   const [gaze, setGaze] = useState<{ x: number; y: number } | null>(null);
   const focusNode = (i: number | null) => {
     setActiveNode(i);
@@ -107,8 +116,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     if (!stage) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
-    let angle = 0;
-    let speed = 0;
+    let angle = angleRef.current;
+    let speed = speedRef.current;
     let last = performance.now();
     let visible = true;
     let running = false;
@@ -119,8 +128,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     const position = (now: number, animatePulses: boolean) => {
       const rect = stage.getBoundingClientRect();
       const { cx, cy, rx, ry } = fitOrbitRadius(rect.width, rect.height);
-      modules.forEach((_, i) => {
-        const point = orbitPoint(i, modules.length, angle, rx, ry);
+      modulesRef.current.forEach((_, i) => {
+        const point = orbitPoint(i, modulesRef.current.length, angle, rx, ry);
         const node = nodeRefs.current[i];
         if (node) {
           const depth = orbitDepth(point, ry);
@@ -143,7 +152,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           if (!el) return;
           if (!animatePulses) { el.setAttribute("opacity", "0"); return; }
           if (honestMotion && !reasoning) { el.setAttribute("opacity", "0"); return; }
-          const t = ((now / (reasoning ? 1900 : 3600)) + i / modules.length + phase) % 1;
+          const t = ((now / (reasoning ? 1900 : 3600)) + i / modulesRef.current.length + phase) % 1;
           const pp = pulsePoint(point, t);
           el.setAttribute("cx", String(cx + pp.x));
           el.setAttribute("cy", String(cy + pp.y));
@@ -162,11 +171,12 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       raf = requestAnimationFrame(tick);
       const dt = Math.min(now - last, 100);
       last = now;
-      // Sem interação os núcleos giram (volta em ~60s); hover na Central
-      // desacelera para mirar; nó ativo/foco pausa (alvo não foge).
+      // Sem interação os núcleos giram visível (~30s/volta); hover no
+      // palco desacelera sem congelar; nó ativo/foco pausa (alvo não foge).
       // Velocidade suavizada: entra e sai da pausa sem tranco.
       const target = orbitSpeedTarget({ hasActiveNode: activeRef.current !== null, stageHovered: hoverRef.current });
-      speed += (target - speed) * Math.min(1, dt / 600);
+      speed += (target - speed) * Math.min(1, dt / 350);
+      speedRef.current = speed;
       angle = (angle + (speed * dt) / 1000) % 360;
       angleRef.current = angle;
       position(now, true);
@@ -183,7 +193,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     window.addEventListener("resize", start);
     start();
     return () => { cancelAnimationFrame(raf); observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("resize", start); };
-  }, [modules, honestMotion]);
+  }, [modules.length, honestMotion]);
 
   function handlePointerMove(event: React.PointerEvent) {
     const el = sectionRef.current;
@@ -206,6 +216,24 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   }
 
   const activeModule = activeNode === null ? null : modules[activeNode];
+  const [rubiColor, setRubiColor] = useState("#c2694a");
+  useEffect(() => { setRubiColor(applyRubiColor(workspaceKey, readRubiColor(workspaceKey))); }, [workspaceKey]);
+  const [commandQuery, setCommandQuery] = useState("");
+  const [commandFocused, setCommandFocused] = useState(false);
+  const commandInputRef = useRef<HTMLInputElement>(null);
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const suggestions = modules.filter((mod) =>
+    !commandQuery || normalize(`${mod.label} ${mod.hint ?? ""}`).includes(normalize(commandQuery))
+  );
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "/" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
+        event.preventDefault(); commandInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <section
@@ -219,6 +247,50 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       onPointerLeave={() => { hoverRef.current = false; resetTilt(); }}
     >
       <div className="rubi-ambient" aria-hidden="true" />
+      <form
+        className="rubi-command-bar"
+        role="search"
+        onSubmit={(event) => { event.preventDefault(); suggestions[0]?.onClick(); }}
+      >
+        <input
+          ref={commandInputRef}
+          className="rubi-command-input"
+          type="search"
+          value={commandQuery}
+          onChange={(event) => setCommandQuery(event.target.value)}
+          onFocus={() => setCommandFocused(true)}
+          onBlur={() => setCommandFocused(false)}
+          placeholder="Buscar comando…  ( / )"
+          aria-label="Buscar comando da Rubi"
+        />
+        <div className="rubi-color-picker" aria-label="Cor da Rubi">
+          {RUBI_COLOR_PRESETS.map((preset) => (
+            <button key={preset} type="button" aria-label={`Cor ${preset}`} title="Cor da Rubi"
+              className={rubiColor === preset ? "is-selected" : ""}
+              style={{ background: preset }}
+              onClick={() => setRubiColor(applyRubiColor(workspaceKey, preset))} />
+          ))}
+          <label title="Qualquer cor">
+            <input type="color" value={rubiColor} aria-label="Escolher qualquer cor para a Rubi"
+              onChange={(event) => setRubiColor(applyRubiColor(workspaceKey, event.target.value))} />
+          </label>
+        </div>
+        {(commandFocused || commandQuery) && suggestions.length > 0 && (
+          <div className="rubi-command-suggestions" aria-label="Comandos sugeridos">
+            {suggestions.slice(0, 6).map((mod) => (
+              <button
+                key={mod.label}
+                type="button"
+                style={{ "--node-color": moduleColor(mod) } as React.CSSProperties}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={mod.onClick}
+              >
+                {mod.label}{mod.status ? ` · ${mod.status}` : ""}
+              </button>
+            ))}
+          </div>
+        )}
+      </form>
       <div ref={stageRef} className="rubi-orbit-stage">
         <div className="rubi-hud-rings" aria-hidden="true">
           <span className="rubi-hud-ring is-orbit" />
@@ -226,7 +298,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         </div>
         <svg className="rubi-neural" aria-hidden="true">
           {modules.map((mod, i) => {
-            const p = orbitPoint(i, modules.length, 0, RUBI_ORBIT.radiusX, RUBI_ORBIT.radiusY);
+            const p = orbitPoint(i, modules.length, 24, RUBI_ORBIT.radiusX, RUBI_ORBIT.radiusY);
             return (
               <g key={mod.label}>
                 <line
@@ -266,7 +338,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           )}
         </div>
         {modules.map((mod, i) => {
-          const p = orbitPoint(i, modules.length, 0, RUBI_ORBIT.radiusX, RUBI_ORBIT.radiusY);
+          const p = orbitPoint(i, modules.length, 24, RUBI_ORBIT.radiusX, RUBI_ORBIT.radiusY);
           const depth = orbitDepth(p, RUBI_ORBIT.radiusY);
           return (
             <button
@@ -279,6 +351,12 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
               onPointerLeave={() => focusNode(null)}
               onFocus={() => focusNode(i)}
               onBlur={() => focusNode(null)}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+                event.preventDefault();
+                const next = (i + (event.key === "ArrowRight" ? 1 : -1) + modules.length) % modules.length;
+                nodeRefs.current[next]?.focus();
+              }}
               aria-label={mod.hint ? `${mod.label} — ${mod.hint}` : mod.label}
               style={{
                 "--node-color": moduleColor(mod),

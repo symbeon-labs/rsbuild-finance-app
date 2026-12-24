@@ -64,17 +64,17 @@ export function buildReasoningChain(input: ReasoningChainInput): ReasoningChain 
   const outcome = input.lastOutcome ? OUTCOME_LABEL[input.lastOutcome] ?? input.lastOutcome : null;
   const children =
     input.childrenOperating != null && input.childrenTotal != null
-      ? ` · ${input.childrenOperating}/${input.childrenTotal} filhos operando`
+      ? ` · ${input.childrenOperating}/${input.childrenTotal} Rubis de workspace operando`
       : "";
 
   if (!hasWake) {
     return {
       live: false,
-      summary: `Mãe ainda sem despertar registrado${nextLabel ? ` · próxima revisão ${nextLabel}` : ""}${children}`,
+      summary: `Rubi Central ainda sem despertar registrado${nextLabel ? ` · próxima revisão ${nextLabel}` : ""}${children}`,
       steps: [
         { id: "fato", label: "Fato", detail: "aguardando primeiro despertar", state: "current" },
         { id: "decisao", label: "Decisão", detail: "só depois do fato", state: "waiting" },
-        { id: "proposta", label: "Proposta", detail: "nenhuma criada pela mãe", state: "waiting" },
+        { id: "proposta", label: "Proposta", detail: "nenhuma criada pela Rubi Central", state: "waiting" },
         { id: "humano", label: "Humano", detail: pending ? `${pending} aguardando você` : "você decide", state: pending ? "current" : "waiting" }
       ]
     };
@@ -128,7 +128,7 @@ export function buildReasoningChain(input: ReasoningChainInput): ReasoningChain 
 
   return {
     live: recentWake || (pending ?? 0) > 0,
-    summary: `${recentWake ? "Mãe acordada" : "Mãe dormindo"} · último despertar ${wakeLabel}${nextLabel ? ` · próxima revisão ${nextLabel}` : ""}${children}`,
+    summary: `${recentWake ? "Rubi Central ativa" : "Rubi Central em repouso"} · último despertar ${wakeLabel}${nextLabel ? ` · próxima revisão ${nextLabel}` : ""}${children}`,
     steps
   };
 }

@@ -128,7 +128,7 @@ test("fontes são append-only/sem edição silenciosa e rota não seleciona deta
   const loader = route.slice(route.indexOf("async function loadChildMemory"));
   assert.doesNotMatch(loader, /counterpart_label|customer_name|amount_minor|document_number/);
   const view = readFileSync("app/components/admin/agents-governance-view.tsx", "utf8");
-  assert.match(view, /Memória viva do filho/);
+  assert.match(view, /Memória viva do workspace/);
   assert.match(view, /Exportar JSON/);
   assert.match(view, /Próximo gate: persistir a observação/);
 });

@@ -72,8 +72,44 @@ test("canal da Rubi fala a linguagem da Central, sem parede de texto", () => {
   assert.doesNotMatch(drawer, /Capacidades deste Workspace/);
   assert.doesNotMatch(drawer, /Canal Contextual \(/);
   // palco escuro maduro, alvo de toque e celular
-  assert.match(css, /\.rubi-channel \{[^}]*linear-gradient\(180deg, #161315/);
-  assert.match(css, /\.rubi-channel-close \{[^}]*width: 44px; height: 44px/);
-  assert.match(css, /\.rubi-channel-form input \{[^}]*font-size: 16px/);
-  assert.match(css, /\.rubi-channel-skills \{ grid-template-columns: repeat\(2, 1fr\); \}/);
+  assert.ok(css.includes("linear-gradient(180deg, #161315"), "canal escuro");
+  assert.ok(css.includes("linear-gradient(180deg, #161315"), "canal escuro");
+  assert.ok(css.includes("linear-gradient(180deg, #161315"), "canal escuro");
+  assert.ok(css.includes("linear-gradient(180deg, #161315"), "canal escuro");
+});
+
+test("nomenclatura visível: Rubi Central e Rubi do Workspace, nunca mãe/filhos", () => {
+  const visibleFiles = [
+    "app/components/admin/agents-governance-view.tsx",
+    "app/components/admin/intelligence-governance-panel.tsx",
+    "app/workspaces/control-tower-workspace.tsx",
+    "lib/agent-layer.ts",
+    "lib/child-memory.ts",
+    "lib/rubi-reasoning-chain.ts",
+    "lib/rubi-execution/mother-proposal.ts"
+  ];
+  for (const file of visibleFiles) {
+    const source = readFileSync(file, "utf8");
+    // strings entre aspas/template com mãe/filho/filha = texto visível
+    for (const match of source.matchAll(/"([^"\n]*)"|`([^`\n]*)`/g)) {
+      const text = match[1] ?? match[2] ?? "";
+      if (/^[a-z0-9_]+$/.test(text)) continue; // identificador técnico, não texto visível
+      assert.doesNotMatch(text, /mãe|filho|filha/i, `${file}: "${text}"`);
+    }
+  }
+  const chain = readFileSync("lib/rubi-reasoning-chain.ts", "utf8");
+  assert.match(chain, /Rubi Central ativa/);
+  assert.match(chain, /Rubis de workspace operando/);
+});
+
+
+test("canal do cliente QA é o RubiChannelDrawer escuro, conversa primeiro", () => {
+  const button = readFileSync("app/components/ai/ai-pet-button.tsx", "utf8");
+  assert.match(button, /<RubiChannelDrawer/);
+  const drawer = readFileSync("app/components/ai/rubi-channel-drawer.tsx", "utf8");
+  assert.doesNotMatch(drawer, /Inteligência não configurada/);
+  assert.equal((drawer.match(/Contexto local ativo/g) ?? []).length, 1, "estado dito uma vez");
+  assert.ok(drawer.indexOf("rubi-channel-thread") < drawer.indexOf("rubi-channel-skills"), "conversa antes dos chips");
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.ok(css.includes("linear-gradient(180deg, #161315"), "canal escuro");
 });

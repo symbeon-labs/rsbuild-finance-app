@@ -25,15 +25,15 @@ export function deriveMotherPresence(input: {
 }
 
 export const MOTHER_PRESENCE_LABEL: Record<MotherPresence, string> = {
-  acordada: "Mãe acordada",
-  dormindo: "Mãe dormindo",
-  sem_registro: "Mãe ainda sem despertar registrado"
+  acordada: "Rubi Central ativa",
+  dormindo: "Rubi Central em repouso",
+  sem_registro: "Rubi Central ainda sem despertar registrado"
 };
 
 /** Primário da Central conforme o estado real; os dois reusam o mesmo fluxo. */
 export function motherPrimaryLabel(presence: MotherPresence, busy: boolean): string {
   if (busy) return presence === "acordada" ? "Consultando…" : "Acordando…";
-  return presence === "acordada" ? "Consultar decisão" : "Acordar mãe";
+  return presence === "acordada" ? "Consultar decisão" : "Despertar";
 }
 
 export type IntelligenceFunctionStatus =
@@ -137,8 +137,8 @@ export function accessModeLabel(mode: string | null | undefined): string | null 
 }
 
 const AUDIT_EVENT_LABEL: Record<string, string> = {
-  "rubi.mother.wake": "Mãe despertou e observou",
-  "rubi.mother.grant.configured": "Concessão da mãe configurada",
+  "rubi.mother.wake": "Rubi Central despertou e observou",
+  "rubi.mother.grant.configured": "Concessão da Rubi Central configurada",
   "rubi.llm.usage": "Conversa usada",
   "rubi.tool.requested": "Ação solicitada",
   "rubi.tool.proposed": "Proposta criada",
@@ -275,8 +275,8 @@ export function proposalOriginLabel(input: {
   payload?: Record<string, unknown> | null;
   agentName?: string | null;
 }): string {
-  if (input.payload?.source === "decisao") return "Decisão da mãe";
-  if (input.payload?.source === "escalacao") return "Filho · escalação para a mãe";
+  if (input.payload?.source === "decisao") return "Decisão da Rubi Central";
+  if (input.payload?.source === "escalacao") return "Workspace · escalação para a Rubi Central";
   return input.agentName ? `${input.agentName} · proposta` : "Proposta registrada";
 }
 

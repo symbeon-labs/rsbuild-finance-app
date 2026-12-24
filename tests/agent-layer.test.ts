@@ -23,8 +23,8 @@ test("mãe: acordada/dormindo pelo último despertar, primário conforme estado"
   assert.equal(deriveMotherPresence({ lastWakeAt: null, now: NOW }), "sem_registro");
   assert.equal(deriveMotherPresence({ lastWakeAt: "lixo", now: NOW }), "sem_registro");
   assert.equal(motherPrimaryLabel("acordada", false), "Consultar decisão");
-  assert.equal(motherPrimaryLabel("dormindo", false), "Acordar mãe");
-  assert.equal(motherPrimaryLabel("sem_registro", false), "Acordar mãe");
+  assert.equal(motherPrimaryLabel("dormindo", false), "Despertar");
+  assert.equal(motherPrimaryLabel("sem_registro", false), "Despertar");
 });
 
 test("inteligência por função: executável só atribuída + verificada, via proposta", () => {
@@ -119,7 +119,7 @@ test("filho com concessão expirada não opera", () => {
 });
 
 test("proposta: origem, próximo passo, aprovado ≠ executado e seção alvo", () => {
-  assert.equal(proposalOriginLabel({ payload: { source: "decisao" }, agentName: "Rubi" }), "Decisão da mãe");
+  assert.equal(proposalOriginLabel({ payload: { source: "decisao" }, agentName: "Rubi" }), "Decisão da Rubi Central");
   assert.match(
     proposalNextStepLabel({ status: "approved", payload: { action: "revisar_concessoes" } }),
     /Aprovado ≠ executado/
@@ -142,17 +142,17 @@ test("capacidade em linguagem funcional, chave crua fora do rótulo", () => {
 
 test("UI: núcleos curtos, painéis focados e Configuração recolhida no fim", () => {
   const ui = readFileSync("app/components/admin/agents-governance-view.tsx", "utf8");
-  for (const label of ["Mãe", "Filhos", "Decisão", "Conversa", "Propostas", "Concessões", "Memória", "Auditoria"]) {
+  for (const label of ["Rubi Central", "Workspaces", "Decisão", "Conversa", "Propostas", "Concessões", "Memória", "Auditoria"]) {
     assert.match(ui, new RegExp(`label: "${label}"`), label);
   }
-  for (const id of ["agents-mae", "agents-filhos", "agents-inteligencias", "agents-proposals", "agents-grants", "agents-brain", "agents-auditoria", "agents-configuration"]) {
+  for (const id of ["agents-mae", "agents-workspaces", "agents-inteligencias", "agents-proposals", "agents-grants", "agents-brain", "agents-auditoria", "agents-configuration"]) {
     assert.match(ui, new RegExp(`id="${id}"`), id);
   }
   assert.ok(
     ui.indexOf('id="agents-configuration"') > ui.indexOf('id="agents-auditoria"'),
     "Configuração RSBUILD é o último painel"
   );
-  assert.match(ui, /Cliente nunca fala com a mãe/);
+  assert.match(ui, /Cliente nunca fala com a Rubi Central/);
   assert.match(ui, /Próximo a ligar/);
   assert.match(ui, /Aprovado ≠ executado/);
   assert.match(ui, /Abrir seção alvo/);

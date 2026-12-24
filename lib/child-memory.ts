@@ -188,7 +188,7 @@ export function buildChildMemory(
     item.proposalRef = str(meta, "proposalId");
     item.chainKey = item.proposalRef ?? str(row, "correlation_id");
     item.fact = sanitizeMemoryText(meta.outcome) ?? str(row, "entity_type");
-    if (category === "escalacao") item.escalation = "Escalado para a mãe";
+    if (category === "escalacao") item.escalation = "Escalado para a Rubi Central";
     if (eventType === "rubi.tool.executed") item.outcome = "Executado e registrado";
     if (eventType === "rubi.tool.failed") item.outcome = "Falhou e ficou registrado";
     push(item);
@@ -287,7 +287,7 @@ export function buildChildMemory(
     item.outcome = status === "executed"
       ? "Executada e registrada"
       : status === "approved" ? "Aprovado ≠ executado" : null;
-    if (isEscalation) item.escalation = "Filho escalou para a mãe";
+    if (isEscalation) item.escalation = "Workspace escalou para a Rubi Central";
     const capability = str(row, "capability");
     if (capability) item.ruleVersion = capabilityLabel(capability);
     push(item);
@@ -295,7 +295,7 @@ export function buildChildMemory(
 
   for (const row of sources.grants ?? []) {
     const item = base(row, organizationId, "agent_organization_grants", "observacao",
-      "Concessão do filho registrada", str(row, "created_at") ?? str(row, "createdAt"));
+      "Concessão do workspace registrada", str(row, "created_at") ?? str(row, "createdAt"));
     if (!item) continue;
     const caps = Array.isArray(row.capabilities) ? row.capabilities : [];
     item.fact = caps.length
@@ -330,7 +330,7 @@ export interface MotherMemoryAggregate {
   escalations: Array<{ organizationId: string; title: string; occurredAt: string; pending: boolean }>;
 }
 
-/** O que a mãe vê: contagens e escalações. Detalhe fica no filho. */
+/** O que a Rubi Central vê: contagens e escalações. Detalhe fica no filho. */
 export function motherMemoryAggregate(
   byOrganization: Record<string, ChildMemoryItem[]>
 ): MotherMemoryAggregate {

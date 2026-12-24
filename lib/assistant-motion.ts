@@ -109,6 +109,7 @@ export function resolveRubiExpression(presence: AssistantPresence): RubiExpressi
   if (presence.isChannelOpen) return "pensando";
   if (presence.isMenuOpen) return "propondo";
   if (presence.hasAttention) return "alerta";
+  if (presence.isEngaged) return "propondo";
   return "observando";
 }
 

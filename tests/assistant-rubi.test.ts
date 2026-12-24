@@ -55,7 +55,7 @@ test("Rubi tem os 18 estados legados e a prioridade madura do botão", () => {
     isMenuOpen: false,
     hasAttention: false,
     isEngaged: true
-  }), "idle");
+  }), "confident"); // hover/foco no botão: expressão propondo, viva
   assert.equal(resolveAssistantState({
     isFirstVisit: false,
     isNotificationsOpen: false,
@@ -123,7 +123,8 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
   assert.match(sprite, /rs-rubi-glyph-code/);
   assert.match(sprite, /rs-rubi-eye-blink/);
   assert.match(sprite, /rs-rubi-lid/);
-  assert.doesNotMatch(sprite, /rs-rubi-brow|rs-rubi-mouth/);
+  // biblioteca de expressões pedida por JX em 2026-12-23: sobrancelha/boca por estado
+  assert.match(sprite, /rs-rubi-brow/);
   assert.match(css, /rs-rubi-halo-hot/);
   assert.match(css, /@keyframes rs-rubi-spin/);
   assert.match(css, /@keyframes rs-rubi-wave/);
@@ -267,4 +268,34 @@ test("expressões canônicas: sete estados reais, uma régua em toda superfície
   // fluidez spring + reduced-motion na camada de expressão
   assert.match(css, /cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?data-expression[\s\S]*?animation: none !important/);
+});
+
+test("biblioteca de expressões: sobrancelha e boca por estado real, comandos por teclado", () => {
+  const sprite = readFileSync("app/components/ai/pet-sprite.tsx", "utf8");
+  for (const part of ["rs-rubi-brow-l", "rs-rubi-brow-r", "rs-rubi-mouth-calm", "rs-rubi-mouth-smile", "rs-rubi-mouth-flat", "rs-rubi-mouth-o"]) {
+    assert.match(sprite, new RegExp(part));
+  }
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  for (const expression of ["observando", "pensando", "propondo", "aguardando", "concluido", "alerta", "erro"]) {
+    assert.match(css, new RegExp(`data-expression="${expression}"[^}]*rs-rubi-(brow|mouth)`), expression);
+  }
+  assert.match(css, /prefers-reduced-motion: reduce\) \{\n  \.rs-rubi-brow/);
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  assert.match(center, /rubi-command-input/);
+  assert.match(center, /event\.key === "\/"/);
+  assert.match(center, /ArrowRight/);
+  assert.match(center, /suggestions\[0\]\?\.onClick\(\)/);
+});
+
+test("mesma expressão no botão, menu, Central e canal", () => {
+  const button = readFileSync("app/components/ai/ai-pet-button.tsx", "utf8");
+  assert.match(button, /resolveRubiExpression\(presenceInput\)/);
+  assert.match(button, /<RubiFaceButton[\s\S]*?expression=\{rubiExpression\}/);
+  assert.match(button, /<RubiSprite state=\{assistantState\} expression=\{rubiExpression\}/);
+  const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
+  assert.match(presence, /expression=\{state\}/);
+  const drawer = readFileSync("app/components/ai/rubi-channel-drawer.tsx", "utf8");
+  assert.match(drawer, /<RubiPresence state=\{expression\}/);
+  const motion = readFileSync("lib/assistant-motion.ts", "utf8");
+  assert.match(motion, /presence\.isEngaged\) return "propondo"/);
 });

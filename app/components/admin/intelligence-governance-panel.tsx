@@ -37,7 +37,7 @@ function organizationLabel(organization:Organization|undefined){
   if(!organization) return "Organização";
   const environment=environmentLabels[organizationIntelligenceEnvironment(organization)];
   return organization.slug==="rsbuild"
-    ? `${organization.display_name} · ${environment} · Rubi mãe / governança`
+    ? `${organization.display_name} · ${environment} · Rubi Central / governança`
     : `${organization.display_name} · ${environment}`;
 }
 

@@ -439,6 +439,7 @@ export default function ControlTowerWorkspace({
           {section === "workspace" && !isProjectCollaborator && (
             <div style={{ marginBottom: 18 }}>
               <RubiCommandCenter
+                workspaceKey={organizationId}
                 eyebrow="RUBI · CENTRAL DE CONTROLE RSBUILD"
                 line={rubiLine}
                 state={rubiExpressionFromChain(motherChain, effectivePanelStatus)}

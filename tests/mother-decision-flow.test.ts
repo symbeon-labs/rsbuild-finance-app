@@ -149,7 +149,7 @@ test("UI: proposta abre, destaca e estado da mãe acordada é honesto", () => {
   assert.match(ui, /openProposal\(record\.id\)/);
   assert.match(ui, /highlightProposalId/);
   assert.match(ui, /Origem: Decisão/);
-  assert.match(ui, /Mãe acordada/);
+  assert.match(ui, /Rubi Central ativa/);
   assert.match(ui, /próxima revisão/);
   assert.match(ui, /Confiança baixa .* proposta de revisão .* para você decidir/);
   assert.doesNotMatch(ui, /Confiança baixa; nenhuma proposta foi criada/);

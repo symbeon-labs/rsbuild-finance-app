@@ -164,9 +164,9 @@ const MOTHER_DECISION_ACTION_LABEL: Record<string, string> = {
 };
 
 const MOTHER_DECISION_REASON_LABEL: Record<string, string> = {
-  jev_mother_only: "Disponível só na Rubi mãe RSBUILD operacional.",
-  jev_sem_grant: "Concessão de governança da Rubi mãe ausente ou fora do escopo.",
-  jev_sem_atribuicao: "Decisão ainda não atribuída à Rubi mãe.",
+  jev_mother_only: "Disponível só na Rubi Central (RSBUILD operacional).",
+  jev_sem_grant: "Concessão de governança da Rubi Central ausente ou fora do escopo.",
+  jev_sem_atribuicao: "Decisão ainda não atribuída à Rubi Central.",
   jev_not_configured: "Decisão ainda não verificada.",
   proposta_indisponivel: "Decisão respondeu, mas a proposta não pousou no fluxo. Tente de novo.",
   jev_unreachable: "Decisão inalcançável agora; nenhuma proposta foi criada.",
@@ -542,8 +542,8 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
     ? `${MOTHER_PRESENCE_LABEL[presence]} · ${wake.lastWakeAt ? `último despertar ${formatDateTimePtBr(wake.lastWakeAt)}${wake.lastOrigin === "cron" ? " (programado)" : wake.lastOrigin === "manual" ? " (manual)" : ""}` : "ainda sem despertar registrado"} · próxima revisão ${formatDateTimePtBr(wake.nextWakeAt)}`
     : `${MOTHER_PRESENCE_LABEL[presence]} · despertar programado 1x ao dia`;
   const centralLine = motherDecisionBusy
-    ? presence === "acordada" ? "Consultando a decisão…" : "Acordando a mãe…"
-    : `${MOTHER_PRESENCE_LABEL[presence]} · ${pending.length} proposta(s) aguardando · ${operatingChildren}/${childrenWorkspaces.length} filhos operando`;
+    ? presence === "acordada" ? "Consultando a decisão…" : "Despertando a Rubi Central…"
+    : `${MOTHER_PRESENCE_LABEL[presence]} · ${pending.length} proposta(s) aguardando · ${operatingChildren}/${childrenWorkspaces.length} Rubis de workspace operando`;
   const record = motherDecisionResult?.proposalRecord;
   const candidate = motherDecisionResult?.proposal;
   const centralResult = motherDecisionError ? (
@@ -641,7 +641,7 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
           {assignment
             ? `Atribuída a ${motherOrganization?.displayName ?? "RSBUILD"} · ${assignment.environments.map(environmentLabel).join(", ")} · ${ACCESS_MODE_LABEL[assignment.access_mode] ?? assignment.access_mode}${assignment.expires_at ? ` · até ${formatDateTimePtBr(assignment.expires_at)}` : ""}`
             : assignment === null
-              ? "Sem atribuição ativa na mãe."
+              ? "Sem atribuição ativa na Rubi Central."
               : "Atribuição sem leitura agora."}
         </div>
         <div style={mutedStyle}>
@@ -665,7 +665,8 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
     <section className="agents-layer" style={{ display: "grid", gap: 16 }}>
       <style>{AGENTS_LAYER_CSS}</style>
       <RubiCommandCenter
-        eyebrow="Central de Neurônios · Rubi mãe"
+        workspaceKey="rsbuild-central"
+        eyebrow="Central de Neurônios · Rubi Central"
         line={centralLine}
         state={centralState}
         primaryLabel={motherPrimaryLabel(presence, motherDecisionBusy)}
@@ -673,10 +674,10 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
         onPrimary={() => void consultMotherDecision()}
         result={centralResult}
         honestMotion
-        ariaLabel="Central de Neurônios da Rubi mãe"
+        ariaLabel="Central de Neurônios da Rubi Central"
         modules={[
           {
-            label: "Mãe",
+            label: "Rubi Central",
             icon: "guardian",
             color: "#d98a68",
             status: presence === "acordada" ? "acordada" : presence === "dormindo" ? "dormindo" : "sem despertar",
@@ -684,13 +685,13 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
             onClick: () => openSection("agents-mae")
           },
           {
-            label: "Filhos",
+            label: "Workspaces",
             icon: "users",
             color: "#c98a5a",
             badge: childEscalations,
             status: `${operatingChildren}/${childrenWorkspaces.length} operando`,
-            hint: `${childrenWorkspaces.length} workspaces filhos · ${childEscalations} escalação(ões) aguardando`,
-            onClick: () => openSection("agents-filhos")
+            hint: `${childrenWorkspaces.length} Rubis de workspace · ${childEscalations} escalação(ões) aguardando`,
+            onClick: () => openSection("agents-workspaces")
           },
           {
             label: "Decisão",
@@ -728,7 +729,7 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
             icon: "document",
             color: "#a58ac2",
             status: memoryTotal === null ? "sem leitura" : `${memoryTotal} registros`,
-            hint: memoryTotal === null ? "Memória sem leitura" : `${memoryTotal} registros na memória viva dos filhos, separados por workspace`,
+            hint: memoryTotal === null ? "Memória sem leitura" : `${memoryTotal} registros na memória viva dos workspaces, separados por workspace`,
             onClick: () => openSection("agents-brain")
           },
           {
@@ -750,7 +751,7 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
       )}
 
       <details id="agents-mae" className="card cockpit-card" style={panelStyle}>
-        <PanelSummary title="Mãe" status={MOTHER_PRESENCE_LABEL[presence]} />
+        <PanelSummary title="Rubi Central" status={MOTHER_PRESENCE_LABEL[presence]} />
         <div className="agents-cards">
           <article style={cardStyle}>
             <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>Despertar</strong>
@@ -778,12 +779,12 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
             </div>
           </article>
           <article style={cardStyle}>
-            <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>Fila e filhos</strong>
+            <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>Fila e workspaces</strong>
             <div style={mutedStyle}>{pending.length} proposta(s) aguardando decisão.</div>
-            <div style={mutedStyle}>{operatingChildren}/{childrenWorkspaces.length} filhos operando · {childEscalations} escalação(ões) aguardando.</div>
-            <div style={mutedStyle}>A mãe observa, propõe e espera aprovação. Nada executa sozinho.</div>
-            <div style={mutedStyle}>Acordar mãe e Consultar decisão usam o mesmo fluxo governado: observar, decidir, propor.</div>
-            <div style={mutedStyle}>Mãe acordada = despertou no último ciclo diário; dormindo, o primário vira Acordar mãe.</div>
+            <div style={mutedStyle}>{operatingChildren}/{childrenWorkspaces.length} Rubis de workspace operando · {childEscalations} escalação(ões) aguardando.</div>
+            <div style={mutedStyle}>A Rubi Central observa, propõe e espera aprovação. Nada executa sozinho.</div>
+            <div style={mutedStyle}>Despertar e Consultar decisão usam o mesmo fluxo governado: observar, decidir, propor.</div>
+            <div style={mutedStyle}>Rubi Central ativa = despertou no último ciclo diário; em repouso, o primário vira Despertar.</div>
             {wake?.lastProposal && (
               <div>
                 <button type="button" className="secondary-button" onClick={() => openProposal(wake.lastProposal!.id)} style={{ fontSize: 12.5, padding: "8px 14px" }}>
@@ -795,10 +796,10 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
         </div>
       </details>
 
-      <details id="agents-filhos" className="card cockpit-card" style={panelStyle}>
-        <PanelSummary title="Filhos" status={`${operatingChildren}/${childrenWorkspaces.length} operando`} />
+      <details id="agents-workspaces" className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Rubis de workspace" status={`${operatingChildren}/${childrenWorkspaces.length} operando`} />
         <p style={{ margin: "0 0 12px", ...mutedStyle }}>
-          Cliente fala com a própria Rubi; problema escala para a mãe. Cliente nunca fala com a mãe.
+          Cliente fala com a própria Rubi; problema escala para a Rubi Central. Cliente nunca fala com a Rubi Central.
         </p>
         <div className="agents-cards">
           {childrenWorkspaces.map((child) => (
@@ -827,13 +828,13 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
             </article>
           ))}
           {childrenWorkspaces.length === 0 && (
-            <p style={{ margin: 0, ...mutedStyle }}>Nenhum workspace filho registrado.</p>
+            <p style={{ margin: 0, ...mutedStyle }}>Nenhuma Rubi de workspace registrada.</p>
           )}
         </div>
       </details>
 
       <details id="agents-inteligencias" className="card cockpit-card" style={panelStyle}>
-        <PanelSummary title="Inteligências por função" status="só a mãe vê; cliente vê função" />
+        <PanelSummary title="Inteligências por função" status="só a Rubi Central vê; cliente vê função" />
         <div className="agents-cards">
           {functionCard({
             anchorId: "agents-decisao",
@@ -869,7 +870,7 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                     <span style={{ ...chipStyle, fontWeight: 700, color: "#9C4221" }}>
                       {p.payload?.source === "decisao"
-                        ? "Origem: Decisão da mãe"
+                        ? "Origem: Decisão da Rubi Central"
                         : `Origem: ${proposalOriginLabel({ payload: p.payload, agentName: p.agentName })}`}
                     </span>
                     <span style={chipStyle}>{p.organizationName ?? "—"}</span>
@@ -994,27 +995,27 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
       </details>
 
       <details id="agents-brain" className="card cockpit-card" style={panelStyle}>
-        <PanelSummary title="Memória viva do filho" status={memoryTotal === null ? "sem leitura" : `${memoryTotal} registros`} />
+        <PanelSummary title="Memória viva do workspace" status={memoryTotal === null ? "sem leitura" : `${memoryTotal} registros`} />
         <p style={{ margin: "0 0 12px", ...mutedStyle }}>
           O que o motor observou, raciocinou, propôs e o humano decidiu — por workspace, sem vazar entre empresas nem de QA para o operacional.
-          A mãe vê só agregados e escalações; o detalhe fica no filho. Aprendizado só vira regra após revisão humana — memória não altera o motor nem executa.
+          A Rubi Central vê só agregados e escalações; o detalhe fica no workspace. Aprendizado só vira regra após revisão humana — memória não altera o motor nem executa.
         </p>
         {data.childMemory ? (
           <div style={{ display: "grid", gap: 12, marginBottom: 16 }}>
             <div style={{ ...cardStyle, gap: 4 }} role="status">
-              <strong style={{ fontSize: 13, color: "var(--ink)" }}>O que a mãe vê</strong>
+              <strong style={{ fontSize: 13, color: "var(--ink)" }}>O que a Rubi Central vê</strong>
               <span style={mutedStyle}>
                 {data.childMemory.motherAggregate.totals.observacao} observações · {data.childMemory.motherAggregate.totals.raciocinio} raciocínios · {data.childMemory.motherAggregate.totals.proposta} propostas · {data.childMemory.motherAggregate.totals.decisao} decisões · {data.childMemory.motherAggregate.escalations.filter((e) => e.pending).length} escalação(ões) aguardando
               </span>
               {data.childMemory.motherAggregate.escalations.slice(0, 3).map((e) => (
                 <span key={`${e.organizationId}-${e.occurredAt}-${e.title}`} style={mutedStyle}>
-                  Escalação: {e.title} · {data.organizations?.find((o) => o.id === e.organizationId)?.displayName ?? "filho"} · {formatDateTimePtBr(e.occurredAt)}{e.pending ? " · aguardando" : ""}
+                  Escalação: {e.title} · {data.organizations?.find((o) => o.id === e.organizationId)?.displayName ?? "workspace"} · {formatDateTimePtBr(e.occurredAt)}{e.pending ? " · aguardando" : ""}
                 </span>
               ))}
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>
-                Filho / workspace
+                Rubi do Workspace
                 <select
                   value={selectedMemoryChild?.organization.id ?? ""}
                   onChange={(e) => setMemoryChildId(e.target.value)}
