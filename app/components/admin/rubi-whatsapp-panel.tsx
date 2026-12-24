@@ -15,31 +15,48 @@ type Config = {
   lastMessageAt?: string | null;
 };
 
-const SCOPE_LABELS: Record<string, string> = {
-  estado_dia: "Estado do dia", titulo: "Consultar título", documento: "Documentos",
-  propostas: "Propostas", entrada_documento: "Enviar OFX/foto", auditoria_diaria: "Auditoria diária"
-};
+const SCOPES: { id: string; label: string; icon: string }[] = [
+  { id: "estado_dia", label: "Estado do dia", icon: "M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" },
+  { id: "titulo", label: "Consultar título", icon: "M6 3h9l4 4v14H6zM9 12h7M9 16h5" },
+  { id: "documento", label: "Documentos", icon: "M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" },
+  { id: "propostas", label: "Propostas", icon: "M9 12l2 2 4-4M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z" },
+  { id: "entrada_documento", label: "Enviar OFX/foto", icon: "M12 16V4M7 9l5-5 5 5M4 20h16" },
+  { id: "auditoria_diaria", label: "Auditoria diária", icon: "M12 21a9 9 0 1 1 9-9M12 7v5l3 2M21 3v6h-6" }
+];
+const SCOPE_LABELS: Record<string, string> = Object.fromEntries(SCOPES.map((s) => [s.id, s.label]));
 const STATUS_LABELS: Record<string, string> = {
   pending_optin: "Aguardando confirmação", active: "Ativo",
   suspended: "Suspenso", revoked: "Revogado"
 };
 
-function LockIcon() {
+function Icon({ d, size = 18 }: { d: string; size?: number }) {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="4" y="10" width="16" height="10" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="1.8" />
-      <circle cx="12" cy="15" r="1.8" fill="currentColor" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
     </svg>
   );
 }
+const ICONS = {
+  chat: "M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5zM8.5 11h.01M12 11h.01M15.5 11h.01",
+  lock: "M6 11h12v10H6zM9 11V8a3 3 0 0 1 6 0v3M12 15.5h.01",
+  plug: "M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5",
+  phone: "M7 3h4l2 5-2.5 1.5a12 12 0 0 0 5 5L17 12l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 5 5a2 2 0 0 1 2-2z",
+  key: "M14 10a4 4 0 1 0 4 4c.6 0 1-.4 1-1v-2h3v-3h-3l-2.6-2.6A4 4 0 0 0 14 10zM7 13l-4 4v4h4v-3h3v-3z",
+  clock: "M12 21a9 9 0 1 1 9-9M12 7v5l3 2",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  x: "M6 6l12 12M18 6L6 18",
+  plus: "M12 5v14M5 12h14",
+  shield: "M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4"
+};
 
 /**
  * WhatsApp da Rubi na Central — em desenvolvimento.
- * Cliente vê o cadeado; configuração só no bastidor RSBUILD
+ * Jornada: conexão → celulares → escopos → auditoria, cada etapa com
+ * estado real. Cliente vê o cadeado; configuração só no bastidor RSBUILD
  * (o servidor decide, esta tela só reflete). Segredo nunca em tela:
- * estado da conexão mostra presença/ausência, nunca valor.
- * Leitura + entrada de arquivo; nada executa pela conversa. QA primeiro.
+ * conexão mostra presença/ausência, nunca valor. Leitura + entrada de
+ * arquivo; nada executa pela conversa. QA primeiro.
  */
 export function RubiWhatsAppPanel({ organizationId }: { organizationId: string }) {
   const [config, setConfig] = useState<Config | null>(null);
@@ -104,113 +121,183 @@ export function RubiWhatsAppPanel({ organizationId }: { organizationId: string }
     if (!response.ok) setNotice("Auditoria diária indisponível neste ambiente (QA primeiro).");
   }
 
-  const badge = (
-    <span style={{
-      fontSize: 10.5, fontWeight: 800, letterSpacing: ".6px", textTransform: "uppercase",
-      color: "var(--rsbuild-terracotta, #B5583C)",
-      border: "1px solid var(--rsbuild-terracotta, #B5583C)", borderRadius: 999, padding: "2px 9px"
-    }}>
-      Em desenvolvimento
-    </span>
-  );
+  const badge = <span className="wa-badge">Em desenvolvimento</span>;
 
   if (config === null || config.locked) {
     return (
-      <section aria-label="Rubi no WhatsApp" className="card" style={{ display: "grid", gap: 8, padding: "18px 20px", borderRadius: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span style={{ color: "var(--muted)", display: "grid", placeItems: "center" }}><LockIcon /></span>
-          <h3 style={{ margin: 0, fontSize: 16, color: "var(--ink)" }}>Rubi no WhatsApp</h3>
-          {badge}
+      <section aria-label="Rubi no WhatsApp" className="card wa-panel wa-panel--locked">
+        <span className="wa-hex" aria-hidden="true"><Icon d={ICONS.lock} size={20} /></span>
+        <div className="wa-locked-text">
+          <div className="wa-head">
+            <h3>Rubi no WhatsApp</h3>
+            {badge}
+          </div>
+          <p role={config === null ? "status" : undefined}>
+            {config === null
+              ? "Verificando…"
+              : "Ainda não liberado para a sua empresa. Quando abrir, a Rubi lê, responde e arquiva OFX/foto por lá — baixa e confirmação continuam aqui."}
+          </p>
         </div>
-        <p style={{ margin: 0, color: "var(--muted)", fontSize: 13.5, lineHeight: 1.55 }}>
-          {config === null
-            ? "Verificando…"
-            : "Ainda não liberado para a sua empresa. Quando abrir, a Rubi vai ler, responder e arquivar OFX/foto por lá — baixa e confirmação continuam aqui na plataforma."}
-        </p>
       </section>
     );
   }
 
+  const pieces = config.pieces ?? [];
+  const piecesReady = pieces.filter((p) => p.present).length;
+  const activePhones = identities.filter((i) => i.status === "active").length;
+  const steps = [
+    { icon: ICONS.plug, label: "Conexão", done: Boolean(config.connected),
+      detail: config.connected ? "configurada" : `${piecesReady}/${pieces.length} peças` },
+    { icon: ICONS.phone, label: "Celulares", done: activePhones > 0,
+      detail: identities.length === 0 ? "nenhum" : `${activePhones} ativo${activePhones === 1 ? "" : "s"} · ${identities.length} no total` },
+    { icon: ICONS.key, label: "Escopos", done: identities.some((i) => i.scopes.length > 0),
+      detail: `${scopes.length} no novo cadastro` },
+    { icon: ICONS.clock, label: "Auditoria", done: auditEnabled,
+      detail: auditEnabled ? `diária às ${auditTime}` : "desligada" }
+  ];
+  const currentStep = steps.findIndex((s) => !s.done);
+
   return (
-    <section aria-label="Rubi no WhatsApp — configuração RSBUILD" className="card"
-      style={{ display: "grid", gap: 14, padding: "18px 20px", borderRadius: 14 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <h3 style={{ margin: 0, fontSize: 16, color: "var(--ink)" }}>Rubi no WhatsApp</h3>
+    <section aria-label="Rubi no WhatsApp — configuração RSBUILD" className="card wa-panel">
+      <div className="wa-head">
+        <span className="wa-hex" aria-hidden="true"><Icon d={ICONS.chat} size={20} /></span>
+        <h3>Rubi no WhatsApp</h3>
         {badge}
-        <span style={{ color: "var(--muted)", fontSize: 12.5 }}>configuração · bastidor RSBUILD</span>
+        <span className="wa-head-note">
+          {config.qaFirst ? "QA primeiro · bastidor RSBUILD" : "Fora do QA · cadastro bloqueado até homologar"}
+        </span>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: 10 }}>
-        <div>
-          <strong style={{ fontSize: 13.5, color: config.connected ? "var(--success, #2E7D52)" : "var(--rsbuild-terracotta, #B5583C)" }}>
-            {config.connected ? "Conexão configurada" : "Conexão pendente"}
-          </strong>
-          <p style={{ margin: "3px 0 0", color: "var(--muted)", fontSize: 12.5, lineHeight: 1.5 }}>
-            Número oficial: {config.officialNumber ?? "não registrado"}<br />
-            Webhook: <code>{config.webhookPath}</code>
-          </p>
-        </div>
-        <div>
-          <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>Peças da conexão</strong>
-          <ul style={{ margin: "3px 0 0", padding: 0, listStyle: "none", color: "var(--muted)", fontSize: 12.5, lineHeight: 1.6 }}>
-            {(config.pieces ?? []).map((piece) => (
-              <li key={piece.label}>{piece.present ? "✓" : "○"} {piece.label}</li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>Estado neste workspace</strong>
-          <p style={{ margin: "3px 0 0", color: "var(--muted)", fontSize: 12.5, lineHeight: 1.5 }}>
-            {config.qaFirst ? "Ambiente QA — homologação primeiro." : "Fora do QA: cadastro segue bloqueado até homologar."}<br />
-            Celulares: {Object.entries(config.identityCounts ?? {}).map(([s, n]) => `${n} ${STATUS_LABELS[s] ?? s}`).join(" · ") || "nenhum"}<br />
-            Última mensagem: {config.lastMessageAt ? new Date(config.lastMessageAt).toLocaleString("pt-BR") : "nenhuma"}
-          </p>
-        </div>
-      </div>
-      <p style={{ margin: 0, color: "var(--muted)", fontSize: 12.5, lineHeight: 1.5 }}>
-        Credenciais ficam no ambiente seguro do servidor — nunca nesta tela nem no chat.
-        Por lá a Rubi só lê, responde e arquiva OFX/foto; baixa e confirmação continuam na plataforma.
-      </p>
-
-      {notice && <div className="notice" role="status">{notice}</div>}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
-        <label>Nome<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome da pessoa" /></label>
-        <label>Celular com DDD<input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(71) 99999-9999" inputMode="tel" /></label>
-        <button type="button" onClick={create} disabled={busy || name.trim().length < 2 || phone.replace(/\D/g, "").length < 10}>
-          Cadastrar celular
-        </button>
-      </div>
-      <fieldset>
-        <legend>O que essa pessoa pode fazer</legend>
-        {Object.entries(SCOPE_LABELS).map(([scope, label]) => (
-          <label key={scope} style={{ marginRight: 12 }}>
-            <input type="checkbox" checked={scopes.includes(scope)}
-              onChange={(e) => setScopes((prev) => e.target.checked ? [...prev, scope] : prev.filter((s) => s !== scope))} />
-            {" "}{label}
-          </label>
-        ))}
-      </fieldset>
-      <ul style={{ margin: 0, paddingLeft: 18 }}>
-        {identities.map((identity) => (
-          <li key={identity.id}>
-            <strong>{identity.display_name}</strong> · {identity.phone_e164} · {STATUS_LABELS[identity.status] ?? identity.status}
-            {" · "}{identity.scopes.map((s) => SCOPE_LABELS[s] ?? s).join(", ")}
-            {identity.status !== "revoked" && (
-              <>
-                {" "}<button type="button" onClick={() => act(identity.id, "suspend")}>Suspender</button>
-                {" "}<button type="button" onClick={() => act(identity.id, "revoke")}>Revogar</button>
-              </>
-            )}
+      <ol className="wa-journey" aria-label="Jornada de configuração">
+        {steps.map((step, index) => (
+          <li key={step.label}
+            className={`wa-step${step.done ? " is-done" : ""}${index === currentStep ? " is-current" : ""}`}
+            aria-current={index === currentStep ? "step" : undefined}>
+            <span className="wa-step-node"><Icon d={step.done ? ICONS.check : step.icon} size={16} /></span>
+            <span className="wa-step-text"><strong>{step.label}</strong><small>{step.detail}</small></span>
           </li>
         ))}
-      </ul>
-      <div>
-        <label>
-          <input type="checkbox" checked={auditEnabled} onChange={(e) => saveAudit(e.target.checked, auditTime)} />
-          {" "}Auditoria diária da Rubi às{" "}
-        </label>
-        <input type="time" value={auditTime} onChange={(e) => saveAudit(auditEnabled, e.target.value)} aria-label="Horário da auditoria diária" />
-        <span> (America/Bahia) — resumo só para celulares com escopo Auditoria diária.</span>
+      </ol>
+
+      <div className="wa-block">
+        <div className="wa-block-head">
+          <Icon d={ICONS.plug} size={17} />
+          <strong>{config.connected ? "Conexão configurada" : "Conexão pendente"}</strong>
+          <span className={`wa-pill${config.connected ? " is-ok" : " is-warn"}`}>
+            {config.officialNumber ?? "número não registrado"}
+          </span>
+        </div>
+        <ul className="wa-pieces">
+          {pieces.map((piece) => (
+            <li key={piece.label} className={piece.present ? "is-ok" : "is-missing"}>
+              <Icon d={piece.present ? ICONS.check : ICONS.x} size={14} /> {piece.label}
+            </li>
+          ))}
+        </ul>
+        <p className="wa-note">
+          <Icon d={ICONS.shield} size={15} />
+          Credenciais só no servidor — nunca nesta tela nem no chat.
+          Webhook <code>{config.webhookPath}</code>
+          {config.lastMessageAt
+            ? <> · última mensagem {new Date(config.lastMessageAt).toLocaleString("pt-BR")}</>
+            : <> · nenhuma mensagem ainda</>}
+        </p>
+      </div>
+
+      {notice && <div className="notice" role="status">{notice}</div>}
+
+      <div className="wa-block">
+        <div className="wa-block-head">
+          <Icon d={ICONS.phone} size={17} />
+          <strong>Celulares autorizados</strong>
+          <span className="wa-pill">{identities.length}</span>
+        </div>
+        {identities.length === 0 ? (
+          <p className="wa-empty">Nenhum celular ainda. Cadastre a primeira pessoa abaixo — ela confirma com um código antes de falar com a Rubi.</p>
+        ) : (
+          <ul className="wa-people">
+            {identities.map((identity) => (
+              <li key={identity.id} className="wa-person">
+                <span className="wa-avatar" aria-hidden="true">
+                  {identity.display_name.trim().charAt(0).toUpperCase() || "?"}
+                </span>
+                <span className="wa-person-main">
+                  <strong>{identity.display_name}</strong>
+                  <small>{identity.phone_e164}</small>
+                  <span className="wa-person-scopes">
+                    {identity.scopes.map((s) => <em key={s}>{SCOPE_LABELS[s] ?? s}</em>)}
+                  </span>
+                </span>
+                <span className={`wa-pill wa-status--${identity.status}`}>
+                  {STATUS_LABELS[identity.status] ?? identity.status}
+                </span>
+                {identity.status !== "revoked" && (
+                  <span className="wa-person-actions">
+                    {identity.status === "active" && (
+                      <button type="button" className="secondary-button" onClick={() => act(identity.id, "suspend")}>Suspender</button>
+                    )}
+                    <button type="button" className="secondary-button" onClick={() => act(identity.id, "revoke")}>Revogar</button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="wa-form">
+          <label className="wa-field">
+            <span>Nome</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome da pessoa" autoComplete="name" />
+          </label>
+          <label className="wa-field">
+            <span>Celular com DDD</span>
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(71) 99999-9999" inputMode="tel" autoComplete="tel" />
+          </label>
+          <button type="button" className="primary-button wa-submit" onClick={create}
+            disabled={busy || name.trim().length < 2 || phone.replace(/\D/g, "").length < 10}>
+            <Icon d={ICONS.plus} size={16} /> {busy ? "Cadastrando…" : "Cadastrar celular"}
+          </button>
+        </div>
+
+        <fieldset className="wa-scopes">
+          <legend><Icon d={ICONS.key} size={15} /> O que essa pessoa pode fazer</legend>
+          <div className="wa-chips">
+            {SCOPES.map((scope) => {
+              const selected = scopes.includes(scope.id);
+              return (
+                <button key={scope.id} type="button" aria-pressed={selected}
+                  className={`wa-chip${selected ? " is-selected" : ""}`}
+                  onClick={() => setScopes((prev) => selected ? prev.filter((s) => s !== scope.id) : [...prev, scope.id])}>
+                  <Icon d={scope.icon} size={16} /> {scope.label}
+                  {selected && <Icon d={ICONS.check} size={14} />}
+                </button>
+              );
+            })}
+          </div>
+          <p className="wa-note">Leitura e entrada de arquivo. Baixa e confirmação continuam na plataforma.</p>
+        </fieldset>
+      </div>
+
+      <div className="wa-block wa-audit">
+        <div className="wa-block-head">
+          <Icon d={ICONS.clock} size={17} />
+          <strong>Auditoria diária</strong>
+          <span className={`wa-pill${auditEnabled ? " is-ok" : ""}`}>{auditEnabled ? `às ${auditTime}` : "desligada"}</span>
+        </div>
+        <div className="wa-audit-controls">
+          <button type="button" role="switch" aria-checked={auditEnabled}
+            aria-label="Auditoria diária da Rubi"
+            className={`wa-switch${auditEnabled ? " is-on" : ""}`}
+            onClick={() => saveAudit(!auditEnabled, auditTime)}>
+            <span aria-hidden="true" />
+          </button>
+          <label className="wa-field wa-field--time">
+            <span>Horário (America/Bahia)</span>
+            <input type="time" value={auditTime} disabled={!auditEnabled}
+              onChange={(e) => saveAudit(auditEnabled, e.target.value)} />
+          </label>
+          <p className="wa-note">Resumo só para celulares com escopo Auditoria diária.</p>
+        </div>
       </div>
     </section>
   );
