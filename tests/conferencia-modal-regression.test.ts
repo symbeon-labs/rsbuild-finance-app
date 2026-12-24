@@ -34,8 +34,8 @@ test("barra de filtros agrupada, ativa visível e recolhível sem esconder situa
   assert.match(tab, /Situação do match/);
   assert.match(tab, /Banco \/ conta/);
   assert.match(tab, /activeFilterCount/);
-  assert.match(tab, /Limpar filtros/);
+  assert.match(tab, /Limpar\{activeFilterCount/);
   assert.match(tab, /aria-expanded=\{showMoreFilters\}/);
   assert.match(css, /\.desk-field\.is-active/);
-  assert.match(css, /@media \(max-width:760px\)[\s\S]*\.desk-filters-more\{display:none\}/);
+  assert.match(css, /\.desk-filters-more\{display:none/); assert.match(css, /\.desk-filters-more\.is-open\{display:grid\}/);
 });
