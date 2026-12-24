@@ -169,8 +169,13 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         const placePulse = (el: SVGCircleElement | null, phase: number, strength: number) => {
           if (!el) return;
           if (!animatePulses) { el.setAttribute("opacity", "0"); return; }
-          if (honestMotion && !pendingFlowRef.current && !isActive) { el.setAttribute("opacity", "0"); return; }
-          const period = (reasoning ? 1900 : 5200) * (reduced ? 2.5 : 1);
+          // Loop de presença no ocioso: pulso lento e fraco é a Rubi
+          // presente verificando o workspace (rotina real registrada no
+          // painel) — presença, nunca fingimento de execução/raciocínio.
+          // Raciocínio real segue rápido e forte, visualmente distinto.
+          const idlePresence = honestMotion && !pendingFlowRef.current && !isActive;
+          const period = (reasoning ? 1900 : idlePresence ? 9800 : 5200) * (reduced ? 2.5 : 1);
+          if (idlePresence) strength = Math.min(strength, 0.16);
           const t = ((now / period) + i / modulesRef.current.length + phase) % 1;
           const pp = pulsePoint(point, t);
           el.setAttribute("cx", String(cx + pp.x));
@@ -502,7 +507,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
                 zIndex: depth.zIndex
               } as React.CSSProperties}
             >
-              <span className="rubi-node-core" aria-hidden="true">
+              <span className="rubi-node-core" aria-hidden="true" style={{ animationDelay: `${(i * 0.45).toFixed(2)}s` }}>
                 <span className="rubi-node-brackets"><i /><i /><i /><i /></span>
                 <RsbuildIcon name={mod.icon ?? "matching"} size={28} strokeWidth={2} />
                 {typeof mod.badge === "number" && mod.badge > 0 && <span className="rubi-node-badge">{mod.badge}</span>}
