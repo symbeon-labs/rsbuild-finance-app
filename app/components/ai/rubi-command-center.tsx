@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
-import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget } from "@/lib/rubi-orbit";
+import { RUBI_STAGE_PROFILES, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget, type RubiStageVariant } from "@/lib/rubi-orbit";
 import { RUBI_PARTICLE_MAX, particleFlow, particlePoint, type ParticleDirection } from "@/lib/rubi-particle-flow";
 import type { ReasoningChain } from "@/lib/rubi-reasoning-chain";
 import { RUBI_COLOR_PRESETS, RUBI_DEFAULT_COLOR, applyRubiColor, hasRubiColorChoice, resetRubiColor, syncRubiColor } from "@/lib/rubi-color";
@@ -72,6 +72,8 @@ type Props = {
   workspaceKey?: string;
   /** UUID do workspace: liga terminal de transparência e instâncias. */
   organizationId?: string;
+  /** Palco: Central comanda; Torre observa (órbita lenta contrária + varredura). */
+  variant?: RubiStageVariant;
 };
 
 
@@ -86,7 +88,7 @@ type Props = {
  * celular vira grade estática e reduced-motion fica parado.
  * Posições via refs + transform, sem re-render por frame.
  */
-export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, reasoningChain = null, reasoningChainLoading = false, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules, workspaceKey = "default", organizationId }: Props) {
+export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, reasoningChain = null, reasoningChainLoading = false, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules, workspaceKey = "default", organizationId, variant = "central" }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -96,6 +98,10 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   // Rajada só de mudança real observada: badge subiu ou estado virou
   // pensando/alerta. Timestamp por módulo, consumido pelo tick.
   const burstRef = useRef<Array<number>>([]);
+  // Torre: varredura de eventos — o foco de escaneamento passa de área
+  // em área em ritmo de instrumento; área com pendência real acende ao
+  // ser varrida e o olhar dela acompanha. Sem evento inventado.
+  const scanRef = useRef(-1);
   const prevFlowRef = useRef<{ badges: number[]; state: string }>({ badges: [], state: "" });
   const [activeNode, setActiveNode] = useState<number | null>(null);
   const activeRef = useRef<number | null>(null);
@@ -164,7 +170,17 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     // largura ou altura — inclusive parado (reduced-motion) e no resize.
     const position = (now: number, animatePulses: boolean) => {
       const rect = stage.getBoundingClientRect();
-      const { cx, cy, rx, ry } = fitOrbitRadius(rect.width, rect.height);
+      const { cx, cy, rx, ry } = fitOrbitRadius(rect.width, rect.height, variant);
+      const scanIndex = variant === "torre" && modulesRef.current.length
+        ? Math.floor(now / 2800) % modulesRef.current.length
+        : -1;
+      if (scanIndex !== scanRef.current) {
+        scanRef.current = scanIndex;
+        if (scanIndex >= 0 && activeRef.current === null) {
+          const sp = orbitPoint(scanIndex, modulesRef.current.length, angle, 1, 1);
+          setGaze({ x: Math.max(-1, Math.min(1, sp.x)), y: Math.max(-1, Math.min(1, sp.y)) });
+        }
+      }
       modulesRef.current.forEach((_, i) => {
         const point = orbitPoint(i, modulesRef.current.length, angle, rx, ry);
         const node = nodeRefs.current[i];
@@ -175,6 +191,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           node.style.opacity = activeRef.current === null || activeRef.current === i ? String(depth.opacity) : "";
           node.style.zIndex = String(activeRef.current === i ? 5 : depth.zIndex);
           node.classList.toggle("is-behind", depth.behind);
+          node.classList.toggle("is-scanned", i === scanIndex && activeRef.current === null);
           // Tooltip nunca corta: no arco de cima abre para baixo, nas
           // laterais alinha para dentro do painel.
           node.classList.toggle("is-tip-below", point.y < -ry * 0.35);
@@ -182,7 +199,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           node.classList.toggle("is-tip-align-start", point.x < -rx * 0.55);
         }
         const lineEl = lineRefs.current[i];
-        if (lineEl) { lineEl.setAttribute("x1", String(cx)); lineEl.setAttribute("y1", String(cy)); lineEl.setAttribute("x2", String(cx + point.x)); lineEl.setAttribute("y2", String(cy + point.y)); }
+        if (lineEl) { lineEl.setAttribute("x1", String(cx)); lineEl.setAttribute("y1", String(cy)); lineEl.setAttribute("x2", String(cx + point.x)); lineEl.setAttribute("y2", String(cy + point.y)); lineEl.classList.toggle("is-scanned", i === scanIndex && activeRef.current === null); }
         const mod = modulesRef.current[i];
         const recentAt = mod.recentEventAt == null ? null : typeof mod.recentEventAt === "number" ? mod.recentEventAt : Date.parse(mod.recentEventAt);
         const flow = particleFlow({
@@ -192,7 +209,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           alert: pendingFlowRef.current && !reasoningRef.current,
           recentEventAgeMs: recentAt != null && Number.isFinite(recentAt) ? Date.now() - recentAt : null,
           burstAgeMs: burstRef.current[i] ? now - burstRef.current[i] : null,
-          reducedMotion: reduced
+          reducedMotion: reduced,
+          observation: variant === "torre"
         });
         (["outbound", "inbound"] as ParticleDirection[]).forEach((direction) => {
           const lane = flow[direction];
@@ -234,7 +252,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         drag.velocity *= Math.pow(reduced ? 0.002 : 0.02, dt / 1000);
         speed = 0;
       } else {
-        const target = orbitSpeedTarget({ hasActiveNode: activeRef.current !== null, stageHovered: hoverRef.current, reducedMotion: reduced });
+        const target = orbitSpeedTarget({ hasActiveNode: activeRef.current !== null, stageHovered: hoverRef.current, reducedMotion: reduced, variant });
         speed += (target - speed) * Math.min(1, dt / 350);
         angle = (angle + (speed * dt) / 1000) % 360;
       }
@@ -256,7 +274,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     motionQuery.addEventListener?.("change", onMotionChange);
     start();
     return () => { cancelAnimationFrame(raf); observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("resize", start); motionQuery.removeEventListener?.("change", onMotionChange); };
-  }, [modules.length, honestMotion]);
+  }, [modules.length, honestMotion, variant]);
 
   function handlePointerMove(event: React.PointerEvent) {
     const el = sectionRef.current;
@@ -373,7 +391,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     <section
       ref={sectionRef}
       aria-label={ariaLabel}
-      className={`rubi-command-center${activeNode !== null ? " has-active-node" : ""}${isReasoning ? " is-reasoning" : ""}`}
+      className={`rubi-command-center is-${variant}${activeNode !== null ? " has-active-node" : ""}${isReasoning ? " is-reasoning" : ""}`}
       data-rubi-state={effectiveState}
       style={activeModule ? ({ "--active-node-color": moduleColor(activeModule) } as React.CSSProperties) : undefined}
       onPointerMove={handlePointerMove}
@@ -458,10 +476,11 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         <div className="rubi-hud-rings" aria-hidden="true">
           <span className="rubi-hud-ring is-orbit" />
           <span className="rubi-hud-ring is-inner" />
+          {variant === "torre" && <span className="rubi-torre-scan" />}
         </div>
         <svg className="rubi-neural" aria-hidden="true">
           {modules.map((mod, i) => {
-            const p = orbitPoint(i, modules.length, 24, RUBI_ORBIT.radiusX, RUBI_ORBIT.radiusY);
+            const p = orbitPoint(i, modules.length, 24, RUBI_STAGE_PROFILES[variant].radiusX, RUBI_STAGE_PROFILES[variant].radiusY);
             return (
               <g key={mod.label}>
                 <line
@@ -502,8 +521,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           )}
         </div>
         {modules.map((mod, i) => {
-          const p = orbitPoint(i, modules.length, 24, RUBI_ORBIT.radiusX, RUBI_ORBIT.radiusY);
-          const depth = orbitDepth(p, RUBI_ORBIT.radiusY);
+          const p = orbitPoint(i, modules.length, 24, RUBI_STAGE_PROFILES[variant].radiusX, RUBI_STAGE_PROFILES[variant].radiusY);
+          const depth = orbitDepth(p, RUBI_STAGE_PROFILES[variant].radiusY);
           return (
             <button
               key={mod.label}

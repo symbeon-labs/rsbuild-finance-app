@@ -139,11 +139,14 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
   assert.doesNotMatch(css, /animation:[^;]*\b(width|height|left|top|margin)\b/);
 });
 
-test("uma Rubi só: flutuante recolhe na Central e volta fora dela", () => {
+test("uma Rubi só: flutuante recolhe nos palcos e volta fora deles", () => {
   assert.equal(isRubiDockedInCentral({ currentSection: "workspace" }), true);
+  assert.equal(isRubiDockedInCentral({ currentSection: "torre-controle" }), true);
+  assert.equal(isRubiDockedInCentral({ currentSection: "agentes" }), true);
   assert.equal(isRubiDockedInCentral({ currentSection: "conciliacao" }), false);
-  assert.equal(isRubiDockedInCentral({ currentSection: "workspace", isChannelOpen: true }), false);
-  assert.equal(isRubiDockedInCentral({ currentSection: "workspace", isMenuOpen: true }), false);
+  // Nunca botão + palco ao mesmo tempo, nem com painel aberto:
+  assert.equal(isRubiDockedInCentral({ currentSection: "workspace", isChannelOpen: true }), true);
+  assert.equal(isRubiDockedInCentral({ currentSection: "torre-controle", isMenuOpen: true }), true);
   const button = source("app/components/ai/ai-pet-button.tsx");
   assert.match(button, /is-docked-central/);
   const css = source("app/components/ai/assistant-motion.css");
@@ -188,7 +191,7 @@ test("Central: HUD madura sem pentágono/teia, anéis finos, tilt e reduced-moti
   assert.match(center, /rubi-hud-rings/);
   assert.match(center, /--rubi-tilt-y/);
   // órbita lenta, hover desacelera, nó ativo/foco pausa, celular não orbita
-  assert.match(center, /orbitSpeedTarget\(\{ hasActiveNode: activeRef\.current !== null, stageHovered: hoverRef\.current, reducedMotion: reduced \}\)/);
+  assert.match(center, /orbitSpeedTarget\(\{ hasActiveNode: activeRef\.current !== null, stageHovered: hoverRef\.current, reducedMotion: reduced, variant \}\)/);
   assert.match(center, /window\.innerWidth <= 760/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   assert.doesNotMatch(css, /rubi-pentagon|rubi-circuit|rubi-orbit-module|--gem/);

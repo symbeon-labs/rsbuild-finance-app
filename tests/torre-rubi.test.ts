@@ -76,3 +76,16 @@ test("Torre usa a mesma Central da Rubi e a fonte única, sem contador próprio"
   const workspace = readFileSync("app/workspaces/operational-workspace.tsx", "utf8");
   assert.match(workspace, /opsStats=\{opsStats\}/);
 });
+
+test("Torre escaneia áreas, organiza registros e dá visão da diretoria", () => {
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  assert.match(center, /is-scanned/);
+  assert.match(center, /scanRef/);
+  const torre = readFileSync("app/components/executive/torre-controle/rubi-torre.tsx", "utf8");
+  assert.match(torre, /REGISTROS SE ORGANIZANDO/);
+  assert.match(torre, /VISÃO DA DIRETORIA/);
+  assert.match(torre, /color: "#6fb3a6"/);
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.match(css, /rubi-torre-sweep/);
+  assert.match(css, /torre-record-in/);
+});

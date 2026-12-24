@@ -2308,3 +2308,52 @@
 .rubi-orbit-stage { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .rubi-orbit-stage:active, .rubi-orbit-stage.is-dragging, .rubi-orbit-stage.is-dragging * { cursor: grabbing !important; }
 .rubi-orbit-node, .rubi-center button { cursor: pointer; }
+
+/* Torre de Controle: presença de observação, distinta da Central.
+   Mesma Rubi; o entorno muda — elipse mais achatada, varredura lenta
+   de instrumento sobre as áreas e respiração mais contida. */
+.rubi-command-center.is-torre .rubi-hud-ring.is-orbit {
+  width: min(640px, calc(100% - 128px));
+  transform: translate(-50%, -50%) rotateX(64deg);
+}
+.rubi-command-center.is-torre .rubi-hud-ring.is-inner {
+  transform: translate(-50%, -50%) rotateX(64deg);
+}
+.rubi-torre-scan {
+  position: absolute; left: 50%; top: 50%;
+  width: min(640px, calc(100% - 128px)); aspect-ratio: 1;
+  border-radius: 50%; pointer-events: none;
+  transform: translate(-50%, -50%) rotateX(64deg);
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(217, 138, 104, .16) 26deg, transparent 58deg);
+  animation: rubi-torre-sweep 14s linear infinite;
+}
+@keyframes rubi-torre-sweep {
+  from { transform: translate(-50%, -50%) rotateX(64deg) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotateX(64deg) rotate(-360deg); }
+}
+.rubi-command-center.is-torre .rubi-presence-core { animation-duration: 7.5s; }
+.rubi-command-center.is-torre .rubi-neural-line { opacity: .2; }
+.rubi-command-center.is-torre.has-active-node .rubi-neural-line.is-active { opacity: .95; }
+@media (prefers-reduced-motion: reduce) {
+  /* Reduz sem matar: varredura bem mais lenta e fraca. */
+  .rubi-torre-scan { animation-duration: 56s; opacity: .45; }
+}
+@media (max-width: 760px) {
+  .rubi-torre-scan { display: none; }
+}
+
+/* Varredura da Torre sobre as áreas: núcleo varrido acende na cor dele,
+   conexão acompanha; registros reais entram se organizando em cascata. */
+.rubi-orbit-node.is-scanned .rubi-node-core {
+  border-color: var(--node-color, #d98a68);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-color, #d98a68) 28%, transparent), 0 10px 22px rgba(0,0,0,.42);
+}
+.rubi-neural-line.is-scanned { opacity: .75; stroke-width: 1.6; }
+.torre-record { animation: torre-record-in .5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes torre-record-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .torre-record { animation-duration: 1.2s; }
+}

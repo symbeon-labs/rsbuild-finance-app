@@ -6,7 +6,7 @@ import { HelpCenterModal } from "@/app/components/ai/help-center-modal";
 import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
 import { RubiFaceButton, RubiSprite } from "@/app/components/ai/pet-sprite";
 import type { EnabledModulesConfig, ModuleType, NavSection } from "@/app/types/workspace";
-import { assistantAccessibleName, isRubiDockedInCentral, resolveAssistantState, resolveRubiExpression } from "@/lib/assistant-motion";
+import { assistantAccessibleName, isRubiDockedInCentral, isRubiOnStage, resolveAssistantState, resolveRubiExpression } from "@/lib/assistant-motion";
 import {
   canAccessRubiAdvancedChannel,
   getRubiSectionMeta,
@@ -316,6 +316,16 @@ export function AIPetButton({
     : unreadCount > 0
       ? `${unreadCount} ${unreadCount === 1 ? "aviso novo" : "avisos novos"}`
       : "Rubi, assistente contextual";
+
+  // Uma Rubi só: entrou no palco (Central/Torre), painéis do botão
+  // fecham e ele recolhe — nunca botão e palco ao mesmo tempo.
+  useEffect(() => {
+    if (!isRubiOnStage(currentSection)) return;
+    setIsMenuOpen(false);
+    setIsNotificationsOpen(false);
+    setIsChannelOpen(false);
+    setIsGuidesModalOpen(false);
+  }, [currentSection]);
 
   const dockedInCentral = isRubiDockedInCentral({
     currentSection,

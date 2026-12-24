@@ -39,6 +39,8 @@ export type ParticleFlowInput = {
   /** Idade da rajada disparada por mudança real observada, ms. */
   burstAgeMs?: number | null;
   reducedMotion?: boolean;
+  /** Torre: observação — áreas reportam (inbound) mais do que ela orienta. */
+  observation?: boolean;
 };
 
 const REST: Record<ParticleDirection, ParticleLane> = {
@@ -58,6 +60,12 @@ function stronger(a: ParticleLane, b: ParticleLane): ParticleLane {
 export function particleFlow(input: ParticleFlowInput): Record<ParticleDirection, ParticleLane> {
   let outbound = { ...REST.outbound };
   let inbound = { ...REST.inbound };
+  if (input.observation) {
+    // Varredura da Torre: fluxo de reporte contínuo e contido das áreas
+    // para ela; orientação dela só acompanha, sem virar comando.
+    inbound = { count: 3, opacity: 0.34, periodMs: 6400, radius: 2.2 };
+    outbound = { count: 1, opacity: 0.14, periodMs: 12000, radius: 1.8 };
+  }
 
   const badge = Math.max(0, input.badge ?? 0);
   if (badge > 0) {

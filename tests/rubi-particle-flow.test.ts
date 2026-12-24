@@ -80,3 +80,12 @@ test("Painel do dia fica abaixo da Central como mostradores de transparência", 
   assert.match(hook, /observedAt: new Date\(\)\.toISOString\(\)/);
   assert.match(hook, /Mesmo motor da mesa/);
 });
+
+test("observação da Torre: áreas reportam mais do que ela orienta", async () => {
+  const { particleFlow } = await import("../lib/rubi-particle-flow");
+  const flow = particleFlow({ observation: true });
+  assert.ok(flow.inbound.count > flow.outbound.count);
+  assert.ok(flow.inbound.opacity > flow.outbound.opacity);
+  const rest = particleFlow({});
+  assert.ok(flow.inbound.count > rest.inbound.count);
+});

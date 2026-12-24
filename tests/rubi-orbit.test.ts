@@ -37,7 +37,7 @@ test("núcleos têm cor própria, hover acende e órbita gira sem interação", 
   assert.match(source, /"--node-color": moduleColor\(mod\)/);
   assert.match(source, /fill=\{moduleColor\(mod\)\}/);
   // sem interação gira; hover desacelera; ativo pausa, com velocidade suavizada
-  assert.match(source, /stageHovered: hoverRef\.current, reducedMotion: reduced \}\)/);
+  assert.match(source, /stageHovered: hoverRef\.current, reducedMotion: reduced, variant \}\)/);
   assert.match(source, /speed \+= \(target - speed\)/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   assert.match(css, /\.rubi-node-btn:hover \.rubi-node-core[^{]*\{[^}]*var\(--node-color/);
@@ -132,7 +132,7 @@ test("regressão pós-#388: re-render do pai não reinicia a órbita nem volta �
   // identidade do array de módulos (recriado a cada render do pai)
   assert.match(source, /const angleRef = useRef\(24\)/);
   assert.match(source, /const speedRef = useRef\(0\)/);
-  assert.match(source, /\}, \[modules\.length, honestMotion\]\);/);
+  assert.match(source, /\}, \[modules\.length, honestMotion, variant\]\);/);
   assert.doesNotMatch(source, /\}, \[modules, honestMotion\]\);/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   // linhas só no foco; uma elipse só; concluído de olhos abertos
@@ -171,4 +171,22 @@ test("Rubi original pura na Central: sem camada de cristal", () => {
     assert.doesNotMatch(source, /crystal|rs-rubi-crystal/);
   }
   assert.match(presence, /size=\{spriteSize\} \/>/);
+});
+
+test("Torre observa: órbita lenta, sentido contrário e elipse achatada", async () => {
+  const { RUBI_STAGE_PROFILES } = await import("../lib/rubi-orbit");
+  assert.ok(RUBI_STAGE_PROFILES.torre.cruise < 0, "Torre gira ao contrário da Central");
+  assert.ok(Math.abs(RUBI_STAGE_PROFILES.torre.cruise) < RUBI_STAGE_PROFILES.central.cruise);
+  assert.ok(RUBI_STAGE_PROFILES.torre.radiusY < RUBI_STAGE_PROFILES.central.radiusY);
+  assert.equal(orbitSpeedTarget({ hasActiveNode: false, stageHovered: false, variant: "torre" }), RUBI_STAGE_PROFILES.torre.cruise);
+  assert.equal(orbitSpeedTarget({ hasActiveNode: true, stageHovered: false, variant: "torre" }), 0);
+  const torre = fitOrbitRadius(1200, 510, "torre");
+  const central = fitOrbitRadius(1200, 510, "central");
+  assert.ok(torre.ry < central.ry);
+  // Mesma identidade: Torre usa o mesmo palco/Rubi, só muda o perfil.
+  const torreView = readFileSync("app/components/executive/torre-controle/rubi-torre.tsx", "utf8");
+  assert.match(torreView, /variant="torre"/);
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  assert.match(center, /rubi-torre-scan/);
+  assert.match(center, /observation: variant === "torre"/);
 });

@@ -43,16 +43,30 @@ export const RUBI_ORBIT = {
   clearanceY: 74
 } as const;
 
-export function fitOrbitRadius(stageWidth: number, stageHeight: number) {
+export type RubiStageVariant = "central" | "torre";
+
+/**
+ * Presença por palco, mesma Rubi: na Central ela comanda (órbita viva,
+ * sentido horário); na Torre ela observa as áreas — órbita mais lenta,
+ * sentido contrário e elipse mais achatada, como varredura de
+ * instrumento. Ritmo distinto, identidade idêntica.
+ */
+export const RUBI_STAGE_PROFILES: Record<RubiStageVariant, { cruise: number; hover: number; radiusX: number; radiusY: number }> = {
+  central: { cruise: 12, hover: 5, radiusX: RUBI_ORBIT.radiusX, radiusY: RUBI_ORBIT.radiusY },
+  torre: { cruise: -4.5, hover: -1.8, radiusX: 348, radiusY: 126 }
+};
+
+export function fitOrbitRadius(stageWidth: number, stageHeight: number, variant: RubiStageVariant = "central") {
+  const profile = RUBI_STAGE_PROFILES[variant];
   const cx = stageWidth / 2;
   const cy = stageHeight * RUBI_ORBIT.centerRatio;
   return {
     cx,
     cy,
-    rx: Math.max(0, Math.min(RUBI_ORBIT.radiusX, cx - RUBI_ORBIT.clearanceX)),
+    rx: Math.max(0, Math.min(profile.radiusX, cx - RUBI_ORBIT.clearanceX)),
     ry: Math.max(
       0,
-      Math.min(RUBI_ORBIT.radiusY, cy - RUBI_ORBIT.clearanceY, stageHeight - cy - RUBI_ORBIT.clearanceY)
+      Math.min(profile.radiusY, cy - RUBI_ORBIT.clearanceY, stageHeight - cy - RUBI_ORBIT.clearanceY)
     )
   };
 }
@@ -64,9 +78,10 @@ export function fitOrbitRadius(stageWidth: number, stageHeight: number) {
  */
 export const RUBI_ORBIT_SPEED = { cruise: 12, hover: 5, active: 0 } as const;
 
-export function orbitSpeedTarget(input: { hasActiveNode: boolean; stageHovered: boolean; reducedMotion?: boolean }) {
+export function orbitSpeedTarget(input: { hasActiveNode: boolean; stageHovered: boolean; reducedMotion?: boolean; variant?: RubiStageVariant }) {
   if (input.hasActiveNode) return RUBI_ORBIT_SPEED.active;
-  const base = input.stageHovered ? RUBI_ORBIT_SPEED.hover : RUBI_ORBIT_SPEED.cruise;
+  const profile = RUBI_STAGE_PROFILES[input.variant ?? "central"];
+  const base = input.stageHovered ? profile.hover : profile.cruise;
   // Reduced-motion (ex.: efeitos de animação desligados no Windows) reduz
   // a velocidade, nunca congela a cena: Rubi parada lê como quebrada.
   return input.reducedMotion ? base * 0.3 : base;
