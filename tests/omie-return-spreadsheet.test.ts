@@ -7,6 +7,7 @@ import {
   isoToBrDate,
   missingRequired,
   returnRowCells,
+  unexplainedDivergenceMinor,
   type ReturnDecisionItem,
 } from "../lib/omie/return-spreadsheet";
 import { mapOmieTitle, parseOmieInstallment } from "../lib/omie/title-sync";
@@ -204,4 +205,17 @@ test("exceção diz o motivo acionável: sem vínculo x campo faltando", () => {
   assert.match(semVinculo.exceptions[0].reason, /sem título Omie vinculado/);
   const semRegistro = classifyReturnItems([{ ...base, titleLinked: true, registrationDate: null }]);
   assert.match(semRegistro.exceptions[0].reason, /Título vinculado, mas sem Data de Registro/);
+});
+
+test("divergência conta × baixa sem desconto vira alerta nomeado, tarifa não vira desconto", () => {
+  const divergente = { ...base, amountMinor: 32922, settlementAmountMinor: 27756 };
+  assert.equal(unexplainedDivergenceMinor(divergente), 5166);
+  assert.equal(unexplainedDivergenceMinor({ ...divergente, discountMinor: 5166 }), 0);
+  assert.equal(unexplainedDivergenceMinor(base), 0);
+  const preview = buildReturnPreview([divergente]);
+  assert.equal(preview.sides.receivable.rows, 1);
+  assert.equal(preview.sides.receivable.totalAmountMinor, 32922);
+  assert.equal(preview.sides.receivable.totalSettlementMinor, 27756);
+  assert.equal(preview.sides.receivable.warnings.length, 1);
+  assert.equal(preview.sides.receivable.warnings[0].unexplainedMinor, 5166);
 });
