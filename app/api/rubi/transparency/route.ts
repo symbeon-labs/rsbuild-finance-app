@@ -184,11 +184,12 @@ export async function GET(request: Request) {
     admin.from("organizations").select("id").eq("slug", "rsbuild").maybeSingle()
   ]);
   let centralWakeAt: string | null = null; let centralPending = 0;
-  if (backstage && centralOrg.data?.id) {
+  const centralId = centralOrg.data?.id;
+  if (backstage && centralId) {
     const [w, c] = await Promise.all([
-      admin.from("audit_events").select("occurred_at").eq("organization_id", centralOrg.data.id)
+      admin.from("audit_events").select("occurred_at").eq("organization_id", centralId)
         .eq("event_type", "rubi.mother.wake").order("occurred_at", { ascending: false }).limit(1).maybeSingle(),
-      countWhere("agent_action_proposals", (q) => q.eq("organization_id", centralOrg.data.id).eq("status", "pending"))
+      countWhere("agent_action_proposals", (q) => q.eq("organization_id", centralId).eq("status", "pending"))
     ]);
     centralWakeAt = w.data?.occurred_at ?? null; centralPending = c;
   }
