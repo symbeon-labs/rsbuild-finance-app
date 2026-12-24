@@ -510,7 +510,22 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           })}
         </svg>
         <div className="rubi-center">
-          {onCenterClick ? (
+          {variant === "torre" ? (
+            /* Torre sem corpo da Rubi: centro é núcleo cerebral/instrumento
+               escaneando as áreas; presença dela só por partículas,
+               registros e transparência. */
+            <div className="torre-brain-nucleus" role="img" aria-label="Núcleo da Torre de Controle escaneando as áreas da operação">
+              <span className="torre-brain-ring is-outer" aria-hidden="true" />
+              <span className="torre-brain-ring is-mid" aria-hidden="true" />
+              <span className="torre-brain-ring is-inner" aria-hidden="true" />
+              <span className="torre-brain-core" aria-hidden="true">
+                <RsbuildIcon name="control-tower" size={44} strokeWidth={1.6} />
+              </span>
+              {Array.from({ length: 8 }, (_, k) => (
+                <span key={k} className="torre-synapse" aria-hidden="true" style={{ "--synapse-angle": `${k * 45}deg`, animationDelay: `${(k * 0.35).toFixed(2)}s` } as React.CSSProperties} />
+              ))}
+            </div>
+          ) : onCenterClick ? (
             <button type="button" className="rubi-stage" onClick={onCenterClick} aria-label={centerLabel} title={centerLabel} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", minHeight: 44 }}>
               <RubiPresence state={effectiveState} size={232} gaze={gaze} />
             </button>

@@ -2357,3 +2357,33 @@
 @media (prefers-reduced-motion: reduce) {
   .torre-record { animation-duration: 1.2s; }
 }
+
+/* Torre sem corpo da Rubi: núcleo cerebral/instrumento no centro.
+   Anéis concêntricos, sinapses pulsando e varredura sobre as áreas;
+   presença dela só por partículas, registros e transparência. */
+.torre-brain-nucleus { position: relative; width: 190px; height: 190px; display: grid; place-items: center; }
+.torre-brain-ring { position: absolute; border-radius: 50%; border: 1px solid rgba(217,138,104,.35); }
+.torre-brain-ring.is-outer { inset: 0; border-style: dashed; animation: torre-brain-spin 36s linear infinite; }
+.torre-brain-ring.is-mid { inset: 26px; border-color: rgba(127,163,192,.4); animation: torre-brain-spin-rev 24s linear infinite; }
+.torre-brain-ring.is-inner { inset: 52px; border-color: rgba(111,179,166,.45); animation: torre-brain-pulse 4.2s ease-in-out infinite; }
+.torre-brain-core {
+  width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center;
+  color: #e8b08a; background: radial-gradient(circle at 38% 32%, rgba(217,138,104,.32), rgba(20,16,14,.92) 68%);
+  border: 1px solid rgba(217,138,104,.55);
+  box-shadow: 0 0 34px rgba(217,138,104,.28), inset 0 0 22px rgba(0,0,0,.55);
+  animation: torre-brain-pulse 4.2s ease-in-out infinite;
+}
+.torre-synapse {
+  position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; border-radius: 50%;
+  background: #d98a68; box-shadow: 0 0 10px rgba(217,138,104,.8);
+  transform: rotate(var(--synapse-angle)) translateX(82px);
+  animation: torre-synapse-fire 2.8s ease-in-out infinite;
+}
+@keyframes torre-brain-spin { to { transform: rotate(360deg); } }
+@keyframes torre-brain-spin-rev { to { transform: rotate(-360deg); } }
+@keyframes torre-brain-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+@keyframes torre-synapse-fire { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .torre-brain-ring, .torre-brain-core, .torre-synapse { animation-duration: 14s; }
+}
+@media (max-width: 760px) { .torre-brain-nucleus { width: 140px; height: 140px; } .torre-synapse { transform: rotate(var(--synapse-angle)) translateX(60px); } }

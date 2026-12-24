@@ -149,13 +149,15 @@ export function assistantAccessibleName(unreadCount: number): string {
 
 /**
  * Uma Rubi só: nos palcos onde ela já está presente em tamanho real —
- * Central ("workspace"), Torre de Controle ("torre-controle") e Central de Neurônios ("agentes") —
- * o botão flutuante recolhe e some; fora deles ele volta ao canto.
+ * Central ("workspace") e Central de Neurônios ("agentes") — o botão
+ * flutuante recolhe e some; fora deles ele volta ao canto. A Torre de
+ * Controle não é palco dela: centro é instrumento/núcleo cerebral, então
+ * o botão volta lá.
  * Nunca as duas ao mesmo tempo, nem com painel aberto: ao entrar no
  * palco os painéis do botão fecham (ver AIPetButton) e a conversa
  * continua pelo próprio palco.
  */
-export const RUBI_STAGE_SECTIONS = ["workspace", "torre-controle", "agentes"] as const;
+export const RUBI_STAGE_SECTIONS = ["workspace", "agentes"] as const;
 
 export function isRubiOnStage(currentSection: string): boolean {
   return (RUBI_STAGE_SECTIONS as readonly string[]).includes(currentSection);
