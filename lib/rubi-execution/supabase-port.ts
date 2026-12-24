@@ -22,6 +22,7 @@ import {
 import type { RubiOrgGrant } from "./policy";
 import type { RubiExecutionPort, StoredProposal, WritePreview } from "./port";
 import { RUBI_AGENT_SLUG } from "./catalog";
+import { ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE } from "../reconciled-counter";
 
 interface QueryError { message?: string; code?: string }
 interface QueryResult<T> { data: T | null; error: QueryError | null; count?: number | null }
@@ -38,6 +39,7 @@ export interface RubiQuery extends PromiseLike<QueryResult<unknown>> {
   lt(column: string, value: unknown): RubiQuery;
   in(column: string, values: unknown[]): RubiQuery;
   neq(column: string, value: unknown): RubiQuery;
+  like(column: string, pattern: string): RubiQuery;
   is(column: string, value: null | boolean): RubiQuery;
   order(column: string, options?: { ascending?: boolean }): RubiQuery;
   gt(column: string, value: unknown): RubiQuery;
@@ -227,12 +229,22 @@ async function reconciliationStatus(db: RubiUserDb, organizationId: string, mont
   const { start, end } = monthBounds(month);
   const scoped = (status: string) => countRows(db, "financial_records", (query) =>
     query.eq("organization_id", organizationId).eq("status", status).gte("transaction_date", start).lt("transaction_date", end));
-  const [pending, reconciled, ignored] = await Promise.all([
+  // Fonte única (lib/reconciled-counter): agregado reconhecido conta como
+  // conciliado, não como ignorado. Decisão ativa já sincroniza o status.
+  const [pending, reconciledStatus, ignoredTotal, aggregates] = await Promise.all([
     scoped("pendente"),
     scoped("conciliado"),
-    scoped("ignorado")
+    scoped("ignorado"),
+    countRows(db, "financial_records", (query) =>
+      query.eq("organization_id", organizationId).eq("status", "ignorado")
+        .like("category", ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE)
+        .gte("transaction_date", start).lt("transaction_date", end))
   ]);
-  return { pending, reconciled, ignored };
+  return {
+    pending,
+    reconciled: reconciledStatus + aggregates,
+    ignored: Math.max(0, ignoredTotal - aggregates)
+  };
 }
 
 async function loadPagedRows(

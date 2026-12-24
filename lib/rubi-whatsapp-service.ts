@@ -4,6 +4,7 @@ import { getAdminClient } from "./supabase/admin";
 import { canonicalBankFolder } from "./document-bank-folder";
 import type { WhatsAppConfig, WhatsAppIdentityStatus, WhatsAppScope } from "./rubi-whatsapp";
 import type { WhatsAppPorts } from "./rubi-whatsapp-core";
+import { ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE } from "./reconciled-counter";
 
 export { processWhatsAppMessage } from "./rubi-whatsapp-core";
 export type { WhatsAppIdentity, WhatsAppPorts, ArchiveOutcome, ProcessOutcome } from "./rubi-whatsapp-core";
@@ -49,12 +50,21 @@ export function createWhatsAppPorts(config: WhatsAppConfig): WhatsAppPorts | nul
           .eq("organization_id", organizationId).eq(column, value);
         return total ?? 0;
       };
-      const [pendingMovements, reconciledMovements, pendingProposals] = await Promise.all([
+      const aggregateCount = async () => {
+        const { count: total } = await admin.from("financial_records")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", organizationId).eq("status", "ignorado")
+          .like("category", ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE);
+        return total ?? 0;
+      };
+      const [pendingMovements, reconciledStatus, aggregates, pendingProposals] = await Promise.all([
         count("financial_records", "status", "pendente"),
         count("financial_records", "status", "conciliado"),
+        aggregateCount(),
         count("agent_action_proposals", "status", "pending")
       ]);
-      return { pendingMovements, reconciledMovements, pendingProposals };
+      // Fonte única: agregado reconhecido conta como conciliado.
+      return { pendingMovements, reconciledMovements: reconciledStatus + aggregates, pendingProposals };
     },
     async lookupTitle(organizationId, documentNumber) {
       const digits = documentNumber.replace(/\D/g, "");
