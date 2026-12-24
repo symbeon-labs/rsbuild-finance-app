@@ -123,8 +123,8 @@ test("o movimento usa transform e opacity e respeita reduced-motion", () => {
   assert.match(sprite, /rs-rubi-glyph-code/);
   assert.match(sprite, /rs-rubi-eye-blink/);
   assert.match(sprite, /rs-rubi-lid/);
-  // biblioteca de expressões pedida por JX em 2026-12-23: sobrancelha/boca por estado
-  assert.match(sprite, /rs-rubi-brow/);
+  // biblioteca original da Rubi: só padrões de olhos, sem boca/sobrancelha
+  assert.doesNotMatch(sprite, /rs-rubi-brow|rs-rubi-mouth/);
   assert.match(css, /rs-rubi-halo-hot/);
   assert.match(css, /@keyframes rs-rubi-spin/);
   assert.match(css, /@keyframes rs-rubi-wave/);
@@ -270,21 +270,32 @@ test("expressões canônicas: sete estados reais, uma régua em toda superfície
   assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?data-expression[\s\S]*?animation: none !important/);
 });
 
-test("biblioteca de expressões: sobrancelha e boca por estado real, comandos por teclado", () => {
+test("biblioteca original de expressões: só olhos, sem boca/sobrancelha, cor fora do palco", () => {
   const sprite = readFileSync("app/components/ai/pet-sprite.tsx", "utf8");
-  for (const part of ["rs-rubi-brow-l", "rs-rubi-brow-r", "rs-rubi-mouth-calm", "rs-rubi-mouth-smile", "rs-rubi-mouth-flat", "rs-rubi-mouth-o"]) {
-    assert.match(sprite, new RegExp(part));
-  }
+  assert.doesNotMatch(sprite, /rs-rubi-brow|rs-rubi-mouth/);
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
-  for (const expression of ["observando", "pensando", "propondo", "aguardando", "concluido", "alerta", "erro"]) {
-    assert.match(css, new RegExp(`data-expression="${expression}"[^}]*rs-rubi-(brow|mouth)`), expression);
-  }
-  assert.match(css, /prefers-reduced-motion: reduce\) \{\n  \.rs-rubi-brow/);
+  assert.doesNotMatch(css, /\.rs-rubi-brow|\.rs-rubi-mouth/);
+  // padrões originais do sprite por estado
+  assert.match(css, /data-expression="observando"\] \.rs-rubi-eyes-open/);
+  assert.match(css, /data-expression="pensando"\] \.rs-rubi-eyes-open/);
+  assert.match(css, /data-expression="propondo"\] \.rs-rubi-eyes-open/);
+  assert.match(css, /data-expression="aguardando"\] \.rs-rubi-eyes-open/);
+  assert.match(css, /data-expression="concluido"\] \.rs-rubi-eyes-joy/);
+  assert.match(css, /data-expression="alerta"\] \.rs-rubi-eyes-wide/);
+  assert.match(css, /data-expression="erro"\] \.rs-rubi-eyes-flat/);
+  // núcleos legíveis: ícone creme com contraste e rótulo claro
+  assert.match(css, /\.rubi-node-core \{[^}]*color: #F7F0E2/);
+  assert.match(css, /\.rubi-node-label \{ color: #F3EAD9/);
   const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
   assert.match(center, /rubi-command-input/);
   assert.match(center, /event\.key === "\/"/);
   assert.match(center, /ArrowRight/);
   assert.match(center, /suggestions\[0\]\?\.onClick\(\)/);
+  // seletor de cor discreto no canto, painel recolhido — nada de bolinhas no palco
+  assert.match(center, /rubi-color-control/);
+  assert.match(center, /colorPanelOpen &&/);
+  assert.match(center, /title="Cor da Rubi"/);
+  assert.doesNotMatch(center, /<div className="rubi-color-picker" aria-label="Cor da Rubi">\s*\{RUBI_COLOR_PRESETS/);
 });
 
 test("mesma expressão no botão, menu, Central e canal", () => {
@@ -298,4 +309,18 @@ test("mesma expressão no botão, menu, Central e canal", () => {
   assert.match(drawer, /<RubiPresence state=\{expression\}/);
   const motion = readFileSync("lib/assistant-motion.ts", "utf8");
   assert.match(motion, /presence\.isEngaged\) return "propondo"/);
+});
+
+test("teia de transmissão em repouso, órbita afastada e HUD de mira discreta", () => {
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.match(css, /\.rubi-neural-line \{ opacity: \.2; stroke-width: \.8; \}/);
+  assert.match(css, /\.rubi-neural-line\.is-active \{ opacity: \.95/);
+  assert.match(css, /rubi-node-brackets/);
+  assert.match(css, /rubi-hud-scan/);
+  const orbit = readFileSync("lib/rubi-orbit.ts", "utf8");
+  assert.match(orbit, /radiusX: 330/);
+  assert.match(orbit, /radiusY: 168/);
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  assert.match(center, /rubi-node-brackets/);
+  assert.match(center, /pendingFlowRef/);
 });

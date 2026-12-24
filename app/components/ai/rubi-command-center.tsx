@@ -74,7 +74,7 @@ type Props = {
  * e conexão neural limpa na cor do módulo. Sem interação os núcleos
  * giram; hover na Central desacelera e hover/foco num núcleo acende
  * núcleo + conexão + pulso na cor dele, com os demais recuando.
- * Paleta de instrumento profissional — sem pentágono/teia, sem brilho infantil.
+ * Teia fina de transmissão entre Rubi e núcleos, HUD madura sem brilho infantil.
  * Foco/nó ativo pausa (alvo não foge do teclado),
  * celular vira grade estática e reduced-motion fica parado.
  * Posições via refs + transform, sem re-render por frame.
@@ -108,8 +108,11 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     setGaze({ x: Math.max(-1, Math.min(1, point.x)), y: Math.max(-1, Math.min(1, point.y)) });
   };
   const isReasoning = effectiveState === "pensando" || effectiveState === "propondo";
+  const hasPendingFlow = isReasoning || effectiveState === "aguardando" || effectiveState === "alerta";
   const reasoningRef = useRef(false);
   reasoningRef.current = isReasoning;
+  const pendingFlowRef = useRef(false);
+  pendingFlowRef.current = hasPendingFlow;
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -151,8 +154,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         const placePulse = (el: SVGCircleElement | null, phase: number, strength: number) => {
           if (!el) return;
           if (!animatePulses) { el.setAttribute("opacity", "0"); return; }
-          if (honestMotion && !reasoning) { el.setAttribute("opacity", "0"); return; }
-          const t = ((now / (reasoning ? 1900 : 3600)) + i / modulesRef.current.length + phase) % 1;
+          if (honestMotion && !pendingFlowRef.current && !isActive) { el.setAttribute("opacity", "0"); return; }
+          const t = ((now / (reasoning ? 1900 : 5200)) + i / modulesRef.current.length + phase) % 1;
           const pp = pulsePoint(point, t);
           el.setAttribute("cx", String(cx + pp.x));
           el.setAttribute("cy", String(cy + pp.y));
@@ -161,7 +164,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         };
         // Raciocinando: pulso mais rápido, mais forte e com eco — a rede
         // neural acende sem fingir que algo foi executado.
-        placePulse(pulseRefs.current[i], 0, isActive ? 0.95 : reasoning ? 0.8 : 0.4);
+        placePulse(pulseRefs.current[i], 0, isActive ? 0.95 : reasoning ? 0.8 : 0.3);
         placePulse(echoRefs.current[i], 0.5, reasoning ? (isActive ? 0.55 : 0.45) : 0);
       });
     };
@@ -220,6 +223,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   useEffect(() => { setRubiColor(applyRubiColor(workspaceKey, readRubiColor(workspaceKey))); }, [workspaceKey]);
   const [commandQuery, setCommandQuery] = useState("");
   const [commandFocused, setCommandFocused] = useState(false);
+  const [colorPanelOpen, setColorPanelOpen] = useState(false);
   const commandInputRef = useRef<HTMLInputElement>(null);
   const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const suggestions = modules.filter((mod) =>
@@ -247,6 +251,30 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
       onPointerLeave={() => { hoverRef.current = false; resetTilt(); }}
     >
       <div className="rubi-ambient" aria-hidden="true" />
+      <div className="rubi-color-control">
+        <button type="button" className="rubi-color-toggle" title="Cor da Rubi" aria-label="Cor da Rubi"
+          aria-expanded={colorPanelOpen} onClick={() => setColorPanelOpen((open) => !open)}>
+          <span className="rubi-color-toggle-dot" aria-hidden="true" />
+        </button>
+        {colorPanelOpen && (
+          <div className="rubi-color-panel" role="group" aria-label="Cor da Rubi">
+            <span className="rubi-color-panel-title">Cor da Rubi</span>
+            <div className="rubi-color-picker">
+              {RUBI_COLOR_PRESETS.map((preset) => (
+                <button key={preset} type="button" aria-label={`Cor ${preset}`} title="Cor da Rubi"
+                  className={rubiColor === preset ? "is-selected" : ""}
+                  style={{ background: preset }}
+                  onClick={() => setRubiColor(applyRubiColor(workspaceKey, preset))} />
+              ))}
+            </div>
+            <label className="rubi-color-free">
+              <input type="color" value={rubiColor} aria-label="Escolher qualquer cor para a Rubi"
+                onChange={(event) => setRubiColor(applyRubiColor(workspaceKey, event.target.value))} />
+              Qualquer cor
+            </label>
+          </div>
+        )}
+      </div>
       <form
         className="rubi-command-bar"
         role="search"
@@ -263,18 +291,6 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           placeholder="Buscar comando…  ( / )"
           aria-label="Buscar comando da Rubi"
         />
-        <div className="rubi-color-picker" aria-label="Cor da Rubi">
-          {RUBI_COLOR_PRESETS.map((preset) => (
-            <button key={preset} type="button" aria-label={`Cor ${preset}`} title="Cor da Rubi"
-              className={rubiColor === preset ? "is-selected" : ""}
-              style={{ background: preset }}
-              onClick={() => setRubiColor(applyRubiColor(workspaceKey, preset))} />
-          ))}
-          <label title="Qualquer cor">
-            <input type="color" value={rubiColor} aria-label="Escolher qualquer cor para a Rubi"
-              onChange={(event) => setRubiColor(applyRubiColor(workspaceKey, event.target.value))} />
-          </label>
-        </div>
         {(commandFocused || commandQuery) && suggestions.length > 0 && (
           <div className="rubi-command-suggestions" aria-label="Comandos sugeridos">
             {suggestions.slice(0, 6).map((mod) => (
@@ -366,7 +382,8 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
               } as React.CSSProperties}
             >
               <span className="rubi-node-core" aria-hidden="true">
-                <RsbuildIcon name={mod.icon ?? "matching"} size={26} />
+                <span className="rubi-node-brackets"><i /><i /><i /><i /></span>
+                <RsbuildIcon name={mod.icon ?? "matching"} size={28} strokeWidth={2} />
                 {typeof mod.badge === "number" && mod.badge > 0 && <span className="rubi-node-badge">{mod.badge}</span>}
               </span>
               <span className="rubi-node-label">{mod.label}</span>
