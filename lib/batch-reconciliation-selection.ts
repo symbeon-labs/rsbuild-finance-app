@@ -130,3 +130,23 @@ export function batchQueueProgress(
     suggestedCount: pending.filter((id) => suggested.has(id)).length
   };
 }
+
+/** Escopo do preparador: seleção dentro do recorte filtrado; sem seleção, o recorte inteiro. */
+export function batchScopeRecords<T extends { id: string }>(filtered: readonly T[], selectedIds: readonly string[]): T[] {
+  if (!selectedIds.length) return [...filtered];
+  const selected = new Set(selectedIds);
+  return filtered.filter((record) => selected.has(record.id));
+}
+
+export function toggleBatchSelection(selectedIds: readonly string[], id: string, checked: boolean): string[] {
+  return checked ? uniqueBatchIds([...selectedIds, id]) : selectedIds.filter((item) => item !== id);
+}
+
+/** Selecionar visíveis = todas as filtradas (não só a página renderizada). */
+export function selectAllFiltered(selectedIds: readonly string[], filteredIds: readonly string[]): string[] {
+  return uniqueBatchIds([...selectedIds, ...filteredIds]);
+}
+
+export function batchFlowCounters(input: { period: number; pending: number; filtered: number; selectedInScope: number; selectedTotal: number }) {
+  return { ...input, scope: input.selectedTotal > 0 ? input.selectedInScope : input.filtered };
+}

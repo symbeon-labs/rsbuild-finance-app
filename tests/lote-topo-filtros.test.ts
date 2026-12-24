@@ -19,7 +19,7 @@ test("ordem de processo: filtro acima do lote, lote acima da lista", () => {
 });
 
 test("lote nasce do recorte filtrado, com contagem, total e exceções visíveis", () => {
-  assert.match(tab, /buildBatchPreparer\(filteredUnmatchedBank, titleCandidatesByBankId\)/);
+  assert.match(tab, /batchScopeRecords\(filteredUnmatchedBank, batchSelectedIds\)/); assert.match(tab, /buildBatchPreparer\(batchScope, titleCandidatesByBankId\)/); assert.match(tab, /Fluxo completo da conciliação/); assert.match(tab, /Próximo passo:/);
   assert.match(tab, /Lote do recorte/);
   assert.match(tab, /\{group\.label\}/);
   assert.match(tab, /<strong>\{group\.count\}<\/strong>/);

@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
-import { batchQueueProgress } from "@/lib/batch-reconciliation-selection";
+import { batchFlowCounters, batchQueueProgress, batchScopeRecords, selectAllFiltered, toggleBatchSelection } from "@/lib/batch-reconciliation-selection";
 import { batchPreparerGroups, buildBatchPreparer, type BatchPreparer } from "@/lib/batch-match-plan";
 import { formatDatePtBr } from "@/lib/date-format";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
@@ -53,7 +53,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const [conferenceError, setConferenceError] = useState("");
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchResult, setBatchResult] = useState("");
-  const preparer = buildBatchPreparer(filteredUnmatchedBank, titleCandidatesByBankId);
+  const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
+  const batchSelectedSet = new Set(batchSelectedIds);
+  const batchScope = batchScopeRecords(filteredUnmatchedBank, batchSelectedIds);
+  const counters = batchFlowCounters({ period: bankRecords.length, pending: unmatchedBank.length, filtered: filteredUnmatchedBank.length, selectedInScope: batchScope.length, selectedTotal: batchSelectedIds.length });
+  const preparer = buildBatchPreparer(batchScope, titleCandidatesByBankId);
   const preparerGroups = batchPreparerGroups(preparer);
   const executableCount = preparer.conferir.items.length + preparer.baixar.items.length + preparer.agregados.length;
   const [pendingPreparer, setPendingPreparer] = useState<BatchPreparer | null>(null);
@@ -93,6 +97,29 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
 
   return (
     <section className="panel">
+      {/* Jornada ponta a ponta, estado honesto por etapa */}
+      <nav aria-label="Fluxo completo da conciliação" style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginBottom:12, fontSize:12.5 }}>
+        {[
+          ["Entradas", `${counters.period} movimentos · ${omieRecords.length + titles.length} títulos persistidos`],
+          ["Filtro", `${counters.filtered} de ${counters.pending} pendentes`],
+          ["Seleção", batchSelectedIds.length ? `${counters.selectedInScope} no recorte` : "opcional — recorte inteiro"],
+          ["Preparador", `${executableCount} executáveis`],
+          ["Confirmação", batchResult ? "registrada" : "aguardando você"],
+          ["Baixas / planilha", "modelo da empresa"],
+          ["Fechamento", "resumo do ciclo"]
+        ].map(([label, state], i) => (
+          <span key={label} style={{ display:"inline-flex", gap:6, alignItems:"center" }}>
+            {i > 0 && <span aria-hidden="true" style={{ color:"var(--muted)" }}>→</span>}
+            <span style={{ padding:"6px 10px", border:"1px solid var(--line)", borderRadius:999, background:"var(--surface-raised)" }}>
+              <strong>{label}</strong> <span style={{ color:"var(--muted)" }}>{state}</span>
+            </span>
+          </span>
+        ))}
+        <span role="status" style={{ color:"var(--muted)" }}>
+          Próximo passo: {batchResult ? "conferir Baixas, gerar a planilha no modelo da empresa e fechar o ciclo." : executableCount ? "preparar o lote e confirmar na prévia." : "filtrar ou selecionar movimentações com match pronto."}
+        </span>
+        {batchResult && <button type="button" className="secondary-button" style={{ minHeight:44 }} onClick={() => setSelectedTab("summary")}>Ver fechamento</button>}
+      </nav>
       {/* Guia rápido em 1 linha */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12, padding: "10px 12px", background: "var(--surface-raised)", border: "1px solid var(--line)", borderRadius: 8 }}>
         <div style={{ fontSize: "12.5px", color: "var(--ink)" }}>
@@ -270,9 +297,19 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         <div className="desk-batch-head">
           <strong>Lote do recorte</strong>
           <span role="status">
-            <strong>{filteredUnmatchedBank.length}</strong> de {unmatchedBank.length} pendentes
-            {activeFilterCount > 0 ? <> · {activeFilterCount} filtro(s) ativo(s)</> : <> · filtre acima para montar o recorte</>}
+            Período <strong>{counters.period}</strong> · Pendentes <strong>{counters.pending}</strong> · Filtradas <strong>{counters.filtered}</strong> · Selecionadas <strong>{counters.selectedTotal}</strong>
+            {batchSelectedIds.length > 0 ? <> · lote nas <strong>{counters.scope}</strong> selecionadas do recorte</> : <> · lote no recorte filtrado</>}
           </span>
+        </div>
+        <div className="bulk-selection-bar">
+          <span aria-live="polite"><strong>{counters.selectedInScope}</strong> de {counters.filtered} filtradas selecionadas</span>
+          <div className="bulk-selection-actions">
+            <button type="button" className="secondary-button" disabled={!filteredUnmatchedBank.length}
+              onClick={() => setBatchSelectedIds((cur) => selectAllFiltered(cur, filteredUnmatchedBank.map((r) => r.id)))}>
+              Selecionar visíveis ({filteredUnmatchedBank.length})
+            </button>
+            <button type="button" className="text-button" disabled={!batchSelectedIds.length} onClick={() => setBatchSelectedIds([])}>Limpar seleção</button>
+          </div>
         </div>
         <div className="desk-batch-actions" role="group" aria-label="Grupos do lote">
           {preparerGroups.map((group) => {
@@ -351,6 +388,11 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                     <div style={{ flex: 1, minWidth: 220 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
+                        <input type="checkbox" aria-label={`Selecionar ${record.description} para o lote`}
+                          checked={batchSelectedSet.has(record.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setBatchSelectedIds((cur) => toggleBatchSelection(cur, record.id, e.target.checked))}
+                          style={{ width: 20, height: 20, flexShrink: 0 }} />
                         <span style={{ fontSize: "13px", fontWeight: 600 }}>{formatDatePtBr(record.date)}</span>
                         <span style={{ fontSize: "12px", color: "var(--muted)" }}>{record.bankName || record.source}</span>
                         {hasMatch && (

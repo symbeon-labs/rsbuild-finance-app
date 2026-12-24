@@ -5,7 +5,11 @@ import test from "node:test";
 import {
   BATCH_RECONCILIATION_ANCHOR_ID,
   BATCH_TABLE_PAGE_SIZE,
+  batchFlowCounters,
+  batchScopeRecords,
   planBatchOpen,
+  selectAllFiltered,
+  toggleBatchSelection,
   visibleBatchRows
 } from "../lib/batch-reconciliation-selection.js";
 
@@ -41,13 +45,23 @@ test("tabela do lote pagina em vez de renderizar milhares de linhas", () => {
   assert.equal(visibleBatchRows(rows, Number.NaN).length, BATCH_TABLE_PAGE_SIZE);
 });
 
-test("fluxo lote -> mesa tem âncora, rolagem e feedback no código", () => {
-  const lote = readFileSync(join(root, "app/components/finance/operacoes-lote-view.tsx"), "utf8");
+test("lote unificado na mesa: filtro, seleção e preparador sem tela duplicada", () => {
+  const tab = readFileSync(join(root, "app/components/finance/conciliacao/tab-unmatched.tsx"), "utf8");
   const workspace = readFileSync(join(root, "app/workspaces/operational-workspace.tsx"), "utf8");
-  assert.match(lote, /planBatchOpen/);
-  assert.match(lote, /Abrindo conciliação/);
-  assert.match(lote, /visibleBatchRows\(filtered, visibleLimit\)/);
+  assert.match(tab, /batchScopeRecords\(filteredUnmatchedBank, batchSelectedIds\)/);
+  assert.match(tab, /buildBatchPreparer\(batchScope/);
+  assert.match(tab, /Selecionar visíveis/);
+  assert.match(tab, /para o lote/);
+  assert.doesNotMatch(workspace, /OperacoesLoteView|Lote — selecionar movimentações/);
   assert.match(workspace, /id="mesa-conciliacao"/);
-  assert.match(workspace, /scrollIntoView/);
-  assert.match(workspace, /navigateTo\("conciliacao"\)/);
+});
+
+test("preparador dentro da seleção do recorte; sem seleção, recorte inteiro", () => {
+  const filtered = [{id:"a"},{id:"b"},{id:"c"}];
+  assert.deepEqual(batchScopeRecords(filtered, []).map(r=>r.id), ["a","b","c"]);
+  assert.deepEqual(batchScopeRecords(filtered, ["b","fora"]).map(r=>r.id), ["b"]);
+  assert.deepEqual(selectAllFiltered(["x"], ["a","b"]), ["x","a","b"]);
+  assert.deepEqual(toggleBatchSelection(["a"], "a", false), []);
+  assert.equal(batchFlowCounters({period:4087,pending:2062,filtered:100,selectedInScope:3,selectedTotal:3}).scope, 3);
+  assert.equal(batchFlowCounters({period:4087,pending:2062,filtered:100,selectedInScope:100,selectedTotal:0}).scope, 100);
 });

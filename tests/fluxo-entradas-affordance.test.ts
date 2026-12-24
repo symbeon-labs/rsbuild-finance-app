@@ -57,7 +57,7 @@ test("ação secundária e disclosure têm affordance, toque e foco", () => {
   const workspace = read("app/workspaces/operational-workspace.tsx");
   assert.match(workspace, /bankMovementsCount=\{records\.length\}/);
   assert.match(workspace, /onOpenReconciliation=\{\(\) => navigateTo\("conciliacao"\)\}/);
-  assert.match(workspace, /className="disclosure-summary">Lote/);
+  assert.doesNotMatch(workspace, /Lote — selecionar movimentações/);
 });
 
 test("desabilitado claro ganha motivo nas telas principais tocadas", () => {
@@ -78,8 +78,9 @@ test("Conciliar cai direto na mesa Pendentes com CTA único", () => {
   assert.match(view, /Conciliar agora/);
   assert.match(view, /Conciliar = casar o extrato com o título e baixar/);
   const workspace = read("app/workspaces/operational-workspace.tsx");
-  // Lote não fica acima do título/mesa na tela Conciliar.
-  assert.ok(workspace.indexOf('id="mesa-conciliacao"') < workspace.lastIndexOf("Lote — selecionar movimentações"));
+  // Lote unificado dentro da mesa, sem tela duplicada.
+  assert.ok(workspace.indexOf('id="mesa-conciliacao"') > -1);
+  assert.doesNotMatch(workspace, /OperacoesLoteView/);
 });
 
 test("contadores com fonte única e unidade honesta", () => {
@@ -96,8 +97,8 @@ test("contadores com fonte única e unidade honesta", () => {
   const baixas = read("app/components/finance/baixas-view.tsx");
   assert.match(baixas, /Prontos p\/ baixa \(títulos casados\)/);
   assert.match(baixas, /contagem de títulos, não de movimentos/);
-  const lote = read("app/components/finance/operacoes-lote-view.tsx");
-  assert.match(lote, /Pendentes \(período\)/);
+  assert.match(tab, /Pendentes <strong>/);
+  assert.match(tab, /Selecionadas <strong>/);
 });
 
 test("parcial não é verde, desabilitado explica e linha sem título tem saída", () => {
