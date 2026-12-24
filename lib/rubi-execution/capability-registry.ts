@@ -23,7 +23,8 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
   { id: "cap.logistics.whatsapp_order.parse", key: "parse_whatsapp_order", version: "1.0.0", domain: "logistics", risk: "read", supportedEnvironments: ["qa", "production", "sandbox"], status: "active" },
   { id: "cap.logistics.fleet.cubage", key: "compute_fleet_cubage", version: "1.0.0", domain: "logistics", risk: "read", supportedEnvironments: ["qa", "production", "sandbox"], status: "active" },
   { id: "cap.logistics.nfe.audit", key: "audit_sefaz_nfe_key", version: "1.0.0", domain: "logistics", risk: "read", supportedEnvironments: ["qa", "production", "sandbox"], status: "active" },
-  { id: "cap.governance.identity.audit", key: "ler_acessos_auditoria", version: "1.0.0", domain: "governance", risk: "read", supportedEnvironments: ["qa", "production", "sandbox"], status: "active" }
+  { id: "cap.governance.identity.audit", key: "ler_acessos_auditoria", version: "1.0.0", domain: "governance", risk: "read", supportedEnvironments: ["qa", "production", "sandbox"], status: "active" },
+  { id: "cap.governance.omie_mcp.read", key: "omie_mcp_read", version: "1.0.0", domain: "governance", risk: "read", supportedEnvironments: ["qa"], status: "active" }
 ] as const;
 
 export function findCapability(key: string): CapabilityDefinition | undefined {
