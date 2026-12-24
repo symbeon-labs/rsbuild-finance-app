@@ -18,3 +18,31 @@ test("cor livre da Rubi: qualquer cor, luminância legível, chave por workspace
   const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
   assert.match(css, /\.rs-rubi-halo \{ stroke: var\(--rubi-accent/);
 });
+
+test("cor escolhida tinge a Rubi em si, padrão original sem escolha, olhos AA", () => {
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  const sprite = readFileSync("app/components/ai/pet-sprite.tsx", "utf8");
+  const lib = readFileSync("lib/rubi-color.ts", "utf8");
+  // Corpo/casca do sprite original misturam a cor escolhida.
+  for (const cls of ["rs-rubi-body-stop-hi", "rs-rubi-body-stop-mid", "rs-rubi-rim-stop-hi"]) {
+    assert.match(sprite, new RegExp(cls));
+    assert.match(css, new RegExp(`\\.${cls} \\{ stop-color: color-mix\\(in srgb, var\\(--rubi-accent[^}]*var\\(--rubi-tint-strength`));
+  }
+  // Sem escolha salva: força 0% (original), e sync não grava o padrão.
+  assert.match(lib, /chosen \? RUBI_TINT_STRENGTH : "0%"/);
+  assert.match(lib, /export function syncRubiColor/);
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  assert.match(center, /syncRubiColor\(workspaceKey\)/);
+  // Olhos brancos sólidos por cima do corpo tingido.
+  assert.match(css, /\.rs-rubi-eyes-open \{\s*fill: #FFF8F4;/);
+  // Contraste AA do olho branco sobre o pior corpo tingido: cor mais
+  // clara permitida (luminância 0.85) a 30% sobre o stop mais claro.
+  const mix = (accent: number[], base: number[], p: number) => accent.map((v, i) => v * p + base[i] * (1 - p));
+  const relLum = (rgb: number[]) => rgb.reduce((sum, v, i) => {
+    const c = v / 255; const lin = c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    return sum + [0.2126, 0.7152, 0.0722][i] * lin;
+  }, 0);
+  const worstBody = mix([255, 255, 140], [0x2e, 0x30, 0x36], 0.30);
+  const contrast = (relLum([255, 248, 244]) + 0.05) / (relLum(worstBody) + 0.05);
+  assert.ok(contrast >= 4.5, `contraste do olho ${contrast.toFixed(2)} >= 4.5`);
+});

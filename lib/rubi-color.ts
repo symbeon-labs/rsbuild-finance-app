@@ -1,7 +1,13 @@
 /** Cor livre da Rubi por workspace: qualquer cor, brilho com luminância
- *  ajustada para nunca apagar olhos/texto (identidade intacta). */
+ *  ajustada para nunca apagar olhos/texto (identidade intacta).
+ *  A cor escolhida tinge a Rubi em si (corpo/casca e brilho no sprite,
+ *  via --rubi-accent + --rubi-tint-strength), na Central e no botão.
+ *  Sem cor escolhida, a força do tingimento é 0% e ela fica a original. */
 export const RUBI_COLOR_PRESETS = ["#b5583c", "#b98a3e", "#4f8a7d", "#5f7f9e", "#7d6a9e", "#a85d5d"] as const;
 export const RUBI_DEFAULT_COLOR = "#c2694a";
+/** Quanto da cor escolhida entra no corpo escuro dela. Teto pensado para
+ *  os olhos brancos sólidos manterem contraste AA sobre qualquer cor. */
+export const RUBI_TINT_STRENGTH = "30%";
 
 export function rubiColorStorageKey(workspaceKey: string) {
   return `rsbuild-rubi-color:${workspaceKey || "default"}`;
@@ -19,12 +25,30 @@ export function normalizeRubiColor(value: string | null | undefined): string {
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 
+function paintRubiColor(color: string, chosen: boolean) {
+  document.documentElement.style.setProperty("--rubi-accent", color);
+  document.documentElement.style.setProperty("--rubi-tint-strength", chosen ? RUBI_TINT_STRENGTH : "0%");
+  window.dispatchEvent(new CustomEvent("rsbuild-rubi-color", { detail: color }));
+}
+
+/** Escolha explícita do usuário: persiste por workspace e tinge a Rubi. */
 export function applyRubiColor(workspaceKey: string, color: string) {
   const normalized = normalizeRubiColor(color);
   try { localStorage.setItem(rubiColorStorageKey(workspaceKey), normalized); } catch {}
-  document.documentElement.style.setProperty("--rubi-accent", normalized);
-  window.dispatchEvent(new CustomEvent("rsbuild-rubi-color", { detail: normalized }));
+  paintRubiColor(normalized, true);
   return normalized;
+}
+
+/** Ao abrir/trocar de workspace: aplica a cor salva daquele workspace;
+ *  sem escolha salva, volta à Rubi original (sem tingimento) e não
+ *  grava o padrão como se fosse escolha. */
+export function syncRubiColor(workspaceKey: string): string {
+  let stored: string | null = null;
+  try { stored = localStorage.getItem(rubiColorStorageKey(workspaceKey)); } catch {}
+  const chosen = Boolean(stored && /^#[0-9a-f]{6}$/i.test(stored));
+  const color = normalizeRubiColor(stored);
+  paintRubiColor(color, chosen);
+  return color;
 }
 
 export function readRubiColor(workspaceKey: string): string {

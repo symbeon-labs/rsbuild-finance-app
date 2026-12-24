@@ -6,7 +6,7 @@ import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-p
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
 import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget, pulsePoint } from "@/lib/rubi-orbit";
 import type { ReasoningChain } from "@/lib/rubi-reasoning-chain";
-import { RUBI_COLOR_PRESETS, applyRubiColor, readRubiColor } from "@/lib/rubi-color";
+import { RUBI_COLOR_PRESETS, applyRubiColor, syncRubiColor } from "@/lib/rubi-color";
 import { playNodeTone, readRubiSound, unlockRubiSound, writeRubiSound } from "@/lib/rubi-sound";
 
 export type RubiOrbitModule = {
@@ -320,7 +320,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
 
   const activeModule = activeNode === null ? null : modules[activeNode];
   const [rubiColor, setRubiColor] = useState("#c2694a");
-  useEffect(() => { setRubiColor(applyRubiColor(workspaceKey, readRubiColor(workspaceKey))); }, [workspaceKey]);
+  useEffect(() => { setRubiColor(syncRubiColor(workspaceKey)); }, [workspaceKey]);
   const [commandQuery, setCommandQuery] = useState("");
   const [commandFocused, setCommandFocused] = useState(false);
   const [colorPanelOpen, setColorPanelOpen] = useState(false);
