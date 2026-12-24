@@ -56,6 +56,9 @@ type Props = {
   primaryLabel: string;
   primaryDisabled?: boolean;
   onPrimary: () => void;
+  /** Ação secundária discreta (ex.: conversa) ao lado da principal contextual. */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
   /** Resultado curto no palco, abaixo da ação principal. */
   result?: ReactNode;
   /** Cadeia Fato → Decisão → Proposta → Humano, só de estado real. */
@@ -88,7 +91,7 @@ type Props = {
  * celular vira grade estática e reduced-motion fica parado.
  * Posições via refs + transform, sem re-render por frame.
  */
-export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, result, reasoningChain = null, reasoningChainLoading = false, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules, workspaceKey = "default", organizationId, variant = "central" }: Props) {
+export function RubiCommandCenter({ eyebrow, line, state = "observando", primaryLabel, primaryDisabled = false, onPrimary, secondaryLabel, onSecondary, result, reasoningChain = null, reasoningChainLoading = false, honestMotion = false, ariaLabel = "Central de comandos da Rubi", onCenterClick, centerLabel = "Abrir painel da Rubi", modules, workspaceKey = "default", organizationId, variant = "central" }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -621,9 +624,20 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         <div className="eyebrow">{eyebrow}</div>
         <span className="rubi-state-chip" role="status" aria-label={`Estado da Rubi: ${effectiveState}`}>{effectiveState}</span>
         <p style={{ margin: 0, color: "#ece1cf", fontSize: 15, lineHeight: 1.55 }}>{activeModule?.hint ?? line}</p>
-        <button type="button" className="primary-button" disabled={primaryDisabled} onClick={onPrimary} style={{ minHeight: 44 }}>
-          {primaryLabel}
-        </button>
+        <span style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+          <button type="button" className="primary-button" disabled={primaryDisabled} onClick={onPrimary} style={{ minHeight: 44 }}>
+            {primaryLabel}
+          </button>
+          {secondaryLabel && onSecondary && (
+            <button
+              type="button"
+              onClick={onSecondary}
+              style={{ minHeight: 44, padding: "10px 18px", borderRadius: 999, border: "1px solid rgba(236,225,207,.35)", background: "transparent", color: "#ece1cf", fontWeight: 650, cursor: "pointer" }}
+            >
+              {secondaryLabel}
+            </button>
+          )}
+        </span>
         {result}
       </div>
     </section>
