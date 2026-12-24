@@ -524,7 +524,8 @@ export function useOperationalWorkspace({
     attentionCount: matchStats.divergent.length + matchStats.pending.length,
     proofsPendingCount: proofs.filter((p) => p.status === "pendente_entrega").length,
     ordersCount: orders.length,
-    totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0)
+    totalBoxes: orders.reduce((sum, o) => sum + o.totalBoxes, 0),
+    observedAt: new Date().toISOString()
   }), [filteredRecords, totals.balance, titles, matchStats, proofs, orders, indicators.pendingCount, indicators.titlesOpenCount, indicators.titlesRegistryCount, suggestion.settleCount, suggestion.settleAmount, suggestion.conferenceCount, suggestion.conferenceAmount, suggestion.suggestedCount, opsStatsLoading]);
 
   async function handleFile(input: ChangeEvent<HTMLInputElement> | File) {

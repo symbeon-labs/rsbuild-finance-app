@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { RubiPresence, type RubiPresenceState } from "@/app/components/ai/rubi-presence";
 import { RsbuildIcon, type RsbuildIconName } from "@/app/components/rsbuild-icons";
-import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget, pulsePoint } from "@/lib/rubi-orbit";
+import { RUBI_ORBIT, fitOrbitRadius, orbitDepth, orbitPoint, orbitSpeedTarget } from "@/lib/rubi-orbit";
+import { RUBI_PARTICLE_MAX, particleFlow, particlePoint, type ParticleDirection } from "@/lib/rubi-particle-flow";
 import type { ReasoningChain } from "@/lib/rubi-reasoning-chain";
 import { RUBI_COLOR_PRESETS, RUBI_DEFAULT_COLOR, applyRubiColor, hasRubiColorChoice, resetRubiColor, syncRubiColor } from "@/lib/rubi-color";
 import { RubiTransparencyHud } from "@/app/components/ai/rubi-transparency-hud";
@@ -19,6 +20,8 @@ export type RubiOrbitModule = {
   status?: string;
   /** Cor de identidade do núcleo (sóbria); padrão vem do mapa por módulo. */
   color?: string;
+  /** Último evento real do módulo (ISO/ms): acende o fluxo dele para a Rubi. */
+  recentEventAt?: string | number;
   onClick: () => void;
 };
 
@@ -88,8 +91,12 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   const stageRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const lineRefs = useRef<Array<SVGLineElement | null>>([]);
-  const pulseRefs = useRef<Array<SVGCircleElement | null>>([]);
-  const echoRefs = useRef<Array<SVGCircleElement | null>>([]);
+  // Partículas Rubi ⇄ módulo: dois sentidos, pistas separadas.
+  const particleRefs = useRef<Record<ParticleDirection, Array<Array<SVGCircleElement | null>>>>({ outbound: [], inbound: [] });
+  // Rajada só de mudança real observada: badge subiu ou estado virou
+  // pensando/alerta. Timestamp por módulo, consumido pelo tick.
+  const burstRef = useRef<Array<number>>([]);
+  const prevFlowRef = useRef<{ badges: number[]; state: string }>({ badges: [], state: "" });
   const [activeNode, setActiveNode] = useState<number | null>(null);
   const activeRef = useRef<number | null>(null);
   const hoverRef = useRef(false);
@@ -127,6 +134,18 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   reasoningRef.current = isReasoning;
   const pendingFlowRef = useRef(false);
   pendingFlowRef.current = hasPendingFlow;
+  useEffect(() => {
+    const prev = prevFlowRef.current;
+    const now = performance.now();
+    modules.forEach((mod, i) => {
+      const badge = mod.badge ?? 0;
+      if (prev.badges.length && badge > (prev.badges[i] ?? 0)) burstRef.current[i] = now;
+    });
+    if (prev.state && prev.state !== effectiveState && (isReasoning || effectiveState === "alerta")) {
+      modules.forEach((_, i) => { burstRef.current[i] = now; });
+    }
+    prevFlowRef.current = { badges: modules.map((mod) => mod.badge ?? 0), state: effectiveState };
+  }, [modules, effectiveState, isReasoning]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -164,29 +183,31 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
         }
         const lineEl = lineRefs.current[i];
         if (lineEl) { lineEl.setAttribute("x1", String(cx)); lineEl.setAttribute("y1", String(cy)); lineEl.setAttribute("x2", String(cx + point.x)); lineEl.setAttribute("y2", String(cy + point.y)); }
-        const reasoning = reasoningRef.current;
-        const isActive = activeRef.current === i;
-        const placePulse = (el: SVGCircleElement | null, phase: number, strength: number) => {
-          if (!el) return;
-          if (!animatePulses) { el.setAttribute("opacity", "0"); return; }
-          // Loop de presença no ocioso: pulso lento e fraco é a Rubi
-          // presente verificando o workspace (rotina real registrada no
-          // painel) — presença, nunca fingimento de execução/raciocínio.
-          // Raciocínio real segue rápido e forte, visualmente distinto.
-          const idlePresence = honestMotion && !pendingFlowRef.current && !isActive;
-          const period = (reasoning ? 1900 : idlePresence ? 9800 : 5200) * (reduced ? 2.5 : 1);
-          if (idlePresence) strength = Math.min(strength, 0.16);
-          const t = ((now / period) + i / modulesRef.current.length + phase) % 1;
-          const pp = pulsePoint(point, t);
-          el.setAttribute("cx", String(cx + pp.x));
-          el.setAttribute("cy", String(cy + pp.y));
-          el.setAttribute("opacity", String(Math.sin(t * Math.PI) * strength));
-          el.setAttribute("r", isActive ? "3.4" : reasoning ? "2.8" : "2.2");
-        };
-        // Raciocinando: pulso mais rápido, mais forte e com eco — a rede
-        // neural acende sem fingir que algo foi executado.
-        placePulse(pulseRefs.current[i], 0, isActive ? 0.95 : reasoning ? 0.8 : 0.3);
-        placePulse(echoRefs.current[i], 0.5, reasoning ? (isActive ? 0.55 : 0.45) : 0);
+        const mod = modulesRef.current[i];
+        const recentAt = mod.recentEventAt == null ? null : typeof mod.recentEventAt === "number" ? mod.recentEventAt : Date.parse(mod.recentEventAt);
+        const flow = particleFlow({
+          badge: mod.badge,
+          active: activeRef.current === i,
+          reasoning: reasoningRef.current,
+          alert: pendingFlowRef.current && !reasoningRef.current,
+          recentEventAgeMs: recentAt != null && Number.isFinite(recentAt) ? Date.now() - recentAt : null,
+          burstAgeMs: burstRef.current[i] ? now - burstRef.current[i] : null,
+          reducedMotion: reduced
+        });
+        (["outbound", "inbound"] as ParticleDirection[]).forEach((direction) => {
+          const lane = flow[direction];
+          for (let k = 0; k < RUBI_PARTICLE_MAX; k++) {
+            const el = particleRefs.current[direction][i]?.[k];
+            if (!el) continue;
+            if (!animatePulses || k >= lane.count) { el.setAttribute("opacity", "0"); continue; }
+            const t = ((now / lane.periodMs) + k / lane.count + i / modulesRef.current.length + (direction === "inbound" ? 0.37 : 0)) % 1;
+            const pp = particlePoint(point, t, direction);
+            el.setAttribute("cx", String(cx + pp.x));
+            el.setAttribute("cy", String(cy + pp.y));
+            el.setAttribute("opacity", String(Math.sin(t * Math.PI) * lane.opacity));
+            el.setAttribute("r", String(lane.radius));
+          }
+        });
       });
     };
 
@@ -450,20 +471,21 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
                   x1="50%" y1="50%"
                   x2="50%" y2="50%"
                 />
-                <circle
-                  ref={(el) => { pulseRefs.current[i] = el; }}
-                  className="rubi-neural-pulse"
-                  r="2.2"
-                  fill={moduleColor(mod)}
-                  cx="50%" cy="50%" opacity="0"
-                />
-                <circle
-                  ref={(el) => { echoRefs.current[i] = el; }}
-                  className="rubi-neural-pulse is-echo"
-                  r="2.2"
-                  fill={moduleColor(mod)}
-                  cx="50%" cy="50%" opacity="0"
-                />
+                {(["outbound", "inbound"] as ParticleDirection[]).map((direction) =>
+                  Array.from({ length: RUBI_PARTICLE_MAX }, (_, k) => (
+                    <circle
+                      key={`${direction}-${k}`}
+                      ref={(el) => {
+                        particleRefs.current[direction][i] ??= [];
+                        particleRefs.current[direction][i][k] = el;
+                      }}
+                      className={`rubi-neural-pulse rubi-particle is-${direction}`}
+                      r="2"
+                      fill={moduleColor(mod)}
+                      cx="50%" cy="50%" opacity="0"
+                    />
+                  ))
+                )}
               </g>
             );
           })}
