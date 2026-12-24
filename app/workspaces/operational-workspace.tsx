@@ -147,6 +147,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {section === "workspace" ? (
             <OperationalWorkspaceHomeView
               organizationSlug={organizationSlug}
+              organizationId={organizationId}
               organizationName={companyName}
               organizationDescription={organizationPreset?.description}
               companyLogoUrl={companyLogoUrl}
