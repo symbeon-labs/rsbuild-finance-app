@@ -276,9 +276,9 @@ function crc32(buffer: Buffer): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-type ZipEntry = { name: string; method: number; data: Buffer };
+export type ZipEntry = { name: string; method: number; data: Buffer };
 
-function readZip(buffer: Buffer): ZipEntry[] {
+export function readZipEntries(buffer: Buffer): ZipEntry[] {
   const entries: ZipEntry[] = [];
   let offset = 0;
   while (offset + 30 <= buffer.length && buffer.readUInt32LE(offset) === 0x04034b50) {
@@ -297,7 +297,7 @@ function readZip(buffer: Buffer): ZipEntry[] {
   return entries;
 }
 
-function writeZip(entries: ZipEntry[]): Buffer {
+export function writeZipEntries(entries: ZipEntry[]): Buffer {
   const chunks: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
@@ -369,7 +369,7 @@ export function fillReturnTemplate(
   template: Buffer,
   items: ReturnDecisionItem[]
 ): Buffer {
-  const entries = readZip(template);
+  const entries = readZipEntries(template);
   const sheet = entries.find((entry) => entry.name === "xl/worksheets/sheet1.xml");
   if (!sheet) throw new Error("template_invalido: sheet1 ausente");
   let xml = sheet.data.toString("utf8");
@@ -409,7 +409,7 @@ export function fillReturnTemplate(
     }
   });
   sheet.data = Buffer.from(xml, "utf8");
-  return writeZip(entries);
+  return writeZipEntries(entries);
 }
 
 export const RETURN_TEMPLATE_FILES: Record<ReturnSide, string> = {

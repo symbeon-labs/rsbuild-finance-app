@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
 
 type SidePreview = {
@@ -33,8 +33,60 @@ type Preview = {
  * Prévia valida obrigatórios antes de baixar; conferência de título já
  * liquidado não vira linha. Gerar não importa nada no Omie.
  */
+type ExportTemplate = {
+  id: string; side: "payable" | "receivable"; name: string; version: number;
+  is_active: boolean;
+  columns: Array<{ letter: string; header: string; required: boolean; field: string | null }>;
+};
+
 export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: string }) {
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [templates, setTemplates] = useState<ExportTemplate[]>([]);
+  const [templatesNote, setTemplatesNote] = useState<string | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<string>("");
+  const [uploadSide, setUploadSide] = useState<"payable" | "receivable">("receivable");
+  const [detectedNote, setDetectedNote] = useState<string | null>(null);
+
+  async function loadTemplates() {
+    if (!organizationId) return;
+    try {
+      const response = await fetch(
+        `/api/export-templates?organizationId=${organizationId}`);
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setTemplatesNote(payload.detail || "Modelos da empresa indisponíveis.");
+        return;
+      }
+      setTemplates(payload.templates ?? []);
+      setTemplatesNote(null);
+    } catch { setTemplatesNote("Modelos da empresa indisponíveis."); }
+  }
+  useEffect(() => { void loadTemplates(); }, [organizationId]);
+
+  async function uploadTemplate(file: File) {
+    if (!organizationId) return;
+    setBusy("upload"); setError(null); setDetectedNote(null);
+    try {
+      const form = new FormData();
+      form.set("organizationId", organizationId);
+      form.set("side", uploadSide);
+      form.set("file", file);
+      const response = await fetch("/api/export-templates", { method: "POST", body: form });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || "Não foi possível registrar o modelo.");
+      const cols = payload.detected?.columns ?? [];
+      setDetectedNote(
+        `Modelo ${payload.template.name} v${payload.template.version} ativo · ` +
+        `${cols.length} coluna(s) detectada(s), ` +
+        `${cols.filter((c: { field: string | null }) => c.field).length} mapeada(s): ` +
+        cols.map((c: { header: string; field: string | null }) =>
+          `${c.header} → ${c.field ?? "não preencher"}`).join(" · "));
+      setSelectedTemplate(payload.template.id);
+      await loadTemplates();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao registrar o modelo.");
+    } finally { setBusy(null); }
+  }
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,7 +98,10 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
       const response = await fetch("/api/omie/return-spreadsheet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizationId, mode, side }),
+        body: JSON.stringify({
+          organizationId, mode, side,
+          templateId: selectedTemplate || undefined,
+        }),
       });
       if (mode === "preview") {
         const payload = await response.json().catch(() => ({}));
@@ -57,6 +112,24 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
         if (payload.preview) setPreview(payload.preview as Preview);
+        if (payload.error === "export_already_generated" &&
+            window.confirm(`${payload.detail}\n\nGerar outra vez mesmo assim?`)) {
+          const retry = await fetch("/api/omie/return-spreadsheet", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ organizationId, mode, side,
+              templateId: selectedTemplate || undefined,
+              confirmRegenerate: true }),
+          });
+          if (!retry.ok) throw new Error("Não foi possível gerar novamente.");
+          const blob = await retry.blob();
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement("a");
+          anchor.href = url; anchor.download = `planilha_${side}.xlsx`;
+          document.body.appendChild(anchor); anchor.click();
+          document.body.removeChild(anchor);
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          return;
+        }
         throw new Error(payload.detail || "Nenhuma linha válida para gerar.");
       }
       const blob = await response.blob();
@@ -139,6 +212,50 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
         >
           {busy === "preview" ? "Conferindo…" : "Conferir prévia"}
         </button>
+      </div>
+      <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+        <label style={{ fontSize: 13 }}>
+          Modelo de exportação{" "}
+          <select
+            value={selectedTemplate}
+            onChange={(event) => setSelectedTemplate(event.target.value)}
+            style={{ minHeight: 44, maxWidth: "100%" }}
+            aria-label="Modelo de exportação"
+          >
+            <option value="">Omie oficial (padrão)</option>
+            {templates.filter((t) => t.is_active).map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} v{t.version} · {t.side === "payable" ? "Pagar" : "Receber"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <select
+            value={uploadSide}
+            onChange={(event) => setUploadSide(event.target.value as "payable" | "receivable")}
+            style={{ minHeight: 44 }}
+            aria-label="Lado do modelo da empresa"
+          >
+            <option value="receivable">Modelo Contas a Receber</option>
+            <option value="payable">Modelo Contas a Pagar</option>
+          </select>
+          <label className="secondary-button" style={{ minHeight: 44, display: "inline-flex", alignItems: "center", cursor: "pointer" }}>
+            {busy === "upload" ? "Registrando modelo…" : "Adicionar modelo da empresa (.xlsx)"}
+            <input
+              type="file" accept=".xlsx" hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void uploadTemplate(file);
+                event.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+        {templatesNote && (
+          <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{templatesNote}</span>
+        )}
+        {detectedNote && <span role="status" style={{ fontSize: 12.5 }}>{detectedNote}</span>}
       </div>
       {error && <p role="alert" style={{ fontSize: 13 }}>{error}</p>}
       {preview && (
