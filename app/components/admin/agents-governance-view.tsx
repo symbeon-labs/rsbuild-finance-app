@@ -2,6 +2,8 @@
 
 import { formatDateTimePtBr } from "@/lib/date-format";
 import { RubiCommandCenter } from "@/app/components/ai/rubi-command-center";
+import { RubiPresence } from "@/app/components/ai/rubi-presence";
+import { RUBI_EXPRESSIONS, RUBI_EXPRESSION_LABELS } from "@/lib/assistant-motion";
 import { OmieMcpPanel } from "@/app/components/admin/omie-mcp-panel";
 import { AGENT_BRAIN_STATE_LABEL, consumptionRatio, deriveAgentBrainState } from "@/lib/agent-brain";
 import {
@@ -744,6 +746,18 @@ export function AgentsGovernanceView({ canDecide, children }: { canDecide: boole
         ]}
       />
 
+      <details className="card cockpit-card" style={panelStyle}>
+        <PanelSummary title="Galeria de expressões da Rubi" status="governança RSBUILD" />
+        <p style={mutedStyle}>Mesma Rubi da Central e do botão. Cada expressão nasce de estado real; concluído é transitório pós-ação.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 12 }}>
+          {RUBI_EXPRESSIONS.map((expression) => (
+            <figure key={expression} style={{ margin: 0, display: "grid", justifyItems: "center", gap: 6, textAlign: "center" }}>
+              <RubiPresence state={expression} size={104} />
+              <figcaption style={{ fontSize: 12.5 }}><strong>{expression}</strong><br /><span style={mutedStyle}>{RUBI_EXPRESSION_LABELS[expression]}</span></figcaption>
+            </figure>
+          ))}
+        </div>
+      </details>
       {notice && (
         <div className="notice" role="status" style={{ margin: 0 }}>
           {notice}
