@@ -82,8 +82,8 @@ test("filhos: QA Mundo do Sabor é próximo a ligar, nunca fingido ativo", () =>
       { id: "hub", slug: "hub_acai", displayName: "Hub Açaí", environment: "production" }
     ],
     grants: [
-      { agentId: "rubi", organizationId: "op", status: "active", expiresAt: "2027-03-19T00:00:00Z" },
-      { agentId: "rubi", organizationId: "qa", status: "active", expiresAt: null }
+      { agentId: "rubi", organizationId: "op", status: "active", expiresAt: "2027-03-19T00:00:00Z", dailyTokenBudget: 200000 },
+      { agentId: "rubi", organizationId: "qa", status: "active", expiresAt: "2027-03-19T00:00:00Z", dailyTokenBudget: 200000 }
     ],
     proposals: [
       { id: "p1", organizationId: "op", title: "Revisar", status: "pending", requestedAt: "2026-12-23T10:00:00Z" },

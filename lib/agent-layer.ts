@@ -1,3 +1,4 @@
+import { assessAgentGrant } from "./agent-grant-policy";
 /**
  * Camada IA & Agentes — derivação honesta de estado para a Central de
  * Neurônios (Rubi mãe, filhos por workspace, inteligências por função).
@@ -169,6 +170,7 @@ export interface LayerGrant {
   organizationId: string;
   status: string;
   expiresAt?: string | null;
+  dailyTokenBudget?: number | null;
 }
 
 export interface LayerProposal {
@@ -212,7 +214,7 @@ function promotionGate(environment: string | null): string {
 
 /**
  * Filhos por workspace: toda organização que não é a mãe (RSBUILD) é um
- * filho potencial. Estado nasce de concessão ativa não expirada + credencial
+ * filho potencial. Estado nasce de concessão operacional (validade futura + teto diário) + credencial
  * verificada na própria organização — sem isso, não está ativo.
  */
 export function deriveChildren(input: {
@@ -228,11 +230,7 @@ export function deriveChildren(input: {
     .filter((org) => org.slug !== "rsbuild")
     .map((organization) => {
       const orgGrants = input.grants.filter((g) => g.organizationId === organization.id);
-      const activeGrant = orgGrants.some(
-        (g) =>
-          g.status === "active" &&
-          (!g.expiresAt || new Date(g.expiresAt).getTime() > now)
-      );
+      const activeGrant = orgGrants.some((g) => assessAgentGrant(g, new Date(now)).operational);
       const suspended = !activeGrant && orgGrants.some((g) => g.status === "suspended");
       const verified = input.credentials.some(
         (c) => c.organizationId === organization.id && c.status === "verified"

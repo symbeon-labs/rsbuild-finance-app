@@ -10,6 +10,9 @@ export interface AuditEventInput {
   entityType: string;
   entityId?: string | null;
   metadata?: Record<string, unknown>;
+  actorKind?: "user" | "agent" | "system";
+  agentId?: string | null;
+  correlationId?: string | null;
 }
 
 /**
@@ -27,6 +30,9 @@ export async function recordAuditEvent(input: AuditEventInput): Promise<void> {
       event_type: input.eventType,
       entity_type: input.entityType,
       entity_id: input.entityId ?? null,
+      actor_kind: input.actorKind ?? (input.actorId ? "user" : "system"),
+      agent_id: input.agentId ?? null,
+      correlation_id: input.correlationId ?? null,
       metadata: {
         ...(input.metadata ?? {}),
         ...(input.actorEmail ? { actorEmail: input.actorEmail } : {})

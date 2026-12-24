@@ -94,7 +94,7 @@ export async function GET(request: Request) {
   for (let batch = 0; batch < maxBatches; batch++) {
     let query = supabase
       .from("audit_events")
-      .select("id, actor_id, event_type, entity_type, entity_id, occurred_at, metadata")
+      .select("id, actor_id, actor_kind, agent_id, correlation_id, event_type, entity_type, entity_id, occurred_at, metadata")
       .eq("organization_id", organizationId)
       .order("occurred_at", { ascending: false })
       .order("id", { ascending: false })
@@ -145,10 +145,36 @@ export async function GET(request: Request) {
     ? encodeCursor({ occurredAt: last.occurred_at, id: Number(last.id) })
     : null;
 
+  // Ator nomeado: pessoa pelo cadastro, agente pelo registro. Sem nome,
+  // a tela diz o processo ou que o evento antigo não registrou ator.
+  const actorNames = new Map<string, { name: string | null; email: string | null }>();
+  const agentNames = new Map<string, string>();
+  if (admin) {
+    const actorIds = [...new Set(page.map((r: any) => r.actor_id).filter(Boolean))].slice(0, 50);
+    await Promise.all(actorIds.map(async (id: string) => {
+      try {
+        const { data } = await admin.auth.admin.getUserById(id);
+        actorNames.set(id, {
+          name: data.user?.user_metadata?.full_name || data.user?.user_metadata?.name || null,
+          email: data.user?.email ?? null,
+        });
+      } catch { /* evento antigo sem cadastro legível */ }
+    }));
+    const agentIds = [...new Set(page.map((r: any) => r.agent_id).filter(Boolean))];
+    if (agentIds.length) {
+      const { data: agents } = await admin.from("agents").select("id, display_name").in("id", agentIds);
+      for (const agent of agents ?? []) agentNames.set(agent.id, agent.display_name);
+    }
+  }
   const events = page.map((row: any) => ({
     id: row.id,
     actorId: row.actor_id,
-    actorEmail: row.metadata?.actorEmail ?? null,
+    actorKind: row.actor_kind ?? null,
+    actorName: row.actor_id ? actorNames.get(row.actor_id)?.name ?? null : null,
+    actorEmail: row.metadata?.actorEmail ?? (row.actor_id ? actorNames.get(row.actor_id)?.email ?? null : null),
+    agentId: row.agent_id ?? null,
+    agentName: row.agent_id ? agentNames.get(row.agent_id) ?? null : null,
+    correlationId: row.correlation_id ?? null,
     eventType: row.event_type,
     entityType: row.entity_type,
     entityId: row.entity_id,

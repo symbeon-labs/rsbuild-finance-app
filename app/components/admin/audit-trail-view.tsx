@@ -2,11 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatDateTimePtBr } from "@/lib/date-format";
+import { auditActorLabel, auditDetailSummary, isRoutineAuditEvent } from "@/lib/audit-presentation";
 
 type AuditEvent = {
   id: number;
   actorId: string | null;
+  actorKind?: string | null;
+  actorName?: string | null;
   actorEmail: string | null;
+  agentId?: string | null;
+  agentName?: string | null;
+  correlationId?: string | null;
   eventType: string;
   entityType: string;
   entityId: string | null;
@@ -43,7 +49,14 @@ const EVENT_LABELS: Record<string, string> = {
   "session.login": "Login realizado",
   "session.logout": "Logout realizado",
   "project.access_granted": "Acesso a projeto concedido",
-  "project.access_revoked": "Acesso a projeto revogado"
+  "project.access_revoked": "Acesso a projeto revogado",
+  "rubi.routine.check": "Verificação de rotina da Rubi",
+  "rubi.mother.wake": "Despertar da Rubi Central",
+  "rubi.workspace.wake": "Despertar da Rubi do Workspace",
+  "rubi.backstage.viewed": "Bastidor de governança consultado",
+  "agent.grant.limits_regularized": "Limites de concessão regularizados",
+  "lgpd.viewed": "Camada LGPD consultada",
+  "lgpd.settings_updated": "Privacidade e DPO atualizados"
 };
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -57,7 +70,10 @@ const ENTITY_LABELS: Record<string, string> = {
   organization_invitation: "Convite",
   financial_record: "Registro financeiro",
   session: "Sessão",
-  project: "Projeto"
+  project: "Projeto",
+  rubi_routine: "Rotina da Rubi",
+  rubi_backstage: "Governança da Rubi",
+  agent_organization_grant: "Concessão de agente"
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -116,7 +132,9 @@ function summarizeMetadata(meta: Record<string, unknown>): string {
       parts.push(`${FIELD_LABELS[key] ?? key}: ${displayValue(before[key])} → ${displayValue(after[key])}`);
     }
   }
-  return parts.join(" · ");
+  const presented = auditDetailSummary("", meta);
+  if (presented && !presented.startsWith("Evento registrado")) parts.push(presented);
+  return [...new Set(parts)].join(" · ");
 }
 
 export function AuditTrailView({ organizationId, organizationName }: Props) {
@@ -129,6 +147,7 @@ export function AuditTrailView({ organizationId, organizationName }: Props) {
   const [hasMore, setHasMore] = useState(false);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [hideRoutine, setHideRoutine] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -181,6 +200,7 @@ export function AuditTrailView({ organizationId, organizationName }: Props) {
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return events.filter((e) => {
+      if (hideRoutine && filter === "all" && isRoutineAuditEvent(e.eventType)) return false;
       if (filter === "denied" && e.eventType !== "access.denied") return false;
       if (filter !== "all" && filter !== "denied" && e.eventType !== filter) return false;
       if (!term) return true;
@@ -188,7 +208,9 @@ export function AuditTrailView({ organizationId, organizationName }: Props) {
         || e.eventType.toLowerCase().includes(term)
         || (e.entityId ?? "").toLowerCase().includes(term);
     });
-  }, [events, filter, search]);
+  }, [events, filter, search, hideRoutine]);
+  const routineHidden = hideRoutine && filter === "all"
+    ? events.filter((e) => isRoutineAuditEvent(e.eventType)).length : 0;
 
   const eventTypes = useMemo(() => [...new Set(events.map((e) => e.eventType))].sort(), [events]);
 
@@ -209,7 +231,11 @@ export function AuditTrailView({ organizationId, organizationName }: Props) {
           onChange={(e) => setSearch(e.target.value)}
           style={{ minWidth: 220 }}
         />
-        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12.5, color: "var(--muted)", minHeight: 44 }}>
+          <input type="checkbox" checked={hideRoutine} onChange={(e) => setHideRoutine(e.target.checked)} />
+          Ocultar verificações de rotina{routineHidden ? ` (${routineHidden} nesta página)` : ""}
+        </label>
+        <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtrar eventos de auditoria">
           <option value="all">Todos os eventos</option>
           <option value="denied">Apenas acessos negados</option>
           {eventTypes.map((t) => <option key={t} value={t}>{eventLabel(t)}</option>)}
@@ -241,7 +267,7 @@ export function AuditTrailView({ organizationId, organizationName }: Props) {
             {filtered.map((e) => (
               <tr key={e.id} style={{ borderBottom: "1px solid var(--border, #f0f0f0)" }}>
                 <td style={{ padding: "8px 10px", whiteSpace: "nowrap", color: "var(--muted)" }}>{formatDateTime(e.occurredAt)}</td>
-                <td style={{ padding: "8px 10px" }}>{e.actorEmail ?? (e.actorId ? e.actorId.slice(0, 8) + "…" : e.metadata.actorType === "system" ? "Sistema" : "—")}</td>
+                <td style={{ padding: "8px 10px" }}>{auditActorLabel(e)}</td>
                 <td style={{ padding: "8px 10px" }}>
                   <span style={{
                     display: "inline-block", padding: "2px 8px", borderRadius: 10, fontSize: 12.5, fontWeight: 600,
@@ -256,7 +282,7 @@ export function AuditTrailView({ organizationId, organizationName }: Props) {
                   {e.entityId ? ` · ${e.entityId.slice(0, 8)}…` : ""}
                 </td>
                 <td style={{ padding: "8px 10px", color: "var(--muted)", maxWidth: 420 }}>
-                  {summarizeMetadata(e.metadata) || "—"}
+                  {summarizeMetadata(e.metadata) || auditDetailSummary(e.eventType, e.metadata)}
                 </td>
               </tr>
             ))}
@@ -275,7 +301,7 @@ export function AuditTrailView({ organizationId, organizationName }: Props) {
     )}
     {!loading && !error && (
       <p style={{ color: "var(--muted)", fontSize: 12.5, margin: 0 }}>
-        {filtered.length} evento(s) exibido(s) entre {events.length} carregado(s){hasMore ? ". Há registros anteriores disponíveis." : ". Fim do histórico disponível."}
+        Escopo: só {organizationName}. {filtered.length} evento(s) exibido(s) entre {events.length} carregado(s){routineHidden ? `, com ${routineHidden} verificação(ões) de rotina oculta(s) pelo filtro` : ""}{hasMore ? ". Há registros anteriores disponíveis." : ". Fim do histórico disponível."}
       </p>
     )}
   </section>;

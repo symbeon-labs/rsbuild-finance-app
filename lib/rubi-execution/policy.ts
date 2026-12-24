@@ -1,6 +1,7 @@
 import type { Environment } from "../platform-authorization";
 import { canApproveBatchSettlement, normalizeRole, type MemberRole } from "../permissions";
 import type { RubiToolDefinition } from "./catalog";
+import { assessAgentGrant } from "../agent-grant-policy";
 
 export interface RubiExecutionEnv {
   globalKillSwitch: boolean;
@@ -62,7 +63,11 @@ export function evaluateOrgExecution(input: {
   now?: Date;
   environment?: Environment | null;
 }): ExecutionGate {
-  const budget = input.grant?.dailyTokenBudget ?? input.env.dailyTokenBudget;
+  // Sem teto próprio da concessão não opera; com teto, vale o menor
+  // entre concessão e ambiente (nenhum dos dois amplia o outro).
+  const budget = input.grant?.dailyTokenBudget
+    ? Math.min(input.grant.dailyTokenBudget, input.env.dailyTokenBudget)
+    : 0;
   if (input.env.globalKillSwitch) {
     return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason: "kill_switch_global" };
   }
@@ -70,11 +75,12 @@ export function evaluateOrgExecution(input: {
   if (!grant || grant.status !== "active") {
     return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason: "org_desligada" };
   }
-  if (grant.expiresAt) {
-    const expiry = Date.parse(grant.expiresAt);
-    if (Number.isFinite(expiry) && expiry <= (input.now ?? new Date()).getTime()) {
-      return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason: "grant_expirada" };
-    }
+  const assessment = assessAgentGrant(grant, input.now ?? new Date());
+  if (!assessment.operational) {
+    const reason = assessment.issues.includes("expired") ? "grant_expirada"
+      : assessment.issues.includes("missing_expiry") ? "grant_sem_validade"
+      : "grant_sem_teto_diario";
+    return { enabled: false, capabilities: [], dailyTokenBudget: budget, reason };
   }
   const environment = input.environment;
   if (!environment) {
