@@ -8,6 +8,7 @@ import {
   transparencyLineFromAudit,
   transparencyLineFromProposal
 } from "@/lib/rubi-transparency";
+import { RUBI_ROUTINE_EVENT, routineCheckDue, type RubiRoutineFacts } from "@/lib/rubi-routines";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,42 @@ export async function GET(request: Request) {
   const { data: org } = await admin
     .from("organizations").select("slug, display_name").eq("id", organizationId).maybeSingle();
   const isCentral = isRsbuildOrganizationSlug(org?.slug ?? null);
+
+  // Rotina real da Rubi: quando o intervalo vence, ela executa a
+  // verificação determinística do workspace e REGISTRA na auditoria —
+  // é esse registro que sobe no painel, sem simulação e sem esperar
+  // algo acontecer. Falha da rotina nunca derruba o terminal.
+  try {
+    const { data: lastRoutine } = await admin.from("audit_events")
+      .select("occurred_at").eq("organization_id", organizationId)
+      .eq("event_type", RUBI_ROUTINE_EVENT)
+      .order("occurred_at", { ascending: false }).limit(1).maybeSingle();
+    if (routineCheckDue(lastRoutine?.occurred_at ?? null)) {
+      const count = async (table: string, apply: (q: any) => any) => {
+        const { count: total, error } = await apply(
+          admin.from(table).select("id", { count: "exact", head: true }).eq("organization_id", organizationId)
+        );
+        if (error) throw error;
+        return total ?? 0;
+      };
+      const facts: RubiRoutineFacts = {
+        pendingMovements: await count("financial_records", (q) => q.eq("status", "pendente")),
+        reconciledMovements: await count("financial_records", (q) => q.eq("status", "conciliado")),
+        pendingProposals: await count("agent_action_proposals", (q) => q.eq("status", "pending")),
+        documentsToReview: await count("organization_documents", (q) => q.neq("status", "accepted"))
+      };
+      await admin.from("audit_events").insert({
+        organization_id: organizationId, actor_id: null,
+        event_type: RUBI_ROUTINE_EVENT, entity_type: "rubi_routine",
+        entity_id: null,
+        metadata: { ...facts, executes: false },
+        actor_kind: "agent"
+      });
+    }
+  } catch {
+    // Sem registro inventado: se a verificação falhar, o painel segue
+    // mostrando só o que já estava registrado de verdade.
+  }
 
   const [auditRes, proposalsRes, grantsRes] = await Promise.all([
     admin.from("audit_events")

@@ -4,10 +4,12 @@
  * Nunca inventa log, nunca expõe provedor/modelo nem metadata crua.
  */
 
+import { RUBI_ROUTINE_EVENT, formatRoutineCheck, sanitizeRoutineFacts } from "./rubi-routines";
+
 export type TransparencyLine = {
   id: string;
   at: string;
-  kind: "despertar" | "proposta" | "decisao" | "escalacao" | "auditoria" | "registro";
+  kind: "despertar" | "proposta" | "decisao" | "escalacao" | "auditoria" | "rotina" | "registro";
   text: string;
   /** Camada sintetizada que a linha abre ao clicar. */
   layer: "Auditoria" | "Memória Viva" | "Proposta";
@@ -68,9 +70,13 @@ export function transparencyLineFromAudit(row: {
     ? { kind: "decisao" as const, text: "Inteligência consultada · proposta, não execução" }
     : { kind: "registro" as const, text: "Registro da Rubi gravado na auditoria" };
   const chain = row.metadata ? decisionChainText(row.metadata) : null;
-  const { kind, text } = chain
+  // Rotina real: a linha nasce das contagens registradas na verificação.
+  const routine = eventType === RUBI_ROUTINE_EVENT
+    ? { kind: "rotina" as const, text: formatRoutineCheck(sanitizeRoutineFacts(row.metadata)) }
+    : null;
+  const { kind, text } = routine ?? (chain
     ? { kind: "decisao" as const, text: chain }
-    : known ?? fallback;
+    : known ?? fallback);
   if (PROVIDER_WORDS.test(text)) return null;
   const meta = row.metadata ?? {};
   const detail: TransparencyLine["detail"] = [
@@ -83,6 +89,16 @@ export function transparencyLineFromAudit(row: {
   }
   if (meta.executes === false) detail.push({ label: "Execução", value: "Nada executado sozinho" });
   if (typeof meta.origin === "string") detail.push({ label: "Origem", value: meta.origin === "cron" ? "Despertar programado" : "Despertar manual" });
+  if (eventType === RUBI_ROUTINE_EVENT) {
+    const facts = sanitizeRoutineFacts(meta);
+    detail.push(
+      { label: "Movimentos pendentes", value: String(facts.pendingMovements) },
+      { label: "Movimentos conciliados", value: String(facts.reconciledMovements) },
+      { label: "Propostas aguardando humano", value: String(facts.pendingProposals) },
+      { label: "Documentos a conferir", value: String(facts.documentsToReview) },
+      { label: "Execução", value: "Verificação determinística · nada executado sozinho" }
+    );
+  }
   return { id: `audit-${row.id}`, at: String(row.occurred_at ?? ""), kind, text, layer: "Auditoria", detail };
 }
 

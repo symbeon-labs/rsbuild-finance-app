@@ -70,7 +70,8 @@ test("nenhum núcleo corta o painel em nenhum ângulo, largura ou altura", () =>
 test("raciocínio honesto intensifica pulsos, anel e olhos só em pensando/propondo", () => {
   const source = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
   assert.match(source, /effectiveState === "pensando" \|\| effectiveState === "propondo"/);
-  assert.match(source, /reasoning \? 1900 : 5200/);
+  assert.match(source, /reasoning \? 1900 : idlePresence \? 9800 : 5200/);
+  assert.match(source, /Loop de presença no ocioso/);
   assert.match(source, /is-reasoning/);
   assert.match(source, /echoRefs/);
   const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
