@@ -14,6 +14,8 @@ interface RubiSpriteProps {
   size?: number;
 }
 
+/* Proporção original contida: olho aberto 6,8×11,2 no viewBox 96
+   (antes 8,2×13,6); mesma Rubi em Central, botão e galeria. */
 const EYE_LEFT = { cx: 34, cy: 47 };
 const EYE_RIGHT = { cx: 62, cy: 47 };
 
@@ -41,37 +43,37 @@ function Eye({
         <g className="rs-rubi-eye-mood">
           <g className="rs-rubi-eye-scale">
             <g className="rs-rubi-eye-blink">
-              <path className="rs-rubi-eyes-joy" d="M -8 2.2 C -5 -4.2 5 -4.2 8 2.2" />
-              <path className="rs-rubi-eyes-soft" d="M -7.5 -2 C -4.5 3.6 4.5 3.6 7.5 -2" />
-              <path className="rs-rubi-eyes-calm" d="M -7 1.2 C -4 -2.2 4 -2.2 7 1.2" />
+              <path className="rs-rubi-eyes-joy" d="M -6.6 1.8 C -4.1 -3.5 4.1 -3.5 6.6 1.8" />
+              <path className="rs-rubi-eyes-soft" d="M -6.2 -1.7 C -3.7 3 3.7 3 6.2 -1.7" />
+              <path className="rs-rubi-eyes-calm" d="M -5.8 1 C -3.3 -1.8 3.3 -1.8 5.8 1" />
               <g className="rs-rubi-eyes-open">
-                <rect x="-4.1" y="-6.8" width="8.2" height="13.6" rx="4.1" />
-                <ellipse cx="-1.1" cy="-2.3" rx="1.1" ry="1.4" fill="#FFFFFF" opacity="0.85" />
+                <rect x="-3.4" y="-5.6" width="6.8" height="11.2" rx="3.4" />
+                <ellipse cx="-0.9" cy="-1.9" rx="0.9" ry="1.15" fill="#FFFFFF" opacity="0.85" />
               </g>
               <g className="rs-rubi-eyes-wide">
-                <ellipse rx="6.2" ry="9" />
-                <ellipse rx="7.8" ry="10.6" fill="none" stroke="#F0C2A4" strokeWidth="1.5" opacity="0.7" />
-                <circle cx="-1.5" cy="-2.6" r="1.4" fill="#FFFFFF" opacity="0.9" />
+                <ellipse rx="5.1" ry="7.4" />
+                <ellipse rx="6.4" ry="8.7" fill="none" stroke="#F0C2A4" strokeWidth="1.5" opacity="0.7" />
+                <circle cx="-1.2" cy="-2.1" r="1.15" fill="#FFFFFF" opacity="0.9" />
               </g>
-              <path className="rs-rubi-eyes-shut" d="M -7.5 -1 Q 0 3.2 7.5 -1" />
-              <rect className="rs-rubi-eyes-flat" x="-7.8" y="-1.4" width="15.6" height="2.8" rx="1.4" />
+              <path className="rs-rubi-eyes-shut" d="M -6.2 -0.8 Q 0 2.6 6.2 -0.8" />
+              <rect className="rs-rubi-eyes-flat" x="-6.4" y="-1.15" width="12.8" height="2.3" rx="1.15" />
               <g className="rs-rubi-eyes-bar">
-                <rect className="rs-rubi-bar-track" x="-7.6" y="-2.6" width="15.2" height="5.2" rx="2.6" />
-                <rect className="rs-rubi-bar-fill" x="-7.6" y="-2.6" width="15.2" height="5.2" rx="2.6" />
+                <rect className="rs-rubi-bar-track" x="-6.3" y="-2.15" width="12.6" height="4.3" rx="2.15" />
+                <rect className="rs-rubi-bar-fill" x="-6.3" y="-2.15" width="12.6" height="4.3" rx="2.15" />
               </g>
               <g className="rs-rubi-eyes-scan">
-                <ellipse className="rs-rubi-scan-ring" rx="6.4" ry="8.6" />
-                <line className="rs-rubi-scan-line" x1="-6.4" y1="0" x2="6.4" y2="0" />
+                <ellipse className="rs-rubi-scan-ring" rx="5.3" ry="7.1" />
+                <line className="rs-rubi-scan-line" x1="-5.3" y1="0" x2="5.3" y2="0" />
               </g>
               <g className="rs-rubi-eyes-x">
-                <path d="M-5.4 -5.4L5.4 5.4" />
-                <path d="M5.4 -5.4L-5.4 5.4" />
+                <path d="M-4.5 -4.5L4.5 4.5" />
+                <path d="M4.5 -4.5L-4.5 4.5" />
               </g>
             </g>
           </g>
         </g>
         <g className="rs-rubi-lid">
-          <path d="M -8.2 -0.4 Q 0 2.3 8.2 -0.4" />
+          <path d="M -6.8 -0.3 Q 0 1.9 6.8 -0.3" />
         </g>
       </g>
     </g>

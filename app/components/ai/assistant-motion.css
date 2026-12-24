@@ -391,7 +391,7 @@
 }
 
 .rs-rubi[data-state="happy"] .rs-rubi-eye-scale {
-  transform: scale(1.07);
+  transform: scale(1.03);
 }
 
 .rs-rubi[data-state="attention"] .rs-rubi-eyes-wide {
@@ -1629,7 +1629,7 @@
 }
 .rubi-orbit-node {
   position: absolute; left: 50%; top: 50%; z-index: 2;
-  transition: none; will-change: transform;
+  transition: none;
 }
 .rubi-center-copy {
   display: grid; justify-items: center; gap: 10px; text-align: center;
@@ -1944,7 +1944,7 @@
 .rs-rubi[data-expression="aguardando"] .rs-rubi-eye-mood { animation: rs-rubi-espera-respira 4.2s ease-in-out infinite; }
 @keyframes rs-rubi-espera-respira { 0%, 100% { transform: translateY(0.4px); } 50% { transform: translateY(-0.4px); } }
 .rs-rubi[data-expression="concluido"] .rs-rubi-eyes-joy { animation: rs-rubi-sucesso-pulse 2.2s ease-in-out infinite; }
-@keyframes rs-rubi-sucesso-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes rs-rubi-sucesso-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
 .rs-rubi[data-expression="concluido"] .rs-rubi-glyph-spark { opacity: 0.85; }
 .rs-rubi[data-expression="alerta"] .rs-rubi-eye-l .rs-rubi-eyes-wide { transform: scale(0.82, 0.9); }
 .rs-rubi[data-expression="alerta"] .rs-rubi-eye-r .rs-rubi-eyes-wide { transform: scale(0.94); }
@@ -2293,7 +2293,7 @@
   transition: none;
 }
 .is-tracking .rs-rubi-tilt { transform: rotate(var(--rubi-look-tilt, 0deg)); }
-.is-hovered .rs-rubi-eye-scale { transform: scale(1.12); }
+.is-hovered .rs-rubi-eye-scale { transform: scale(1.04); }
 .is-hovered .rs-rubi-halo-hot { opacity: 0.95; }
 .is-hovered .rs-rubi-breathe { animation-duration: 2.6s; }
 .rubi-presence.is-hovered .rubi-hud-arc { stroke: rgba(217,138,104,.95); }
@@ -2387,3 +2387,12 @@
   .torre-brain-ring, .torre-brain-core, .torre-synapse { animation-duration: 14s; }
 }
 @media (max-width: 760px) { .torre-brain-nucleus { width: 140px; height: 140px; } .torre-synapse { transform: rotate(var(--synapse-angle)) translateX(60px); } }
+
+/* Performance: sprite fora da tela ou recolhido na Central não anima
+   nem repinta; volta sozinho ao reaparecer. Reduced-motion segue
+   reduzindo (não congelando) quando ela está visível. */
+.rubi-presence.is-paused *,
+.rs-rubi-anchor.is-docked-central * {
+  animation-play-state: paused !important;
+}
+.rubi-presence-core { will-change: auto; }

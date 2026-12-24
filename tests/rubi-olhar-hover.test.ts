@@ -27,7 +27,7 @@ test("hover/toque sobre ela gera reação; reduced-motion contido, pausa fora de
   assert.match(hook, /IntersectionObserver/);
   assert.match(hook, /document\.hidden/);
   assert.match(css, /\.is-tracking \.rs-rubi-eye-gaze \{[^}]*transform: translate\(var\(--rubi-gx/);
-  assert.match(css, /\.is-hovered \.rs-rubi-eye-scale \{ transform: scale\(1\.12\)/);
+  assert.match(css, /\.is-hovered \.rs-rubi-eye-scale \{ transform: scale\(1\.04\)/);
   assert.match(css, /\.is-hovered \.rs-rubi-halo-hot \{ opacity: 0\.95/);
 });
 

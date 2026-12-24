@@ -89,3 +89,16 @@ test("observação da Torre: áreas reportam mais do que ela orienta", async () 
   const rest = particleFlow({});
   assert.ok(flow.inbound.count > rest.inbound.count);
 });
+
+test("olhos na proporção contida e teto de partículas leve", () => {
+  const sprite = readFileSync("app/components/ai/pet-sprite.tsx", "utf8");
+  assert.match(sprite, /width="6\.8" height="11\.2"/);
+  assert.doesNotMatch(sprite, /width="8\.2" height="13\.6"/);
+  assert.ok(RUBI_PARTICLE_MAX <= 4);
+  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
+  assert.match(css, /\.is-hovered \.rs-rubi-eye-scale \{ transform: scale\(1\.04\); \}/);
+  assert.match(css, /\.rubi-presence\.is-paused \*/);
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  assert.match(center, /stageRect/);
+  assert.match(center, /now - lastPaint < 32/);
+});

@@ -177,12 +177,16 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     let last = performance.now();
     let visible = true;
     let running = false;
+    // Rect do palco em cache (ResizeObserver): medir layout a cada
+    // frame era repaint forçado e a animação travava.
+    let stageRect = stage.getBoundingClientRect();
+    let lastPaint = 0;
 
     // Posiciona nós, conexões e pulsos com o raio derivado do palco real
     // (fitOrbitRadius): núcleo inteiro dentro do painel em qualquer ângulo,
     // largura ou altura — inclusive parado (reduced-motion) e no resize.
     const position = (now: number, animatePulses: boolean) => {
-      const rect = stage.getBoundingClientRect();
+      const rect = stageRect;
       const { cx, cy, rx, ry } = fitOrbitRadius(rect.width, rect.height, variant);
       const scanIndex = variant === "torre" && modulesRef.current.length
         ? Math.floor(now / 2800) % modulesRef.current.length
@@ -230,13 +234,12 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           for (let k = 0; k < RUBI_PARTICLE_MAX; k++) {
             const el = particleRefs.current[direction][i]?.[k];
             if (!el) continue;
-            if (!animatePulses || k >= lane.count) { el.setAttribute("opacity", "0"); continue; }
+            if (!animatePulses || k >= lane.count) { if (el.style.opacity !== "0") el.style.opacity = "0"; continue; }
             const t = ((now / lane.periodMs) + k / lane.count + i / modulesRef.current.length + (direction === "inbound" ? 0.37 : 0)) % 1;
             const pp = particlePoint(point, t, direction);
-            el.setAttribute("cx", String(cx + pp.x));
-            el.setAttribute("cy", String(cy + pp.y));
-            el.setAttribute("opacity", String(Math.sin(t * Math.PI) * lane.opacity));
-            el.setAttribute("r", String(lane.radius));
+            el.style.transform = `translate(${(cx + pp.x).toFixed(1)}px, ${(cy + pp.y).toFixed(1)}px)`;
+            el.style.opacity = (Math.sin(t * Math.PI) * lane.opacity).toFixed(3);
+            if (el.dataset.r !== String(lane.radius)) { el.dataset.r = String(lane.radius); el.setAttribute("r", String(lane.radius)); }
           }
         });
       });
@@ -250,6 +253,9 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     const tick = (now: number) => {
       if (!visible || document.hidden || window.innerWidth <= 760) { running = false; return; }
       raf = requestAnimationFrame(tick);
+      const interactive = dragRef.current.active || activeRef.current !== null || hoverRef.current;
+      if (!interactive && now - lastPaint < 32) return;
+      lastPaint = now;
       const dt = Math.min(now - last, 100);
       last = now;
       // Sem interação os núcleos giram visível (~30s/volta); hover no
@@ -280,13 +286,17 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     };
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) start(); }, { threshold: 0.01, rootMargin: "80px" });
     observer.observe(stage);
+    const resizeObserver = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => { stageRect = stage.getBoundingClientRect(); position(performance.now(), window.innerWidth > 760); })
+      : null;
+    resizeObserver?.observe(stage);
     const onVisibility = () => { if (!document.hidden) start(); };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("resize", start);
     const onMotionChange = () => { reduced = motionQuery.matches; start(); };
     motionQuery.addEventListener?.("change", onMotionChange);
     start();
-    return () => { cancelAnimationFrame(raf); observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("resize", start); motionQuery.removeEventListener?.("change", onMotionChange); };
+    return () => { cancelAnimationFrame(raf); observer.disconnect(); resizeObserver?.disconnect(); document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("resize", start); motionQuery.removeEventListener?.("change", onMotionChange); };
   }, [modules.length, honestMotion, variant]);
 
   function handlePointerMove(event: React.PointerEvent) {
@@ -514,7 +524,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
                       className={`rubi-neural-pulse rubi-particle is-${direction}`}
                       r="2"
                       fill={moduleColor(mod)}
-                      cx="50%" cy="50%" opacity="0"
+                      cx="0" cy="0" opacity="0"
                     />
                   ))
                 )}
