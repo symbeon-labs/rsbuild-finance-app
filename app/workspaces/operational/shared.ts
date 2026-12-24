@@ -32,7 +32,8 @@ export const OPERATIONAL_NAV_SECTIONS: NavSection[] = [
 export function getOperationalModuleForSection(section: NavSection, organizationSlug: OrganizationId): ModuleType | null {
   const required = getRequiredModuleForSection(section);
   if (required) return required;
-  if (section === "workspace") return null;
+  // Central abre com a Gestão Bancária marcada — nunca Finanças por padrão.
+  if (section === "workspace") return "reconciliation";
   return ORGANIZATION_PRESETS.find((preset) => preset.id === organizationSlug)?.defaultModule ?? null;
 }
 
