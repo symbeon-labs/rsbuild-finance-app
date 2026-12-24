@@ -335,7 +335,7 @@ export function useProjectPortfolio() {
   const completionRate = totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
   return {
-    projects, loading, error,
+    projects, loading, error, setError,
     selectedProjectId, setSelectedProjectId,
     selectedSprintId, setSelectedSprintId,
     viewMode, setViewMode,

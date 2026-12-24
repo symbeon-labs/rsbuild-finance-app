@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { canContributeToProject } from "@/lib/project-access";
+import { isValidDateWindow, parseDateField, parseReplanReason } from "@/lib/project-dates";
 
 export const dynamic = "force-dynamic";
 
@@ -305,8 +306,23 @@ export async function PATCH(request: Request) {
   }
   if (isMinorAmount(body.budgetMinor)) updates.budget_minor = body.budgetMinor;
   if (isCurrency(body.currency)) updates.currency = body.currency.toUpperCase();
-  if (typeof body.contractStartDate === "string") updates.contract_start_date = body.contractStartDate;
-  if (typeof body.contractEndDate === "string") updates.contract_end_date = body.contractEndDate;
+  const dateFields = {
+    start_date: parseDateField(body.startDate),
+    target_date: parseDateField(body.targetDate),
+    contract_start_date: parseDateField(body.contractStartDate),
+    contract_end_date: parseDateField(body.contractEndDate)
+  } as const;
+  for (const parsed of Object.values(dateFields)) {
+    if (parsed.present && !parsed.valid) {
+      return NextResponse.json({ error: "invalid_project_date" }, { status: 400 });
+    }
+    if (parsed.present && parsed.valid) {
+      const column = (Object.keys(dateFields) as (keyof typeof dateFields)[])
+        .find((key) => dateFields[key] === parsed)!;
+      updates[column] = parsed.value;
+    }
+  }
+  const reason = parseReplanReason(body.reason);
   if (typeof body.billingModel === "string" && ["fixed", "hourly", "milestone"].includes(body.billingModel)) {
     updates.billing_model = body.billingModel;
   }
@@ -326,10 +342,29 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "managing_organization_unavailable" }, { status: 500 });
   }
 
+  const { data: before, error: beforeError } = await admin.from("projects")
+    .select("id, start_date, target_date, contract_start_date, contract_end_date")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (beforeError || !before) {
+    return NextResponse.json({ error: "project_not_found" }, { status: 404 });
+  }
+  const merged = { ...before, ...updates } as Record<string, string | null>;
+  if (!isValidDateWindow(merged.start_date ?? null, merged.target_date ?? null) ||
+      !isValidDateWindow(merged.contract_start_date ?? null, merged.contract_end_date ?? null)) {
+    return NextResponse.json({ error: "invalid_project_date_window" }, { status: 400 });
+  }
+  const datesChanged = Object.keys(dateFields).some(
+    (column) => column in updates && updates[column] !== (before as Record<string, unknown>)[column]
+  );
+  if (datesChanged && !reason) {
+    return NextResponse.json({ error: "replan_reason_required" }, { status: 400 });
+  }
+
   const { data, error } = await admin.from("projects")
     .update(updates)
     .eq("id", projectId)
-    .select("id, project_key, name, status, engagement_type, budget_minor")
+    .select("id, project_key, name, status, engagement_type, budget_minor, start_date, target_date, contract_start_date, contract_end_date")
     .single();
 
   if (error) {
@@ -343,7 +378,20 @@ export async function PATCH(request: Request) {
     eventType: "project.updated",
     entityType: "project",
     entityId: projectId,
-    metadata: { updates: Object.keys(updates) }
+    metadata: {
+      updates: Object.keys(updates),
+      ...(datesChanged ? {
+        reason,
+        before: {
+          start_date: before.start_date, target_date: before.target_date,
+          contract_start_date: before.contract_start_date, contract_end_date: before.contract_end_date
+        },
+        after: {
+          start_date: merged.start_date ?? null, target_date: merged.target_date ?? null,
+          contract_start_date: merged.contract_start_date ?? null, contract_end_date: merged.contract_end_date ?? null
+        }
+      } : {})
+    }
   });
   await recordProjectAccessEvent(projectId, user.id, "edit", { operation: "update", fields: Object.keys(updates) });
 

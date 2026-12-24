@@ -7,6 +7,7 @@ import { deriveAccessibleAccent } from "@/lib/color-contrast";
 import { DateField } from "@/app/components/ui/date-field";
 import { useProjectPortfolio } from "./portfolio/use-project-portfolio";
 import { SprintDetailPanel } from "./portfolio/sprint-detail";
+import { ProjectDateEditor } from "./portfolio/date-editor";
 import { EngineeringLinksPanel } from "./portfolio/engineering-links";
 import {
   dependencyTypeLabels,
@@ -28,7 +29,7 @@ function formatProjectCurrency(amountMinor: number, currency?: string | null) {
 export function ProjectPortfolioView() {
   const ctx = useProjectPortfolio();
   const {
-    projects, loading, error,
+    projects, loading, error, setError,
     selectedProjectId, setSelectedProjectId,
     selectedSprintId, setSelectedSprintId,
     viewMode, setViewMode,
@@ -58,6 +59,7 @@ export function ProjectPortfolioView() {
   const canContribute = selectedProject?.can_contribute === true;
   // Shared edit permission used by engineering links in the current main-branch view.
   const canManage = canContribute;
+  const [editingDatesFor, setEditingDatesFor] = React.useState<string | null>(null);
   return (
     <>
       {/* 1. CABEÇALHO DO PORTFÓLIO */}
@@ -241,13 +243,22 @@ export function ProjectPortfolioView() {
                     </div>
 
                     {canManage && (
-                      <button
-                        className="primary-button"
-                        type="button"
-                        onClick={() => setCreatingSprintFor(selectedProject.id)}
-                      >
-                        ＋ Nova sprint
-                      </button>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          onClick={() => setEditingDatesFor(selectedProject.id)}
+                        >
+                          Editar datas
+                        </button>
+                        <button
+                          className="primary-button"
+                          type="button"
+                          onClick={() => setCreatingSprintFor(selectedProject.id)}
+                        >
+                          ＋ Nova sprint
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -300,6 +311,15 @@ export function ProjectPortfolioView() {
                         )}
                       </div>
                     </div>
+                  )}
+
+                  {canManage && editingDatesFor === selectedProject.id && (
+                    <ProjectDateEditor
+                      project={selectedProject}
+                      onSaved={loadProjects}
+                      onError={setError}
+                      onClose={() => setEditingDatesFor(null)}
+                    />
                   )}
 
                   {canManage && creatingSprintFor === selectedProject.id && (
