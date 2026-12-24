@@ -139,3 +139,23 @@ test("regressão pós-#388: re-render do pai não reinicia a órbita nem volta �
   assert.ok(RUBI_ORBIT_SPEED.cruise >= 12, "cruzeiro legível, não sensação estática");
   assert.ok(RUBI_ORBIT_SPEED.hover >= 4, "hover desacelera sem congelar");
 });
+
+test("Central consome a Rubi original do histórico, sem recriar personagem", () => {
+  const presence = readFileSync("app/components/ai/rubi-presence.tsx", "utf8");
+  const button = readFileSync("app/components/ai/ai-pet-button.tsx", "utf8");
+  const gallery = readFileSync("app/dev/assistente/assistant-preview.tsx", "utf8");
+  const layout = readFileSync("app/layout.tsx", "utf8");
+  // Mesma fonte de verdade nas três superfícies: pet-sprite + assistant-motion.
+  for (const source of [presence, button, gallery]) {
+    assert.match(source, /from "@\/app\/components\/ai\/pet-sprite"/);
+    assert.match(source, /RubiSprite/);
+  }
+  assert.match(presence, /RUBI_EXPRESSION_SPRITE_STATE\[state\]/);
+  assert.match(gallery, /RUBI_EXPRESSION_SPRITE_STATE\[item\]/);
+  assert.match(layout, /components\/ai\/assistant-motion\.css/);
+  // Nenhum rosto paralelo na Central: sem boca/sobrancelha inventadas.
+  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
+  for (const source of [presence, center]) {
+    assert.doesNotMatch(source, /rs-rubi-(brow|mouth)|sobrancelha|boca/i);
+  }
+});
