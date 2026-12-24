@@ -51,6 +51,20 @@ export function syncRubiColor(workspaceKey: string): string {
   return color;
 }
 
+/** Opção "Original": remove a escolha salva deste workspace e volta
+ *  corpo/casca/halo/botão ao original intacto (tingimento 0%). */
+export function resetRubiColor(workspaceKey: string): string {
+  try { localStorage.removeItem(rubiColorStorageKey(workspaceKey)); } catch {}
+  paintRubiColor(RUBI_DEFAULT_COLOR, false);
+  return RUBI_DEFAULT_COLOR;
+}
+
+/** Há cor escolhida salva neste workspace? Sem escolha = original ativo. */
+export function hasRubiColorChoice(workspaceKey: string): boolean {
+  try { const stored = localStorage.getItem(rubiColorStorageKey(workspaceKey)); return Boolean(stored && /^#[0-9a-f]{6}$/i.test(stored)); }
+  catch { return false; }
+}
+
 export function readRubiColor(workspaceKey: string): string {
   try { return normalizeRubiColor(localStorage.getItem(rubiColorStorageKey(workspaceKey))); }
   catch { return RUBI_DEFAULT_COLOR; }
