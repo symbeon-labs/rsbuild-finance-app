@@ -1,0 +1,237 @@
+/**
+ * Governança da Rubi na Central: resumo recolhível, só de registro real
+ * (concessões, propostas, Despertar, escalações, auditoria, instâncias,
+ * consumo). Cliente vê só o próprio workspace e a função — nome de
+ * provedor/modelo nunca entra; a Rubi Central vê o conjunto.
+ */
+
+import { capabilityLabel } from "./agent-layer";
+
+export type GovernanceItem = {
+  key: "aprovacoes" | "concessoes" | "propostas" | "despertar" | "escalacoes" | "auditoria" | "instancias" | "consumo";
+  label: string;
+  value: string;
+  /** Camada que o item abre ao clicar. */
+  layer: string;
+  detail: { label: string; value: string }[];
+};
+
+export type GovernanceGrant = {
+  organization_id: string;
+  status?: string | null;
+  expires_at?: string | null;
+  capabilities?: unknown;
+};
+
+export type GovernanceAudit = {
+  event_type?: string | null;
+  occurred_at?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
+
+const dateFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return "sem registro";
+  const time = Date.parse(iso);
+  return Number.isFinite(time) ? dateFmt.format(new Date(time)) : "sem registro";
+}
+
+function capabilityNames(capabilities: unknown): string[] {
+  if (!Array.isArray(capabilities)) return [];
+  return capabilities.filter((c): c is string => typeof c === "string").map(capabilityLabel);
+}
+
+export function buildGovernanceSummary(input: {
+  organizationId: string;
+  isCentral: boolean;
+  grants: GovernanceGrant[];
+  proposals: {
+    status?: string | null; requested_at?: string | null;
+    title?: string | null; action_type?: string | null;
+    decided_at?: string | null; decided_by_name?: string | null;
+    executed_at?: string | null;
+  }[];
+  audit: GovernanceAudit[];
+  instances: { total: number; workspaces: string[]; scope: "central" | "workspace" };
+  now?: Date;
+}): GovernanceItem[] {
+  const now = input.now ?? new Date();
+  // Cliente: só concessões do próprio workspace. Central: o conjunto.
+  const grants = input.isCentral
+    ? input.grants
+    : input.grants.filter((g) => g.organization_id === input.organizationId);
+  const activeGrants = grants.filter(
+    (g) => g.status === "active" && (!g.expires_at || Date.parse(g.expires_at) > now.getTime())
+  );
+  const capabilities = [...new Set(activeGrants.flatMap((g) => capabilityNames(g.capabilities)))];
+  const nextExpiry = activeGrants
+    .map((g) => g.expires_at)
+    .filter((e): e is string => Boolean(e))
+    .sort()[0];
+
+  const pending = input.proposals.filter((p) => (p.status ?? "pending") === "pending");
+  const oldestPending = pending.map((p) => p.requested_at).filter(Boolean).sort()[0] ?? null;
+
+  const wakes = input.audit.filter((a) => String(a.event_type ?? "").endsWith(".wake"));
+  const lastWake = wakes[0] ?? null;
+  const escalations = input.audit.filter((a) => String(a.event_type ?? "").includes("escalation"));
+  const syncs = input.audit.filter((a) => a.event_type === "integration.omie_titles_synced");
+  const omieCalls = syncs.reduce((sum, a) => {
+    const calls = (a.metadata?.omieCalls as { calls?: unknown } | null)?.calls;
+    return sum + (typeof calls === "number" ? calls : 0);
+  }, 0);
+  const decisions = input.audit.filter((a) => a.metadata?.consultedIntelligences === true).length;
+
+  const STATUS_LABEL: Record<string, string> = {
+    approved: "aprovada", rejected: "rejeitada", executed: "executada", expired: "expirada", pending: "aguardando decisão"
+  };
+  const decided = input.proposals
+    .filter((p) => p.decided_at || ["approved", "rejected", "executed"].includes(p.status ?? ""))
+    .sort((a, b) => Date.parse(b.decided_at ?? "") - Date.parse(a.decided_at ?? ""));
+  const approvals: GovernanceItem = {
+    key: "aprovacoes",
+    label: "Histórico de aprovações",
+    value: decided.length ? `${decided.length} registrada${decided.length > 1 ? "s" : ""}` : "nenhuma ainda",
+    layer: "Histórico de aprovações",
+    detail: decided.length
+      ? [
+          ...decided.slice(0, 8).map((p) => ({
+            label: `${STATUS_LABEL[p.status ?? "pending"] ?? p.status} · ${fmtDate(p.decided_at)}`,
+            value: `${p.title ?? "Proposta da Rubi"} — por ${p.decided_by_name ?? "pessoa da equipe"}${p.status === "approved" && !p.executed_at ? " · aprovado, ainda não executado" : ""}`
+          })),
+          { label: "Regra", value: "Aprovado não executa sozinho; quem propõe não confirma" }
+        ]
+      : [{ label: "Histórico", value: "Nenhuma aprovação registrada ainda" }]
+  };
+
+  if (!input.isCentral) {
+    // Cliente: linguagem simples e funcional, só o próprio workspace.
+    // Sem bastidor, sem escalação interna, sem provedor/modelo.
+    return [
+      approvals,
+      {
+        key: "propostas",
+        label: "Aguardando sua decisão",
+        value: String(pending.length),
+        layer: "Proposta",
+        detail: [
+          { label: "Aguardando você", value: String(pending.length) },
+          ...(oldestPending ? [{ label: "Mais antiga desde", value: fmtDate(oldestPending) }] : []),
+          { label: "Como funciona", value: "A Rubi propõe, você decide; nada acontece sem sua aprovação" }
+        ]
+      },
+      {
+        key: "concessoes",
+        label: "O que a Rubi pode fazer aqui",
+        value: activeGrants.length ? "ativo" : "em espera",
+        layer: "Permissões",
+        detail: [
+          { label: "Permissões", value: capabilities.length ? capabilities.join(" · ") : "nenhuma ativa neste workspace" },
+          { label: "Validade", value: nextExpiry ? `até ${fmtDate(nextExpiry)}` : "sem prazo registrado" }
+        ]
+      },
+      {
+        key: "despertar",
+        label: "Última verificação da Rubi",
+        value: lastWake ? fmtDate(lastWake.occurred_at) : "sem registro",
+        layer: "Verificação",
+        detail: [
+          { label: "Última verificação", value: fmtDate(lastWake?.occurred_at) },
+          { label: "O que ela faz", value: "Observa e propõe; você aprova antes de qualquer ação" }
+        ]
+      }
+    ];
+  }
+
+  return [
+    approvals,
+    {
+      key: "concessoes",
+      label: "Concessões",
+      value: activeGrants.length ? `${activeGrants.length} ativa${activeGrants.length > 1 ? "s" : ""}` : "nenhuma ativa",
+      layer: "Concessões",
+      detail: [
+        { label: "Camada", value: "Concessões" },
+        { label: "Capacidades concedidas", value: capabilities.length ? capabilities.join(" · ") : "nenhuma registrada" },
+        { label: "Validade", value: nextExpiry ? `até ${fmtDate(nextExpiry)}` : "sem expiração registrada" },
+        { label: "Regra", value: "Concessão não executa sozinha; aprovado ≠ executado" }
+      ]
+    },
+    {
+      key: "propostas",
+      label: "Propostas aguardando",
+      value: String(pending.length),
+      layer: "Proposta",
+      detail: [
+        { label: "Camada", value: "Proposta · Memória Viva" },
+        { label: "Aguardando humano", value: String(pending.length) },
+        ...(oldestPending ? [{ label: "Mais antiga desde", value: fmtDate(oldestPending) }] : []),
+        { label: "Regra", value: "Quem propõe não confirma" }
+      ]
+    },
+    {
+      key: "despertar",
+      label: "Despertar",
+      value: lastWake ? fmtDate(lastWake.occurred_at) : "sem registro",
+      layer: "Auditoria",
+      detail: [
+        { label: "Camada", value: "Auditoria" },
+        { label: "Último Despertar", value: fmtDate(lastWake?.occurred_at) },
+        { label: "Origem", value: lastWake?.metadata?.origin === "cron" ? "programado" : lastWake ? "manual" : "sem registro" },
+        { label: "Execução", value: "Observa e propõe; nada executado sozinho" }
+      ]
+    },
+    {
+      key: "escalacoes",
+      label: "Escalações",
+      value: String(escalations.length),
+      layer: "Auditoria",
+      detail: [
+        { label: "Camada", value: "Auditoria" },
+        { label: "Registradas", value: String(escalations.length) },
+        ...(escalations[0] ? [{ label: "Última em", value: fmtDate(escalations[0].occurred_at) }] : []),
+        { label: "Destino", value: "Rubi Central" }
+      ]
+    },
+    {
+      key: "auditoria",
+      label: "Auditoria",
+      value: `${input.audit.length} registros`,
+      layer: "Auditoria",
+      detail: [
+        { label: "Camada", value: "Auditoria" },
+        { label: "Registros recentes", value: String(input.audit.length) },
+        { label: "Consultas à Decisão", value: String(decisions) },
+        { label: "Fonte", value: "Registro real do workspace; nada simulado" }
+      ]
+    },
+    {
+      key: "instancias",
+      label: "Instâncias",
+      value: input.instances.scope === "workspace"
+        ? (input.instances.total ? "Operacional" : "Em espera")
+        : String(input.instances.total),
+      layer: "Concessões",
+      detail: [
+        { label: "Camada", value: "Concessões" },
+        {
+          label: input.instances.scope === "workspace" ? "Neste workspace" : "Workspaces operacionais",
+          value: input.instances.workspaces.length ? input.instances.workspaces.join(" · ") : "nenhum com concessão válida"
+        }
+      ]
+    },
+    {
+      key: "consumo",
+      label: "Consumo",
+      value: `${omieCalls} chamadas ao ERP`,
+      layer: "Auditoria",
+      detail: [
+        { label: "Camada", value: "Auditoria" },
+        { label: "Chamadas ao ERP registradas", value: String(omieCalls) },
+        { label: "Sincronizações", value: String(syncs.length) },
+        { label: "Regra", value: "Abrir tela não chama o ERP; só o botão sincronizar" }
+      ]
+    }
+  ];
+}

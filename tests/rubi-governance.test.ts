@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { buildGovernanceSummary } from "../lib/rubi-governance.js";
+
+const base = {
+  organizationId: "org-cliente",
+  grants: [
+    { organization_id: "org-cliente", status: "active", expires_at: "2027-03-19T00:00:00Z", capabilities: ["ler_acessos_auditoria"] },
+    { organization_id: "org-outra", status: "active", expires_at: null, capabilities: ["generate_executive_memo"] },
+    { organization_id: "org-cliente", status: "active", expires_at: "2020-01-01T00:00:00Z", capabilities: ["generate_executive_memo"] }
+  ],
+  proposals: [
+    { status: "pending", requested_at: "2026-12-23T23:10:00Z" },
+    { status: "approved", requested_at: "2026-12-23T20:00:00Z", title: "Revisar propostas pendentes", decided_at: "2026-12-23T23:15:00Z", decided_by_name: "JX" }
+  ],
+  audit: [
+    { event_type: "rubi.workspace.escalation", occurred_at: "2026-12-24T08:00:00Z", metadata: {} },
+    { event_type: "rubi.mother.wake", occurred_at: "2026-12-23T23:10:00Z", metadata: { origin: "cron", consultedIntelligences: true, executes: false } },
+    { event_type: "integration.omie_titles_synced", occurred_at: "2026-12-24T08:28:00Z", metadata: { omieCalls: { calls: 12 } } }
+  ],
+  instances: { total: 1, workspaces: ["Cliente"], scope: "workspace" as const },
+  now: new Date("2026-12-24T12:00:00Z")
+};
+
+test("cliente vê só o próprio workspace, sem provedor/modelo", () => {
+  const items = buildGovernanceSummary({ ...base, isCentral: false });
+  const text = JSON.stringify(items);
+  assert.equal(items.find((i) => i.key === "concessoes")?.value, "ativo");
+  assert.match(text, /Ler acessos e auditoria/);
+  assert.doesNotMatch(text, /executive|groq|jev|openai|gpt|modelo/i);
+  assert.equal(items.find((i) => i.key === "propostas")?.value, "1");
+  // Cliente não vê bastidor: sem escalação, auditoria, consumo, instâncias.
+  assert.equal(items.find((i) => i.key === "escalacoes"), undefined);
+  assert.equal(items.find((i) => i.key === "consumo"), undefined);
+  assert.equal(items.find((i) => i.key === "auditoria"), undefined);
+  assert.doesNotMatch(text, /Escalações|Concessões/);
+});
+
+test("Rubi Central vê o conjunto de concessões", () => {
+  const items = buildGovernanceSummary({
+    ...base, isCentral: true,
+    instances: { total: 2, workspaces: ["Cliente", "RSBUILD"], scope: "central" }
+  });
+  assert.equal(items.find((i) => i.key === "concessoes")?.value, "2 ativas");
+  assert.equal(items.find((i) => i.key === "instancias")?.value, "2");
+  assert.equal(items.find((i) => i.key === "escalacoes")?.value, "1");
+  assert.equal(items.find((i) => i.key === "consumo")?.value, "12 chamadas ao ERP");
+});
+
+test("sem registro, diz sem registro — nada inventado", () => {
+  const items = buildGovernanceSummary({
+    organizationId: "org", isCentral: false, grants: [], proposals: [], audit: [],
+    instances: { total: 0, workspaces: [], scope: "workspace" }
+  });
+  assert.equal(items.find((i) => i.key === "despertar")?.value, "sem registro");
+  assert.equal(items.find((i) => i.key === "concessoes")?.value, "em espera");
+});
+
+test("Central tem aba expansível de Governança ao lado da Transparência", () => {
+  const hud = readFileSync("app/components/ai/rubi-transparency-hud.tsx", "utf8");
+  assert.match(hud, /Governança · concessões e propostas/);
+  assert.match(hud, /aria-expanded=\{govOpen\}/);
+  assert.match(hud, /rubi-hud-stack/);
+});
+
+test("histórico de aprovações em destaque: quem, quando, o quê, aprovado≠executado", () => {
+  for (const isCentral of [false, true]) {
+    const items = buildGovernanceSummary({ ...base, isCentral });
+    assert.equal(items[0].key, "aprovacoes");
+    const text = JSON.stringify(items[0]);
+    assert.match(text, /Revisar propostas pendentes/);
+    assert.match(text, /por JX/);
+    assert.match(text, /aprovado, ainda não executado/);
+  }
+});
+
+test("caixinha oculta: só papel RSBUILD, cliente sem existência, acesso auditado", () => {
+  const route = readFileSync("app/api/rubi/transparency/route.ts", "utf8");
+  assert.match(route, /organizations\.slug", "rsbuild"/);
+  assert.match(route, /rubi\.backstage\.viewed/);
+  assert.match(route, /isPlatformAdmin && !isCentral \? \{ backstageAvailable: true \} : \{\}/);
+  const hud = readFileSync("app/components/ai/rubi-transparency-hud.tsx", "utf8");
+  assert.match(hud, /\{backstageAvailable && \(/);
+});
