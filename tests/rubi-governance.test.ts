@@ -106,3 +106,27 @@ test("caixinha: dados reais do workspace e gaps da Decisão", () => {
   const gaps = JSON.stringify(items.find((i) => i.key === "gaps"));
   assert.match(gaps, /sem Despertar/); assert.match(gaps, /Rubi Central/); assert.match(gaps, /consumo/);
 });
+
+test("Memória Viva visível e clicável; última verificação usa rotina real", () => {
+  const items = buildGovernanceSummary({ ...base, isCentral: false, audit: [
+    { event_type: "rubi.routine.check", occurred_at: "2026-12-24T16:10:00Z", metadata: {} }
+  ], memory: { total: 2025, decisions: 2000, proposals: 3, observations: 22,
+    recent: [{ occurred_at: "2026-12-24T13:29:00Z", label: "Decisão de conciliação registrada" }] },
+    whatsapp: { locked: true, connected: false, piecesPresent: 0, piecesTotal: 4 } });
+  assert.equal(items.find((i) => i.key === "memoria")?.value, "2025 registros");
+  assert.match(JSON.stringify(items.find((i) => i.key === "memoria")), /Decisão de conciliação registrada/);
+  assert.notEqual(items.find((i) => i.key === "despertar")?.value, "sem registro");
+  assert.match(items.find((i) => i.key === "whatsapp")?.value ?? "", /em desenvolvimento/);
+  assert.doesNotMatch(JSON.stringify(items), /peças|bastidor/i);
+});
+
+test("caixinha: Despertar só na Central e gaps com próximo passo", () => {
+  const items = buildGovernanceSummary({ ...base, isCentral: true, backstage: true, proposals: [], audit: [],
+    realCounts: { pendingProposals: 0, auditTotal: 29324, escalations: 0, syncs: 10, omieCalls: 40, lastWakeAt: null, centralWakeAt: "2026-12-24T15:13:00Z", centralPending: 0 },
+    memory: { total: 2025, decisions: 2000, proposals: 3, observations: 22, recent: [] },
+    whatsapp: { locked: false, connected: false, piecesPresent: 0, piecesTotal: 4 } });
+  assert.equal(items.find((i) => i.key === "despertar")?.value, "só na Central");
+  const gaps = JSON.stringify(items.find((i) => i.key === "gaps"));
+  assert.match(gaps, /Próximo passo/); assert.match(gaps, /Conectar Decisão/); assert.match(gaps, /WhatsApp/);
+  assert.equal(items.find((i) => i.key === "consumo")?.value, "40 chamadas ao ERP");
+});
