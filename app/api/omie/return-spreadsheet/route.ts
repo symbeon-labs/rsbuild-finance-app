@@ -20,6 +20,9 @@ import {
   type ReturnSide,
 } from "@/lib/omie/return-spreadsheet";
 import { loadReturnTemplate } from "@/lib/omie/templates";
+import {
+  exportFingerprint, fillExportTemplate, type TemplateColumn,
+} from "@/lib/export-template";
 
 export const dynamic = "force-dynamic";
 
@@ -191,6 +194,9 @@ export async function POST(request: Request) {
 
   const mode = body?.mode === "download" ? "download" : "preview";
   const side: ReturnSide = body?.side === "payable" ? "payable" : "receivable";
+  const templateId = typeof body?.templateId === "string" && body.templateId
+    ? body.templateId : null;
+  const confirmRegenerate = body?.confirmRegenerate === true;
   const admin = createAdminClient();
 
   let items: ReturnDecisionItem[];
@@ -204,14 +210,69 @@ export async function POST(request: Request) {
   }
 
   const preview = buildReturnPreview(items);
-  if (mode === "preview") {
-    return NextResponse.json(
-      { ok: true, preview },
-      { status: 200, headers: { "Cache-Control": "no-store" } });
+  const classifiedAll = classifyReturnItems(items);
+  const sideRows = classifiedAll.valid.filter((item) => item.side === side);
+
+  // Modelo da empresa (opcional) ou Omie padrão embutido.
+  let templateKey = `omie:${side}`;
+  let companyTemplate: {
+    buffer: Buffer; sheetName: string; headerRow: number;
+    columns: TemplateColumn[]; name: string; version: number;
+  } | null = null;
+  if (templateId) {
+    const { data: tpl, error: tplError } = await admin
+      .from("organization_export_templates")
+      .select("*").eq("organization_id", organizationId)
+      .eq("id", templateId).eq("side", side).maybeSingle();
+    if (tplError || !tpl) {
+      return NextResponse.json(
+        { error: "export_template_not_found",
+          detail: "Modelo não encontrado para este workspace/lado — confira em Modelos de exportação." },
+        { status: 422, headers: { "Cache-Control": "no-store" } });
+    }
+    const { data: stored, error: dlError } = await admin.storage
+      .from(String(tpl.storage_bucket)).download(String(tpl.storage_path));
+    if (dlError || !stored) {
+      return NextResponse.json(
+        { error: "export_template_file_missing",
+          detail: "Arquivo do modelo não acessível no armazenamento." },
+        { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+    companyTemplate = {
+      buffer: Buffer.from(await stored.arrayBuffer()),
+      sheetName: String(tpl.sheet_name), headerRow: Number(tpl.header_row),
+      columns: (tpl.columns ?? []) as TemplateColumn[],
+      name: String(tpl.name), version: Number(tpl.version),
+    };
+    templateKey = `template:${tpl.id}:v${tpl.version}`;
   }
 
-  const classified = classifyReturnItems(items);
-  const rows = classified.valid.filter((item) => item.side === side);
+  // Trava de reimportação: mesmo lote + mesmo modelo já gerado antes.
+  const fingerprint = exportFingerprint(
+    side, templateKey, sideRows.map((row) => row.decisionKey));
+  const { data: priorGeneration } = await admin
+    .from("organization_export_generations")
+    .select("id, rows, created_at")
+    .eq("organization_id", organizationId).eq("fingerprint", fingerprint)
+    .maybeSingle();
+  const alreadyGenerated = priorGeneration
+    ? { rows: Number(priorGeneration.rows), at: String(priorGeneration.created_at) }
+    : null;
+
+  if (mode === "preview") {
+    return NextResponse.json(
+      { ok: true, preview, templateKey, alreadyGenerated },
+      { status: 200, headers: { "Cache-Control": "no-store" } });
+  }
+  if (alreadyGenerated && !confirmRegenerate) {
+    return NextResponse.json(
+      { error: "export_already_generated",
+        detail: `Este lote já foi gerado neste modelo (${alreadyGenerated.rows} linha(s) em ${alreadyGenerated.at.slice(0, 10)}). Importar de novo no ERP duplica — confirme explicitamente para gerar outra vez.`,
+        preview, alreadyGenerated },
+      { status: 409, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const rows = sideRows;
   if (!rows.length) {
     return NextResponse.json(
       { error: "no_valid_rows",
@@ -222,13 +283,23 @@ export async function POST(request: Request) {
 
   let file: Buffer;
   try {
-    file = fillReturnTemplate(loadReturnTemplate(side), rows);
+    file = companyTemplate
+      ? fillExportTemplate(companyTemplate.buffer, companyTemplate, rows)
+      : fillReturnTemplate(loadReturnTemplate(side), rows);
   } catch (error) {
     return NextResponse.json(
       { error: "return_spreadsheet_template_failed",
         detail: error instanceof Error ? error.message.slice(0, 200) : "erro desconhecido" },
       { status: 500, headers: { "Cache-Control": "no-store" } });
   }
+
+  // Registra a geração (trava de reimportação); tabela ausente não
+  // derruba a exportação Omie padrão, só perde a trava até a migration.
+  await admin.from("organization_export_generations").upsert({
+    organization_id: organizationId, side, template_key: templateKey,
+    fingerprint, decision_keys: rows.map((row) => row.decisionKey),
+    rows: rows.length, created_by: guard.ctx.userId,
+  }, { onConflict: "organization_id,fingerprint" });
 
   await recordAuditEvent({
     organizationId,
@@ -238,7 +309,7 @@ export async function POST(request: Request) {
     entityType: "settlement_batch",
     entityId: `return-${side}-${new Date().toISOString().slice(0, 10)}`,
     metadata: {
-      side,
+      side, templateKey, fingerprint,
       rows: rows.length,
       totalAmountMinor: preview.sides[side].totalAmountMinor,
       exceptions: preview.sides[side].exceptions.length,
@@ -247,7 +318,9 @@ export async function POST(request: Request) {
     },
   });
 
-  const filename = side === "payable"
+  const filename = companyTemplate
+    ? `${companyTemplate.name.replace(/[^\w-]+/g, "_")}_v${companyTemplate.version}_preenchida_${new Date().toISOString().slice(0, 10)}.xlsx`
+    : side === "payable"
     ? `Omie_Contas_Pagar_preenchida_${new Date().toISOString().slice(0, 10)}.xlsx`
     : `Omie_Contas_Receber_preenchida_${new Date().toISOString().slice(0, 10)}.xlsx`;
   return new Response(new Uint8Array(file), {
