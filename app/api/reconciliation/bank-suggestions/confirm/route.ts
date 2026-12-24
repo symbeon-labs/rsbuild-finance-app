@@ -8,7 +8,7 @@ export const dynamic="force-dynamic";
 export async function POST(request:Request){
  const organizationId=new URL(request.url).searchParams.get("organizationId")??"";
  const guard=await requireOrgContext(request,organizationId,["owner","admin","operator"],["finance","reconciliation"]);if(!guard.ok)return guard.response;
- const {userId,userEmail,supabase}=guard.ctx;
+ const {userId,userEmail,supabase,role}=guard.ctx;
  // RPC trusted boundary: só service_role executa; a rota injeta o ator.
  const admin=createAdminClient();
  let body:any;try{body=await request.json();}catch{return NextResponse.json({error:"invalid_json"},{status:400});}
@@ -16,6 +16,8 @@ export async function POST(request:Request){
  const direction=body.direction==="payable"||body.direction==="receivable"?body.direction:null;
  const movementIds=Array.isArray(body.movementIds)&&body.movementIds.every((x:any)=>typeof x==="string")?body.movementIds as string[]:[];
  const idempotencyKey=typeof body.idempotencyKey==="string"&&body.idempotencyKey.length>=12?body.idempotencyKey:randomUUID();
+ // Alçada no servidor, mesma régua da mesa: parcial/divergente só executivo.
+ if(body.status==="partial"&&role!=="owner"&&role!=="admin")return NextResponse.json({error:"insufficient_role",detail:"Baixa parcial/divergente exige Owner ou Admin."},{status:403});
  if(!titleId||!direction||!["exact","partial","grouped"].includes(String(body.status))||movementIds.length<1||movementIds.length>10||new Set(movementIds).size!==movementIds.length)return NextResponse.json({error:"invalid_confirmation_payload"},{status:422});
  // Memória do motor é obrigatória e persiste na baixa (p_observation do RPC).
  const justification=typeof body.justification==="string"?body.justification.trim():"";

@@ -183,6 +183,8 @@ export type SuggestionSummary = ReadyCounters & {
   suggestionsByBankId: Map<string, OmieCandidate[]>;
   /** Movimentos com alguma sugestão (título ou lançamento Omie). */
   suggestedCount: number;
+  /** Elegíveis sem sugestão: mesma régua de atenção da mesa, Central e Torre. */
+  attentionCount: number;
   // readyCount/readyAmount = conferir + baixar; use conference*/settle*
   // para exibir — liquidado exato não é "pronto para baixar".
 };
@@ -208,6 +210,7 @@ export function suggestionSummary(
   const suggested = new Set([...titleCandidatesByBankId.keys(), ...suggestionsByBankId.keys()]);
   return {
     titleCandidatesByBankId, suggestionsByBankId, suggestedCount: suggested.size,
+    attentionCount: Math.max(0, pendingRecords.length - suggested.size),
     ...countReady(pendingRecords, titleCandidatesByBankId),
   };
 }

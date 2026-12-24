@@ -29,7 +29,7 @@ export type GovernanceAudit = {
   metadata?: Record<string, unknown> | null;
 };
 
-const dateFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const dateFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Bahia" });
 
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "sem registro";

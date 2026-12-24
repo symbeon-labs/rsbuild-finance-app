@@ -164,25 +164,26 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           <button type="button" className="secondary-button" onClick={() => void loadDecisionHistory().catch(() => undefined)}>Tentar novamente</button>
         </div>
       )}
-      {omieRecords.length === 0 && (ctx.titles?.length ?? 0) === 0 && <div className="panel" role="status" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 13, color: "var(--muted)" }}>Nenhum título do Omie ainda — sincronize em Entradas. Título só vem do Omie; manual, só o extrato.</div>}
+      {props.countsLoading && <div className="panel" role="status" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 13, color: "var(--muted)" }}>Lendo extrato, títulos e lançamentos — contagens aparecem quando a leitura fecha, sem número transitório.</div>}
+      {!props.countsLoading && omieRecords.length === 0 && (ctx.titles?.length ?? 0) === 0 && <div className="panel" role="status" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 13, color: "var(--muted)" }}>Nenhum título do Omie ainda — sincronize em Entradas. Título só vem do Omie; manual, só o extrato.</div>}
       <div className="conciliar-indicators" aria-label="Indicadores de conciliação">
         <button type="button" className={selectedTab === "unmatched" ? "is-active" : ""} onClick={() => setSelectedTab("unmatched")}>
-          <span>Pendentes</span><strong>{kpis.unmatchedBankCount}</strong><small>{formatCurrency(kpis.unmatchedBankAmount)}</small>
+          <span>Pendentes</span><strong>{props.countsLoading ? "—" : kpis.unmatchedBankCount}</strong><small>{props.countsLoading ? "lendo…" : formatCurrency(kpis.unmatchedBankAmount)}</small>
         </button>
         <button type="button" onClick={() => { setSortBy("suggestions"); setSelectedTab("unmatched"); }}>
-          <span>Com sugestão</span><strong>{kpis.suggestedCount}</strong><small>priorizar na mesa</small>
+          <span>Com sugestão</span><strong>{props.countsLoading ? "—" : kpis.suggestedCount}</strong><small>priorizar na mesa</small>
         </button>
         <button type="button" className={selectedTab === "titulos" ? "is-active" : ""} onClick={() => setSelectedTab("titulos")}>
-          <span>Exatos · conferir</span><strong>{kpis.titlesConferenceCount}</strong><small>já liquidado no Omie</small>
+          <span>Exatos · conferir</span><strong>{props.countsLoading ? "—" : kpis.titlesConferenceCount}</strong><small>já liquidado no Omie</small>
         </button>
         <button type="button" onClick={() => setSelectedTab("titulos")}>
-          <span>Prontos · baixar</span><strong>{kpis.titlesReadyCount}</strong><small>{formatCurrency(kpis.titlesReadyAmount)}</small>
+          <span>Prontos · baixar</span><strong>{props.countsLoading ? "—" : kpis.titlesReadyCount}</strong><small>{props.countsLoading ? "lendo…" : formatCurrency(kpis.titlesReadyAmount)}</small>
         </button>
         <button type="button" className={selectedTab === "transfers" ? "is-active" : ""} onClick={() => setSelectedTab("transfers")}>
-          <span>Entre contas</span><strong>{kpis.internalTransfersCount}</strong><small>{kpis.suggestedTransfersCount} pares · {ctx.ambiguousTransfers.length} ambíguos</small>
+          <span>Entre contas</span><strong>{props.countsLoading ? "—" : kpis.internalTransfersCount}</strong><small>{props.countsLoading ? "lendo…" : `${kpis.suggestedTransfersCount} pares · ${ctx.ambiguousTransfers.length} ambíguos`}</small>
         </button>
         <button type="button" className={selectedTab === "matched" ? "is-active" : ""} onClick={() => setSelectedTab("matched")}>
-          <span>Conciliado</span><strong>{kpis.matchedPercentage}%</strong><small>{kpis.matchedCount} de {kpis.totalBankCount} · {formatCurrency(kpis.matchedAmount)}</small>
+          <span>Conciliado</span><strong>{props.countsLoading ? "—" : `${kpis.matchedPercentage}%`}</strong><small>{props.countsLoading ? "lendo…" : `${kpis.matchedCount} de ${kpis.totalBankCount} · ${formatCurrency(kpis.matchedAmount)}`}</small>
         </button>
       </div>
 
