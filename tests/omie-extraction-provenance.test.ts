@@ -8,6 +8,7 @@ import {
   hashNormalizedTitle,
   isMissingColumnError,
   provenanceRunStatus,
+  upsertFallbackAttempts,
 } from "../lib/omie/extraction-provenance";
 import type { SyncedTitleRow } from "../lib/omie/title-sync";
 
@@ -124,4 +125,19 @@ test("migration de proveniência é posterior à última da main e usa FK compos
   const sql = fs.readFileSync(path.join(ROOT, "supabase", "migrations", provenance[0]), "utf8");
   assert.ok(sql.includes("foreign key (organization_id, source_extraction_id)"));
   assert.ok(sql.includes("references public.integration_runs(organization_id, id)"));
+});
+
+test("fallback remove só a coluna ausente: sem proveniência, campos novos gravam", () => {
+  const attempts = upsertFallbackAttempts({
+    code: "PGRST204",
+    message: "Could not find the 'source_extraction_id' column of 'payable_titles' in the schema cache",
+  });
+  assert.deepEqual(attempts[0], ["source_extraction_id"]);
+  assert.ok(!attempts[0].includes("registration_date"), "campos novos não são removidos junto");
+  const returnAttempts = upsertFallbackAttempts({
+    code: "PGRST204",
+    message: "Could not find the 'registration_date' column in the schema cache",
+  });
+  assert.ok(returnAttempts[0].includes("registration_date"));
+  assert.ok(!returnAttempts[0].includes("source_extraction_id"));
 });

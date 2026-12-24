@@ -89,3 +89,33 @@ export function isMissingColumnError(error: { code?: string; message?: string } 
   return /source_extraction_id/.test(error.message ?? "") &&
     /(column|schema cache)/i.test(error.message ?? "");
 }
+
+export const RETURN_SPREADSHEET_COLUMNS = [
+  "registration_date", "forecast_date", "document_type_code", "counterparty_code",
+  "category_code", "bank_account_code", "omie_observation", "installment_number",
+  "installment_count", "settlement_interest_minor", "settlement_fine_minor",
+  "settlement_discount_minor", "settlement_observation",
+] as const;
+
+/**
+ * Tentativas de fallback do upsert de títulos quando uma migration ainda
+ * não foi aplicada. Remove SOMENTE o grupo da coluna ausente: se falta
+ * source_extraction_id (proveniência), os campos da planilha de devolução
+ * continuam gravando — removê-los junto era o defeito que deixava os
+ * títulos abertos com 0% nos campos novos mesmo após sync full, enquanto
+ * o histórico (sem extractionId) gravava normalmente.
+ * Retorna listas de colunas a remover, em ordem de tentativa.
+ */
+export function upsertFallbackAttempts(
+  error: { code?: string; message?: string } | null
+): string[][] {
+  const message = error?.message ?? "";
+  const mentionsExtraction = /source_extraction_id/.test(message);
+  const mentionsReturn = RETURN_SPREADSHEET_COLUMNS.some((c) => message.includes(c));
+  const withoutExtraction = ["source_extraction_id"];
+  const withoutReturn = [...RETURN_SPREADSHEET_COLUMNS];
+  const withoutBoth = [...withoutExtraction, ...withoutReturn];
+  if (mentionsExtraction && !mentionsReturn) return [withoutExtraction, withoutBoth];
+  if (mentionsReturn && !mentionsExtraction) return [withoutReturn, withoutBoth];
+  return [withoutExtraction, withoutReturn, withoutBoth];
+}

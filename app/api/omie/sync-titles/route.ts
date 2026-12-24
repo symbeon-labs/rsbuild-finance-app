@@ -45,6 +45,7 @@ import {
   buildProvenanceEvidence,
   isMissingColumnError,
   provenanceRunStatus,
+  upsertFallbackAttempts,
 } from "@/lib/omie/extraction-provenance";
 
 export const dynamic = "force-dynamic";
@@ -161,14 +162,6 @@ async function upsertSide(
   // resumo do run) em vez de quebrar o sync operacional. Qualquer outro
   // erro continua fatal.
   let sourceExtractionLinked = Boolean(extractionId);
-  // Colunas da devolução (migration 20270105000000) podem ainda não existir:
-  // nesse caso regrava sem elas, sinalizado no resumo — nunca quebra o sync.
-  const RETURN_SPREADSHEET_COLUMNS = [
-    "registration_date", "forecast_date", "document_type_code", "counterparty_code",
-    "category_code", "bank_account_code", "omie_observation", "installment_number",
-    "installment_count", "settlement_interest_minor", "settlement_fine_minor",
-    "settlement_discount_minor", "settlement_observation",
-  ] as const;
   let returnFieldsLinked = true;
   for (let i = 0; i < payload.length; i += 500) {
     const chunk = payload.slice(i, i + 500);
@@ -176,22 +169,32 @@ async function upsertSide(
       .from(table)
       .upsert(chunk, { onConflict: "organization_id,deduplication_key" });
     if (!error) continue;
-    if (isMissingColumnError(error) || /column|schema cache/i.test(error.message ?? "")) {
-      if (extractionId) sourceExtractionLinked = false;
-      returnFieldsLinked = false;
+    if (!(isMissingColumnError(error) || /column|schema cache/i.test(error.message ?? ""))) {
+      throw new Error(`sync_upsert_failed:${side}:${error.code ?? "unknown"}`);
+    }
+    // Fallback granular: remove só o grupo da coluna ausente. Sem
+    // source_extraction_id, os campos novos continuam gravando.
+    let lastError: { code?: string } | null = error;
+    let saved = false;
+    for (const strip of upsertFallbackAttempts(error)) {
       const stripped = chunk.map((row) => {
         const copy = { ...(row as Record<string, unknown>) };
-        delete copy.source_extraction_id;
-        for (const column of RETURN_SPREADSHEET_COLUMNS) delete copy[column];
+        for (const column of strip) delete copy[column];
         return copy;
       });
       const { error: retryError } = await admin
         .from(table)
         .upsert(stripped, { onConflict: "organization_id,deduplication_key" });
-      if (retryError) throw new Error(`sync_upsert_failed:${side}:${retryError.code ?? "unknown"}`);
-      continue;
+      if (!retryError) {
+        if (strip.includes("source_extraction_id")) sourceExtractionLinked = false;
+        if (strip.includes("registration_date")) returnFieldsLinked = false;
+        saved = true;
+        break;
+      }
+      lastError = retryError;
+      if (!/column|schema cache/i.test(retryError.message ?? "") && !isMissingColumnError(retryError)) break;
     }
-    throw new Error(`sync_upsert_failed:${side}:${error.code ?? "unknown"}`);
+    if (!saved) throw new Error(`sync_upsert_failed:${side}:${lastError?.code ?? "unknown"}`);
   }
 
   let evidenceRecords = 0;
