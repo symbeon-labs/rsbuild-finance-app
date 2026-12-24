@@ -197,4 +197,14 @@ test("cadeado WhatsApp: servidor barra cliente e painel fica na Central", () => 
   const panel = readFileSync("app/components/admin/rubi-whatsapp-panel.tsx", "utf8");
   assert.ok(panel.includes("Em desenvolvimento"));
   assert.ok(panel.includes("Ainda não liberado para a sua empresa"));
+  // Jornada conexão → celulares → escopos → auditoria com estado real,
+  // escopos em chips alternáveis e cadeado do cliente preservado.
+  for (const label of ["Conexão", "Celulares", "Escopos", "Auditoria"]) {
+    assert.ok(panel.includes(`label: "${label}"`), label);
+  }
+  assert.ok(panel.includes("aria-pressed"));
+  assert.ok(panel.includes('role="switch"'));
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.ok(css.includes(".wa-journey"));
+  assert.ok(css.includes(".wa-chip.is-selected"));
 });
