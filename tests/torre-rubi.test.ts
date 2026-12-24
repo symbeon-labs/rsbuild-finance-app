@@ -89,3 +89,9 @@ test("Torre escaneia áreas, organiza registros e dá visão da diretoria", () =
   assert.match(css, /rubi-torre-sweep/);
   assert.match(css, /torre-record-in/);
 });
+
+test("Torre: terminal em fluxo abaixo do palco, sem sobrepor o texto", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(css, /\.rubi-command-center\.is-torre \.rubi-hud-stack \{ position: static;/);
+  assert.match(css, /\.rubi-command-center\.is-torre \.rubi-instances \{ position: static;/);
+});

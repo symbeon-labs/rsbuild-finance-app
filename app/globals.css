@@ -10124,6 +10124,13 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
 .rubi-terminal-detail p { margin: 0; font-size: 11px; line-height: 1.45; color: rgba(236,225,207,.88); }
 .rubi-terminal-detail p span { color: rgba(236,225,207,.5); margin-right: 7px; }
 
+/* Torre: terminal e instâncias em fluxo abaixo do palco — nunca sobrepostos
+   ao texto central (ressalva da prova em tela de 24/12). */
+.rubi-command-center.is-torre { display: flex; flex-direction: column; }
+.rubi-command-center.is-torre .rubi-hud-stack { position: static; order: 5; width: min(560px, calc(100% - 28px)); margin: 4px 14px 10px; box-sizing: border-box; }
+.rubi-command-center.is-torre .rubi-instances { position: static; order: 6; align-self: flex-end; margin: 0 14px 14px; max-width: calc(100% - 28px); box-sizing: border-box; }
+.rubi-command-center.is-torre .rubi-terminal-line span { min-width: 0; overflow-wrap: anywhere; }
+
 /* Sync incremental: ícone girando + pacotes viajando só enquanto a
    requisição real está em andamento. Reduced-motion acalma sem sumir. */
 .sync-spin-icon { display: inline-flex; animation: sync-spin 1.1s linear infinite; }
