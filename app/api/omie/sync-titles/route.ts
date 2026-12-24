@@ -26,6 +26,10 @@ import { resolveStoredOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { OmieClientError } from "@/lib/omie/read-only-policy";
 import {
+  omieCallAccountingSnapshot,
+  runWithOmieCallAccounting,
+} from "@/lib/omie/read-only-client";
+import {
   fetchOmieEnrichment,
   fetchOpenOmieTitles,
   fetchSettledOmieTitles,
@@ -40,6 +44,10 @@ import {
   type SyncedTitleRow,
 } from "@/lib/omie/title-sync";
 import { captureCoverage, captureSignals } from "@/lib/omie/capture-filters";
+import {
+  omieSyncBackoffUntil,
+  type OmieSyncAttempt,
+} from "@/lib/omie/local-registry-status";
 import {
   OMIE_PROVENANCE_ADAPTER_VERSION,
   buildProvenanceEvidence,
@@ -56,6 +64,9 @@ function jsonError(status: number, error: string, detail: string) {
 }
 
 const SYNC_COOLDOWN_MS = 60_000;
+// Full relê todos os abertos: repetir logo depois de um sync com sucesso
+// só consome a Omie. Nesse intervalo, o incremental basta.
+const FULL_SYNC_COOLDOWN_MS = 15 * 60_000;
 const INCREMENTAL_OVERLAP_MS = 2 * 24 * 60 * 60 * 1000;
 
 function omieDate(date: Date): string {
@@ -93,6 +104,31 @@ async function lastSuccessfulSync(
     occurredAt,
     watermarkAt: Number.isFinite(watermark.getTime()) ? watermark : occurredAt,
   };
+}
+
+async function recentSyncAttempts(
+  admin: ReturnType<typeof createAdminClient>,
+  organizationId: string
+): Promise<OmieSyncAttempt[]> {
+  const { data, error } = await admin
+    .from("audit_events")
+    .select("event_type, occurred_at, metadata")
+    .eq("organization_id", organizationId)
+    .in("event_type", ["integration.omie_titles_synced", "integration.omie_sync_failed"])
+    .order("occurred_at", { ascending: false })
+    .limit(10);
+  if (error || !data) return [];
+  return data.map((event) => {
+    const metadata = (event.metadata && typeof event.metadata === "object"
+      ? event.metadata
+      : {}) as Record<string, unknown>;
+    return {
+      at: String(event.occurred_at),
+      outcome: event.event_type === "integration.omie_titles_synced" ? "success" as const : "failed" as const,
+      failureCode: typeof metadata.code === "string" ? metadata.code : null,
+      mode: typeof metadata.mode === "string" ? metadata.mode : null,
+    };
+  });
 }
 
 async function hasLocalRegistry(
@@ -242,7 +278,7 @@ async function upsertSide(
   return { synced: rows.length, closed, evidenceRecords, sourceExtractionLinked, returnFieldsLinked };
 }
 
-export async function POST(request: Request) {
+async function handleSyncPost(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) {
     return jsonError(403, "origin_forbidden", "Origem não autorizada.");
@@ -266,6 +302,24 @@ export async function POST(request: Request) {
 
   const syncStartedAt = new Date();
   const admin = createAdminClient();
+  // Fila única também entre instâncias: run de títulos ainda "running"
+  // (últimos 10min) segura qualquer novo sync deste workspace.
+  const { data: runningRun } = await admin
+    .from("integration_runs")
+    .select("id, started_at")
+    .eq("organization_id", organizationId)
+    .eq("target_system", "omie")
+    .eq("status", "running")
+    .gte("started_at", new Date(syncStartedAt.getTime() - 10 * 60_000).toISOString())
+    .limit(1)
+    .maybeSingle();
+  if (runningRun) {
+    return jsonError(
+      409,
+      "omie_sync_in_progress",
+      "Já há uma sincronização Omie em andamento neste workspace. Aguarde ela concluir; o registro local segue válido para conciliar."
+    );
+  }
   let extractionId: string | null = null;
   try {
     const lastSync = await lastSuccessfulSync(admin, organizationId);
@@ -276,6 +330,26 @@ export async function POST(request: Request) {
         429,
         "omie_sync_cooldown",
         "Sincronização Omie feita há menos de 1 minuto. O registro local já está atualizado; aguarde para sincronizar de novo."
+      );
+    }
+    // Backoff de rate limit: tentativa limitada espera (1min, 2min, 4min…)
+    // antes de chamar a Omie de novo, em qualquer modo.
+    const backoffUntil = omieSyncBackoffUntil(
+      await recentSyncAttempts(admin, organizationId),
+      syncStartedAt
+    );
+    if (backoffUntil) {
+      return jsonError(
+        429,
+        "omie_rate_limited",
+        `A Omie limitou o consumo na última sincronização. O registro local continua válido; tente sincronizar as alterações após ${backoffUntil.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}.`
+      );
+    }
+    if (body?.mode === "full" && lastSync && syncStartedAt.getTime() - lastSync.occurredAt.getTime() < FULL_SYNC_COOLDOWN_MS) {
+      return jsonError(
+        429,
+        "omie_sync_cooldown",
+        "Sincronização completa feita há pouco. O registro local já está atualizado; use Sincronizar alterações para trazer só o que mudou."
       );
     }
     if (body?.mode === "history") {
@@ -304,7 +378,7 @@ export async function POST(request: Request) {
         eventType: "integration.omie_settled_history_synced",
         entityType: "organization_erp_credentials",
         entityId: `${organizationId}:omie`,
-        metadata: { period, side, payables: payableResult, receivables: receivableResult,
+        metadata: { omieCalls: omieCallAccountingSnapshot(), period, side, payables: payableResult, receivables: receivableResult,
           captureSignals: captureSignals([...payables.rows, ...receivables.rows]),
           captureCoverage: captureCoverage() },
       });
@@ -334,7 +408,7 @@ export async function POST(request: Request) {
         const { error } = await admin.from("erp_movements").insert(movements.slice(i, i + 500).map((m) => ({ organization_id: organizationId, snapshot_id: snapshot.id, ...m })));
         if (error) throw new Error(`sync_movements_insert_${error.code}`);
       }
-      await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_movements_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { from, to, count: movements.length } });
+      await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_movements_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { omieCalls: omieCallAccountingSnapshot(), from, to, count: movements.length } });
       return NextResponse.json({ ok: true, mode: "movements", count: movements.length, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (body?.mode === "products") {
@@ -356,7 +430,7 @@ export async function POST(request: Request) {
       }
       const done = page >= result.totalPages || result.rows.length === 0;
       if (done) {
-        await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_products_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { count: result.totalRecords, pages: result.totalPages, snapshotId } });
+        await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_products_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { omieCalls: omieCallAccountingSnapshot(), count: result.totalRecords, pages: result.totalPages, snapshotId } });
       }
       return NextResponse.json({ ok: true, mode: "products", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
@@ -374,7 +448,7 @@ export async function POST(request: Request) {
         if (data?.length) { updated += data.length; if (row.cost_cmc_minor || row.last_purchase_minor) withCost += data.length; }
       }
       const done = page >= result.totalPages || result.rows.length === 0;
-      if (done) await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_product_costs_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { snapshotId, totalRecords: result.totalRecords, pages: result.totalPages } });
+      if (done) await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_product_costs_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { omieCalls: omieCallAccountingSnapshot(), snapshotId, totalRecords: result.totalRecords, pages: result.totalPages } });
       return NextResponse.json({ ok: true, mode: "products-costs", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, updated, withCost, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (body?.mode === "products-price-tables") {
@@ -394,7 +468,7 @@ export async function POST(request: Request) {
         if (error) throw new Error(`sync_product_prices_insert_${error.code ?? "unknown"}`);
       }
       const done = page >= result.totalPages || result.rows.length === 0;
-      if (done) await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_product_prices_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { snapshotId, tableCode, tableName, totalRecords: result.totalRecords, pages: result.totalPages } });
+      if (done) await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_product_prices_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { omieCalls: omieCallAccountingSnapshot(), snapshotId, tableCode, tableName, totalRecords: result.totalRecords, pages: result.totalPages } });
       return NextResponse.json({ ok: true, mode: "products-prices", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, tableCode, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     const requestedFull = body?.mode === "full";
@@ -457,6 +531,7 @@ export async function POST(request: Request) {
       entityType: "organization_erp_credentials",
       entityId: `${organizationId}:omie`,
       metadata: {
+        omieCalls: omieCallAccountingSnapshot(),
         mode,
         window,
         extractionId,
@@ -500,6 +575,15 @@ export async function POST(request: Request) {
         },
       }).eq("id", extractionId).eq("organization_id", organizationId);
     }
+    await recordAuditEvent({
+      organizationId,
+      actorId: guard.ctx.userId,
+      actorEmail: guard.ctx.userEmail,
+      eventType: "integration.omie_sync_failed",
+      entityType: "organization_erp_credentials",
+      entityId: `${organizationId}:omie`,
+      metadata: { omieCalls: omieCallAccountingSnapshot(), code, mode: typeof body?.mode === "string" ? body.mode : "incremental" },
+    });
     console.error(JSON.stringify({ event: "omie_title_sync_failed", organizationId, code, message: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300) }));
     const detail = error instanceof OmieClientError
       ? error.message
@@ -508,4 +592,31 @@ export async function POST(request: Request) {
         : `Não foi possível sincronizar os títulos do Omie agora (${error instanceof Error ? error.message.slice(0, 200) : "erro desconhecido"}).`;
     return jsonError(code === "omie_rate_limited" ? 429 : 502, code === "unknown" ? "omie_title_sync_failed" : code, detail);
   }
+}
+
+/**
+ * Fila única por organização: uma sincronização Omie por vez no processo,
+ * com contabilidade de chamadas do início ao fim. Pedido concorrente
+ * recebe 409 honesto em vez de dobrar o consumo na API.
+ */
+const syncInFlight = new Map<string, Promise<Response>>();
+
+export async function POST(request: Request) {
+  const peek = await request.clone().json().catch(() => null);
+  const organizationId = String(peek?.organizationId ?? "");
+  if (organizationId && syncInFlight.has(organizationId)) {
+    return jsonError(
+      409,
+      "omie_sync_in_progress",
+      "Já há uma sincronização Omie em andamento neste workspace. Aguarde ela concluir; o registro local segue válido para conciliar."
+    );
+  }
+  const run = runWithOmieCallAccounting(() => handleSyncPost(request));
+  if (organizationId) {
+    syncInFlight.set(organizationId, run);
+    run.finally(() => {
+      if (syncInFlight.get(organizationId) === run) syncInFlight.delete(organizationId);
+    }).catch(() => undefined);
+  }
+  return run;
 }

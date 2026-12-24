@@ -70,7 +70,7 @@ export async function GET(request: Request) {
     admin.from("audit_events")
       .select("id, event_type, occurred_at, metadata")
       .eq("organization_id", organizationId)
-      .or("event_type.like.rubi.%,event_type.like.intelligence.%")
+      .or("event_type.like.rubi.%,event_type.like.intelligence.%,event_type.eq.integration.omie_titles_synced,event_type.eq.integration.omie_sync_failed")
       .order("occurred_at", { ascending: false })
       .limit(40),
     admin.from("agent_action_proposals")

@@ -106,6 +106,8 @@ export function OmieIntegrationCard({
   const [omieAppSecret, setOmieAppSecret] = useState("");
   const [showOmieSecret, setShowOmieSecret] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Consumo Omie por sincronização, do registro local (sem chamar a Omie).
+  const [syncConsumption, setSyncConsumption] = useState<Array<{ at: string; outcome: string; mode: string | null; omieCalls: number | null }>>([]);
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
 
   // Provedor ativo no seletor (disponível apenas para usuário master)
@@ -142,6 +144,18 @@ export function OmieIntegrationCard({
       active = false;
     };
   }, [organizationId, canAdmin, onStatusChange]);
+
+  useEffect(() => {
+    if (!canAdmin || !organizationId || !apiSyncAvailable) return;
+    let active = true;
+    fetch(`/api/omie/read-only?organizationId=${encodeURIComponent(organizationId)}&resource=status`)
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.consumption?.recent)) setSyncConsumption(data.consumption.recent);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [organizationId, canAdmin, apiSyncAvailable]);
 
   async function saveOmieIntegration(event: React.FormEvent) {
     event.preventDefault();
@@ -301,6 +315,21 @@ export function OmieIntegrationCard({
           >
             ✕
           </button>
+        </div>
+      )}
+
+      {syncConsumption.length > 0 && (
+        <div style={{ padding: "12px 16px", borderRadius: "10px", background: "var(--surface)", border: "1px solid var(--line)", fontSize: "12px", color: "var(--muted)", display: "grid", gap: "4px" }}>
+          <strong style={{ color: "var(--ink)", fontSize: "13px" }}>Consumo Omie por sincronização</strong>
+          <span>Abertura de tela não chama a Omie; sync é incremental, fila única e backoff em rate limit.</span>
+          {syncConsumption.map((row) => (
+            <span key={row.at}>
+              {new Date(row.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
+              {" · "}{row.outcome === "success" ? "sucesso" : "falha"}
+              {row.mode ? ` · ${row.mode === "full" ? "completa" : row.mode}` : ""}
+              {" · "}{row.omieCalls === null ? "chamadas não registradas" : `${row.omieCalls} chamadas`}
+            </span>
+          ))}
         </div>
       )}
 

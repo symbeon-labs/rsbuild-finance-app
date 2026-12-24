@@ -56,6 +56,34 @@ function decisionChainText(metadata: Record<string, unknown>): string | null {
   return parts.join(" → ");
 }
 
+/** Aprendizado registrado: sync incremental vira linha do terminal. */
+function syncLearningLine(
+  eventType: string,
+  metadata: Record<string, unknown>
+): { kind: TransparencyLine["kind"]; text: string } {
+  if (eventType === "integration.omie_sync_failed") {
+    return {
+      kind: "registro",
+      text: metadata.code === "omie_rate_limited"
+        ? "Aprendizado · Omie limitou o consumo; registro local preservado e backoff registrado"
+        : "Aprendizado · sincronização não concluiu; registro local preservado",
+    };
+  }
+  const side = (value: unknown) => {
+    const synced = (value as { synced?: unknown } | null)?.synced;
+    return typeof synced === "number" ? synced : null;
+  };
+  const payables = side(metadata.payables);
+  const receivables = side(metadata.receivables);
+  const calls = (metadata.omieCalls as { calls?: unknown } | null)?.calls;
+  const counts = payables !== null ? `${payables} a pagar e ${receivables ?? 0} a receber` : "títulos atualizados";
+  const mode = metadata.mode === "full" ? "leitura completa" : "só alterações desde a última sincronização";
+  return {
+    kind: "registro",
+    text: `Aprendizado · registro atualizado (${mode}): ${counts}${typeof calls === "number" ? ` · ${calls} chamadas à Omie` : ""}`,
+  };
+}
+
 export function transparencyLineFromAudit(row: {
   id: number | string;
   event_type?: string | null;
@@ -63,7 +91,8 @@ export function transparencyLineFromAudit(row: {
   metadata?: Record<string, unknown> | null;
 }): TransparencyLine | null {
   const eventType = String(row.event_type ?? "");
-  if (!eventType.startsWith("rubi.") && !eventType.startsWith("intelligence.")) return null;
+  const isSync = eventType === "integration.omie_titles_synced" || eventType === "integration.omie_sync_failed";
+  if (!eventType.startsWith("rubi.") && !eventType.startsWith("intelligence.") && !isSync) return null;
   const known = EVENT_LABELS[eventType];
   // intelligence.* vira função (Decisão/Conversa), nunca nome de provedor/modelo.
   const fallback = eventType.startsWith("intelligence.")
@@ -74,7 +103,8 @@ export function transparencyLineFromAudit(row: {
   const routine = eventType === RUBI_ROUTINE_EVENT
     ? { kind: "rotina" as const, text: formatRoutineCheck(sanitizeRoutineFacts(row.metadata)) }
     : null;
-  const { kind, text } = routine ?? (chain
+  const syncLine = isSync ? syncLearningLine(eventType, row.metadata ?? {}) : null;
+  const { kind, text } = syncLine ?? routine ?? (chain
     ? { kind: "decisao" as const, text: chain }
     : known ?? fallback);
   if (PROVIDER_WORDS.test(text)) return null;
@@ -89,6 +119,11 @@ export function transparencyLineFromAudit(row: {
   }
   if (meta.executes === false) detail.push({ label: "Execução", value: "Nada executado sozinho" });
   if (typeof meta.origin === "string") detail.push({ label: "Origem", value: meta.origin === "cron" ? "Despertar programado" : "Despertar manual" });
+  if (isSync) {
+    const calls = (meta.omieCalls as { calls?: unknown } | null)?.calls;
+    if (typeof calls === "number") detail.push({ label: "Chamadas à Omie", value: String(calls) });
+    detail.push({ label: "Execução", value: "Sincronização a pedido do operador · registro local permanente" });
+  }
   if (eventType === RUBI_ROUTINE_EVENT) {
     const facts = sanitizeRoutineFacts(meta);
     detail.push(

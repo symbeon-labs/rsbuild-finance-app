@@ -1,30 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { DataTable, type DataTableColumn } from "@/app/components/ui/data-table";
+import { useCallback, useEffect, useState } from "react";
+import { DataTable } from "@/app/components/ui/data-table";
 import { Icon, type IconName } from "@/app/components/ui/rs-icon";
 import { formatCurrency } from "@/lib/finance";
-import type {
-  ConnectionView,
-  OmieAccountNature,
-  OmieAccountView,
-  OmieReadStop,
-  TitleReport,
-  TitlesView,
-} from "@/lib/omie/read-only-report";
+import type { TitleReport, TitlesView } from "@/lib/omie/read-only-report";
+import type { LocalRegistryStatus } from "@/lib/omie/local-registry-status";
 import { DEFAULT_OMIE_READ_MONTH } from "@/lib/omie/read-only-policy";
-import { accountNatureBinding } from "@/lib/card-administrator";
 import { isOmieProductionReadOnlySlug } from "@/lib/workspace-module-access";
+import { RubiPresence } from "@/app/components/ai/rubi-presence";
 
 type LoadError = { detail: string; code: string };
 
 const DEFAULT_MONTH = `${DEFAULT_OMIE_READ_MONTH.year}-${String(DEFAULT_OMIE_READ_MONTH.month).padStart(2, "0")}`;
 
+/**
+ * Entradas lê o registro local permanente. Abrir a tela nunca chama a
+ * API Omie: estado é último sync registrado + contagens do banco.
+ * A Omie só entra no botão de sincronizar, e aí só o incremental.
+ */
+
 async function readError(response: Response): Promise<LoadError> {
   const body = await response.json().catch(() => null) as { error?: string; detail?: string } | null;
   return {
     code: body?.error ?? `HTTP_${response.status}`,
-    detail: body?.detail ?? "Não foi possível consultar o Omie.",
+    detail: body?.detail ?? "Não foi possível ler o registro local.",
   };
 }
 
@@ -32,134 +32,46 @@ function isLoadError(error: unknown): error is LoadError {
   return Boolean(error && typeof error === "object" && "detail" in error && "code" in error);
 }
 
-function formatCheckedAt(value: string): string {
+function formatWhen(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
-}
-
-function incompleteListNote(subject: string, stop: OmieReadStop): string {
-  if (stop === "rate_limited") {
-    return `A lista de ${subject} parou porque o Omie limitou o consumo. O que aparece abaixo não é o cadastro inteiro.`;
-  }
-  if (stop === "timeout") {
-    return `A lista de ${subject} parou porque o tempo da rota acabou. O que aparece abaixo não é o cadastro inteiro.`;
-  }
-  return `A lista de ${subject} parou no teto de páginas. O que aparece abaixo não é o cadastro inteiro.`;
+  return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
 function statusClass(status: string): string {
   const normalized = status.toLowerCase();
-  if (normalized.includes("pago") || normalized.includes("recebido") || normalized.includes("liquidado")) return "fin-status-badge fin-status-badge--conciliado";
+  if (normalized.includes("pago") || normalized.includes("recebido") || normalized.includes("liquidado") || normalized.includes("baixado")) return "fin-status-badge fin-status-badge--conciliado";
   if (normalized.includes("atras") || normalized.includes("cancel")) return "fin-status-badge fin-status-badge--erro";
   return "fin-status-badge fin-status-badge--pendente";
 }
 
-// Nota por natureza vem do modelo de amarração (lib/card-administrator):
-// administradora amarra por resumo/tarifa; caixinha/adiantamento/crediário
-// não têm par bancário por natureza — ausência de agência/conta não é erro.
-const ACCOUNT_NATURE_NOTES: Record<OmieAccountNature, string> = {
-  bank: accountNatureBinding("bank").reason,
-  card_admin: accountNatureBinding("card_admin").reason,
-  cashbox: accountNatureBinding("cashbox").reason,
-  advance: accountNatureBinding("advance").reason,
-  credit_book: accountNatureBinding("credit_book").reason,
-  other_financial: accountNatureBinding("other_financial").reason,
-};
+// Cache curto do estado local: reabrir a tela não refaz nem a leitura do
+// banco. Sincronizar invalida. Nada aqui chama a Omie.
+const LOCAL_CACHE_TTL_MS = 5 * 60 * 1000;
 
-function accountColumns(nature: OmieAccountNature): DataTableColumn<OmieAccountView>[] {
-  const columns: DataTableColumn<OmieAccountView>[] = [
-    { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
-  ];
-  if (nature === "bank" || nature === "card_admin" || nature === "other_financial") {
-    columns.push({
-      id: "institution",
-      header: "Instituição",
-      sortValue: (row) => row.institutionLabel,
-      cell: (row) => row.institutionLabel,
-    });
-  }
-  if (nature === "bank" || nature === "other_financial") {
-    columns.push(
-      {
-        id: "branch",
-        header: "Agência",
-        sortValue: (row) => row.branch,
-        cell: (row) => row.branch || "Não informado",
-      },
-      {
-        id: "account",
-        header: "Conta",
-        sortValue: (row) => row.accountNumber,
-        cell: (row) => row.accountNumber || "Não informado",
-      }
-    );
-  }
-  columns.push(
-    { id: "type", header: "Tipo", sortValue: (row) => row.typeLabel, cell: (row) => row.typeLabel },
-    { id: "code", header: "Código Omie", sortValue: (row) => row.code, numeric: true, align: "end", cell: (row) => row.code },
-    { id: "status", header: "Situação", sortValue: (row) => (row.inactive ? 1 : 0), cell: (row) => row.inactive ? "Inativa" : "Ativa" }
-  );
-  return columns;
-}
-
-function inactiveAccountColumns(): DataTableColumn<OmieAccountView>[] {
-  return [
-    { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
-    { id: "nature", header: "Natureza", sortValue: (row) => row.natureOrder, cell: (row) => row.natureLabel },
-    { id: "institution", header: "Instituição", sortValue: (row) => row.institutionLabel, cell: (row) => row.institutionLabel },
-    {
-      id: "branch",
-      header: "Agência",
-      sortValue: (row) => row.branch,
-      cell: (row) => row.bankDetailsApplicable ? row.branch || "Não informado" : "Não se aplica",
-    },
-    {
-      id: "account",
-      header: "Conta",
-      sortValue: (row) => row.accountNumber,
-      cell: (row) => row.bankDetailsApplicable ? row.accountNumber || "Não informado" : "Não se aplica",
-    },
-    { id: "type", header: "Tipo", sortValue: (row) => row.typeLabel, cell: (row) => row.typeLabel },
-    { id: "code", header: "Código Omie", sortValue: (row) => row.code, numeric: true, align: "end", cell: (row) => row.code },
-  ];
-}
-
-function outsideCrosswalkSummary(accounts: OmieAccountView[]): string {
-  const counts = new Map<string, number>();
-  for (const account of accounts) {
-    counts.set(account.natureLabel, (counts.get(account.natureLabel) ?? 0) + 1);
-  }
-  return [...counts.entries()]
-    .map(([label, count]) => `${count} ${label.toLocaleLowerCase("pt-BR")}`)
-    .join(" · ");
-}
-
-const OMIE_READ_CACHE_TTL_MS = 30 * 60 * 1000;
-
-function readOmieCache<T>(key: string): T | null {
+function readLocalCache<T>(key: string): T | null {
   try {
     const raw = window.sessionStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { savedAt?: number; data?: T };
-    if (!parsed.savedAt || Date.now() - parsed.savedAt > OMIE_READ_CACHE_TTL_MS) return null;
+    if (!parsed.savedAt || Date.now() - parsed.savedAt > LOCAL_CACHE_TTL_MS) return null;
     return parsed.data ?? null;
   } catch {
     return null;
   }
 }
 
-function writeOmieCache<T>(key: string, data: T) {
+function writeLocalCache<T>(key: string, data: T) {
   try {
     window.sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data }));
   } catch {
-    // Cache é otimização de consumo; falha de storage não bloqueia a tela.
+    // Cache é otimização; falha de storage não bloqueia a tela.
   }
 }
 
-function clearOmieCache(organizationId: string) {
+function clearLocalCache(organizationId: string) {
   try {
-    const prefix = `omie-read:${organizationId}:`;
+    const prefix = `omie-local:${organizationId}:`;
     for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
       const key = window.sessionStorage.key(index);
       if (key?.startsWith(prefix)) window.sessionStorage.removeItem(key);
@@ -254,22 +166,107 @@ export function OmieReadOnlyView({
 }) {
   const legacyMundo = isOmieProductionReadOnlySlug(organizationSlug);
   const enabled = omieReadOnlyEnabled ?? legacyMundo;
-  const [connection, setConnection] = useState<ConnectionView | null>(null);
-  const [connectionError, setConnectionError] = useState<LoadError | null>(null);
-  const [connectionLoading, setConnectionLoading] = useState(enabled);
+  const [localStatus, setLocalStatus] = useState<LocalRegistryStatus | null>(null);
+  const [statusError, setStatusError] = useState<LoadError | null>(null);
+  const [statusLoading, setStatusLoading] = useState(enabled);
   const [monthValue, setMonthValue] = useState(DEFAULT_MONTH);
   const [titles, setTitles] = useState<TitlesView | null>(null);
   const [titlesError, setTitlesError] = useState<LoadError | null>(null);
   const [titlesLoading, setTitlesLoading] = useState(false);
   const [direction, setDirection] = useState<"pagar" | "receber">("pagar");
   const [syncing, setSyncing] = useState(false);
-  const [titlesSynced, setTitlesSynced] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  // Progresso real do incremental: etapa nasce do ciclo da requisição e
+  // das contagens que voltaram — nunca percentual inventado.
+  const [syncStage, setSyncStage] = useState<{ phase: "checking" | "fetching" | "done" | "error"; detail: string } | null>(null);
+
+  const loadLocalStatus = useCallback(async (force = false) => {
+    const cacheKey = `omie-local:${organizationId}:status`;
+    if (!force) {
+      const cached = readLocalCache<LocalRegistryStatus>(cacheKey);
+      if (cached) {
+        setLocalStatus(cached);
+        setStatusError(null);
+        setStatusLoading(false);
+        return;
+      }
+    }
+    setStatusLoading(true);
+    try {
+      const response = await fetch(`/api/omie/read-only?organizationId=${encodeURIComponent(organizationId)}&resource=status`);
+      if (!response.ok) throw await readError(response);
+      const data = await response.json() as LocalRegistryStatus;
+      writeLocalCache(cacheKey, data);
+      setLocalStatus(data);
+      setStatusError(null);
+    } catch (error) {
+      setStatusError(isLoadError(error)
+        ? error
+        : { code: "local_registry_unavailable", detail: "Não foi possível ler o registro local agora." });
+    } finally {
+      setStatusLoading(false);
+    }
+  }, [organizationId]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    void loadLocalStatus(refreshKey > 0);
+  }, [enabled, loadLocalStatus, refreshKey]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const parsed = /^(\d{4})-(\d{2})$/.exec(monthValue);
+    if (!parsed) return;
+    const year = parsed[1];
+    const month = String(Number(parsed[2]));
+    const cacheKey = `omie-local:${organizationId}:titles:${year}-${month}`;
+    if (refreshKey === 0) {
+      const cached = readLocalCache<TitlesView>(cacheKey);
+      if (cached) {
+        setTitles(cached);
+        setTitlesError(null);
+        setTitlesLoading(false);
+        return;
+      }
+    }
+    const controller = new AbortController();
+    setTitlesLoading(true);
+    setTitlesError(null);
+    fetch(`/api/omie/read-only?organizationId=${encodeURIComponent(organizationId)}&resource=titles&year=${year}&month=${month}`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw await readError(response);
+        return response.json() as Promise<TitlesView>;
+      })
+      .then((data) => {
+        writeLocalCache(cacheKey, data);
+        if (!controller.signal.aborted) setTitles(data);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setTitlesError(isLoadError(error)
+          ? error
+          : { code: "local_titles_unavailable", detail: "Não foi possível ler os títulos do registro local." });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTitlesLoading(false);
+      });
+    return () => controller.abort();
+  }, [enabled, organizationId, monthValue, refreshKey]);
 
   async function syncTitles(mode: "incremental" | "full" | "history" = "incremental") {
     setSyncing(true);
-    setTitlesSynced(false);
     setSyncMessage(null);
+    setSyncStage({
+      phase: "checking",
+      detail: mode === "incremental"
+        ? "Verificando alterações desde a última sincronização — só o que não temos."
+        : mode === "full"
+          ? "Relendo todos os títulos abertos (caso específico)."
+          : "Trazendo o histórico de baixas em blocos.",
+    });
     try {
       const callSync = async (payload: Record<string, unknown>) => {
         const response = await fetch("/api/omie/sync-titles", {
@@ -299,7 +296,7 @@ export function OmieReadOnlyView({
         let paid = 0;
         let received = 0;
         for (const [index, chunk] of chunks.entries()) {
-          setSyncMessage(`Sincronizando histórico de baixas (${index + 1}/${chunks.length}): ${chunk.label}…`);
+          setSyncStage({ phase: "fetching", detail: `Trazendo histórico (${index + 1}/${chunks.length}): ${chunk.label}…` });
           const part = await callSync({ mode, side: chunk.side, from: chunk.from, to: chunk.to });
           paid += part.payables?.synced ?? 0;
           received += part.receivables?.synced ?? 0;
@@ -312,8 +309,12 @@ export function OmieReadOnlyView({
         side.coverage
           ? ` Contraparte ${side.coverage.counterpartyNamesResolved}/${side.coverage.counterpartyCodes}, documento ${side.coverage.counterpartyDocsResolved}/${side.coverage.counterpartyCodes}, parciais com saldo ${side.coverage.partialBalancesResolved}/${side.coverage.partialTitles}.`
           : "";
-      clearOmieCache(organizationId);
-      setTitlesSynced(true);
+      clearLocalCache(organizationId);
+      setRefreshKey((key) => key + 1);
+      setSyncStage({
+        phase: "done",
+        detail: `Registro atualizado: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber nesta leitura. Resultado registrado no terminal da Rubi.`,
+      });
       setSyncMessage(
         data.mode === "history"
           ? `Histórico de baixas do Omie sincronizado (${data.period.de} a ${data.period.ate}): ${data.payables.synced} pagos e ${data.receivables.synced} recebidos. O extrato passado agora confere contra esses títulos.`
@@ -322,93 +323,16 @@ export function OmieReadOnlyView({
           : `Sincronização completa do Omie: ${data.payables.synced} a pagar e ${data.receivables.synced} a receber.${coverage(data.payables)}${coverage(data.receivables)} A conciliação já usa esses títulos; só o extrato bancário precisa ser importado.`
       );
     } catch (error) {
+      setSyncStage({ phase: "error", detail: "A sincronização não concluiu; o registro local segue válido. Tentativa registrada no terminal da Rubi." });
       setSyncMessage(error instanceof Error ? error.message : "Não foi possível sincronizar os títulos.");
+      // Falha também é registro: recarrega o estado local para o aviso e o
+      // backoff aparecerem sem chamar a Omie de novo.
+      clearLocalCache(organizationId);
+      setRefreshKey((key) => key + 1);
     } finally {
       setSyncing(false);
     }
   }
-
-  useEffect(() => {
-    if (!enabled) return;
-    const cacheKey = `omie-read:${organizationId}:status`;
-    const cached = readOmieCache<ConnectionView>(cacheKey);
-    if (cached) {
-      setConnection(cached);
-      setConnectionError(null);
-      setConnectionLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setConnectionLoading(true);
-    setConnectionError(null);
-    fetch(`/api/omie/read-only?organizationId=${encodeURIComponent(organizationId)}&resource=status`, {
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw await readError(response);
-        return response.json() as Promise<ConnectionView>;
-      })
-      .then((data) => {
-        writeOmieCache(cacheKey, data);
-        if (!controller.signal.aborted) setConnection(data);
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setConnection(null);
-        setConnectionError(isLoadError(error)
-          ? error
-          : { code: "omie_read_only_failed", detail: "Não foi possível verificar a conexão com o Omie." });
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setConnectionLoading(false);
-      });
-    return () => controller.abort();
-  }, [enabled, organizationId]);
-
-  useEffect(() => {
-    if (!enabled || !connection) return;
-    const parsed = /^(\d{4})-(\d{2})$/.exec(monthValue);
-    if (!parsed) return;
-    const year = parsed[1];
-    const month = String(Number(parsed[2]));
-    const cacheKey = `omie-read:${organizationId}:titles:${year}-${month}`;
-    const cached = readOmieCache<TitlesView>(cacheKey);
-    if (cached) {
-      setTitles(cached);
-      setTitlesError(null);
-      setTitlesLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25000);
-    setTitles(null);
-    setTitlesLoading(true);
-    setTitlesError(null);
-    fetch(`/api/omie/read-only?organizationId=${encodeURIComponent(organizationId)}&resource=titles&year=${year}&month=${month}`, {
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw await readError(response);
-        return response.json() as Promise<TitlesView>;
-      })
-      .then((data) => {
-        writeOmieCache(cacheKey, data);
-        if (!controller.signal.aborted) setTitles(data);
-      })
-      .catch((error: unknown) => {
-        setTitles(null);
-        setTitlesError(isLoadError(error)
-          ? error
-          : { code: "omie_read_only_failed", detail: "Os títulos do mês demoraram demais. Tente de novo ou sincronize as alterações." });
-      })
-      .finally(() => {
-        clearTimeout(timeout);
-        setTitlesLoading(false);
-      });
-    return () => { clearTimeout(timeout); controller.abort(); };
-  }, [enabled, connection, organizationId, monthValue]);
 
   if (!enabled) {
     return (
@@ -428,33 +352,28 @@ export function OmieReadOnlyView({
     );
   }
 
-  const missingEnv = connectionError?.code === "omie_env_not_configured";
-  const activeAccounts = connection?.accounts.filter((account) => !account.inactive) ?? [];
-  const inactiveAccounts = connection?.accounts.filter((account) => account.inactive) ?? [];
-  const activeAccountGroups = [...new Map(
-    activeAccounts.map((account) => [account.nature, {
-      nature: account.nature,
-      label: account.natureLabel,
-      order: account.natureOrder,
-      accounts: activeAccounts.filter((item) => item.nature === account.nature),
-    }])
-  ).values()].sort((left, right) => left.order - right.order);
-  const statementReconciliableCount = activeAccounts.filter((account) => account.statementReconciliable).length;
-
-  // Prontidão para conciliar, só com o que a tela já sabe (nada fingido):
-  // Omie conectado + títulos no registro + extrato importado.
+  const registry = localStatus?.registry;
   const titlesCount = titles ? titles.payables.count + titles.receivables.count : 0;
-  const titlesReady = titlesSynced || titlesCount > 0;
-  const titlesChecking = Boolean(connection) && titlesLoading && !titlesReady;
+  const titlesReady = Boolean(registry?.hasData) || titlesCount > 0;
+  const titlesChecking = statusLoading && !localStatus;
   const statementKnown = typeof bankMovementsCount === "number" && !bankMovementsLoading;
   const statementReady = statementKnown && (bankMovementsCount ?? 0) > 0;
-  const readyToReconcile = Boolean(connection) && titlesReady && statementReady;
+  // Mesa e extrato nunca bloqueiam por estado da Omie: o registro local
+  // persistido é o que concilia.
+  const readyToReconcile = titlesReady && statementReady;
+  const backoffUntil = localStatus?.syncAllowedAt ? new Date(localStatus.syncAllowedAt) : null;
+  const inBackoff = Boolean(backoffUntil && backoffUntil.getTime() > Date.now());
+  const credentialsConfigured = localStatus?.credentialsConfigured ?? false;
   const syncDisabledReason = syncing
     ? "Sincronização em andamento"
-    : !connection
-      ? "Disponível quando o Omie conectar"
-      : undefined;
+    : inBackoff
+      ? `Omie limitou o consumo; sincronize após ${formatWhen(localStatus!.syncAllowedAt!)}`
+      : !credentialsConfigured
+        ? "Disponível quando as credenciais Omie estiverem configuradas"
+        : undefined;
+  const syncDisabled = syncing || inBackoff || !credentialsConfigured;
   const reconciliationHref = `?organizationId=${encodeURIComponent(organizationId)}&tab=conciliacao`;
+  const lastSync = localStatus?.lastSync;
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
@@ -468,10 +387,13 @@ export function OmieReadOnlyView({
       <section className="panel" aria-label="Próximo passo para conciliar" style={{ display: "grid", gap: 12, padding: 16 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px", alignItems: "center", fontSize: 14 }}>
           <strong>Próximo passo</strong>
-          <span>{connection ? "✓ Omie conectado" : connectionError ? "✕ Omie sem conexão" : "… Verificando o Omie"}</span>
-          <span>{titlesReady ? `✓ Títulos prontos${titlesCount ? ` (${titlesCount} no mês)` : ""}` : titlesChecking ? "… Verificando títulos" : "○ Títulos: sincronizar"}</span>
+          <span>{titlesReady ? `✓ Registro local com ${registry?.total ?? titlesCount} títulos` : titlesChecking ? "… Lendo registro local" : "○ Títulos: sincronizar"}</span>
+          <span>{lastSync ? `✓ Última sincronização ${formatWhen(lastSync.at)}` : "○ Sem sincronização registrada"}</span>
           <span>{statementReady ? `✓ Extrato importado (${bankMovementsCount} movimentações)` : statementKnown ? "○ Extrato: importar" : "… Verificando extrato"}</span>
         </div>
+        {localStatus?.warning && (
+          <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{localStatus.warning}</p>
+        )}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {readyToReconcile ? (
             onOpenReconciliation ? (
@@ -483,13 +405,9 @@ export function OmieReadOnlyView({
                 <Icon name="reconciliation" size={20} /> Conciliar agora — ir para a mesa <Icon name="arrow-right" size={18} />
               </a>
             )
-          ) : !connection ? (
-            <a className="primary-button" href="#percepcao-omie" style={{ minHeight: 48, fontSize: 15, textDecoration: "none" }} aria-disabled={connectionLoading || undefined}>
-              <Icon name="integration" size={20} /> {connectionLoading ? "Verificando conexão com o Omie…" : "Ver a conexão com o Omie"}
-            </a>
           ) : !titlesReady ? (
-            <button type="button" className="primary-button" onClick={() => syncTitles("incremental")} disabled={syncing || titlesChecking} title={titlesChecking ? "Aguarde a leitura dos títulos do mês" : syncDisabledReason} style={{ minHeight: 48, fontSize: 15 }}>
-              <Icon name="refresh" size={20} /> {syncing ? "Sincronizando títulos…" : titlesChecking ? "Verificando títulos…" : "Sincronizar títulos do Omie"}
+            <button type="button" className="primary-button" onClick={() => syncTitles("incremental")} disabled={syncDisabled || titlesChecking} title={titlesChecking ? "Aguarde a leitura do registro local" : syncDisabledReason} style={{ minHeight: 48, fontSize: 15 }}>
+              <Icon name="refresh" size={20} /> {syncing ? "Sincronizando títulos…" : titlesChecking ? "Lendo registro local…" : "Sincronizar títulos do Omie"}
             </button>
           ) : !statementKnown ? (
             <button type="button" className="primary-button" disabled title="Aguarde a leitura das movimentações já importadas" style={{ minHeight: 48, fontSize: 15 }}>
@@ -500,16 +418,14 @@ export function OmieReadOnlyView({
               <Icon name="import" size={20} /> Importar extrato bancário
             </a>
           )}
-          {!(connection && titlesReady && statementKnown && !statementReady) && (
+          {!(titlesReady && statementKnown && !statementReady) && (
             <a className="secondary-button" href="#extrato-bancario" style={{ textDecoration: "none" }}>
               <Icon name="import" size={18} /> Importar extrato
             </a>
           )}
-          {(titlesReady || !connection) && (
-            <button type="button" className="secondary-button" onClick={() => syncTitles("incremental")} disabled={syncing || !connection} title={syncDisabledReason}>
-              <Icon name="refresh" size={18} /> {syncing ? "Sincronizando..." : "Sincronizar alterações"}
-            </button>
-          )}
+          <button type="button" className="secondary-button" onClick={() => syncTitles("incremental")} disabled={syncDisabled} title={syncDisabledReason}>
+            <span className={syncing ? "sync-spin-icon" : undefined}><Icon name="refresh" size={18} /></span> {syncing ? "Sincronizando alterações…" : "Sincronizar alterações"}
+          </button>
           <details style={{ flexBasis: "100%" }}>
             <summary className="disclosure-summary">Outras sincronizações (casos específicos)</summary>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
@@ -520,7 +436,7 @@ export function OmieReadOnlyView({
                 type="button"
                 className="secondary-button"
                 onClick={() => syncTitles("full")}
-                disabled={syncing || !connection}
+                disabled={syncDisabled}
                 title={syncDisabledReason ?? "Lê todos os títulos abertos. Use só para reconciliar o registro local."}
               >
                 Sincronização completa — relê todos os títulos abertos
@@ -529,7 +445,7 @@ export function OmieReadOnlyView({
                 type="button"
                 className="secondary-button"
                 onClick={() => syncTitles("history")}
-                disabled={syncing || !connection}
+                disabled={syncDisabled}
                 title={syncDisabledReason ?? "Traz os títulos já liquidados na Omie para conferir contra o extrato passado."}
               >
                 Histórico de baixas — títulos já liquidados no Omie
@@ -537,10 +453,24 @@ export function OmieReadOnlyView({
             </div>
           </details>
         </div>
-        {!connection && !connectionLoading && (
-          <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-            Sincronizar títulos libera quando o Omie conectar. O extrato pode ser importado abaixo desde já.
-          </p>
+        {syncStage && (
+          <div role="status" aria-live="polite" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+            <RubiPresence size={56} state={syncStage.phase === "done" ? "concluido" : syncStage.phase === "error" ? "erro" : "pensando"} />
+            <div style={{ display: "grid", gap: 4, flex: 1, minWidth: 0 }}>
+              <strong style={{ fontSize: 14 }}>
+                {syncStage.phase === "done" ? "Rubi aprendeu o que mudou" : syncStage.phase === "error" ? "Rubi registrou a tentativa" : "Rubi aprendendo — atualizando só o que não temos"}
+              </strong>
+              <span style={{ fontSize: 13, color: "var(--muted)" }}>{syncStage.detail}</span>
+              {syncing && (
+                <span className="sync-packets" aria-hidden="true">
+                  <span className="sync-packet" /><span className="sync-packet" /><span className="sync-packet" />
+                </span>
+              )}
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                {syncStage.phase === "checking" ? "1 · Verificando alterações" : syncStage.phase === "fetching" ? "2 · Trazendo novos/alterados" : syncStage.phase === "done" ? "3 · Registro atualizado" : "Registro local preservado"}
+              </span>
+            </div>
+          </div>
         )}
         {syncMessage && <p role="status" style={{ margin: 0 }}>{syncMessage}</p>}
       </section>
@@ -548,21 +478,21 @@ export function OmieReadOnlyView({
       <nav className="flow-steps" aria-label="Fluxo da conciliação">
         <FlowStepChip
           step={1}
-          state={connection ? "done" : "current"}
+          state={titlesReady ? "done" : "current"}
           icon="integration"
-          label="Percepção"
-          detail={connection ? "Omie conectado" : connectionError ? "sem conexão — ver abaixo" : "verificando…"}
-          href="#percepcao-omie"
+          label="Registro local"
+          detail={titlesReady ? `${registry?.total ?? titlesCount} títulos persistidos` : titlesChecking ? "lendo…" : "sincronizar para registrar"}
+          href="#registro-local"
         />
         <span className="flow-step-arrow" aria-hidden="true"><Icon name="arrow-right" size={18} /></span>
         <FlowStepChip
           step={2}
-          state={titlesReady ? "done" : connection ? "current" : "pending"}
+          state={titlesReady ? "done" : "pending"}
           icon="refresh"
           label="Títulos"
-          detail={titlesReady ? (titlesCount ? `${titlesCount} no mês` : "sincronizados") : syncing ? "sincronizando…" : connection ? "sincronizar alterações" : "aguardando conexão"}
+          detail={titlesReady ? (titlesCount ? `${titlesCount} no mês` : "no registro") : syncing ? "sincronizando…" : "sincronizar alterações"}
           onClick={() => syncTitles("incremental")}
-          disabled={syncing || !connection}
+          disabled={syncDisabled}
           disabledReason={syncDisabledReason}
         />
         <span className="flow-step-arrow" aria-hidden="true"><Icon name="arrow-right" size={18} /></span>
@@ -586,41 +516,40 @@ export function OmieReadOnlyView({
         />
       </nav>
 
-      <section
-        id="percepcao-omie"
-        className="panel"
-        aria-live="polite"
-        style={{
-          borderColor: missingEnv ? "#b45309" : connectionError ? "#b91c1c" : connection ? "#047857" : "var(--line)",
-          borderWidth: 1,
-          borderStyle: "solid",
-        }}
-      >
+      <section id="registro-local" className="panel" aria-live="polite">
         <div className="panel-heading">
           <div>
-            <h2>{connection ? "Conectado" : connectionError ? "Sem conexão" : "Verificando conexão"}</h2>
-            <p>{connection ? "Percepção: o que o Omie enxerga agora." : "Percepção indisponível nesta leitura."}</p>
+            <h2>{titlesReady ? "Registro local atualizado" : "Registro local"}</h2>
+            <p>Dados persistidos da última sincronização. Abrir esta tela não chama a Omie.</p>
           </div>
         </div>
-        {connectionLoading && <p role="status">Verificando…</p>}
-        {connectionError && (
-          <p role="alert" style={{ margin: 0, color: missingEnv ? "#9a3412" : "#991b1b" }}>
-            {connectionError.detail}
-          </p>
+        {statusLoading && !localStatus && <p role="status">Lendo registro local…</p>}
+        {statusError && !localStatus && (
+          <p role="alert" style={{ margin: 0, color: "#991b1b" }}>{statusError.detail}</p>
         )}
-        {connection && (
-          <p style={{ margin: 0, fontSize: 14 }}>
-            <strong>{connection.company?.tradeName || connection.company?.legalName || "Empresa não informada"}</strong>
-            {" · "}{connection.crosswalk.matched.length} contas casadas
-            {" · "}{statementReconciliableCount} conciliáveis por extrato
-            {" · "}checagem em {formatCheckedAt(connection.checkedAt)}
-          </p>
-        )}
-        {connection?.companiesStop && <p role="alert">{incompleteListNote("empresas", connection.companiesStop)}</p>}
-        {connection?.accountsStop && (
-          <p role="alert">
-            {incompleteListNote("contas correntes", connection.accountsStop)} O cruzamento usa só as contas já lidas.
-          </p>
+        {localStatus && (
+          <div style={{ display: "grid", gap: 6, fontSize: 14 }}>
+            <p style={{ margin: 0 }}>
+              <strong>{registry?.total ?? 0} títulos no registro</strong>
+              {" · "}{registry?.payables ?? 0} a pagar
+              {" · "}{registry?.receivables ?? 0} a receber
+            </p>
+            <p style={{ margin: 0, color: "var(--muted)" }}>
+              {lastSync
+                ? `Última sincronização em ${formatWhen(lastSync.at)}${lastSync.mode ? ` (${lastSync.mode === "full" ? "completa" : "alterações"})` : ""}${lastSync.payablesSynced !== null ? ` · ${lastSync.payablesSynced} a pagar e ${lastSync.receivablesSynced ?? 0} a receber naquela leitura` : ""}.`
+                : "Nenhuma sincronização registrada ainda."}
+              {localStatus.consumption.lastSyncCalls !== null
+                ? ` Consumo daquela sincronização: ${localStatus.consumption.lastSyncCalls} chamadas à Omie.`
+                : ""}
+            </p>
+            {localStatus.lastFailure && (
+              <p role="status" style={{ margin: 0, color: "#9a3412" }}>
+                {localStatus.lastFailure.rateLimited
+                  ? `Última tentativa limitada pela Omie em ${formatWhen(localStatus.lastFailure.at)}${inBackoff ? `; próxima sincronização após ${formatWhen(localStatus.syncAllowedAt!)}` : ""}. Nada disso bloqueia a mesa nem o extrato.`
+                  : `Última tentativa não concluiu em ${formatWhen(localStatus.lastFailure.at)}. Nada disso bloqueia a mesa nem o extrato.`}
+              </p>
+            )}
+          </div>
         )}
       </section>
 
@@ -661,118 +590,6 @@ export function OmieReadOnlyView({
           </>
         )}
       </section>
-
-      {connection && (
-        <details className="panel">
-          <summary className="disclosure-summary">Contas e cruzamento</summary>
-          <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
-          <section>
-            <div className="panel-heading">
-              <div>
-                <h2>Contas Omie por natureza</h2>
-                <p>Caixinhas, adiantamentos e administradoras não têm agência/conta.</p>
-              </div>
-            </div>
-            <div style={{ display: "grid", gap: 22 }}>
-              {activeAccountGroups.map((group) => (
-                <div key={group.nature}>
-                  <h3 style={{ fontSize: 14, marginBottom: 4 }}>{group.label} · {group.accounts.length}</h3>
-                  <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>{ACCOUNT_NATURE_NOTES[group.nature]}</p>
-                  <DataTable
-                    caption={`${group.label} ativas do Omie`}
-                    rows={group.accounts}
-                    rowKey={(row) => String(row.code)}
-                    emptyLabel="Nenhuma conta ativa nesta natureza."
-                    initialPageSize={50}
-                    columns={accountColumns(group.nature)}
-                  />
-                </div>
-              ))}
-              {inactiveAccounts.length > 0 && (
-                <div>
-                  <h3 style={{ fontSize: 14, marginBottom: 4 }}>Inativas · {inactiveAccounts.length}</h3>
-                  <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>Fora da operação e do cruzamento atual.</p>
-                  <DataTable
-                    caption="Contas inativas do Omie"
-                    rows={inactiveAccounts}
-                    rowKey={(row) => String(row.code)}
-                    emptyLabel="Nenhuma conta inativa."
-                    initialPageSize={50}
-                    columns={inactiveAccountColumns()}
-                  />
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section>
-            <div className="panel-heading">
-              <div>
-                <h2>Cruzamento com as contas do RSBUILD</h2>
-                <p>Só contas bancárias entram. Nada é criado ou alterado.</p>
-              </div>
-            </div>
-            <div style={{ display: "grid", gap: 18 }}>
-              <div>
-                <h3 style={{ fontSize: 14 }}>Casadas</h3>
-                <DataTable
-                  caption="Contas presentes no Omie e no RSBUILD"
-                  rows={connection.crosswalk.matched}
-                  rowKey={(row) => `${row.omie.code}-${row.rsbuild.id}`}
-                  emptyLabel="Nenhuma conta bancária ativa do Omie coincidiu com o cadastro do RSBUILD."
-                  columns={[
-                    { id: "omie", header: "Omie", sortValue: (row) => row.omie.description, cell: (row) => row.omie.description },
-                    { id: "rsbuild", header: "RSBUILD", sortValue: (row) => row.rsbuild.name, cell: (row) => row.rsbuild.name },
-                    { id: "bank", header: "Instituição", sortValue: (row) => row.omie.institutionLabel, cell: (row) => row.omie.institutionLabel },
-                    { id: "branch", header: "Agência", sortValue: (row) => row.omie.branch, cell: (row) => row.omie.branch || "Não informado" },
-                    { id: "account", header: "Conta", sortValue: (row) => row.omie.accountNumber, cell: (row) => row.omie.accountNumber || "Não informado" },
-                    { id: "note", header: "Observação", cell: (row) => row.branchMismatch ? "Agências diferentes" : row.rsbuild.isActive ? "Ativa no RSBUILD" : "Inativa no RSBUILD" },
-                  ]}
-                />
-              </div>
-              <div>
-                <h3 style={{ fontSize: 14 }}>Bancárias só no Omie</h3>
-                <DataTable
-                  caption="Contas bancárias ativas que existem apenas no Omie"
-                  rows={connection.crosswalk.onlyOmie}
-                  rowKey={(row) => `omie-${row.code}`}
-                  emptyLabel="Toda conta bancária ativa do Omie tem correspondente no RSBUILD."
-                  columns={[
-                    { id: "description", header: "Descrição", sortValue: (row) => row.description, cell: (row) => row.description },
-                    { id: "nature", header: "Natureza", sortValue: (row) => row.natureOrder, cell: (row) => row.natureLabel },
-                    { id: "bank", header: "Instituição", sortValue: (row) => row.institutionLabel, cell: (row) => row.institutionLabel },
-                    { id: "branch", header: "Agência", sortValue: (row) => row.branch, cell: (row) => row.branch || "Não informado" },
-                    { id: "account", header: "Conta", sortValue: (row) => row.accountNumber, cell: (row) => row.accountNumber || "Não informado" },
-                  ]}
-                />
-              </div>
-              <div>
-                <h3 style={{ fontSize: 14 }}>Só no RSBUILD</h3>
-                <DataTable
-                  caption="Contas cadastradas que não casaram com uma conta bancária ativa do Omie"
-                  rows={connection.crosswalk.onlyRsbuild}
-                  rowKey={(row) => row.id}
-                  emptyLabel="Todas as contas do RSBUILD casaram com uma conta bancária ativa do Omie."
-                  columns={[
-                    { id: "name", header: "Conta", sortValue: (row) => row.name, cell: (row) => row.name },
-                    { id: "institution", header: "Instituição", sortValue: (row) => row.institution ?? "", cell: (row) => row.institution || "—" },
-                    { id: "bank", header: "Banco", sortValue: (row) => row.bankCode ?? "", cell: (row) => row.bankCode || "—" },
-                    { id: "branch", header: "Agência", cell: (row) => row.branchId || "—" },
-                    { id: "account", header: "Conta", sortValue: (row) => row.accountNumber ?? "", cell: (row) => row.accountNumber || "—" },
-                    { id: "active", header: "Situação", cell: (row) => row.isActive ? "Ativa" : "Inativa" },
-                  ]}
-                />
-              </div>
-              {connection.crosswalk.outsideCrosswalk.length > 0 && (
-                <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
-                  Fora do cruzamento bancário por natureza: {outsideCrosswalkSummary(connection.crosswalk.outsideCrosswalk)}.
-                </p>
-              )}
-            </div>
-          </section>
-          </div>
-        </details>
-      )}
     </div>
   );
 }
@@ -780,12 +597,9 @@ export function OmieReadOnlyView({
 function TitleSide({ report }: { report: TitleReport }) {
   const label = report.direction === "pagar" ? "a pagar" : "a receber";
   if (report.unavailable) {
-    const reason = report.unavailable === "rate_limited"
-      ? "o Omie limitou o consumo nesta consulta"
-      : "o tempo da rota acabou antes desta consulta";
     return (
       <p role="alert">
-        Os títulos {label} não foram lidos porque {reason}. Não há total deste lado para mostrar.
+        Os títulos {label} não estão no registro local deste mês. Sincronize as alterações para atualizar.
       </p>
     );
   }
@@ -805,9 +619,7 @@ function TitleSide({ report }: { report: TitleReport }) {
       </div>
       {(report.truncated || report.listLimited) && (
         <p role="status">
-          {report.truncated
-            ? `A leitura parou em ${report.pagesFetched} páginas. O resumo cobre os títulos carregados. O Omie informa ${report.reportedTotal} no período.`
-            : `Mostrando ${report.titles.length} de ${report.count} títulos carregados no mês.`}
+          {`Mostrando ${report.titles.length} de ${report.count} títulos do registro local no mês.`}
         </p>
       )}
       {report.byStatus.length > 0 && (
@@ -819,7 +631,7 @@ function TitleSide({ report }: { report: TitleReport }) {
         caption={`Títulos ${label} do mês`}
         rows={report.titles}
         rowKey={(row) => `${row.id}-${row.documentNumber}-${row.dueDate}`}
-        emptyLabel="Nenhum título carregado neste mês."
+        emptyLabel="Nenhum título no registro local neste mês."
         columns={[
           { id: "counterparty", header: "Cliente / Fornecedor", sortValue: (row) => row.counterpartyName ?? "", cell: (row) => row.counterpartyName || "—" },
           { id: "document", header: "Documento", sortValue: (row) => row.documentNumber, cell: (row) => row.documentNumber },
