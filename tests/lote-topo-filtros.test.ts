@@ -7,13 +7,13 @@ const root = process.cwd();
 const tab = readFileSync(join(root, "app/components/finance/conciliacao/tab-unmatched.tsx"), "utf8");
 const css = readFileSync(join(root, "app/globals.css"), "utf8");
 
-test("barra de lote fica no topo da mesa, antes dos filtros e da lista", () => {
+test("ordem de processo: filtro acima do lote, lote acima da lista", () => {
   const batch = tab.indexOf('className="desk-batch"');
   const filters = tab.indexOf('className="desk-filters"');
   const list = tab.indexOf("Exatos primeiro");
   assert.ok(batch > -1 && filters > -1 && list > -1);
-  assert.ok(batch < filters, "lote antes dos filtros");
-  assert.ok(filters < list, "filtros preparam o recorte antes da lista");
+  assert.ok(filters < batch, "filtro monta o recorte antes do lote");
+  assert.ok(batch < list, "lote preparado antes da lista");
   // Uma barra só: nada de ação de lote repetida no fim da página.
   assert.equal(tab.match(/Conciliação em lote por tipo de match/g)?.length, 1);
 });
@@ -25,7 +25,7 @@ test("lote nasce do recorte filtrado, com contagem, total e exceções visíveis
   assert.match(tab, /<strong>\{group\.count\}<\/strong>/);
   assert.match(tab, /\{formatCurrency\(group\.total\)\}/);
   assert.match(tab, /Revisão humana/);
-  assert.match(tab, /o lote no topo já reflete este filtro/);
+  assert.match(tab, /o lote abaixo já reflete este filtro/);
 });
 
 test("barra fixa no topo e botões com alvo de toque no celular", () => {
