@@ -94,26 +94,15 @@ export function RubiTransparencyHud({ organizationId }: { organizationId: string
           </div>
         )}
       </aside>
-      <aside className="rubi-instances" aria-label="Instâncias ativas da Rubi">
+      <aside className="rubi-instances" aria-label="Instâncias operacionais da Rubi">
         <span className="rubi-instances-label">
-          {instances?.scope === "workspace" ? "Rubi neste workspace" : "Instâncias ativas"}
+          {instances?.scope === "workspace" ? "Rubi neste workspace" : "Instâncias operacionais"}
         </span>
         <strong className="rubi-instances-total">
-          {instances === null ? "—" : instances.scope === "workspace" ? (instances.total ? "Ativa" : "Inativa") : instances.total}
+          {instances === null ? "—" : instances.scope === "workspace" ? (instances.total ? "Operacional" : "Em espera") : instances.total}
         </strong>
         {instances && instances.scope === "central" && instances.workspaces.length > 0 && (
           <span className="rubi-instances-list">{instances.workspaces.join(" · ")}</span>
-        )}
-        {open && selected && (
-          <div className="rubi-terminal-detail" role="region" aria-label={`Camada ${selected.layer}`}>
-            <div className="rubi-terminal-detail-head">
-              <strong>{selected.layer}</strong>
-              <button type="button" aria-label="Fechar camada" onClick={() => setSelected(null)}>×</button>
-            </div>
-            {selected.detail.map((item) => (
-              <p key={item.label}><span>{item.label}</span>{item.value}</p>
-            ))}
-          </div>
         )}
       </aside>
     </>
