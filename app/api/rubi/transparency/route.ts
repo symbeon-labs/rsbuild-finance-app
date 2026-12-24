@@ -10,6 +10,7 @@ import {
 } from "@/lib/rubi-transparency";
 import { RUBI_ROUTINE_EVENT, routineCheckDue, type RubiRoutineFacts } from "@/lib/rubi-routines";
 import { buildGovernanceSummary } from "@/lib/rubi-governance";
+import { whatsappConfigStatus } from "@/lib/rubi-whatsapp-config";
 
 export const dynamic = "force-dynamic";
 
@@ -173,7 +174,7 @@ export async function GET(request: Request) {
     const { count } = await apply(admin.from(table).select("id", { count: "exact", head: true }));
     return count ?? 0;
   };
-  const [pendingCount, auditTotal, escalationCount, syncEvents, lastWakeRes, centralOrg] = await Promise.all([
+  const [pendingCount, auditTotal, escalationCount, syncEvents, lastWakeRes, centralOrg, lastCheckRes, memDecisions, memProposals, memObservations, memRecent] = await Promise.all([
     countWhere("agent_action_proposals", (q) => q.eq("organization_id", organizationId).eq("status", "pending")),
     countWhere("audit_events", (q) => q.eq("organization_id", organizationId)),
     countWhere("audit_events", (q) => q.eq("organization_id", organizationId).like("event_type", "%escalation%")),
@@ -181,7 +182,14 @@ export async function GET(request: Request) {
       .eq("event_type", "integration.omie_titles_synced").order("occurred_at", { ascending: false }).limit(200),
     admin.from("audit_events").select("occurred_at").eq("organization_id", organizationId)
       .like("event_type", "%.wake").order("occurred_at", { ascending: false }).limit(1).maybeSingle(),
-    admin.from("organizations").select("id").eq("slug", "rsbuild").maybeSingle()
+    admin.from("organizations").select("id").eq("slug", "rsbuild").maybeSingle(),
+    admin.from("audit_events").select("occurred_at").eq("organization_id", organizationId)
+      .eq("event_type", RUBI_ROUTINE_EVENT).order("occurred_at", { ascending: false }).limit(1).maybeSingle(),
+    countWhere("reconciliation_decisions", (q) => q.eq("organization_id", organizationId)),
+    countWhere("agent_action_proposals", (q) => q.eq("organization_id", organizationId)),
+    countWhere("audit_events", (q) => q.eq("organization_id", organizationId).like("event_type", "rubi.%")),
+    admin.from("reconciliation_decisions").select("created_at, decision_type")
+      .eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(5)
   ]);
   let centralWakeAt: string | null = null; let centralPending = 0;
   const centralId = centralOrg.data?.id;
@@ -200,8 +208,21 @@ export async function GET(request: Request) {
       pendingProposals: pendingCount, auditTotal, escalations: escalationCount,
       syncs: syncRows.length,
       omieCalls: syncRows.reduce((sum: number, a: any) => sum + (typeof a.metadata?.omieCalls?.calls === "number" ? a.metadata.omieCalls.calls : 0), 0),
-      lastWakeAt: lastWakeRes.data?.occurred_at ?? null, centralWakeAt, centralPending
+      lastWakeAt: lastWakeRes.data?.occurred_at ?? null, lastCheckAt: lastCheckRes.data?.occurred_at ?? null, centralWakeAt, centralPending
     },
+    memory: {
+      total: memDecisions + memProposals + memObservations,
+      decisions: memDecisions, proposals: memProposals, observations: memObservations,
+      recent: (memRecent.data ?? []).map((r: any) => ({
+        occurred_at: r.created_at,
+        label: r.decision_type === "unmatch" ? "Conciliação desfeita pelo operador" : "Decisão de conciliação registrada"
+      }))
+    },
+    whatsapp: (() => {
+      const status = whatsappConfigStatus(process.env, !isPlatformAdmin);
+      return { locked: status.locked, connected: status.connected,
+        piecesPresent: status.pieces.filter((piece) => piece.present).length, piecesTotal: status.pieces.length };
+    })(),
     grants: grantsRes.data ?? [],
     proposals: proposalsWithNames,
     audit: auditRes.data ?? [],

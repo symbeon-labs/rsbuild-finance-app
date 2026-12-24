@@ -8,7 +8,7 @@
 import { capabilityLabel } from "./agent-layer";
 
 export type GovernanceItem = {
-  key: "aprovacoes" | "privacidade" | "gaps" | "concessoes" | "propostas" | "despertar" | "escalacoes" | "auditoria" | "instancias" | "consumo";
+  key: "aprovacoes" | "memoria" | "whatsapp" | "privacidade" | "gaps" | "concessoes" | "propostas" | "despertar" | "escalacoes" | "auditoria" | "instancias" | "consumo";
   label: string;
   value: string;
   /** Camada que o item abre ao clicar. */
@@ -63,7 +63,11 @@ export function buildGovernanceSummary(input: {
   /** Caixinha: bastidor deste workspace (não o conjunto Central). */
   backstage?: boolean;
   /** Contagens reais dedicadas (janela de auditoria não decide número). */
-  realCounts?: { pendingProposals?: number; auditTotal?: number; escalations?: number; omieCalls?: number; syncs?: number; lastWakeAt?: string | null; centralWakeAt?: string | null; centralPending?: number };
+  realCounts?: { pendingProposals?: number; auditTotal?: number; escalations?: number; omieCalls?: number; syncs?: number; lastWakeAt?: string | null; lastCheckAt?: string | null; centralWakeAt?: string | null; centralPending?: number };
+  /** Memória Viva: contagens reais das fontes append-only do workspace. */
+  memory?: { total: number; decisions: number; proposals: number; observations: number; recent: { occurred_at?: string | null; label: string }[] };
+  /** WhatsApp: estado sem segredo; cliente só vê o cadeado. */
+  whatsapp?: { locked: boolean; connected: boolean; piecesPresent: number; piecesTotal: number };
 }): GovernanceItem[] {
   const now = input.now ?? new Date();
   // Cliente: só concessões do próprio workspace. Central: o conjunto.
@@ -85,6 +89,37 @@ export function buildGovernanceSummary(input: {
 
   const wakes = input.audit.filter((a) => String(a.event_type ?? "").endsWith(".wake"));
   const lastWake = wakes[0] ?? (input.realCounts?.lastWakeAt ? { occurred_at: input.realCounts.lastWakeAt, metadata: {} } : null);
+  const routineChecks = input.audit.filter((a) => a.event_type === "rubi.routine.check");
+  const lastCheckAt = [lastWake?.occurred_at, routineChecks[0]?.occurred_at, input.realCounts?.lastCheckAt]
+    .filter((v): v is string => Boolean(v)).sort().at(-1) ?? null;
+  const mem = input.memory;
+  const memoria: GovernanceItem = {
+    key: "memoria",
+    label: "Memória Viva",
+    value: mem && mem.total ? `${mem.total} registros` : "sem registro ainda",
+    layer: "Memória Viva",
+    detail: mem && mem.total ? [
+      { label: "Decisões registradas", value: String(mem.decisions) },
+      { label: "Propostas registradas", value: String(mem.proposals) },
+      { label: "Observações da Rubi", value: String(mem.observations) },
+      ...mem.recent.slice(0, 5).map((r) => ({ label: fmtDate(r.occurred_at), value: r.label })),
+      { label: "Regra", value: "Memória só deste workspace; aprendizado vira regra só com revisão humana" }
+    ] : [{ label: "Memória", value: "Nenhum registro ainda neste workspace" }]
+  };
+  const wa = input.whatsapp;
+  const whatsappItem: GovernanceItem = {
+    key: "whatsapp",
+    label: "Rubi no WhatsApp",
+    value: !wa || wa.locked ? "🔒 em desenvolvimento" : wa.connected ? "conectado" : `em desenvolvimento · ${wa.piecesPresent}/${wa.piecesTotal} peças`,
+    layer: "WhatsApp",
+    detail: !wa || wa.locked
+      ? [{ label: "Estado", value: "Em desenvolvimento — ainda não liberado para a sua empresa" }]
+      : [
+          { label: "Conexão", value: wa.connected ? "peças completas" : `${wa.piecesPresent} de ${wa.piecesTotal} peças presentes` },
+          { label: "Regra", value: "Por lá a Rubi lê, responde e arquiva OFX/foto; baixa e confirmação continuam na plataforma" },
+          { label: "Próximo passo", value: wa.connected ? "Homologar no QA com celular piloto e opt-in" : "Completar as peças no ambiente seguro e homologar no QA" }
+        ]
+  };
   const escalations = input.audit.filter((a) => String(a.event_type ?? "").includes("escalation"));
   const syncs = input.audit.filter((a) => a.event_type === "integration.omie_titles_synced");
   const omieCalls = syncs.reduce((sum, a) => {
@@ -139,6 +174,7 @@ export function buildGovernanceSummary(input: {
           { label: "Como funciona", value: "A Rubi propõe, você decide; nada acontece sem sua aprovação" }
         ]
       },
+      memoria,
       {
         key: "concessoes",
         label: "O que a Rubi pode fazer aqui",
@@ -164,23 +200,27 @@ export function buildGovernanceSummary(input: {
       {
         key: "despertar",
         label: "Última verificação da Rubi",
-        value: lastWake ? fmtDate(lastWake.occurred_at) : "sem registro",
+        value: lastCheckAt ? fmtDate(lastCheckAt) : "sem registro",
         layer: "Verificação",
         detail: [
-          { label: "Última verificação", value: fmtDate(lastWake?.occurred_at) },
+          { label: "Última verificação", value: fmtDate(lastCheckAt) },
           { label: "O que ela faz", value: "Observa e propõe; você aprova antes de qualquer ação" }
         ]
-      }
+      },
+      whatsappItem
     ];
   }
 
-  const gaps: string[] = [];
-  if (input.backstage && !lastWake) gaps.push(`Rubi deste workspace sem Despertar registrado${input.realCounts?.centralWakeAt ? `; Rubi Central despertou ${fmtDate(input.realCounts.centralWakeAt)}` : ""} — conectar Decisão/Conversa deste workspace`);
-  if (input.backstage && (pendingCount ?? pending.length) === 0 && (input.realCounts?.centralPending ?? 0) > 0) gaps.push(`${input.realCounts?.centralPending} proposta(s) aguardando na Rubi Central, nenhuma neste workspace`);
-  if (activeGrants.length && !lastWake) gaps.push("Concessão ativa sem Despertar: instância concedida ainda sem inteligência operando");
-  if ((input.realCounts?.syncs ?? syncs.length) > 0 && (input.realCounts?.omieCalls ?? omieCalls) === 0) gaps.push("Sincronizações sem consumo registrado: chamadas ao ERP não contadas nos syncs antigos");
+  const gaps: { gap: string; next: string }[] = [];
+  if (input.backstage && !lastWake) gaps.push({ gap: `Rubi deste workspace sem Despertar registrado${input.realCounts?.centralWakeAt ? `; Rubi Central despertou ${fmtDate(input.realCounts.centralWakeAt)}` : ""}`, next: "Conectar Decisão e depois Conversa deste workspace, com credenciais próprias no cofre" });
+  if (input.backstage && (pendingCount ?? pending.length) === 0 && (input.realCounts?.centralPending ?? 0) > 0) gaps.push({ gap: `${input.realCounts?.centralPending} proposta(s) aguardando na Rubi Central, nenhuma neste workspace`, next: "Decidir as propostas na Central; workspace entra no ciclo ao conectar a inteligência" });
+  if (activeGrants.length && !lastWake) gaps.push({ gap: "Concessão ativa sem Despertar: instância concedida ainda sem inteligência operando", next: "Atribuir Decisão/Conversa à concessão e despertar uma vez para registrar" });
+  if ((input.realCounts?.syncs ?? syncs.length) > 0 && (input.realCounts?.omieCalls ?? omieCalls) === 0) gaps.push({ gap: "Sincronizações sem consumo registrado: chamadas ao ERP não contadas nos syncs antigos", next: "Nada a refazer: syncs novos já contam; conferir no próximo sync pelo botão" });
+  if (mem && mem.total === 0) gaps.push({ gap: "Memória Viva sem registro neste workspace", next: "Primeira decisão ou proposta registrada já alimenta a memória" });
+  if (wa && !wa.locked && !wa.connected) gaps.push({ gap: `WhatsApp com ${wa.piecesPresent}/${wa.piecesTotal} peças da conexão`, next: "Completar as peças no ambiente seguro; cliente segue no cadeado" });
   return [
     approvals,
+    memoria,
     {
       key: "concessoes",
       label: "Concessões",
@@ -208,12 +248,14 @@ export function buildGovernanceSummary(input: {
     {
       key: "despertar",
       label: "Despertar",
-      value: lastWake ? fmtDate(lastWake.occurred_at) : "sem registro",
+      value: lastWake ? fmtDate(lastWake.occurred_at) : input.realCounts?.centralWakeAt ? "só na Central" : "sem registro",
       layer: "Auditoria",
       detail: [
         { label: "Camada", value: "Auditoria" },
         { label: "Último Despertar", value: fmtDate(lastWake?.occurred_at) },
-        { label: "Origem", value: lastWake?.metadata?.origin === "cron" ? "programado" : lastWake ? "manual" : "sem registro" },
+        { label: "Origem", value: lastWake?.metadata?.origin === "cron" ? "programado" : lastWake ? "manual" : "sem registro neste workspace" },
+        ...(!lastWake && input.realCounts?.centralWakeAt ? [{ label: "Rubi Central", value: `despertou ${fmtDate(input.realCounts.centralWakeAt)}` }, { label: "Próximo passo", value: "Conectar Decisão/Conversa deste workspace" }] : []),
+        { label: "Última verificação de rotina", value: fmtDate(lastCheckAt) },
         { label: "Execução", value: "Observa e propõe; nada executado sozinho" }
       ]
     },
@@ -261,7 +303,7 @@ export function buildGovernanceSummary(input: {
       label: "Gaps apontados pela Decisão",
       value: gaps.length ? `${gaps.length} gap(s)` : "nenhum gap",
       layer: "Auditoria",
-      detail: gaps.length ? gaps.map((g) => ({ label: "Gap", value: g })) : [{ label: "Decisão", value: "Mostrado confere com o registro deste workspace" }]
+      detail: gaps.length ? gaps.flatMap((g) => [{ label: "Gap", value: g.gap }, { label: "Próximo passo", value: g.next }]) : [{ label: "Decisão", value: "Mostrado confere com o registro deste workspace" }]
     },
     {
       key: "privacidade",
@@ -276,6 +318,7 @@ export function buildGovernanceSummary(input: {
         { label: "Protocolo", value: "Regras visíveis na governança; Decisão propõe, humano aprova, auditoria registra" }
       ]
     },
+    whatsappItem,
     {
       key: "consumo",
       label: "Consumo",
