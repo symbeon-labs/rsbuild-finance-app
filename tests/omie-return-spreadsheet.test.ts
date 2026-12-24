@@ -195,3 +195,13 @@ test("sincronização pede exibir_obs=S na listagem de títulos", async () => {
     "org-1", "payable", new Map(), fetchImpl as never);
   assert.equal(params[0]?.exibir_obs, "S");
 });
+
+test("exceção diz o motivo acionável: sem vínculo x campo faltando", () => {
+  const semVinculo = classifyReturnItems([{
+    ...base, titleLinked: false, counterpartyName: null, category: null,
+    bankAccount: null, amountMinor: 0, registrationDate: null, dueDate: null,
+  }]);
+  assert.match(semVinculo.exceptions[0].reason, /sem título Omie vinculado/);
+  const semRegistro = classifyReturnItems([{ ...base, titleLinked: true, registrationDate: null }]);
+  assert.match(semRegistro.exceptions[0].reason, /Título vinculado, mas sem Data de Registro/);
+});

@@ -48,6 +48,8 @@ export type ReturnDecisionItem = {
   installmentCount: number | null;
   /** Código de integração: só quando couber no limite de 20 do template. */
   integrationCode: string | null;
+  /** false = baixa sem título Omie encontrado no registro local. */
+  titleLinked?: boolean;
 };
 
 export type ReturnException = {
@@ -56,6 +58,8 @@ export type ReturnException = {
   documentNumber: string | null;
   counterpartyName: string | null;
   missing: string[];
+  /** Motivo acionável: vínculo ausente ou campo faltando no título. */
+  reason: string;
 };
 
 export type ReturnPreview = {
@@ -135,6 +139,9 @@ export function classifyReturnItems(items: ReturnDecisionItem[]): ClassifiedRetu
         documentNumber: item.documentNumber,
         counterpartyName: item.counterpartyName,
         missing,
+        reason: item.titleLinked === false
+          ? "Baixa sem título Omie vinculado no registro local — sincronize os títulos/histórico e confira o vínculo da baixa antes de gerar."
+          : `Título vinculado, mas sem ${missing.join(", ")} no registro — sincronize o histórico Omie; se persistir, ajuste o cadastro na Omie.`,
       });
     } else {
       valid.push(item);
