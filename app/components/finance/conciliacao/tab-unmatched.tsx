@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
 import { batchQueueProgress } from "@/lib/batch-reconciliation-selection";
-import { BATCH_MATCH_KIND_LABELS, buildBatchMatchPlan, type BatchMatchKind, type BatchMatchPlan } from "@/lib/batch-match-plan";
+import { batchPreparerGroups, buildBatchPreparer, type BatchPreparer } from "@/lib/batch-match-plan";
 import { formatDatePtBr } from "@/lib/date-format";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { QUICK_JUSTIFICATIONS } from "./shared";
@@ -27,7 +27,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     selectedBankCandidateMap, selectedBankRecord,
     filteredUnmatchedOmie, unmatchedOmie, selectedOmieRecord,
     roleMeta, manualJustification, setManualJustification,
-    handleClearSelection, handleManualMatch, handleConfirmExactConference, handleConfirmBatchMatchPlan, canMatch, canApproveDiscrepancy,
+    handleClearSelection, handleManualMatch, handleConfirmExactConference, handleConfirmBatchPreparer, canMatch, canApproveDiscrepancy,
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
@@ -36,11 +36,12 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     title: (typeof titles)[number];
   } | null>(null);
   const [conferenceError, setConferenceError] = useState("");
-  const [batchPlan, setBatchPlan] = useState<BatchMatchPlan | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchResult, setBatchResult] = useState("");
-  const batchPlans = (["conferir", "baixar", "sugestao"] as BatchMatchKind[]).map((kind) =>
-    buildBatchMatchPlan(kind, filteredUnmatchedBank, titleCandidatesByBankId));
+  const preparer = buildBatchPreparer(filteredUnmatchedBank, titleCandidatesByBankId);
+  const preparerGroups = batchPreparerGroups(preparer);
+  const executableCount = preparer.conferir.items.length + preparer.baixar.items.length + preparer.agregados.length;
+  const [pendingPreparer, setPendingPreparer] = useState<BatchPreparer | null>(null);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const activeFilterCount = [searchQuery, situationFilter !== "all", directionFilter !== "all",
     bankAccountKeyFilter !== "all", natureFilter !== "all", dateFromFilter, dateToFilter,
@@ -140,7 +141,35 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         </div>
       )}
 
-      {/* Filtros da mesa: agrupados por função, combináveis, recorte visível */}
+      {/* Lote no topo, junto aos filtros: filtrar monta o recorte e o lote
+          nasce dele — contagem, total e exceções visíveis sem rolar a mesa.
+          Barra fixa no topo enquanto a lista rola. */}
+      <div className="desk-batch" aria-label="Conciliação em lote por tipo de match">
+        <div className="desk-batch-head">
+          <strong>Lote do recorte</strong>
+          <span role="status">
+            <strong>{filteredUnmatchedBank.length}</strong> de {unmatchedBank.length} pendentes
+            {activeFilterCount > 0 ? <> · {activeFilterCount} filtro(s) ativo(s)</> : <> · filtre abaixo para montar o recorte</>}
+          </span>
+        </div>
+        <div className="desk-batch-actions">
+          {preparerGroups.map((group) => (
+            <div key={group.id} className="desk-batch-group" aria-label={`${group.label}: ${group.count} item(ns)`}>
+              <strong>{group.label} ({group.count}) · {formatCurrency(group.total)}</strong>
+              <small>{group.reason}</small>
+            </div>
+          ))}
+          <button type="button" className="primary-button desk-batch-button"
+            disabled={!executableCount}
+            onClick={() => { setBatchResult(""); setPendingPreparer(preparer); }}>
+            <span>Preparar lote ({executableCount})</span>
+            <small>Prévia por grupo antes de confirmar</small>
+          </button>
+        </div>
+        {batchResult && <span role="status" className="desk-batch-result">{batchResult}</span>}
+      </div>
+
+      {/* Filtros da mesa: fluxo preparador do lote, combináveis, recorte visível */}
       <div className="desk-filters" aria-label="Filtros da mesa de conciliação">
         <div className="desk-filters-head">
           <span className="desk-filters-title">Filtrar pendentes</span>
@@ -235,29 +264,12 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         </div>
         <div className="desk-filters-actions">
           <span style={{ fontSize: 13.5, color: "var(--muted)" }}>
-            {activeFilterCount > 0 ? "Recorte ativo: confira a contagem antes de baixar." : "Sem filtro: todos os pendentes da mesa."}
+            {activeFilterCount > 0 ? "Recorte ativo: o lote no topo já reflete este filtro." : "Sem filtro: o lote no topo cobre todos os pendentes."}
           </span>
           <button type="button" className="secondary-button" onClick={clearDeskFilters} disabled={activeFilterCount === 0} style={{ minHeight: 44 }}>
             Limpar filtros
           </button>
         </div>
-      </div>
-
-      {/* Lote de matches: selecionar por tipo no recorte visível, prévia e confirmação única */}
-      <div aria-label="Conciliação em lote por tipo de match" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "4px 0 12px" }}>
-        <strong style={{ fontSize: 13.5 }}>Lote:</strong>
-        {batchPlans.map((plan) => {
-          const blocked = plan.kind === "sugestao" && !canApproveDiscrepancy;
-          return (
-            <button key={plan.kind} type="button" className="secondary-button" style={{ minHeight: 44 }}
-              disabled={!plan.items.length || blocked}
-              title={blocked ? "Sugestão parcial é divergente: confirmação em lote exige Owner ou Admin." : undefined}
-              onClick={() => { setBatchResult(""); setBatchPlan(plan); }}>
-              {BATCH_MATCH_KIND_LABELS[plan.kind]} ({plan.items.length}) · {formatCurrency(plan.totalAmount)}
-            </button>
-          );
-        })}
-        {batchResult && <span role="status" style={{ fontSize: 13.5 }}>{batchResult}</span>}
       </div>
 
       <h3 style={{ margin: "4px 0 8px", fontSize: 14 }}>{exactReadyCount > 0 ? `Exatos primeiro (${exactReadyCount}: ${exactConferenceCount} para conferir, ${exactReadyCount - exactConferenceCount} para baixar)` : "Pendentes para revisar"}</h3>
@@ -700,51 +712,45 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         ) : null}
       </ConfirmDialog>
       <ConfirmDialog
-        open={batchPlan !== null}
-        title={batchPlan ? `Lote · ${BATCH_MATCH_KIND_LABELS[batchPlan.kind]}` : "Lote"}
-        description={batchPlan?.kind === "conferir"
-          ? "Títulos já liquidados no Omie: confirmar registra as conferências e a memória de cada match, sem gerar nova baixa."
-          : batchPlan?.kind === "sugestao"
-            ? "Sugestões parciais divergentes: confirmar baixa cada título pelo valor do movimento; o saldo restante permanece em aberto."
-            : "Confirmar baixa cada título pelo valor exato do movimento. Um erro não trava o lote; o resultado vem item a item."}
-        confirmLabel={batchBusy ? "Confirmando..." : batchPlan ? `Confirmar lote (${batchPlan.items.length})` : "Confirmar"}
+        open={pendingPreparer !== null}
+        title="Preparador de lotes · prévia por grupo"
+        description="Uma confirmação executa conferências, baixas e reconhecimento de agregados dentro dos padrões, cada decisão gravada individualmente. Revisão humana fica fora."
+        confirmLabel={batchBusy ? "Confirmando..." : pendingPreparer ? `Confirmar lote (${pendingPreparer.conferir.items.length + pendingPreparer.baixar.items.length + pendingPreparer.agregados.length})` : "Confirmar"}
         cancelLabel="Cancelar"
         destructive={false}
         busy={batchBusy}
-        onClose={() => setBatchPlan(null)}
+        onClose={() => setPendingPreparer(null)}
         onConfirm={async () => {
-          if (!batchPlan || batchBusy) return;
+          if (!pendingPreparer || batchBusy) return;
           setBatchBusy(true);
           try {
-            const summary = await handleConfirmBatchMatchPlan(batchPlan);
+            const summary = await handleConfirmBatchPreparer(pendingPreparer);
             setBatchResult(summary);
-            setBatchPlan(null);
+            setPendingPreparer(null);
           } catch (error) {
             setBatchResult(error instanceof Error ? error.message : "Não foi possível confirmar o lote.");
-            setBatchPlan(null);
-          } finally {
-            setBatchBusy(false);
-          }
+            setPendingPreparer(null);
+          } finally { setBatchBusy(false); }
         }}
       >
-        {batchPlan ? (
-          <div style={{ fontSize: 13.5, lineHeight: 1.55 }}>
-            <p style={{ margin: "12px 0 8px" }}>
-              <strong>{batchPlan.items.length} item(ns) · {formatCurrency(batchPlan.totalAmount)}</strong>
-              {batchPlan.exceptions.length > 0 && <> · {batchPlan.exceptions.length} exceção(ões) fora do lote</>}
-            </p>
-            <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
-              {batchPlan.items.slice(0, 8).map((item) => (
-                <li key={item.record.id}>
-                  {formatDatePtBr(item.record.date)} · {item.title.customerName} · {formatCurrency(item.amount)}
-                  {item.kind === "sugestao" && <> · dif. {formatCurrency(item.amountDifference)}</>}
-                </li>
-              ))}
-              {batchPlan.items.length > 8 && <li>… e mais {batchPlan.items.length - 8} item(ns) no mesmo recorte.</li>}
-              {batchPlan.exceptions.slice(0, 3).map((exception) => (
-                <li key={exception.recordId} style={{ color: "var(--muted)" }}>Fora do lote: {exception.reason}</li>
-              ))}
-            </ul>
+        {pendingPreparer ? (
+          <div style={{ fontSize: 13.5, lineHeight: 1.55, display: "grid", gap: 10 }}>
+            {batchPreparerGroups(pendingPreparer).map((group) => (
+              <div key={group.id}>
+                <strong>{group.label} ({group.count}) · {formatCurrency(group.total)}</strong>
+                <div style={{ color: "var(--muted)" }}>{group.reason}</div>
+              </div>
+            ))}
+            {pendingPreparer.revisao.length > 0 && (
+              <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+                {pendingPreparer.revisao.slice(0, 5).map((item) => (
+                  <li key={item.record.id} style={{ color: "var(--muted)" }}>
+                    Revisão: {formatDatePtBr(item.record.date)} · {formatCurrency(item.record.amount)} — {item.reason}
+                  </li>
+                ))}
+                {pendingPreparer.revisao.length > 5 && <li style={{ color: "var(--muted)" }}>… e mais {pendingPreparer.revisao.length - 5} em revisão, fora do lote.</li>}
+              </ul>
+            )}
           </div>
         ) : null}
       </ConfirmDialog>

@@ -29,7 +29,8 @@ import {
 } from "./shared";
 import type { ReconciliationMatch, ReceivableTitle } from "@/lib/reconciliation";
 import { buildExactConferenceDecision, classifyMatchSituation } from "@/lib/reconciliation-journey";
-import { batchMatchSummary, runBatchMatchPlan, type BatchMatchPlan } from "@/lib/batch-match-plan";
+import { batchMatchSummary, batchPreparerSummary, runBatchMatchPlan, runBatchPreparer, type BatchMatchPlan, type BatchPreparer } from "@/lib/batch-match-plan";
+import { AGGREGATE_CATEGORY_PREFIX } from "@/lib/aggregate-trail";
 
 const EMPTY_BANK_IDS: string[] = [];
 
@@ -616,6 +617,50 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     return summary;
   };
 
+  /** Preparador confirmado: uma aprovação executa conferências, baixas e
+   *  reconhecimento de agregados simultaneamente, cada decisão gravada
+   *  individualmente. Revisão humana nunca entra. */
+  const handleConfirmBatchPreparer = async (preparer: BatchPreparer): Promise<string> => {
+    const results = await runBatchPreparer(preparer, {
+      conferir: async (item) => {
+        const decision = buildExactConferenceDecision(item.record, item.title);
+        await onReconciliationDecision?.(
+          decision.recordId, decision.decisionType, decision.counterpartLabel,
+          decision.justification, decision.evidenceId, decision.evidenceType
+        );
+      },
+      baixar: async (items) => {
+        if (!onConfirmBatchTitleSettlements) throw new Error("Baixa em lote não está disponível neste workspace.");
+        const settled = await onConfirmBatchTitleSettlements(
+          items.map((item) => ({ titleId: item.title.id, statementRecordId: item.record.id }))
+        );
+        const byTitle = new Map(settled.map((r) => [r.titleId, r]));
+        return items.map((item) => {
+          const result = byTitle.get(item.title.id);
+          return { recordId: item.record.id, titleId: item.title.id, ok: Boolean(result?.ok), error: result?.error };
+        });
+      },
+      reconhecerAgregados: async (records) => {
+        for (let i = 0; i < records.length; i += 2000) {
+          const chunk = records.slice(i, i + 2000);
+          const res = await fetch(`/api/reconciliation/aggregate-trail?organizationId=${encodeURIComponent(organizationId ?? "")}`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ recordIds: chunk.map((r) => r.id), decision: "acknowledge", justification: "Preparador de lotes: agregado reconhecível dentro dos padrões." })
+          });
+          if (!res.ok) throw new Error("Não foi possível reconhecer os agregados. Nada foi alterado nesse grupo.");
+        }
+        const ids = new Set(records.map((r) => r.id));
+        onRecordsUpdated(bankRecords.map((r) => ids.has(r.id)
+          ? { ...r, status: "ignorado" as const, category: `${AGGREGATE_CATEGORY_PREFIX}: ${classifyMovementNature(r.description)}` }
+          : r));
+      }
+    });
+    await loadDecisionHistory().catch(() => undefined);
+    const summary = batchPreparerSummary(preparer, results);
+    setBatchSelectionFeedback(summary);
+    return summary;
+  };
+
   const handleUnmatch = async (bankId: string) => {
     const bankRecord = bankRecords.find(r => r.id === bankId);
     if (!bankRecord) return;
@@ -705,7 +750,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     titleMatchesByBankId, titleCandidatesByBankId,
     onConfirmSettlementInSession, onConfirmSingleTitleSettlement, onExportBatchSettlement,
     onLoadOperationalData, onSyncOmieTitles, isSyncingOmie, omieApiSyncAvailable,
-    handleClearSelection, handleSelectAccountCard, handleManualMatch, handleConfirmExactConference, handleConfirmBatchMatchPlan, handleUnmatch, handleOmieFile
+    handleClearSelection, handleSelectAccountCard, handleManualMatch, handleConfirmExactConference, handleConfirmBatchMatchPlan, handleConfirmBatchPreparer, handleUnmatch, handleOmieFile
   };
 }
 
