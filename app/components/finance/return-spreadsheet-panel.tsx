@@ -14,6 +14,13 @@ type SidePreview = {
     missing: string[];
     reason?: string;
   }>;
+  warnings?: Array<{
+    decisionKey: string;
+    documentNumber: string | null;
+    counterpartyName: string | null;
+    unexplainedMinor: number;
+    reason: string;
+  }>;
   excludedConferences: number;
 };
 type Preview = {
@@ -77,7 +84,8 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
     return (
       <div style={{ display: "grid", gap: 6 }}>
         <strong style={{ fontSize: 13.5 }}>
-          {label}: {data.rows} linha(s) · {formatCurrency(data.totalAmountMinor / 100)}
+          {label}: {data.rows} linha(s) · títulos {formatCurrency(data.totalAmountMinor / 100)}
+          {" · "}baixado no banco {formatCurrency(data.totalSettlementMinor / 100)}
         </strong>
         <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
           {data.excludedConferences} conferência(s) de título já liquidado fora da planilha
@@ -90,6 +98,14 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
             ⚠️ {exception.documentNumber ?? "sem documento"}
             {exception.counterpartyName ? ` · ${exception.counterpartyName}` : ""}
             {" — "}{exception.reason ?? `falta ${exception.missing.join(", ")}`}
+          </span>
+        ))}
+        {(data.warnings ?? []).slice(0, 5).map((warning) => (
+          <span key={warning.decisionKey} role="alert" style={{ fontSize: 12.5 }}>
+            ⚠️ {warning.documentNumber ?? "sem documento"}
+            {warning.counterpartyName ? ` · ${warning.counterpartyName}` : ""}
+            {" — divergência de "}{formatCurrency(Math.abs(warning.unexplainedMinor) / 100)}
+            {" sem explicação. "}{warning.reason}
           </span>
         ))}
         <button

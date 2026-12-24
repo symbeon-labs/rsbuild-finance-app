@@ -62,16 +62,42 @@ export type ReturnException = {
   reason: string;
 };
 
+export type ReturnWarning = {
+  decisionKey: string;
+  side: ReturnSide;
+  documentNumber: string | null;
+  counterpartyName: string | null;
+  /** Valor da Conta − (baixa + desconto − juros − multa), em centavos. */
+  unexplainedMinor: number;
+  reason: string;
+};
+
 export type ReturnPreview = {
   sides: Record<ReturnSide, {
     rows: number;
     totalAmountMinor: number;
     totalSettlementMinor: number;
     exceptions: ReturnException[];
+    warnings: ReturnWarning[];
     excludedConferences: number;
   }>;
   duplicatesRemoved: number;
 };
+
+/**
+ * Divergência sem explicação entre Valor da Conta e valor baixado:
+ * baixa deveria fechar com conta + juros + multa − desconto. Tarifa de
+ * administradora não entra aqui — ela é débito separado no extrato, nunca
+ * desconto inventado na linha.
+ */
+export function unexplainedDivergenceMinor(item: ReturnDecisionItem): number {
+  if (item.settlementAmountMinor == null) return 0;
+  return item.amountMinor
+    + (item.interestMinor ?? 0)
+    + (item.fineMinor ?? 0)
+    - (item.discountMinor ?? 0)
+    - item.settlementAmountMinor;
+}
 
 const REQUIRED_LABELS: Record<ReturnSide, Record<string, string>> = {
   payable: {
@@ -161,6 +187,16 @@ export function buildReturnPreview(items: ReturnDecisionItem[]): ReturnPreview {
       totalSettlementMinor: rows.reduce(
         (sum, item) => sum + (item.settlementAmountMinor ?? 0), 0),
       exceptions: classified.exceptions.filter((item) => item.side === side),
+      warnings: rows
+        .filter((item) => unexplainedDivergenceMinor(item) !== 0)
+        .map((item) => ({
+          decisionKey: item.decisionKey,
+          side: item.side,
+          documentNumber: item.documentNumber,
+          counterpartyName: item.counterpartyName,
+          unexplainedMinor: unexplainedDivergenceMinor(item),
+          reason: "Valor da Conta difere do valor baixado sem juros/multa/desconto registrados — confira se é desconto, tarifa da administradora ou baixa parcial antes de importar na Omie.",
+        })),
       excludedConferences: classified.excludedConferences.filter(
         (item) => item.side === side).length,
     };
