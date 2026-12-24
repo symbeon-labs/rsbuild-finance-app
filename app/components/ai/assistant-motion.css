@@ -2341,3 +2341,19 @@
 @media (max-width: 760px) {
   .rubi-torre-scan { display: none; }
 }
+
+/* Varredura da Torre sobre as áreas: núcleo varrido acende na cor dele,
+   conexão acompanha; registros reais entram se organizando em cascata. */
+.rubi-orbit-node.is-scanned .rubi-node-core {
+  border-color: var(--node-color, #d98a68);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-color, #d98a68) 28%, transparent), 0 10px 22px rgba(0,0,0,.42);
+}
+.rubi-neural-line.is-scanned { opacity: .75; stroke-width: 1.6; }
+.torre-record { animation: torre-record-in .5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes torre-record-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .torre-record { animation-duration: 1.2s; }
+}

@@ -98,6 +98,10 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
   // Rajada só de mudança real observada: badge subiu ou estado virou
   // pensando/alerta. Timestamp por módulo, consumido pelo tick.
   const burstRef = useRef<Array<number>>([]);
+  // Torre: varredura de eventos — o foco de escaneamento passa de área
+  // em área em ritmo de instrumento; área com pendência real acende ao
+  // ser varrida e o olhar dela acompanha. Sem evento inventado.
+  const scanRef = useRef(-1);
   const prevFlowRef = useRef<{ badges: number[]; state: string }>({ badges: [], state: "" });
   const [activeNode, setActiveNode] = useState<number | null>(null);
   const activeRef = useRef<number | null>(null);
@@ -167,6 +171,16 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
     const position = (now: number, animatePulses: boolean) => {
       const rect = stage.getBoundingClientRect();
       const { cx, cy, rx, ry } = fitOrbitRadius(rect.width, rect.height, variant);
+      const scanIndex = variant === "torre" && modulesRef.current.length
+        ? Math.floor(now / 2800) % modulesRef.current.length
+        : -1;
+      if (scanIndex !== scanRef.current) {
+        scanRef.current = scanIndex;
+        if (scanIndex >= 0 && activeRef.current === null) {
+          const sp = orbitPoint(scanIndex, modulesRef.current.length, angle, 1, 1);
+          setGaze({ x: Math.max(-1, Math.min(1, sp.x)), y: Math.max(-1, Math.min(1, sp.y)) });
+        }
+      }
       modulesRef.current.forEach((_, i) => {
         const point = orbitPoint(i, modulesRef.current.length, angle, rx, ry);
         const node = nodeRefs.current[i];
@@ -177,6 +191,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           node.style.opacity = activeRef.current === null || activeRef.current === i ? String(depth.opacity) : "";
           node.style.zIndex = String(activeRef.current === i ? 5 : depth.zIndex);
           node.classList.toggle("is-behind", depth.behind);
+          node.classList.toggle("is-scanned", i === scanIndex && activeRef.current === null);
           // Tooltip nunca corta: no arco de cima abre para baixo, nas
           // laterais alinha para dentro do painel.
           node.classList.toggle("is-tip-below", point.y < -ry * 0.35);
@@ -184,7 +199,7 @@ export function RubiCommandCenter({ eyebrow, line, state = "observando", primary
           node.classList.toggle("is-tip-align-start", point.x < -rx * 0.55);
         }
         const lineEl = lineRefs.current[i];
-        if (lineEl) { lineEl.setAttribute("x1", String(cx)); lineEl.setAttribute("y1", String(cy)); lineEl.setAttribute("x2", String(cx + point.x)); lineEl.setAttribute("y2", String(cy + point.y)); }
+        if (lineEl) { lineEl.setAttribute("x1", String(cx)); lineEl.setAttribute("y1", String(cy)); lineEl.setAttribute("x2", String(cx + point.x)); lineEl.setAttribute("y2", String(cy + point.y)); lineEl.classList.toggle("is-scanned", i === scanIndex && activeRef.current === null); }
         const mod = modulesRef.current[i];
         const recentAt = mod.recentEventAt == null ? null : typeof mod.recentEventAt === "number" ? mod.recentEventAt : Date.parse(mod.recentEventAt);
         const flow = particleFlow({

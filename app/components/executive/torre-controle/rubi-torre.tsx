@@ -24,6 +24,7 @@ import type { TorreContext } from "./use-torre-controle";
 export function TorreRubi({ ctx }: { ctx: TorreContext }) {
   const [rubiOpen, setRubiOpen] = useState(false);
   const [summary, setSummary] = useState<TorreTransparencySummary | null>(null);
+  const [lines, setLines] = useState<TransparencyLine[]>([]);
   const [instances, setInstances] = useState<{ total: number; scope: string } | null>(null);
   const { organizationId, organizationSlug, companyName, opsStats, opsStatsLoading, onNavigateToTab, setActiveSubTab, controllershipSummary, documentaryReviewCount } = ctx;
 
@@ -39,6 +40,7 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
         if (!alive) return;
         const lines: TransparencyLine[] = Array.isArray(data.lines) ? data.lines : [];
         setSummary(summarizeTorreTransparency(lines));
+        setLines(lines.slice(0, 6));
         setInstances(data.instances ?? null);
       } catch { /* sem registro inventado: resumo simplesmente não aparece */ }
     };
@@ -48,12 +50,12 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
   }, [organizationId]);
 
   const modules: RubiOrbitModule[] = [
-    { label: "Visão executiva", icon: "control-tower", hint: "Indicadores e ação imediata", badge: opsStats?.attentionCount || undefined, status: opsStats ? `${opsStats.pendingReviewCount} pendentes` : undefined, onClick: () => setActiveSubTab("estrategia") },
-    { label: "Fluxo 7–60d", icon: "analytics", hint: "Projeção de caixa", status: opsStats ? `${opsStats.titlesOpenCount} títulos abertos` : undefined, onClick: () => setActiveSubTab("fluxo") },
-    { label: "Controladoria", icon: "guardian", hint: "Alertas e trilha", badge: controllershipSummary.totalAlerts || undefined, onClick: () => setActiveSubTab("controladoria") },
-    { label: "Evidências & ERP", icon: "matching", hint: "Documentos e integração", badge: documentaryReviewCount || undefined, onClick: () => setActiveSubTab("sincronizacao") },
-    { label: "Resultado", icon: "finance", hint: "Resultado de caixa", onClick: () => setActiveSubTab("dre") },
-    { label: "Conciliar", icon: "reconciliation", hint: "Mesa de conciliação", badge: opsStats?.readyToSettleCount || undefined, status: opsStats ? `${opsStats.readyToSettleCount} prontos p/ baixa` : undefined, onClick: () => onNavigateToTab("conciliacao") }
+    { label: "Visão executiva", color: "#c98a5a", icon: "control-tower", hint: "Indicadores e ação imediata", badge: opsStats?.attentionCount || undefined, status: opsStats ? `${opsStats.pendingReviewCount} pendentes` : undefined, onClick: () => setActiveSubTab("estrategia") },
+    { label: "Fluxo 7–60d", color: "#7fa3c0", icon: "analytics", hint: "Projeção de caixa", status: opsStats ? `${opsStats.titlesOpenCount} títulos abertos` : undefined, onClick: () => setActiveSubTab("fluxo") },
+    { label: "Controladoria", color: "#6fb3a6", icon: "guardian", hint: "Alertas e trilha", badge: controllershipSummary.totalAlerts || undefined, onClick: () => setActiveSubTab("controladoria") },
+    { label: "Evidências & ERP", color: "#a58ac2", icon: "matching", hint: "Documentos e integração", badge: documentaryReviewCount || undefined, onClick: () => setActiveSubTab("sincronizacao") },
+    { label: "Resultado", color: "#d9a441", icon: "finance", hint: "Resultado de caixa", onClick: () => setActiveSubTab("dre") },
+    { label: "Conciliar", color: "#d98a68", icon: "reconciliation", hint: "Mesa de conciliação", badge: opsStats?.readyToSettleCount || undefined, status: opsStats ? `${opsStats.readyToSettleCount} prontos p/ baixa` : undefined, onClick: () => onNavigateToTab("conciliacao") }
   ];
 
   const wakeLabel = summary?.lastWakeAt
@@ -90,11 +92,35 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
         </div>
       )}
 
+      {lines.length > 0 && (
+        <div aria-label="Registros se organizando" className="torre-records">
+          <div className="eyebrow">REGISTROS SE ORGANIZANDO · ÚLTIMOS EVENTOS REAIS</div>
+          <ol style={{ listStyle: "none", margin: "10px 0 0", padding: 0, display: "grid", gap: 6 }}>
+            {lines.map((line, i) => (
+              <li key={line.id} className="torre-record" style={{ animationDelay: `${(i * 0.12).toFixed(2)}s` }}>
+                <button
+                  type="button"
+                  onClick={() => onNavigateToTab("auditoria")}
+                  style={{ display: "flex", gap: 10, alignItems: "baseline", width: "100%", textAlign: "left", background: "none", border: 0, padding: "6px 2px", cursor: "pointer", color: "inherit", minHeight: 44 }}
+                  aria-label={`${line.text}. Abrir auditoria.`}
+                >
+                  <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, flexShrink: 0, background: RECORD_COLORS[line.kind] ?? "#d98a68" }} />
+                  <span style={{ fontSize: 13.5 }}>{line.text}</span>
+                  <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>
+                    {new Date(line.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       {opsStatsLoading && !opsStats ? (
         <p role="status" style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
       ) : opsStats ? (
         <div>
-          <div className="eyebrow">OBSERVABILIDADE · O QUE A RUBI ESTÁ VENDO</div>
+          <div className="eyebrow">VISÃO DA DIRETORIA · O QUE A RUBI ESTÁ VENDO AGORA</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12, marginTop: 10 }}>
             {torreGauges(opsStats).map((gauge) => (
               <button
@@ -103,7 +129,7 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
                 onClick={() => onNavigateToTab(gauge.target)}
                 className="card cockpit-card"
                 aria-label={`${gauge.label}: ${gauge.value}. Fonte: ${gauge.source}. Abrir camada.`}
-                style={{ display: "grid", gap: 6, padding: 16, borderRadius: 14, textAlign: "left", color: "var(--ink)", cursor: "pointer", minHeight: 44 }}
+                style={{ display: "grid", gap: 6, padding: 16, borderRadius: 14, textAlign: "left", color: "var(--ink)", cursor: "pointer", minHeight: 44, borderTop: `3px solid ${GAUGE_COLORS[gauge.id] ?? "#d98a68"}` }}
               >
                 <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
                   <strong style={{ fontSize: 26, lineHeight: 1 }}>{gauge.value}</strong>
@@ -148,3 +174,20 @@ function SummaryChip({ icon, label, onClick }: { icon: "approval" | "guardian" |
     </button>
   );
 }
+
+const RECORD_COLORS: Record<string, string> = {
+  despertar: "#6fb3a6",
+  proposta: "#d9a441",
+  decisao: "#d98a68",
+  escalacao: "#d97a7a",
+  auditoria: "#8f9bb3",
+  rotina: "#7fa3c0",
+  registro: "#a58ac2"
+};
+
+const GAUGE_COLORS: Record<string, string> = {
+  prontos: "#8ab08a",
+  atencao: "#d97a7a",
+  movimentos: "#7fa3c0",
+  titulos: "#d9a441"
+};
