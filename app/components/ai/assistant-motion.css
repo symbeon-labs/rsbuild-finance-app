@@ -2240,6 +2240,6 @@
 
 /* Aro girável pelo usuário + controle de som discreto. */
 .rubi-color-control { display: flex; gap: 8px; }
-.rubi-orbit-stage { cursor: grab; touch-action: pan-y; }
-.rubi-orbit-stage:active { cursor: grabbing; }
+.rubi-orbit-stage { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.rubi-orbit-stage:active, .rubi-orbit-stage.is-dragging, .rubi-orbit-stage.is-dragging * { cursor: grabbing !important; }
 .rubi-orbit-node, .rubi-center button { cursor: pointer; }
