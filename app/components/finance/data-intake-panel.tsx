@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DataIntakeDocumentType, FinancialDocumentRole } from "@/lib/data-intake-validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { guardStatementImport, inspectStatement, routeStatementToFolder } from "@/lib/import-guard";
+import { validateImportContent } from "@/lib/import-validation";
 import { canonicalBankFolder, documentBankFolder } from "@/lib/document-bank-folder";
 import { ensureMonthFolder, visibleDocumentMonths } from "@/lib/document-month-folder";
 import { decodeImportText } from "@/lib/finance";
@@ -162,6 +163,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
     let routedBank = "";
     if (/\.(ofx|csv)$/i.test(file.name)) {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      // P-06: PDF renomeado recusa orientada, sem culpar banco não mapeado.
+      const contentError = validateImportContent(file, bytes);
+      if (contentError) { setError(contentError); if (inputRef.current) inputRef.current.value = ""; return; }
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const sha = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
       const text = decodeImportText(bytes);
@@ -244,7 +248,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       }
       setNotice(createdMonthFolder
         ? `Pasta do mês criada automaticamente e extrato arquivado em ${routeMonthRef.current} › ${routedBank || "banco"}.`
-        : "Documento recebido e armazenado com segurança.");
+        : /\.pdf$/i.test(file.name)
+          ? "PDF arquivado como documento de apoio — ele não importa movimentos. Para conciliar, exporte o extrato em OFX no banco e envie o OFX."
+          : "Documento recebido e armazenado com segurança.");
       setDescription("");
       if (inputRef.current) inputRef.current.value = "";
       await refresh();
