@@ -133,6 +133,64 @@ test("consulta contraparte pelos códigos dos títulos e saldo parcial em Listar
   });
 });
 
+test("contraparte identificada pelo nome fantasia, razão social como fallback", async () => {
+  const fetchImpl = async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { call: string };
+    if (body.call === "ListarContasPagar") {
+      return jsonResponse({
+        total_de_registros: 2,
+        total_de_paginas: 1,
+        conta_pagar_cadastro: [
+          {
+            codigo_lancamento_omie: 8001,
+            codigo_cliente_fornecedor: 61,
+            data_vencimento: "10/01/2027",
+            valor_documento: 100,
+            status_titulo: "A VENCER",
+          },
+          {
+            codigo_lancamento_omie: 8002,
+            codigo_cliente_fornecedor: 62,
+            data_vencimento: "10/01/2027",
+            valor_documento: 200,
+            status_titulo: "A VENCER",
+          },
+        ],
+      });
+    }
+    if (body.call === "ListarClientes") {
+      return jsonResponse({
+        clientes_cadastro: [
+          {
+            codigo_cliente_omie: 61,
+            razao_social: "Masion das Tortas Comercio de Alimentos Ltda",
+            nome_fantasia: "Masion Tortas",
+            cnpj_cpf: "111",
+          },
+          {
+            codigo_cliente_omie: 62,
+            razao_social: "Fornecedor Sem Fantasia Ltda",
+            nome_fantasia: "",
+            cnpj_cpf: "222",
+          },
+        ],
+      });
+    }
+    throw new Error(`chamada inesperada ${body.call}`);
+  };
+
+  const result = await fetchOpenOmieTitles(CREDENTIALS, "org-1", "payable", new Map(), fetchImpl, {
+    counterpartyDocs: new Map(),
+    categoryNames: new Map(),
+    accountNames: new Map(),
+    counterpartyLookupAttempted: new Set(),
+    titleBalances: new Map(),
+  });
+
+  assert.equal(result.rows[0].counterparty_name, "Masion Tortas");
+  assert.equal(result.rows[1].counterparty_name, "Fornecedor Sem Fantasia Ltda");
+});
+
 test("saldo parcial sem resumo autoritativo falha em vez de persistir saldo cheio", async () => {
   const fetchImpl = async (_url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as { call: string };

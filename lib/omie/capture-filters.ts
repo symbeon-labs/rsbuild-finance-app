@@ -41,7 +41,7 @@ export type CaptureLayer = {
 };
 
 const titleFields = (sideLabel: string): CaptureField[] => [
-  { field: "counterparty_name", label: sideLabel, source: "codigo_cliente_fornecedor → ListarClientes.razao_social/nome_fantasia", neededFor: ["conciliacao", "planilha"], status: "mapped", requiredInSpreadsheet: true },
+  { field: "counterparty_name", label: sideLabel, source: "codigo_cliente_fornecedor → ListarClientes.nome_fantasia (fallback razao_social)", neededFor: ["conciliacao", "planilha"], status: "mapped", requiredInSpreadsheet: true },
   { field: "counterparty_doc", label: "Documento da contraparte", source: "ListarClientes.cnpj_cpf", neededFor: ["conciliacao"], status: "mapped" },
   { field: "counterparty_code", label: "Código Omie da contraparte", source: "codigo_cliente_fornecedor", neededFor: ["conciliacao"], status: "mapped" },
   { field: "category", label: "Categoria nomeada", source: "codigo_categoria → ListarCategorias.descricao", neededFor: ["conciliacao", "planilha"], status: "mapped", requiredInSpreadsheet: true },
@@ -99,7 +99,7 @@ export const OMIE_CAPTURE_LAYERS: CaptureLayer[] = [
       { ...OMIE_READ_ENDPOINTS.clients, params: { clientesPorCodigo: "<códigos dos títulos, lote de 100>", apenas_importado_api: "N" } },
     ],
     fields: [
-      { field: "counterparty_name", label: "Nome/razão social", source: "razao_social / nome_fantasia", neededFor: ["conciliacao", "planilha"], status: "mapped", requiredInSpreadsheet: true },
+      { field: "counterparty_name", label: "Nome fantasia (fallback razão social)", source: "nome_fantasia / razao_social", neededFor: ["conciliacao", "planilha"], status: "mapped", requiredInSpreadsheet: true },
       { field: "counterparty_doc", label: "CPF/CNPJ", source: "cnpj_cpf", neededFor: ["conciliacao"], status: "mapped" },
     ],
   },
