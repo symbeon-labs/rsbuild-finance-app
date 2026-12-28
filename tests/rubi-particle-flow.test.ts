@@ -65,8 +65,8 @@ test("Painel do dia fica abaixo da Central como mostradores de transparência", 
   const home = readFileSync("app/components/executive/operational-workspace-home-view.tsx", "utf8");
   const central = home.indexOf("<RubiCommandCenter");
   const panel = home.indexOf("O que ela está vendo agora");
-  const shortcuts = home.indexOf('aria-label={resourceQuery ? "Resultados da busca" : "Atalhos"}');
-  assert.ok(central >= 0 && panel > central && panel < shortcuts, "painel logo abaixo da Central, antes dos atalhos");
+  const shortcuts = home.indexOf("{operationalLayout && shortcutsSection}");
+  assert.ok(shortcuts >= 0 && shortcuts < central && panel > central, "atalhos no começo no operacional; painel abaixo da Central no QA");
   assert.match(home, /PAINEL DO DIA · TRANSPARÊNCIA DA RUBI/);
   assert.match(home, /Mesmos números da mesa e do registro/);
   for (const source of ["motor da mesa de conciliação", "extratos importados no registro", "registro permanente de títulos"]) {

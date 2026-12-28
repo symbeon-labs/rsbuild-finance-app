@@ -315,6 +315,12 @@ export function OperationalWorkspaceHomeView({
   onNavigateToSection
 }: Props) {
   const profile = resolveRealityProfile(organizationSlug, organizationName, organizationDescription);
+  // Celeridade operacional (28/12/2026): no ambiente operacional, interface
+  // leve — atalhos primeiro e sem Central de Comandos da Rubi. O QA fica
+  // fora desta mudança e mantém a Central e os atalhos como estão.
+  const isQaEnvironment = organizationSlug.endsWith("_qa");
+  const operationalLayout = !isQaEnvironment;
+  const showRubiCommandCenter = !operationalLayout;
   const activeModules = MODULE_CONFIGS.filter((mod) => enabledModules[mod.id]);
   const hasFinance = enabledModules.finance;
   const hasReconciliation = enabledModules.reconciliation;
@@ -378,6 +384,34 @@ export function OperationalWorkspaceHomeView({
     [resourceQuery, enabledModules]
   );
 
+  const shortcutsSection = (
+      <section aria-label={resourceQuery ? "Resultados da busca" : "Atalhos"} style={{ display: "grid", gap: 10 }}>
+        <div className="eyebrow">{resourceQuery ? "RESULTADOS" : "ATALHOS"}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
+          {resourceResults.map((resource) => (
+            <button
+              key={`${resource.section}-${resource.title}`}
+              type="button"
+              onClick={() => onNavigateToSection(resource.section)}
+              className="card cockpit-card"
+              style={{ display: "grid", alignContent: "start", gap: 12, minHeight: 124, padding: 18, borderRadius: 16, color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
+            >
+              <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ display: "grid", placeItems: "center", width: 48, height: 48, borderRadius: 12, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
+                  <RsbuildIcon name={resource.icon} size={24} tone="accent" />
+                </span>
+                <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
+              </span>
+              <span style={{ display: "grid", gap: 4 }}>
+                <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>
+                {resourceQuery && <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+  );
+
   return (
     <section
       aria-labelledby="workspace-launcher-title"
@@ -413,6 +447,9 @@ export function OperationalWorkspaceHomeView({
           )}
       </section>
 
+      {operationalLayout && shortcutsSection}
+
+      {showRubiCommandCenter && (
       <RubiCommandCenter
         workspaceKey={organizationSlug}
         organizationId={organizationId}
@@ -426,6 +463,7 @@ export function OperationalWorkspaceHomeView({
         onSecondary={() => setRubiOpen(true)}
         modules={rubiModules}
       />
+      )}
 
       {opsStatsLoading && (
         <section aria-label="Painel do dia carregando" role="status" style={{ display: "grid", gap: 12 }}>
@@ -569,31 +607,7 @@ export function OperationalWorkspaceHomeView({
 
       {organizationId && <RubiWhatsAppPanel organizationId={organizationId} />}
 
-      <section aria-label={resourceQuery ? "Resultados da busca" : "Atalhos"} style={{ display: "grid", gap: 10 }}>
-        <div className="eyebrow">{resourceQuery ? "RESULTADOS" : "ATALHOS"}</div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
-          {resourceResults.map((resource) => (
-            <button
-              key={`${resource.section}-${resource.title}`}
-              type="button"
-              onClick={() => onNavigateToSection(resource.section)}
-              className="card cockpit-card"
-              style={{ display: "grid", alignContent: "start", gap: 12, minHeight: 124, padding: 18, borderRadius: 16, color: "var(--ink)", textAlign: "left", cursor: "pointer" }}
-            >
-              <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ display: "grid", placeItems: "center", width: 48, height: 48, borderRadius: 12, background: "var(--rsbuild-terracotta-soft, rgba(181,88,60,.10))" }}>
-                  <RsbuildIcon name={resource.icon} size={24} tone="accent" />
-                </span>
-                <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 800, letterSpacing: ".6px" }}>{resource.moduleLabel.toUpperCase()}</span>
-              </span>
-              <span style={{ display: "grid", gap: 4 }}>
-                <strong style={{ fontSize: 15, lineHeight: 1.25 }}>{resource.title}</strong>
-                {resourceQuery && <span style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.45 }}>{resource.description}</span>}
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
+      {!operationalLayout && shortcutsSection}
       <RubiChannelDrawer
         isOpen={rubiOpen}
         onClose={() => setRubiOpen(false)}

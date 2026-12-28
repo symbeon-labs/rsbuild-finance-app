@@ -100,6 +100,41 @@ export function buildBatchMatchPlan(
   };
 }
 
+/**
+ * Disposição exata de cada linha da lista — fonte única do título
+ * "Exatos primeiro", da dica e do selo de cada linha. Deriva dos mesmos
+ * planos do lote (confiança exata, título único sem duplicar entre
+ * movimentos, agregado fora), então a contagem do título é exatamente o
+ * número de linhas seladas "Exato · conferir" / "Pronto · baixar".
+ * Linha com valor exato fora daqui (duplicado, confiança não exata,
+ * agregado) é revisão, não conferência pronta.
+ */
+export type ExactReadyDisposition = "conferir" | "baixar";
+
+export function exactReadyDispositions(
+  records: readonly FinancialRecord[],
+  candidatesByBankId: Map<string, readonly BatchMatchCandidate[]>
+): Map<string, ExactReadyDisposition> {
+  const dispositions = new Map<string, ExactReadyDisposition>();
+  for (const item of buildBatchMatchPlan("conferir", records, candidatesByBankId).items) {
+    dispositions.set(item.record.id, "conferir");
+  }
+  for (const item of buildBatchMatchPlan("baixar", records, candidatesByBankId).items) {
+    dispositions.set(item.record.id, "baixar");
+  }
+  return dispositions;
+}
+
+export function exactReadyCounts(dispositions: ReadonlyMap<string, ExactReadyDisposition>) {
+  let conferir = 0;
+  let baixar = 0;
+  for (const disposition of dispositions.values()) {
+    if (disposition === "conferir") conferir += 1;
+    else baixar += 1;
+  }
+  return { conferir, baixar, total: conferir + baixar };
+}
+
 export type BatchMatchResult = {
   recordId: string;
   titleId: string;

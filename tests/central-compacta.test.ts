@@ -6,9 +6,17 @@ const css = readFileSync("app/fluidez.css", "utf8");
 test("busca acima do painel da Rubi", () => {
   assert.ok(view.indexOf("Buscar recurso") < view.indexOf("<RubiCommandCenter"));
 });
-test("blocos de atalho abaixo do painel da Rubi", () => {
-  assert.ok(view.indexOf("<RubiCommandCenter") < view.indexOf("ATALHOS"));
+test("atalhos no começo no operacional; QA mantém atalhos embaixo", () => {
+  assert.ok(view.indexOf("{operationalLayout && shortcutsSection}") < view.indexOf("<RubiCommandCenter"));
+  assert.ok(view.indexOf("{operationalLayout && shortcutsSection}") < view.indexOf("PAINEL DO DIA"));
+  assert.ok(view.indexOf("{!operationalLayout && shortcutsSection}") > view.indexOf("PAINEL DO DIA"));
   assert.ok(view.includes("minHeight: 124"));
+});
+test("Central de Comandos não aparece no operacional; QA mantém como está", () => {
+  assert.match(view, /const isQaEnvironment = organizationSlug\.endsWith\("_qa"\);/);
+  assert.match(view, /const operationalLayout = !isQaEnvironment;/);
+  assert.match(view, /const showRubiCommandCenter = !operationalLayout;/);
+  assert.ok(view.indexOf("{showRubiCommandCenter && (") < view.indexOf("<RubiCommandCenter"));
 });
 test("título da busca maior, convidativo e centralizado acima da barra", () => {
   assert.ok(view.includes('clamp(24px, 3.4vw, 32px)'));

@@ -62,6 +62,8 @@ export function auditDetailSummary(eventType: string, metadata: Record<string, u
   }
   const action = text(meta.action);
   if (action) parts.push(`Ação proposta: ${action.replaceAll("_", " ")}`);
+  const code = text(meta.code);
+  if (code) parts.push(`Código: ${code}`);
   const reason = text(meta.reason) ?? text(meta.decisionReason);
   if (reason) parts.push(`Motivo: ${reason}`);
   const scope = text(meta.scope);
