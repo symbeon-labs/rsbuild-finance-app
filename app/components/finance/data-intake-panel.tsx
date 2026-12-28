@@ -53,10 +53,13 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+type ImportedStatement = { batchId: string; accountName: string; institution: string; bankCode: string; movements: number; periodStart: string; periodEnd: string; competence: string };
+
 export function DataIntakePanel({ organizationId, canWrite }: { organizationId: string; canWrite: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const routeMonthRef = useRef<string | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [importedStatements, setImportedStatements] = useState<ImportedStatement[]>([]);
   const [documentType, setDocumentType] = useState<DataIntakeDocumentType>("financial_support");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(true);
@@ -85,6 +88,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
     if (folder === month) setFolder("2026-11");
   };
   const bankOf = (name: string) => documentBankFolder(name, mappedBanks);
+  const statementBank = (st: ImportedStatement) => documentBankFolder(`${st.institution} ${st.bankCode} ${st.accountName}`, mappedBanks);
+  const statementsIn = (bank: string, month: string) => importedStatements.filter(st => st.competence === month && statementBank(st) === bank);
+  const docsIn = (bank: string, month: string) => documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === month && bankOf(d.original_filename) === bank);
   // Extrato de mês ainda sem pasta: a pasta do mês nasce ao arquivar e o
   // arquivo cai na pasta do banco dentro dela. Mês apagado antes volta.
   const ensureFolder = (month: string) => {
@@ -107,6 +113,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || payload.error || "Não foi possível carregar os documentos.");
       setDocuments(Array.isArray(payload.documents) ? payload.documents : []);
+      setImportedStatements(Array.isArray(payload.importedStatements) ? payload.importedStatements : []);
       try {
         const accountsResponse = await fetch(`/api/financial-accounts?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
         const accountsPayload = await accountsResponse.json();
@@ -300,7 +307,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       {error && <p role="alert" style={{ margin: 0, color: "var(--red,#B91C1C)", fontSize: 12 }}>{error}</p>}
 
       {(() => {
-        const months = visibleDocumentMonths(documents.map(d => d.financial_competence ?? d.uploaded_at), { extraFolders, deletedFolders });
+        const months = visibleDocumentMonths([...documents.map(d => d.financial_competence ?? d.uploaded_at), ...importedStatements.map(st => st.competence)], { extraFolders, deletedFolders });
         return (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {months.map(m => (
@@ -333,21 +340,32 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {BANK_FOLDERS.map(bank => (
             <button key={bank} type="button" className={bank === openBank ? "primary-button" : "secondary-button"} onClick={() => setOpenBank(bank === openBank ? "" : bank)}>
-              📁 {folderNames[`${folder}:${bank}`] ?? bank} · {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder && bankOf(d.original_filename) === bank).length}
+              📁 {folderNames[`${folder}:${bank}`] ?? bank} · {docsIn(bank, folder).length + statementsIn(bank, folder).length}
             </button>
           ))}
         </div>
-        {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder).length === 0 ? (
+        {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder).length + importedStatements.filter(st => st.competence === folder).length === 0 ? (
           <div style={{ padding: 24, textAlign: "center", border: "1px dashed var(--border)", borderRadius: 9, color: "var(--muted)", fontSize: 12 }}>
             {mappedBanks.length === 0
               ? "Nenhum banco mapeado neste workspace ainda. Cadastre as contas da organização para as pastas dos bancos aparecerem aqui."
               : "Nenhum documento nesta pasta ainda. As pastas dos bancos mapeados já estão prontas: envie o OFX do mês ou documentos do dia."}
           </div>
         ) : !openBank && <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>Abra a pasta do banco para ver os arquivos do mês.</p>}
-        {openBank && documents.filter(d => bankOf(d.original_filename) === openBank && (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder).length === 0 && (
+        {openBank && docsIn(openBank, folder).length + statementsIn(openBank, folder).length === 0 && (
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>Pasta {folderNames[`${folder}:${openBank}`] ?? openBank} vazia neste mês. Envie o OFX deste banco para arquivar aqui.</p>
         )}
         <div style={{ display: "grid", gap: 7 }}>
+          {openBank && statementsIn(openBank, folder).map(st => (
+            <article key={st.batchId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: 11, border: "1px solid var(--border)", borderRadius: 8 }}>
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ display: "block", fontSize: 12 }}>Extrato importado · {st.accountName}</strong>
+                <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10 }}>
+                  {st.movements} movimentações · {new Date(`${st.periodStart}T12:00:00`).toLocaleDateString("pt-BR")} a {new Date(`${st.periodEnd}T12:00:00`).toLocaleDateString("pt-BR")} · já na base, sem duplicar
+                </span>
+              </div>
+              <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 600, color: "var(--rsbuild-terracotta)" }}>Na conciliação</span>
+            </article>
+          ))}
           {documents.filter(d => openBank && bankOf(d.original_filename) === openBank && (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder)
             .sort((a, b) => Number(b.original_filename.toLowerCase().endsWith(".ofx")) - Number(a.original_filename.toLowerCase().endsWith(".ofx")) || b.uploaded_at.localeCompare(a.uploaded_at))
             .map(document => (

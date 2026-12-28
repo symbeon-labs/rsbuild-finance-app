@@ -683,7 +683,7 @@ test("a rota exige conciliação e gate de homologação, não grava e o cliente
   assert.doesNotMatch(store, /process\.env\["OMIE_APP_KEY"\]|process\.env\["OMIE_APP_SECRET"\]/);
   const view = fs.readFileSync(path.join(ROOT, "app/components/finance/omie-read-only-view.tsx"), "utf8");
   assert.match(view, /legacyMundo/);
-  assert.match(view, /Primeiro os dois lados: títulos do Omie e extrato bancário/);
+  assert.match(view, /Registro local dos títulos/);
   assert.match(view, /Fluxo da conciliação/);
   assert.match(view, /Registro local/);
   assert.match(view, /Abrir esta tela não chama a Omie/);

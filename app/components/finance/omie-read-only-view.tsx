@@ -174,6 +174,8 @@ export function OmieReadOnlyView({
   const [titlesError, setTitlesError] = useState<LoadError | null>(null);
   const [titlesLoading, setTitlesLoading] = useState(false);
   const [direction, setDirection] = useState<"pagar" | "receber">("pagar");
+  const [titleSearch, setTitleSearch] = useState("");
+  const [titleStatus, setTitleStatus] = useState("all");
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -379,8 +381,8 @@ export function OmieReadOnlyView({
     <div style={{ display: "grid", gap: 16 }}>
       <div className="page-heading" style={{ marginBottom: 0 }}>
         <div>
-          <h1>Entradas</h1>
-          <p>Primeiro os dois lados: títulos do Omie e extrato bancário.</p>
+          <h1>Títulos do Omie</h1>
+          <p>Registro local dos títulos, sincronizado sem chamar a Omie ao abrir.</p>
         </div>
       </div>
 
@@ -501,7 +503,7 @@ export function OmieReadOnlyView({
           state={statementReady ? "done" : titlesReady ? "current" : "pending"}
           icon="import"
           label="Extrato"
-          detail={statementReady ? `${bankMovementsCount} movimentações` : statementKnown ? "importar abaixo" : "verificando…"}
+          detail={statementReady ? `${bankMovementsCount} movimentações` : statementKnown ? "importar acima" : "verificando…"}
           href="#extrato-bancario"
         />
         <span className="flow-step-arrow" aria-hidden="true"><Icon name="arrow-right" size={18} /></span>
@@ -582,11 +584,18 @@ export function OmieReadOnlyView({
         {titlesError && !titlesLoading && <p role="alert">{titlesError.detail}</p>}
         {titles && !titlesLoading && (
           <>
-            <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-              <button type="button" className={direction === "pagar" ? "primary-button" : "secondary-button"} aria-pressed={direction === "pagar"} onClick={() => setDirection("pagar")}>A pagar</button>
-              <button type="button" className={direction === "receber" ? "primary-button" : "secondary-button"} aria-pressed={direction === "receber"} onClick={() => setDirection("receber")}>A receber</button>
+            <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap", alignItems: "center" }} role="group" aria-label="Filtro de títulos">
+              <button type="button" className={direction === "pagar" ? "primary-button" : "secondary-button"} aria-pressed={direction === "pagar"} onClick={() => { setDirection("pagar"); setTitleStatus("all"); }}>A pagar</button>
+              <button type="button" className={direction === "receber" ? "primary-button" : "secondary-button"} aria-pressed={direction === "receber"} onClick={() => { setDirection("receber"); setTitleStatus("all"); }}>A receber</button>
+              <input type="search" value={titleSearch} onChange={(e) => setTitleSearch(e.target.value)} placeholder="Buscar cliente, fornecedor ou documento" aria-label="Buscar títulos" style={{ flex: "1 1 220px", minHeight: 44, fontSize: 16, border: "1px solid var(--border-control)", borderRadius: 8, padding: "0 10px", background: "var(--bg)", color: "var(--ink)" }} />
+              <select value={titleStatus} onChange={(e) => setTitleStatus(e.target.value)} aria-label="Status dos títulos" style={{ minHeight: 44, fontSize: 16, border: "1px solid var(--border-control)", borderRadius: 8, padding: "0 10px", background: "var(--bg)", color: "var(--ink)" }}>
+                <option value="all">Todos os status</option>
+                {(direction === "pagar" ? titles.payables : titles.receivables).byStatus.map((row) => (
+                  <option key={row.status} value={row.status}>{statusLabel(row.status)} ({row.count})</option>
+                ))}
+              </select>
             </div>
-            <TitleSide report={direction === "pagar" ? titles.payables : titles.receivables} />
+            <TitleSide report={direction === "pagar" ? titles.payables : titles.receivables} search={titleSearch} status={titleStatus} />
           </>
         )}
       </section>
@@ -594,7 +603,10 @@ export function OmieReadOnlyView({
   );
 }
 
-function TitleSide({ report }: { report: TitleReport }) {
+const STATUS_LABELS: Record<string, string> = { paid: "Pago", open: "Em aberto", baixado: "Baixado", pendente: "Pendente", cancelado: "Cancelado", parcial: "Parcial" };
+function statusLabel(status: string) { return STATUS_LABELS[status] ?? status; }
+
+function TitleSide({ report, search, status }: { report: TitleReport; search: string; status: string }) {
   const label = report.direction === "pagar" ? "a pagar" : "a receber";
   if (report.unavailable) {
     return (
@@ -603,43 +615,38 @@ function TitleSide({ report }: { report: TitleReport }) {
       </p>
     );
   }
+  const term = search.trim().toLocaleLowerCase("pt-BR");
+  const filtered = report.titles.filter((row) =>
+    (status === "all" || row.status === status) &&
+    (!term || (row.counterpartyName ?? "").toLocaleLowerCase("pt-BR").includes(term) || row.documentNumber.toLocaleLowerCase("pt-BR").includes(term))
+  );
+  const filtering = Boolean(term) || status !== "all";
   return (
-    <div style={{ display: "grid", gap: 12 }}>
-      <div className="metric-grid">
-        <article className="metric-card">
-          <span>Títulos</span>
-          <strong className="metric-value">{report.count}</strong>
-          <span className="metric-detail">de {report.reportedTotal} no mês</span>
-        </article>
-        <article className="metric-card">
-          <span>Total</span>
-          <strong className="metric-value">{formatCurrency(report.total)}</strong>
-          <span className="metric-detail">a {label}</span>
-        </article>
-      </div>
-      {(report.truncated || report.listLimited) && (
-        <p role="status">
-          {`Mostrando ${report.titles.length} de ${report.count} títulos do registro local no mês.`}
-        </p>
-      )}
-      {report.byStatus.length > 0 && (
-        <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-          {report.byStatus.map((row) => `${row.status} ${row.count}`).join(" · ")}
-        </p>
-      )}
-      <DataTable
-        caption={`Títulos ${label} do mês`}
-        rows={report.titles}
-        rowKey={(row) => `${row.id}-${row.documentNumber}-${row.dueDate}`}
-        emptyLabel="Nenhum título no registro local neste mês."
-        columns={[
-          { id: "counterparty", header: "Cliente / Fornecedor", sortValue: (row) => row.counterpartyName ?? "", cell: (row) => row.counterpartyName || "—" },
-          { id: "document", header: "Documento", sortValue: (row) => row.documentNumber, cell: (row) => row.documentNumber },
-          { id: "due", header: "Vencimento", sortValue: (row) => row.dueDate, cell: (row) => row.dueDate ? new Date(`${row.dueDate}T12:00:00`).toLocaleDateString("pt-BR") : "—" },
-          { id: "status", header: "Status", sortValue: (row) => row.status, cell: (row) => <span className={statusClass(row.status)}>{{paid:"Pago",open:"Em aberto",baixado:"Baixado",pendente:"Pendente",cancelado:"Cancelado",parcial:"Parcial"}[row.status] ?? row.status}</span> },
-          { id: "amount", header: "Valor", sortValue: (row) => row.amount, numeric: true, align: "end", cell: (row) => formatCurrency(row.amount) },
-        ]}
-      />
+    <div style={{ display: "grid", gap: 8 }}>
+      <p style={{ margin: 0, fontSize: 14 }}>
+        <strong>{report.count} títulos {label}</strong> · <strong>{formatCurrency(report.total)}</strong>
+        {report.byStatus.length > 0 && <span style={{ color: "var(--muted)" }}> · {report.byStatus.map((row) => `${statusLabel(row.status)} ${row.count}`).join(" · ")}</span>}
+      </p>
+      <details open={filtering}>
+        <summary className="disclosure-summary">
+          {filtering ? `${filtered.length} título(s) no filtro` : `Ver títulos (${report.titles.length}${report.truncated || report.listLimited ? ` de ${report.count}` : ""})`}
+        </summary>
+        <div style={{ marginTop: 8 }}>
+          <DataTable
+            caption={`Títulos ${label} do mês`}
+            rows={filtered}
+            rowKey={(row) => `${row.id}-${row.documentNumber}-${row.dueDate}`}
+            emptyLabel="Nenhum título neste filtro."
+            columns={[
+              { id: "counterparty", header: "Cliente / Fornecedor", sortValue: (row) => row.counterpartyName ?? "", cell: (row) => row.counterpartyName || "—" },
+              { id: "document", header: "Documento", sortValue: (row) => row.documentNumber, cell: (row) => row.documentNumber },
+              { id: "due", header: "Vencimento", sortValue: (row) => row.dueDate, cell: (row) => row.dueDate ? new Date(`${row.dueDate}T12:00:00`).toLocaleDateString("pt-BR") : "—" },
+              { id: "status", header: "Status", sortValue: (row) => row.status, cell: (row) => <span className={statusClass(row.status)}>{statusLabel(row.status)}</span> },
+              { id: "amount", header: "Valor", sortValue: (row) => row.amount, numeric: true, align: "end", cell: (row) => formatCurrency(row.amount) },
+            ]}
+          />
+        </div>
+      </details>
     </div>
   );
 }
