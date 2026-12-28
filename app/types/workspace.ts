@@ -7,7 +7,7 @@ export type WorkspaceIconName =
   | "control-tower" | "finance" | "reconciliation" | "logistics"
   | "guardian" | "audit" | "approval" | "document" | "import"
   | "matching" | "alert" | "analytics" | "users" | "integration"
-  | "delivery" | "search";
+  | "delivery" | "search" | "shortcuts";
 
 export type ModuleType = "finance" | "reconciliation" | "logistics" | "audit";
 
