@@ -45,7 +45,7 @@ test("ação secundária e disclosure têm affordance, toque e foco", () => {
 
   const workspace = read("app/workspaces/operational-workspace.tsx");
   assert.match(workspace, /bankMovementsCount=\{records\.length\}/);
-  assert.match(workspace, /onOpenReconciliation=\{\(\) => navigateTo\("conciliacao"\)\}/);
+  assert.match(workspace, /placement="mesa"/);
   assert.doesNotMatch(workspace, /Lote — selecionar movimentações/);
 });
 

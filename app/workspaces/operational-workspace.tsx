@@ -242,14 +242,6 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
                 onExportOmieOfx={() => handleExportOmie(pendingImport)}
                 onConfirmImport={confirmImport}
               />
-              <OmieReadOnlyView
-                organizationId={organizationId}
-                organizationSlug={organizationSlug}
-                omieReadOnlyEnabled={props.omieReadOnlyEnabled}
-                bankMovementsCount={records.length}
-                bankMovementsLoading={isLoadingRecords}
-                onOpenReconciliation={() => navigateTo("conciliacao")}
-              />
             </>
           )}
           {section === "precificacao" && <PrecificacaoView organizationId={organizationId} />}
@@ -271,6 +263,14 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           {(section === "conciliacao" || section === "baixas" || section === "operacoes-lote") && (
             <>
             <div id="mesa-conciliacao">
+            <OmieReadOnlyView
+              organizationId={organizationId}
+              organizationSlug={organizationSlug}
+              omieReadOnlyEnabled={props.omieReadOnlyEnabled}
+              bankMovementsCount={records.length}
+              bankMovementsLoading={isLoadingRecords}
+              placement="mesa"
+            />
             <ConciliacaoView
               organizationId={organizationId}
               bankRecords={records}

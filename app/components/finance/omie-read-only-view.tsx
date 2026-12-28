@@ -75,6 +75,7 @@ export function OmieReadOnlyView({
   bankMovementsCount,
   bankMovementsLoading = false,
   onOpenReconciliation,
+  placement = "entradas",
 }: {
   organizationId: string;
   organizationSlug: string;
@@ -83,6 +84,7 @@ export function OmieReadOnlyView({
   bankMovementsCount?: number;
   bankMovementsLoading?: boolean;
   onOpenReconciliation?: () => void;
+  placement?: "entradas" | "mesa";
 }) {
   const legacyMundo = isOmieProductionReadOnlySlug(organizationSlug);
   const enabled = omieReadOnlyEnabled ?? legacyMundo;
@@ -245,6 +247,7 @@ export function OmieReadOnlyView({
         : undefined;
   const syncDisabled = syncing || inBackoff || !credentialsConfigured;
   const reconciliationHref = `?organizationId=${encodeURIComponent(organizationId)}&tab=conciliacao`;
+  const importHref = placement === "mesa" ? `?organizationId=${encodeURIComponent(organizationId)}&tab=integracao-omie#extrato-bancario` : "#extrato-bancario";
   const lastSync = localStatus?.lastSync;
 
   return (
@@ -265,7 +268,9 @@ export function OmieReadOnlyView({
           <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{localStatus.warning}</p>
         )}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          {readyToReconcile ? (
+          {placement === "mesa" && readyToReconcile ? (
+            <span role="status" style={{ fontSize: 14, fontWeight: 650 }}>Mesa pronta — títulos e extrato na base.</span>
+          ) : readyToReconcile ? (
             onOpenReconciliation ? (
               <button type="button" className="primary-button" onClick={onOpenReconciliation} style={{ minHeight: 48, fontSize: 15 }}>
                 <Icon name="reconciliation" size={20} /> Conciliar agora — ir para a mesa <Icon name="arrow-right" size={18} />
@@ -284,19 +289,19 @@ export function OmieReadOnlyView({
               <Icon name="import" size={20} /> Verificando extrato importado…
             </button>
           ) : (
-            <a className="primary-button" href="#extrato-bancario" style={{ minHeight: 48, fontSize: 15, textDecoration: "none" }}>
+            <a className="primary-button" href={importHref} style={{ minHeight: 48, fontSize: 15, textDecoration: "none" }}>
               <Icon name="import" size={20} /> Importar extrato bancário
             </a>
           )}
           {!(titlesReady && statementKnown && !statementReady) && (
-            <a className="secondary-button" href="#extrato-bancario" style={{ textDecoration: "none" }}>
+            <a className="secondary-button" href={importHref} style={{ textDecoration: "none" }}>
               <Icon name="import" size={18} /> Importar extrato
             </a>
           )}
           <button type="button" className="secondary-button" onClick={() => syncTitles("incremental")} disabled={syncDisabled} title={syncDisabledReason}>
             <span className={syncing ? "sync-spin-icon" : undefined}><Icon name="refresh" size={18} /></span> {syncing ? "Sincronizando alterações…" : "Sincronizar alterações"}
           </button>
-          {onOpenReconciliation ? (
+          {placement !== "mesa" && (onOpenReconciliation ? (
             <button type="button" className="secondary-button" onClick={onOpenReconciliation}>
               <Icon name="reconciliation" size={18} /> Ver títulos na mesa
             </button>
@@ -304,7 +309,7 @@ export function OmieReadOnlyView({
             <a className="secondary-button" href={reconciliationHref} style={{ textDecoration: "none" }}>
               <Icon name="reconciliation" size={18} /> Ver títulos na mesa
             </a>
-          )}
+          ))}
           <details style={{ flexBasis: "100%" }}>
             <summary className="disclosure-summary">Outras sincronizações (casos específicos)</summary>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>

@@ -5,8 +5,13 @@ import test from "node:test";
 const workspace = readFileSync("app/workspaces/operational-workspace.tsx", "utf8");
 const omie = readFileSync("app/components/finance/omie-read-only-view.tsx", "utf8");
 
-test("Entradas: importar extrato OFX vem antes dos títulos do Omie", () => {
-  assert.ok(workspace.indexOf("<ImportacoesView") < workspace.indexOf("<OmieReadOnlyView"));
+test("Entradas só importar OFX/documentos; Títulos Omie no topo da Conciliação", () => {
+  const entradas = workspace.slice(workspace.indexOf('section === "importacoes"'), workspace.indexOf('section === "precificacao"'));
+  assert.match(entradas, /<ImportacoesView/);
+  assert.doesNotMatch(entradas, /<OmieReadOnlyView/);
+  const mesa = workspace.slice(workspace.indexOf('id="mesa-conciliacao"'));
+  assert.ok(mesa.indexOf("<OmieReadOnlyView") < mesa.indexOf("<ConciliacaoView"));
+  assert.match(mesa, /placement="mesa"/);
 });
 
 test("Entradas compacta: camada de títulos aponta para a mesa, sem tabela duplicada", () => {
