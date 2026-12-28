@@ -224,14 +224,6 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           )}
           {(section === "importacoes" || section === "integracao-omie") && (
             <>
-              <OmieReadOnlyView
-                organizationId={organizationId}
-                organizationSlug={organizationSlug}
-                omieReadOnlyEnabled={props.omieReadOnlyEnabled}
-                bankMovementsCount={records.length}
-                bankMovementsLoading={isLoadingRecords}
-                onOpenReconciliation={() => navigateTo("conciliacao")}
-              />
               {reverseImportResult && (
                 <ReverseImportAlert result={reverseImportResult} onDismiss={() => setReverseImportResult(null)} />
               )}
@@ -249,6 +241,14 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
                 onCancelImport={cancelImport}
                 onExportOmieOfx={() => handleExportOmie(pendingImport)}
                 onConfirmImport={confirmImport}
+              />
+              <OmieReadOnlyView
+                organizationId={organizationId}
+                organizationSlug={organizationSlug}
+                omieReadOnlyEnabled={props.omieReadOnlyEnabled}
+                bankMovementsCount={records.length}
+                bankMovementsLoading={isLoadingRecords}
+                onOpenReconciliation={() => navigateTo("conciliacao")}
               />
             </>
           )}
