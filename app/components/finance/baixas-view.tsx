@@ -255,6 +255,8 @@ export function BaixasView({
         />
       </section>
 
+      <ReturnSpreadsheetPanel organizationId={organizationId} />
+
       {/* Painel Principal de Reconciliação */}
       <section className="panel" style={{ marginTop: "24px" }}>
         <div className="panel-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
@@ -560,7 +562,6 @@ export function BaixasView({
         )}
       </section>
 
-      <ReturnSpreadsheetPanel organizationId={organizationId} />
 
       <div className="inline-note" style={{ marginTop: "16px" }}>
         <strong>Como funciona:</strong> conciliar = casar extrato com título e baixar. Na mesa <em>Pendentes</em>, clique em <em>Baixar agora</em> nos exatos; aqui ficam os títulos casados prontos para baixar em lote ou exportar.

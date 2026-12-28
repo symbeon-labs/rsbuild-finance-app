@@ -187,6 +187,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         </button>
       </div>
 
+      <div className="conciliar-nav-filters" aria-label="Abas e filtros da mesa">
       {unmatchedBank.length > 0 && (
         <div className="conciliar-nature-filter" aria-label="Filtrar pendentes por natureza do movimento">
           <span>Natureza</span>
@@ -214,6 +215,25 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
       )}
 
 
+      <div className="tabs conciliar-tabs">
+        <button className={selectedTab === "unmatched" ? "tab-active" : "tab"} onClick={() => setSelectedTab("unmatched")}>
+          Pendentes ({unmatchedBank.length})
+        </button>
+        <button className={selectedTab === "titulos" ? "tab-active" : "tab"} onClick={() => setSelectedTab("titulos")}>
+          Títulos Omie ({ctx.titles?.length ?? 0}){kpis.titlesReadyCount > 0 ? ` · ${kpis.titlesReadyCount} p/ baixar` : ""}
+        </button>
+        <button className={selectedTab === "matched" ? "tab-active" : "tab"} onClick={() => setSelectedTab("matched")}>
+          Casados ({matched.length})
+        </button>
+        <button className={selectedTab === "transfers" ? "tab-active" : "tab"} onClick={() => setSelectedTab("transfers")}>
+          Entre contas ({internalTransfers.length})
+        </button>
+        <button className={selectedTab === "summary" ? "tab-active" : "tab"} onClick={() => setSelectedTab("summary")}>
+          Resumo por conta
+        </button>
+      </div>
+      </div>
+
       <ConfirmDialog
         open={pendingGroup !== null}
         title={pendingGroup?.decision === "reopen" ? "Reabrir grupo de agregados?" : "Reconhecer grupo como agregado?"}
@@ -240,23 +260,6 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
         )}
       </ConfirmDialog>
 
-      <div className="tabs conciliar-tabs">
-        <button className={selectedTab === "unmatched" ? "tab-active" : "tab"} onClick={() => setSelectedTab("unmatched")}>
-          Pendentes ({unmatchedBank.length})
-        </button>
-        <button className={selectedTab === "titulos" ? "tab-active" : "tab"} onClick={() => setSelectedTab("titulos")}>
-          Títulos Omie ({ctx.titles?.length ?? 0}){kpis.titlesReadyCount > 0 ? ` · ${kpis.titlesReadyCount} p/ baixar` : ""}
-        </button>
-        <button className={selectedTab === "matched" ? "tab-active" : "tab"} onClick={() => setSelectedTab("matched")}>
-          Casados ({matched.length})
-        </button>
-        <button className={selectedTab === "transfers" ? "tab-active" : "tab"} onClick={() => setSelectedTab("transfers")}>
-          Entre contas ({internalTransfers.length})
-        </button>
-        <button className={selectedTab === "summary" ? "tab-active" : "tab"} onClick={() => setSelectedTab("summary")}>
-          Resumo por conta
-        </button>
-      </div>
 
       {selectedTab === "summary" && (
         <section className="panel">

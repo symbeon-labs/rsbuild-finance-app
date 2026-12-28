@@ -195,12 +195,12 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
   };
 
   return (
-    <section className="panel" style={{ marginTop: 24 }} aria-label="Planilhas oficiais Omie">
+    <section className="panel" style={{ marginTop: 24 }} aria-label="Fechamento: exportar formato Omie" id="exportar-formato-omie">
       <div className="panel-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
         <div>
-          <h2>Planilhas oficiais Omie</h2>
+          <h2>Fechamento · Exportar formato Omie</h2>
           <p style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>
-            Preenchidas das baixas registradas, sem digitação. Gerar o arquivo não importa nada no Omie.
+            Planilha oficial ou modelo da empresa, preenchida das baixas registradas, sem digitação. Gerar o arquivo não importa nada no Omie — a importação é conferida por você no ERP.
           </p>
         </div>
         <button
@@ -210,7 +210,7 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
           disabled={!organizationId || busy !== null}
           onClick={() => void call("preview")}
         >
-          {busy === "preview" ? "Conferindo…" : "Conferir prévia"}
+          {busy === "preview" ? "Conferindo…" : "Exportar formato Omie"}
         </button>
       </div>
       <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
@@ -222,7 +222,7 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
             style={{ minHeight: 44, maxWidth: "100%" }}
             aria-label="Modelo de exportação"
           >
-            <option value="">Omie oficial (padrão)</option>
+            <option value="">Modelo ativo do workspace (automático)</option>
             {templates.filter((t) => t.is_active).map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name} v{t.version} · {t.side === "payable" ? "Pagar" : "Receber"}
@@ -252,6 +252,14 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
             />
           </label>
         </div>
+        <span role="status" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+          Modelos salvos neste workspace:{" "}
+          {(["payable", "receivable"] as const).map((side) => {
+            const active = templates.filter((t) => t.side === side && t.is_active).sort((a, b) => b.version - a.version)[0];
+            return `${side === "payable" ? "Pagar" : "Receber"}: ${active ? `${active.name} v${active.version} (ativo)` : "Omie oficial"}`;
+          }).join(" · ")}
+          {" "}— a exportação usa o modelo ativo de cada lado.
+        </span>
         {templatesNote && (
           <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{templatesNote}</span>
         )}

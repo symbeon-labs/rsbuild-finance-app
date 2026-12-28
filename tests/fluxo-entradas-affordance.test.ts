@@ -22,26 +22,15 @@ test("Entradas responde o próximo passo com primário claro para a mesa", () =>
   assert.match(view, /Registro local com/);
   assert.match(view, /Última sincronização/);
   assert.doesNotMatch(view, /Sem conexão|Percepção indisponível/);
-  assert.match(view, /títulos persistidos/);
+  assert.match(view, /Ver títulos na mesa/);
   assert.match(view, /Extrato importado/);
   assert.match(view, /bankMovementsCount/);
 });
 
-test("passos do fluxo são chips-botão com ícone e estado, não texto solto", () => {
+test("Entradas compacta sem chips de fluxo duplicando o próximo passo", () => {
   const view = read("app/components/finance/omie-read-only-view.tsx");
-  assert.match(view, /FlowStepChip/);
-  assert.match(view, /aria-current=\{state === "current" \? "step" : undefined\}/);
-  for (const icon of ["integration", "refresh", "import", "reconciliation"]) {
-    assert.match(view, new RegExp(`icon="${icon}"`));
-  }
-  assert.doesNotMatch(view, /<span><strong>1 · Percepção<\/strong>/);
-  assert.doesNotMatch(view, /<a href="#extrato-bancario"><strong>3 · Extrato<\/strong>/);
-
-  const css = read("app/globals.css");
-  assert.match(css, /\.flow-step \{[^}]*min-height: 56px/);
-  assert.match(css, /\.flow-step:focus-visible/);
-  assert.match(css, /\.flow-step--current/);
-  assert.match(css, /\.flow-step--done/);
+  assert.doesNotMatch(view, /FlowStepChip|flow-steps/);
+  assert.match(view, /Títulos e filtro ficam na mesa de conciliação/);
 });
 
 test("ação secundária e disclosure têm affordance, toque e foco", () => {
@@ -56,7 +45,7 @@ test("ação secundária e disclosure têm affordance, toque e foco", () => {
 
   const workspace = read("app/workspaces/operational-workspace.tsx");
   assert.match(workspace, /bankMovementsCount=\{records\.length\}/);
-  assert.match(workspace, /onOpenReconciliation=\{\(\) => navigateTo\("conciliacao"\)\}/);
+  assert.match(workspace, /placement="mesa"/);
   assert.doesNotMatch(workspace, /Lote — selecionar movimentações/);
 });
 
@@ -105,7 +94,7 @@ test("parcial não é verde, desabilitado explica e linha sem título tem saída
   const tab = read("app/components/finance/conciliacao/tab-unmatched.tsx");
   assert.match(tab, /Nenhum item exato pronto para baixar agora/);
   assert.match(tab, /Baixar parcial · conferir/);
-  assert.match(tab, /Buscar título manualmente/);
+  assert.match(tab, /Indicar título manualmente/);
   assert.match(tab, /Baixar vinculado/);
   assert.match(tab, /O valor deste movimento não cabe no saldo atual do título/);
   assert.match(tab, /Escolha uma justificativa para liberar o Confirmar/);

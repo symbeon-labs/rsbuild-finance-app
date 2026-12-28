@@ -33,7 +33,6 @@ const STEP_ICON: Record<BatchStepStatus, string> = {
 };
 const GROUP_ICONS: Record<string, IconName> = {
   prontos: "check",
-  aprovacao: "approval",
   revisao: "warning"
 };
 const GROUP_HINTS: Record<string, string> = {
@@ -393,6 +392,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
         {batchResult && <span role="status" className="desk-batch-result">{batchResult}</span>}
       </div>
 
+      <p className="tx-origin-legend" aria-label="Origem de cada lado da conciliação">
+        <span className="tx-bank">Banco</span> = movimento do extrato importado · <span className="tx-omie">Omie</span> = título do registro local sincronizado. Conciliar é ligar os dois lados.
+      </p>
       <h3 style={{ margin: "4px 0 8px", fontSize: 14 }}>{exactReadyCount > 0 ? `Exatos primeiro (${exactReadyCount}: ${exactConferenceCount} para conferir, ${exactReadyCount - exactConferenceCount} para baixar)` : "Pendentes para revisar"}</h3>
       {/* Lista Compacta de Matches */}
       <div style={{ display: "grid", gap: 8 }}>
@@ -442,19 +444,19 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           onChange={(e) => setBatchSelectedIds((cur) => toggleBatchSelection(cur, record.id, e.target.checked))}
                           style={{ width: 20, height: 20, flexShrink: 0 }} />
                         <span style={{ fontSize: "13px", fontWeight: 600 }}>{formatDatePtBr(record.date)}</span>
-                        <span style={{ fontSize: "12px", color: "var(--muted)" }}>{record.bankName || record.source}</span>
+                        <span className="tx-bank" title="Origem: extrato bancário">{record.bankName || record.source}</span>
                         {hasMatch && (
                           <span className={quickTitle && !exactDispositions.has(record.id) ? "badge badge-yellow" : "badge badge-green"} style={{ fontSize: "12.5px", padding: "2px 6px" }}>
-                            {quickTitle ? `${exactDispositions.get(record.id) === "conferir" ? "Exato · conferir" : exactDispositions.get(record.id) === "baixar" ? "Pronto · baixar" : isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? "Exato · revisar" : "Parcial · conferir"} · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
+                            {quickTitle ? <>{exactDispositions.get(record.id) === "conferir" ? "Exato · conferir" : exactDispositions.get(record.id) === "baixar" ? "Pronto · baixar" : isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? "Exato · revisar" : "Parcial · conferir"} · <span className="tx-omie" title="Origem: título Omie">{quickTitle.title.customerName}</span></> : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: "12px", color: "var(--ink)" }}>{record.description}</div>
+                      <div className="tx-bank-desc" title="Transação do extrato bancário">{record.description}</div>
                       {quickTitle ? (
                         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6, fontSize: "12.5px" }} aria-label="Transação e título associado">
-                          <span>🏦 {formatCurrency(record.amount)} · {formatDatePtBr(record.date)}</span>
+                          <span className="tx-bank">Banco · {formatCurrency(record.amount)} · {formatDatePtBr(record.date)}</span>
                           <span aria-hidden="true">↔</span>
-                          <span>🧾 {quickTitle.title.customerName} · {formatCurrency(titleComparisonAmount(quickTitle.title))} · venc. {formatDatePtBr(quickTitle.title.dueDate)}</span>
+                          <span>Omie · <span className="tx-omie">{quickTitle.title.customerName}</span> · {formatCurrency(titleComparisonAmount(quickTitle.title))} · venc. {formatDatePtBr(quickTitle.title.dueDate)}</span>
                           {isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? <span className="badge badge-green">match exato</span> : <span className="badge badge-yellow">parcial · requer conferência</span>}
                           <span style={{ width: "100%", color: "var(--muted)" }}>{matchMemory(record, quickTitle.title)}</span>
                         </div>
@@ -462,13 +464,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>Toque para revisar {titleCandidates.length + candidates.length} candidato(s) associados</div>
                       ) : (
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>
-                          Sem título associado.{" "}
+                          Sem título associado — revisão humana.{" "}
                           <button
                             type="button"
                             className="text-button"
                             onClick={(e) => { e.stopPropagation(); setSelectedBankId(record.id); setExpandedBankId(record.id); setManualTitleQuery(""); }}
                           >
-                            Buscar título manualmente
+                            Indicar título manualmente
                           </button>
                         </div>
                       )}
@@ -519,6 +521,18 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                 {/* Sugestões Expandidas */}
                 {isExpanded && (
                   <div style={{ marginTop: 8, padding: 12, background: "var(--surface-muted, rgba(0,0,0,.04))", borderRadius: 6, border: "1px solid var(--border)" }}>
+                    {!(quickTitle && quickIsExact) && (
+                      <div role="note" aria-label="Próximo passo da revisão humana" style={{ marginBottom: 12, fontSize: "12.5px", display: "grid", gap: 4 }}>
+                        <strong>Revisão humana — próximo passo</strong>
+                        <span>
+                          {titleCandidates.length === 0
+                            ? "Nenhum título Omie casou com esta transação do banco. Indique o título manualmente abaixo ou melhore a descrição na fonte Omie (contraparte, documento e observação do título) e sincronize de novo — nada é escrito no Omie automaticamente."
+                            : titleCandidates.length > 1
+                              ? "Mais de um título Omie pode ser o par desta transação. Escolha o vínculo correto abaixo; se nenhum for, melhore a descrição na fonte Omie e sincronize de novo — sem escrita automática no Omie."
+                              : "O título Omie existe, mas valor ou contraparte divergem da transação do banco. Confira a diferença: baixe parcial só se for pagamento parcial/agrupado; senão, corrija a descrição/valor na fonte Omie e sincronize — sem escrita automática no Omie."}
+                        </span>
+                      </div>
+                    )}
                     {/* Títulos */}
                     {titleCandidates.length > 0 && (
                       <div style={{ marginBottom: candidates.length > 0 ? 12 : 0 }}>
@@ -554,7 +568,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                   )}
                                 </div>
                                 <div style={{ fontSize: "12.5px", color: "var(--muted)", marginTop: 2 }}>
-                                  {cand.title.customerName} · {cand.title.documentNumber || "S/N"}
+                                  <span className="tx-omie" title="Origem: título Omie">{cand.title.customerName}</span> · {cand.title.documentNumber || "S/N"}
                                 </div>
                                 {cand.amountDifference !== 0 && <div style={{ fontSize: "12.5px", marginTop: 4 }}>Valor divergente: confira se é pagamento parcial/agrupado. Você pode baixar parcial (saldo permanece) ou não baixar e deixar pendente para revisão.</div>}
                                 <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: 4 }} aria-label="Evidências do match">
@@ -672,7 +686,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           value={manualTitleQuery}
                           onChange={(e) => setManualTitleQuery(e.target.value)}
                           placeholder="Nome, documento ou valor do título"
-                          aria-label="Buscar título manualmente"
+                          aria-label="Indicar título manualmente"
                           style={{ minHeight: 44, padding: "8px 12px", border: "1px solid var(--border-control)", borderRadius: 8, fontSize: 16, background: "var(--surface)", color: "var(--ink)" }}
                         />
                         {manualTitleQuery.trim() && (() => {
