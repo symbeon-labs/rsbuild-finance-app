@@ -347,7 +347,9 @@ async function fetchCounterpartiesByCode(
     for (const row of records) {
       const code = Math.trunc(num(row.codigo_cliente_omie));
       if (!code) continue;
-      const name = text(row.razao_social) || text(row.nome_fantasia);
+      // Conciliação identifica a empresa pelo nome fantasia, que é como a
+      // operação a reconhece; razão social só entra quando não há fantasia.
+      const name = text(row.nome_fantasia) || text(row.razao_social);
       if (name) enrichment.counterpartyNames.set(code, name);
       const doc = text(row.cnpj_cpf) || text(row.documento_exterior);
       if (doc) enrichment.counterpartyDocs.set(code, doc);
