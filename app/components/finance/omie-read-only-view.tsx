@@ -263,6 +263,23 @@ export function OmieReadOnlyView({
           <span>{lastSync ? `✓ Última sincronização ${formatWhen(lastSync.at)}` : "○ Sem sincronização registrada"}</span>
           <span>{statementReady ? `✓ Extrato importado (${bankMovementsCount} movimentações)` : statementKnown ? "○ Extrato: importar" : "… Verificando extrato"}</span>
         </div>
+        <ol aria-label="Fluxo de sincronização Omie" style={{ display: "flex", gap: 8, flexWrap: "wrap", listStyle: "none", margin: 0, padding: 0 }}>
+          {[
+            { label: "Registro local", detail: titlesReady ? `${registry?.total ?? 0} títulos persistidos` : titlesChecking ? "lendo registro" : "sincronizar", state: syncing ? "AGORA" : titlesReady ? "PRONTO" : "AGORA", icon: "database" },
+            { label: "Títulos", detail: lastSync ? `último sync ${formatWhen(lastSync.at)}` : "sem sync registrado", state: syncing ? "SINCRONIZANDO" : titlesReady ? "PRONTO" : "PENDENTE", icon: "refresh" },
+            { label: "Extrato", detail: statementReady ? `${bankMovementsCount} movimentações` : statementKnown ? "importar OFX" : "verificando", state: statementReady ? "PRONTO" : "PENDENTE", icon: "import" },
+            { label: "Conciliar", detail: readyToReconcile ? "mesa pronta" : "aguardando base", state: readyToReconcile ? "AGORA" : "DEPOIS", icon: "reconciliation" },
+          ].map((step, index) => (
+            <li key={step.label} style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 150px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, padding: "8px 10px", borderRadius: 12, border: `1px solid ${step.state === "AGORA" || step.state === "SINCRONIZANDO" ? "#c2410c" : "#bbf7d0"}`, background: step.state === "AGORA" || step.state === "SINCRONIZANDO" ? "#fff7ed" : "#f0fdf4" }}>
+                <span aria-hidden="true" className={syncing && index < 2 ? "sync-spin-icon" : undefined} style={{ display: "grid", placeItems: "center", width: 28, height: 28, borderRadius: "50%", background: step.state === "PRONTO" ? "#15803d" : "#c2410c", color: "#fff", fontWeight: 700, fontSize: 13 }}>{step.state === "PRONTO" ? "✓" : index + 1}</span>
+                <span style={{ display: "grid", minWidth: 0 }}><strong style={{ fontSize: 13 }}>{step.label}</strong><small style={{ color: "var(--muted)" }}>{step.detail}</small></span>
+                <strong style={{ marginLeft: "auto", fontSize: 11, color: step.state === "PRONTO" ? "#15803d" : "#c2410c" }}>{step.state}</strong>
+              </div>
+              {index < 3 && <span aria-hidden="true" style={{ color: "var(--muted)" }}>→</span>}
+            </li>
+          ))}
+        </ol>
         {statusError && !localStatus && <p role="alert" style={{ margin: 0, color: "#991b1b", fontSize: 13 }}>{statusError.detail}</p>}
         {localStatus?.warning && (
           <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{localStatus.warning}</p>
