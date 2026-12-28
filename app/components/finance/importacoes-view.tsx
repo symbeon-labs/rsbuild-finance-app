@@ -101,16 +101,6 @@ export function ImportacoesView({
         </div>
       </div>
 
-      <PageHelpBanner
-        storageKey="importacoes"
-        title="Guia Operacional: Importação e Validação de Extratos"
-        tips={[
-          "Carregue extratos bancários em formato OFX ou planilhas CSV de qualquer instituição (Itaú, Safra, Bradesco, etc.).",
-          "O RSBUILD reconhece automaticamente o banco emissor, conta e saldo a partir dos metadados oficiais do arquivo.",
-          "Confira a prévia de lançamentos antes de confirmar — nenhum registro é gravado sem aprovação explícita.",
-          "Após a confirmação, as movimentações são roteadas para conciliação contra os títulos e lançamentos do ERP."
-        ]}
-      />
 
       <section className="panel import-panel">
         <div className="upload-zone">
@@ -264,6 +254,17 @@ export function ImportacoesView({
       <div className="inline-note">
         Os movimentos confirmados são gravados no banco da organização ativa. A prévia só é persistida após a confirmação.
       </div>
+
+<PageHelpBanner
+        storageKey="importacoes"
+        title="Guia Operacional: Importação e Validação de Extratos"
+        tips={[
+          "Carregue extratos bancários em formato OFX ou planilhas CSV de qualquer instituição (Itaú, Safra, Bradesco, etc.).",
+          "O RSBUILD reconhece automaticamente o banco emissor, conta e saldo a partir dos metadados oficiais do arquivo.",
+          "Confira a prévia de lançamentos antes de confirmar — nenhum registro é gravado sem aprovação explícita.",
+          "Após a confirmação, as movimentações são roteadas para conciliação contra os títulos e lançamentos do ERP."
+        ]}
+      />
 
       <DataIntakePanel organizationId={organizationId} canWrite={canWrite} />
       

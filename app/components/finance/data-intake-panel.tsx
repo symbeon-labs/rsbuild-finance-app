@@ -101,10 +101,13 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
     setFolder(month);
     return next.created;
   };
-  const BANK_FOLDERS = [
+  const BANK_FOLDERS = Array.from(new Set([
     ...mappedBanks,
+    // Extrato já importado sempre aparece na pasta do seu banco, mesmo se a
+    // conta ainda não entrou no mapeamento de pastas do workspace.
+    ...importedStatements.map(st => statementBank(st)),
     ...(documents.some(d => bankOf(d.original_filename) === "Outros documentos") ? ["Outros documentos"] : [])
-  ];
+  ]));
 
   const refresh = useCallback(async () => {
     setLoading(true);

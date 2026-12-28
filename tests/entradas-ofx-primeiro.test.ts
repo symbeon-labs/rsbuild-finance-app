@@ -9,15 +9,13 @@ test("Entradas: importar extrato OFX vem antes dos títulos do Omie", () => {
   assert.ok(workspace.indexOf("<ImportacoesView") < workspace.indexOf("<OmieReadOnlyView"));
 });
 
-test("Títulos do mês compacto com filtro busca/status/mês/pagar-receber", () => {
-  assert.match(omie, /aria-label="Buscar títulos"/);
-  assert.match(omie, /aria-label="Status dos títulos"/);
-  assert.match(omie, /aria-label="Mês dos títulos"/);
-  assert.match(omie, />A pagar</);
-  assert.match(omie, />A receber</);
-  assert.match(omie, /<details open=\{filtering\}>/);
-  assert.doesNotMatch(omie, /className="metric-card"/);
-  assert.match(omie, /statusLabel\(row\.status\)/);
+test("Entradas compacta: camada de títulos aponta para a mesa, sem tabela duplicada", () => {
+  assert.match(omie, /Ver títulos na mesa/);
+  assert.match(omie, /Títulos e filtro ficam na mesa de conciliação/);
+  assert.doesNotMatch(omie, /Títulos do mês/);
+  assert.doesNotMatch(omie, /flow-steps/);
+  const baixas = readFileSync("app/components/finance/baixas-view.tsx", "utf8");
+  assert.match(baixas, /aria-label="Filtros de títulos"/);
 });
 
 test("Documentos reflete extratos já importados sem duplicar movimentos", () => {
@@ -28,4 +26,23 @@ test("Documentos reflete extratos já importados sem duplicar movimentos", () =>
   assert.match(panel, /Extrato importado/);
   assert.match(panel, /sem duplicar/);
   assert.match(panel, /statementsIn\(bank, folder\)/);
+});
+
+test("mesa marca origem: banco negrito terracota, Omie caixa alta azul, legenda", () => {
+  const tab = readFileSync("app/components/finance/conciliacao/tab-unmatched.tsx", "utf8");
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(tab, /tx-origin-legend/);
+  assert.match(tab, /movimento do extrato importado/);
+  assert.match(tab, /className="tx-bank"/);
+  assert.match(tab, /className="tx-omie"/);
+  assert.match(css, /\.tx-bank \{[^}]*font-weight: 700; color: #9a3412/);
+  assert.match(css, /\.tx-omie \{[^}]*text-transform: uppercase; color: #1d4ed8/);
+});
+
+test("natureza e abas da mesa numa faixa compacta só", () => {
+  const view = readFileSync("app/components/finance/conciliacao-view.tsx", "utf8");
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(view, /conciliar-nav-filters/);
+  assert.ok(view.indexOf("conciliar-nature-filter") < view.indexOf("conciliar-tabs"));
+  assert.match(css, /\.conciliar-nav-filters \{[^}]*display: flex/);
 });

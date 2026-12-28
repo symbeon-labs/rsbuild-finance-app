@@ -684,12 +684,10 @@ test("a rota exige conciliação e gate de homologação, não grava e o cliente
   const view = fs.readFileSync(path.join(ROOT, "app/components/finance/omie-read-only-view.tsx"), "utf8");
   assert.match(view, /legacyMundo/);
   assert.match(view, /Registro local dos títulos/);
-  assert.match(view, /Fluxo da conciliação/);
+  assert.match(view, /Ver títulos na mesa/);
   assert.match(view, /Registro local/);
-  assert.match(view, /Abrir esta tela não chama a Omie/);
-  assert.match(view, /setTitles\(null\)/);
-  assert.match(view, /titles && !titlesLoading/);
-  assert.ok(view.indexOf("Registro local") < view.indexOf("Títulos do mês"));
+  assert.match(view, /sem chamar a Omie ao abrir/);
+  assert.doesNotMatch(view, /Títulos do mês/);
   assert.doesNotMatch(route, /\.(insert|update|delete|upsert)\(/);
   assert.doesNotMatch(client, /console\.(log|info|debug|error|warn)/);
   assert.match(client, /assertOmieReadOnlyCall/);

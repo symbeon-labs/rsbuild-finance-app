@@ -22,26 +22,15 @@ test("Entradas responde o próximo passo com primário claro para a mesa", () =>
   assert.match(view, /Registro local com/);
   assert.match(view, /Última sincronização/);
   assert.doesNotMatch(view, /Sem conexão|Percepção indisponível/);
-  assert.match(view, /títulos persistidos/);
+  assert.match(view, /Ver títulos na mesa/);
   assert.match(view, /Extrato importado/);
   assert.match(view, /bankMovementsCount/);
 });
 
-test("passos do fluxo são chips-botão com ícone e estado, não texto solto", () => {
+test("Entradas compacta sem chips de fluxo duplicando o próximo passo", () => {
   const view = read("app/components/finance/omie-read-only-view.tsx");
-  assert.match(view, /FlowStepChip/);
-  assert.match(view, /aria-current=\{state === "current" \? "step" : undefined\}/);
-  for (const icon of ["integration", "refresh", "import", "reconciliation"]) {
-    assert.match(view, new RegExp(`icon="${icon}"`));
-  }
-  assert.doesNotMatch(view, /<span><strong>1 · Percepção<\/strong>/);
-  assert.doesNotMatch(view, /<a href="#extrato-bancario"><strong>3 · Extrato<\/strong>/);
-
-  const css = read("app/globals.css");
-  assert.match(css, /\.flow-step \{[^}]*min-height: 56px/);
-  assert.match(css, /\.flow-step:focus-visible/);
-  assert.match(css, /\.flow-step--current/);
-  assert.match(css, /\.flow-step--done/);
+  assert.doesNotMatch(view, /FlowStepChip|flow-steps/);
+  assert.match(view, /Títulos e filtro ficam na mesa de conciliação/);
 });
 
 test("ação secundária e disclosure têm affordance, toque e foco", () => {

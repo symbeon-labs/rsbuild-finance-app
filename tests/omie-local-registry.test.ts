@@ -92,7 +92,7 @@ test("abertura de tela não chama a Omie: rota status/titles só lê o banco", (
   const view = read("app/components/finance/omie-read-only-view.tsx");
   assert.doesNotMatch(view, /Sem conexão|Percepção indisponível|Omie conectado/);
   assert.match(view, /Registro local/);
-  assert.match(view, /Abrir esta tela não chama a Omie/);
+  assert.match(view, /sem chamar a Omie ao abrir/);
   assert.match(view, /Última sincronização/);
 });
 

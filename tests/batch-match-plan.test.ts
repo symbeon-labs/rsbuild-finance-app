@@ -83,7 +83,8 @@ test("preparador: aprovação humana conta toda decisão aguardando confirmaçã
   assert.deepEqual(p.revisao.map((i) => i.record.id), ["parcial", "sem", "amb", "dup"]);
   assert.match(p.revisao.find((i) => i.record.id === "dup")!.reason, /duplicado/);
   const groups = batchPreparerGroups(p);
-  assert.deepEqual(groups.map((g) => [g.id, g.count]), [["prontos", 2], ["aprovacao", 3], ["revisao", 4]]);
+  assert.deepEqual(groups.map((g) => [g.id, g.count]), [["prontos", 3], ["revisao", 4]]);
+  assert.equal(groups[0].label, "Prontos · aguardando confirmação");
 });
 
 test("uma confirmação executa operações simultâneas; revisão não executa", async () => {

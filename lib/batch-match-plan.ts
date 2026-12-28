@@ -215,7 +215,7 @@ export function batchMatchSummary(plan: BatchMatchPlan, results: BatchMatchResul
  * operações simultâneas; revisão nunca executa no lote e exceção nunca
  * fica em silêncio — cada grupo carrega contagem, total e motivo.
  */
-export type BatchGroupId = "prontos" | "aprovacao" | "revisao";
+export type BatchGroupId = "prontos" | "revisao";
 
 export type BatchReviewItem = { record: FinancialRecord; reason: string };
 
@@ -278,21 +278,14 @@ export function buildBatchPreparer(
 export type BatchGroupSummary = { id: BatchGroupId; label: string; count: number; total: number; reason: string };
 
 export function batchPreparerGroups(p: BatchPreparer): BatchGroupSummary[] {
+  // Um card só: pronto nos padrões é o mesmo conjunto que aguarda a
+  // confirmação humana — dois cards com o mesmo número confundiam a mesa.
   return [
     {
-      id: "prontos", label: "Prontos nos padrões",
-      count: p.conferir.items.length + p.agregados.length,
-      total: p.conferir.totalAmount + p.agregadosTotal,
-      reason: `${p.conferir.items.length} conferência(s) de liquidado · ${p.agregados.length} agregado(s) reconhecível(is)`
-    },
-    {
-      // Toda decisão executável do recorte exige aprovação humana na
-      // confirmação — conferência, agregado e baixa. Contar só baixas
-      // mostrava 0 com decisões prontas aguardando a pessoa.
-      id: "aprovacao", label: "Aprovação humana",
+      id: "prontos", label: "Prontos · aguardando confirmação",
       count: p.conferir.items.length + p.agregados.length + p.baixar.items.length,
       total: p.conferir.totalAmount + p.agregadosTotal + p.baixar.totalAmount,
-      reason: `Aguardando sua confirmação · ${p.conferir.items.length} conferência(s) · ${p.agregados.length} agregado(s) · ${p.baixar.items.length} baixa(s)`
+      reason: `${p.conferir.items.length} conferência(s) de liquidado · ${p.agregados.length} agregado(s) reconhecível(is) · ${p.baixar.items.length} baixa(s)`
     },
     {
       id: "revisao", label: "Revisão humana",
