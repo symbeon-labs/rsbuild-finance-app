@@ -29,6 +29,8 @@ import {
 } from "./shared";
 import type { ReconciliationMatch, ReceivableTitle } from "@/lib/reconciliation";
 import { buildExactConferenceDecision, classifyMatchSituation } from "@/lib/reconciliation-journey";
+import { titleComparisonAmount } from "@/lib/match-memory";
+import type { DdaCandidateSet } from "@/lib/dda-candidate-sets";
 import { finishBatchProcess, initialBatchProcess, updateBatchStep, type BatchPauseControl, type BatchProcessState } from "@/lib/batch-process";
 import { batchMatchSummary, batchPreparerSummary, runBatchMatchPlan, runBatchMatchPlanChunked, runBatchPreparer, type BatchMatchItem, type BatchMatchPlan, type BatchPreparer } from "@/lib/batch-match-plan";
 import { AGGREGATE_CATEGORY_PREFIX } from "@/lib/aggregate-trail";
@@ -598,6 +600,37 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     setExpandedBankId(null);
   };
 
+  /** Conjunto DDA só de títulos já liquidados: conferência auditada do
+   *  conjunto inteiro, sem nova baixa. Conjunto com título aberto não
+   *  confirma aqui — a alocação transacional atual é 1 movimento → 1
+   *  título e o servidor bloqueia agregado; baixar o conjunto exige
+   *  alocação N:1 própria. Fail-closed na soma e no status. */
+  const handleConfirmDdaCandidateSet = async (recordId: string, set: DdaCandidateSet) => {
+    const bankRecord = unmatchedBank.find((r) => r.id === recordId);
+    if (!bankRecord) throw new Error("Movimento não encontrado na mesa.");
+    if (!set.titles.length || set.titles.some((title) => title.status !== "baixado" || title.category !== "payable")) {
+      throw new Error("Conjunto DDA com título aberto não confirma como conferência; baixa em conjunto exige alocação N:1 transacional.");
+    }
+    const totalMinor = set.titles.reduce((sum, title) => sum + Math.round(titleComparisonAmount(title) * 100), 0);
+    if (totalMinor !== Math.round(Math.abs(bankRecord.amount) * 100)) {
+      throw new Error("Conjunto DDA não fecha o valor do movimento ao centavo; conferência bloqueada.");
+    }
+    const listing = set.titles
+      .map((title) => `${title.customerName} · ${title.documentNumber || "sem documento"} · R$ ${titleComparisonAmount(title).toFixed(2).replace(".", ",")}`)
+      .join("; ");
+    await onReconciliationDecision?.(
+      bankRecord.id,
+      "manual_match",
+      `Conjunto DDA · ${set.titles.length} título(s) Omie já liquidado(s)`,
+      `Boleto DDA agregado conferido contra conjunto de ${set.titles.length} título(s) já liquidado(s) no Omie, soma exata do movimento, sem nova baixa: ${listing}.`,
+      set.titles[0].id,
+      "payable_title"
+    );
+    await loadDecisionHistory();
+    setBatchSelectionFeedback("Conferência do conjunto DDA registrada: movimento conciliado contra títulos já liquidados no Omie, sem nova baixa.");
+    setExpandedBankId(null);
+  };
+
   /** Conferências em blocos no servidor com progresso visível; sem o
    *  executor em bloco, cai para item a item. Retomar não duplica: o
    *  preparador recalculado só traz o que ainda está pendente. */
@@ -818,7 +851,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     titleMatchesByBankId, titleCandidatesByBankId,
     onConfirmSettlementInSession, onConfirmSingleTitleSettlement, onExportBatchSettlement,
     onLoadOperationalData, onSyncOmieTitles, isSyncingOmie, omieApiSyncAvailable,
-    handleClearSelection, handleSelectAccountCard, handleManualMatch, handleConfirmExactConference, handleConfirmBatchMatchPlan, handleConfirmBatchPreparer, handleUnmatch, handleOmieFile
+    handleClearSelection, handleSelectAccountCard, handleManualMatch, handleConfirmExactConference, handleConfirmDdaCandidateSet, handleConfirmBatchMatchPlan, handleConfirmBatchPreparer, handleUnmatch, handleOmieFile
   };
 }
 
