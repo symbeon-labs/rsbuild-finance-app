@@ -222,7 +222,7 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
             style={{ minHeight: 44, maxWidth: "100%" }}
             aria-label="Modelo de exportação"
           >
-            <option value="">Omie oficial (padrão)</option>
+            <option value="">Modelo ativo do workspace (automático)</option>
             {templates.filter((t) => t.is_active).map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name} v{t.version} · {t.side === "payable" ? "Pagar" : "Receber"}
@@ -252,6 +252,14 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
             />
           </label>
         </div>
+        <span role="status" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+          Modelos salvos neste workspace:{" "}
+          {(["payable", "receivable"] as const).map((side) => {
+            const active = templates.filter((t) => t.side === side && t.is_active).sort((a, b) => b.version - a.version)[0];
+            return `${side === "payable" ? "Pagar" : "Receber"}: ${active ? `${active.name} v${active.version} (ativo)` : "Omie oficial"}`;
+          }).join(" · ")}
+          {" "}— a exportação usa o modelo ativo de cada lado.
+        </span>
         {templatesNote && (
           <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{templatesNote}</span>
         )}

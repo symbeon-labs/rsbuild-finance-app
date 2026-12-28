@@ -75,3 +75,11 @@ test("Fechamento mostra exportar retorno Omie, não só upload de documentos", (
   assert.match(ciclo, /<ReturnSpreadsheetPanel organizationId=\{organizationId\} \/>/);
   assert.ok(ciclo.indexOf("<ReturnSpreadsheetPanel") < ciclo.indexOf("Adicionar documentos do fechamento"));
 });
+
+test("exportação usa modelo ativo salvo do workspace por lado", () => {
+  const route = readFileSync("app/api/omie/return-spreadsheet/route.ts", "utf8");
+  const panel = readFileSync("app/components/finance/return-spreadsheet-panel.tsx", "utf8");
+  assert.match(route, /tplQuery\.eq\("is_active", true\)/);
+  assert.match(panel, /Modelo ativo do workspace \(automático\)/);
+  assert.match(panel, /Modelos salvos neste workspace/);
+});

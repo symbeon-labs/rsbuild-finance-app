@@ -219,17 +219,22 @@ export async function POST(request: Request) {
     buffer: Buffer; sheetName: string; headerRow: number;
     columns: TemplateColumn[]; name: string; version: number;
   } | null = null;
-  if (templateId) {
-    const { data: tpl, error: tplError } = await admin
+  {
+    // Sem escolha manual, exporta no modelo ativo salvo do workspace para
+    // este lado (pagar/receber); Omie embutido só se não houver modelo ativo.
+    let tplQuery = admin
       .from("organization_export_templates")
-      .select("*").eq("organization_id", organizationId)
-      .eq("id", templateId).eq("side", side).maybeSingle();
-    if (tplError || !tpl) {
+      .select("*").eq("organization_id", organizationId).eq("side", side);
+    tplQuery = templateId ? tplQuery.eq("id", templateId) : tplQuery.eq("is_active", true);
+    const { data: tpl, error: tplError } = await tplQuery
+      .order("version", { ascending: false }).limit(1).maybeSingle();
+    if (templateId && (tplError || !tpl)) {
       return NextResponse.json(
         { error: "export_template_not_found",
           detail: "Modelo não encontrado para este workspace/lado — confira em Modelos de exportação." },
         { status: 422, headers: { "Cache-Control": "no-store" } });
     }
+    if (tpl) {
     const { data: stored, error: dlError } = await admin.storage
       .from(String(tpl.storage_bucket)).download(String(tpl.storage_path));
     if (dlError || !stored) {
@@ -245,6 +250,7 @@ export async function POST(request: Request) {
       name: String(tpl.name), version: Number(tpl.version),
     };
     templateKey = `template:${tpl.id}:v${tpl.version}`;
+    }
   }
 
   // Trava de reimportação: mesmo lote + mesmo modelo já gerado antes.
