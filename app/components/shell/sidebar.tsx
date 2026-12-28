@@ -125,6 +125,8 @@ export function Sidebar({
   const isRsbuildWorkspace = currentOrgId === "rsbuild";
   // Celeridade operacional: página inicial é "Início"; Central fica no QA/RSBUILD.
   const homeLabel = isRsbuildWorkspace || currentOrgId.endsWith("_qa") ? "Central" : "Início";
+  // Sem Torre orbital no operacional: a mesma seção abre atalhos sóbrios.
+  const operationalShortcuts = !isRsbuildWorkspace && !currentOrgId.endsWith("_qa");
 
   const coreOrder: NavSection[] = [
     "workspace",
@@ -354,11 +356,11 @@ export function Sidebar({
                 className={section === item.id ? "nav-item active" : "nav-item"}
                 aria-current={section === item.id ? "page" : undefined}
                 onClick={() => onSelectSection(item.id)}
-                title={item.label}
-                aria-label={item.label}
+                title={operationalShortcuts && item.id === "torre-controle" ? "Atalhos operacionais" : item.label}
+                aria-label={operationalShortcuts && item.id === "torre-controle" ? "Atalhos" : item.label}
               >
-                <span className="nav-icon"><RsbuildIcon name={item.icon} size={19} tone={section === item.id ? "accent" : "secondary"} /></span>
-                <span className="sidebar-label-text" style={{ flex: 1 }}>{item.label}</span>
+                <span className="nav-icon"><RsbuildIcon name={operationalShortcuts && item.id === "torre-controle" ? "shortcuts" : item.icon} size={19} tone={section === item.id ? "accent" : "secondary"} /></span>
+                <span className="sidebar-label-text" style={{ flex: 1 }}>{operationalShortcuts && item.id === "torre-controle" ? "Atalhos" : item.label}</span>
               </button>
             </Fragment>
           );

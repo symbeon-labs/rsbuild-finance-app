@@ -380,8 +380,8 @@ export function OperationalWorkspaceHomeView({
     ...(enabledModules.audit ? [{ label: "Governança", icon: "guardian" as const, hint: "Auditoria e acessos", onClick: () => onNavigateToSection("auditoria") }] : [])
   ];
   const resourceResults = useMemo(
-    () => searchPlatformResources(resourceQuery, enabledModules, 8),
-    [resourceQuery, enabledModules]
+    () => searchPlatformResources(resourceQuery, enabledModules, 8, { operational: operationalLayout }),
+    [resourceQuery, enabledModules, operationalLayout]
   );
 
   const shortcutsSection = (
