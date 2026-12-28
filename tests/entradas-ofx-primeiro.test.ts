@@ -51,3 +51,27 @@ test("natureza e abas da mesa numa faixa compacta só", () => {
   assert.ok(view.indexOf("conciliar-nature-filter") < view.indexOf("conciliar-tabs"));
   assert.match(css, /\.conciliar-nav-filters \{[^}]*display: flex/);
 });
+
+test("revisão humana direciona próximo passo sem escrita automática no Omie", () => {
+  const tab = readFileSync("app/components/finance/conciliacao/tab-unmatched.tsx", "utf8");
+  assert.match(tab, /Revisão humana — próximo passo/);
+  assert.match(tab, /Indique o título manualmente/);
+  assert.match(tab, /melhore a descrição na fonte Omie/);
+  assert.match(tab, /nada é escrito no Omie automaticamente/);
+});
+
+test("exportar formato Omie visível no fechamento com modelo da empresa", () => {
+  const baixas = readFileSync("app/components/finance/baixas-view.tsx", "utf8");
+  const panel = readFileSync("app/components/finance/return-spreadsheet-panel.tsx", "utf8");
+  assert.ok(baixas.indexOf("<ReturnSpreadsheetPanel") < baixas.indexOf("Painel Principal de Reconciliação"));
+  assert.match(panel, /Fechamento · Exportar formato Omie/);
+  assert.match(panel, /"Exportar formato Omie"/);
+  assert.match(panel, /Modelo de exportação/);
+  assert.match(panel, /Adicionar modelo da empresa/);
+});
+
+test("Fechamento mostra exportar retorno Omie, não só upload de documentos", () => {
+  const ciclo = readFileSync("app/components/finance/ciclo-mensal-view.tsx", "utf8");
+  assert.match(ciclo, /<ReturnSpreadsheetPanel organizationId=\{organizationId\} \/>/);
+  assert.ok(ciclo.indexOf("<ReturnSpreadsheetPanel") < ciclo.indexOf("Adicionar documentos do fechamento"));
+});

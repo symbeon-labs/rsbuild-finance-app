@@ -464,13 +464,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>Toque para revisar {titleCandidates.length + candidates.length} candidato(s) associados</div>
                       ) : (
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>
-                          Sem título associado.{" "}
+                          Sem título associado — revisão humana.{" "}
                           <button
                             type="button"
                             className="text-button"
                             onClick={(e) => { e.stopPropagation(); setSelectedBankId(record.id); setExpandedBankId(record.id); setManualTitleQuery(""); }}
                           >
-                            Buscar título manualmente
+                            Indicar título manualmente
                           </button>
                         </div>
                       )}
@@ -521,6 +521,18 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                 {/* Sugestões Expandidas */}
                 {isExpanded && (
                   <div style={{ marginTop: 8, padding: 12, background: "var(--surface-muted, rgba(0,0,0,.04))", borderRadius: 6, border: "1px solid var(--border)" }}>
+                    {!(quickTitle && quickIsExact) && (
+                      <div role="note" aria-label="Próximo passo da revisão humana" style={{ marginBottom: 12, fontSize: "12.5px", display: "grid", gap: 4 }}>
+                        <strong>Revisão humana — próximo passo</strong>
+                        <span>
+                          {titleCandidates.length === 0
+                            ? "Nenhum título Omie casou com esta transação do banco. Indique o título manualmente abaixo ou melhore a descrição na fonte Omie (contraparte, documento e observação do título) e sincronize de novo — nada é escrito no Omie automaticamente."
+                            : titleCandidates.length > 1
+                              ? "Mais de um título Omie pode ser o par desta transação. Escolha o vínculo correto abaixo; se nenhum for, melhore a descrição na fonte Omie e sincronize de novo — sem escrita automática no Omie."
+                              : "O título Omie existe, mas valor ou contraparte divergem da transação do banco. Confira a diferença: baixe parcial só se for pagamento parcial/agrupado; senão, corrija a descrição/valor na fonte Omie e sincronize — sem escrita automática no Omie."}
+                        </span>
+                      </div>
+                    )}
                     {/* Títulos */}
                     {titleCandidates.length > 0 && (
                       <div style={{ marginBottom: candidates.length > 0 ? 12 : 0 }}>
@@ -674,7 +686,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           value={manualTitleQuery}
                           onChange={(e) => setManualTitleQuery(e.target.value)}
                           placeholder="Nome, documento ou valor do título"
-                          aria-label="Buscar título manualmente"
+                          aria-label="Indicar título manualmente"
                           style={{ minHeight: 44, padding: "8px 12px", border: "1px solid var(--border-control)", borderRadius: 8, fontSize: 16, background: "var(--surface)", color: "var(--ink)" }}
                         />
                         {manualTitleQuery.trim() && (() => {

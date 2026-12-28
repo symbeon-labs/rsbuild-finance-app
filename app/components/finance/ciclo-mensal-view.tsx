@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
+import { ReturnSpreadsheetPanel } from "./return-spreadsheet-panel";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { FinancialDocumentRole } from "@/lib/data-intake-validation";
 
@@ -254,9 +255,11 @@ export function CicloMensalView({
       <div className="page-heading">
         <div>
           <h1>Fechamento</h1>
-          <p>Reúna os documentos de cada competência e encaminhe cada arquivo ao fluxo financeiro correspondente.</p>
+          <p>Exporte o retorno no formato Omie e reúna os documentos de cada competência.</p>
         </div>
       </div>
+
+      <ReturnSpreadsheetPanel organizationId={organizationId} />
 
       <PageHelpBanner
         storageKey="ciclo-mensal"

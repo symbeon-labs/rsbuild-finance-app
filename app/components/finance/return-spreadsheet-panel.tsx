@@ -195,12 +195,12 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
   };
 
   return (
-    <section className="panel" style={{ marginTop: 24 }} aria-label="Planilhas oficiais Omie">
+    <section className="panel" style={{ marginTop: 24 }} aria-label="Fechamento: exportar formato Omie" id="exportar-formato-omie">
       <div className="panel-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
         <div>
-          <h2>Planilhas oficiais Omie</h2>
+          <h2>Fechamento · Exportar formato Omie</h2>
           <p style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>
-            Preenchidas das baixas registradas, sem digitação. Gerar o arquivo não importa nada no Omie.
+            Planilha oficial ou modelo da empresa, preenchida das baixas registradas, sem digitação. Gerar o arquivo não importa nada no Omie — a importação é conferida por você no ERP.
           </p>
         </div>
         <button
@@ -210,7 +210,7 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
           disabled={!organizationId || busy !== null}
           onClick={() => void call("preview")}
         >
-          {busy === "preview" ? "Conferindo…" : "Conferir prévia"}
+          {busy === "preview" ? "Conferindo…" : "Exportar formato Omie"}
         </button>
       </div>
       <div style={{ display: "grid", gap: 8, marginTop: 12 }}>

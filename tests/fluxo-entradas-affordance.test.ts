@@ -94,7 +94,7 @@ test("parcial não é verde, desabilitado explica e linha sem título tem saída
   const tab = read("app/components/finance/conciliacao/tab-unmatched.tsx");
   assert.match(tab, /Nenhum item exato pronto para baixar agora/);
   assert.match(tab, /Baixar parcial · conferir/);
-  assert.match(tab, /Buscar título manualmente/);
+  assert.match(tab, /Indicar título manualmente/);
   assert.match(tab, /Baixar vinculado/);
   assert.match(tab, /O valor deste movimento não cabe no saldo atual do título/);
   assert.match(tab, /Escolha uma justificativa para liberar o Confirmar/);
