@@ -123,6 +123,8 @@ export function Sidebar({
   const currentModuleConfig =
     MODULE_CONFIGS.find((m) => m.id === activeModule) || availableModules[0] || MODULE_CONFIGS[0];
   const isRsbuildWorkspace = currentOrgId === "rsbuild";
+  // Celeridade operacional: página inicial é "Início"; Central fica no QA/RSBUILD.
+  const homeLabel = isRsbuildWorkspace || currentOrgId.endsWith("_qa") ? "Central" : "Início";
 
   const coreOrder: NavSection[] = [
     "workspace",
@@ -260,12 +262,12 @@ export function Sidebar({
         className={section === "workspace" ? "nav-item active" : "nav-item"}
         aria-current={section === "workspace" ? "page" : undefined}
         onClick={() => onSelectSection("workspace")}
-        title="Central — buscar recurso"
-        aria-label="Central"
+        title={`${homeLabel} — buscar recurso`}
+        aria-label={homeLabel}
         style={{ marginBottom: 12 }}
       >
         <span className="nav-icon"><RsbuildIcon name="control-tower" size={19} tone={section === "workspace" ? "accent" : "secondary"} /></span>
-        <span className="sidebar-label-text" style={{ flex: 1 }}>Central</span>
+        <span className="sidebar-label-text" style={{ flex: 1 }}>{homeLabel}</span>
       </button>
 
       {/* Seletor Dinâmico de Módulos (Finanças · Reconciliação · Logística · Auditoria) —

@@ -135,7 +135,8 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           onResetSession={resetSession}
           onOpenConfig={() => setIsConfigOpen(true)}
           onOpenTour={() => setIsTourOpen(true)}
-          onBackToControl={holdingOrganizationId ? () => {
+          homeLabel={organizationSlug.endsWith("_qa") ? "Central" : "Início"}
+          onBackToControl={holdingOrganizationId && organizationSlug.endsWith("_qa") ? () => {
             document.cookie = `rsbuild_selected_org=${encodeURIComponent(holdingOrganizationId)}; path=/; max-age=31536000; SameSite=Lax`;
             window.location.href = `/?organizationId=${encodeURIComponent(holdingOrganizationId)}&tab=visao-geral`;
           } : undefined}
