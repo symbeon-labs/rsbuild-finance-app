@@ -147,15 +147,38 @@ export function selectAllFiltered(selectedIds: readonly string[], filteredIds: r
   return uniqueBatchIds([...selectedIds, ...filteredIds]);
 }
 
+/** Seleção real dentro do recorte: interseção, nunca o escopo do lote.
+ * Sem seleção o lote cobre o recorte inteiro, mas isso não é "selecionada" —
+ * confundir os dois fazia o cabeçalho dizer 0 e o texto dizer 18. */
+export function selectedInScopeCount<T extends { id: string }>(filtered: readonly T[], selectedIds: readonly string[]): number {
+  const selected = new Set(uniqueBatchIds(selectedIds));
+  return filtered.filter((record) => selected.has(record.id)).length;
+}
+
+const saneCount = (value: number) => Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
+
 export function batchFlowCounters(input: { period: number; pending: number; filtered: number; selectedInScope: number; selectedTotal: number }) {
-  return { ...input, scope: input.selectedTotal > 0 ? input.selectedInScope : input.filtered };
+  const filtered = saneCount(input.filtered);
+  const selectedTotal = saneCount(input.selectedTotal);
+  // Invariante da seleção real: dentro do recorte nunca passa do total
+  // selecionado nem das filtradas. Entrada incoerente é corrigida aqui,
+  // na fonte única, em vez de vazar para cabeçalho e texto divergirem.
+  const selectedInScope = Math.min(filtered, selectedTotal, saneCount(input.selectedInScope));
+  return {
+    period: saneCount(input.period),
+    pending: saneCount(input.pending),
+    filtered,
+    selectedInScope,
+    selectedTotal,
+    scope: selectedTotal > 0 ? selectedInScope : filtered
+  };
 }
 
 /** Texto da seleção sem contradição: recorte, filtradas e fora do recorte. */
 export function selectionScopeText(input: { filtered: number; selectedInScope: number; selectedTotal: number }): string {
-  const filtered = Math.max(0, Math.round(Number.isFinite(input.filtered) ? input.filtered : 0));
-  const inScope = Math.min(filtered, Math.max(0, Math.round(Number.isFinite(input.selectedInScope) ? input.selectedInScope : 0)));
-  const total = Math.max(inScope, Math.round(Number.isFinite(input.selectedTotal) ? input.selectedTotal : 0));
+  const filtered = saneCount(input.filtered);
+  const total = saneCount(input.selectedTotal);
+  const inScope = Math.min(filtered, total, saneCount(input.selectedInScope));
   const outside = total - inScope;
   const base = `${inScope} selecionada(s) neste recorte, de ${filtered} filtrada(s)`;
   return outside > 0 ? `${base} · ${outside} fora do recorte não entra(m) no lote` : base;

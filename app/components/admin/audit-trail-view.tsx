@@ -39,6 +39,7 @@ const EVENT_LABELS: Record<string, string> = {
   "erp.snapshot_imported": "Movimentos ERP importados",
   "settlements.created": "Baixas registradas",
   "reconciliation.decision": "Decisão de conciliação",
+  "reconciliation.decision_failed": "Decisão de conciliação falhou",
   "financial_record.updated": "Movimentação alterada",
   "receivable_title.updated": "Título atualizado",
   "delivery_proof.updated": "Canhoto atualizado",

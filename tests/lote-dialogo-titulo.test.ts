@@ -34,9 +34,9 @@ test("diálogo do lote é modal fixo na viewport, sem rolar a página", () => {
   assert.match(dialog, /aria-modal="true"/);
 });
 
-test("título da lista deriva dos grupos do recorte, mesma fonte do lote", () => {
-  assert.match(tab, /const exactConferenceCount = preparer\.conferir\.items\.length/);
-  assert.match(tab, /const exactReadyCount = exactConferenceCount \+ preparer\.baixar\.items\.length/);
+test("título da lista deriva da disposição exata das linhas filtradas", () => {
+  assert.match(tab, /const exactDispositions = exactReadyDispositions\(filteredUnmatchedBank, titleCandidatesByBankId\)/);
+  assert.match(tab, /const exactCounts = exactReadyCounts\(exactDispositions\)/);
   assert.doesNotMatch(tab, /ctx\.kpis\.titlesConferenceCount/);
   assert.doesNotMatch(tab, /ctx\.kpis\.titlesReadyCount/);
 });

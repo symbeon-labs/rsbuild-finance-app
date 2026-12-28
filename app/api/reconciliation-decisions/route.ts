@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
+import { recordAuditEvent } from "@/lib/api/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { OmieRecord } from "@/lib/finance";
 
@@ -234,6 +235,22 @@ export async function POST(request: Request) {
           : error?.code === "42501"
             ? "Sem permissão para registrar decisão neste workspace."
             : "Falha ao gravar a decisão no servidor. Retomar não duplica.";
+    // Auditoria da falha: só código + quantidade, sem dado sensível
+    // (sem ids de movimento/título, contraparte ou justificativa).
+    // Fail-safe: recordAuditEvent já não lança, e o try/catch garante que
+    // uma falha ao auditar nunca mascara nem troca o erro original.
+    try {
+      await recordAuditEvent({
+        organizationId,
+        actorId: userId,
+        eventType: "reconciliation.decision_failed",
+        entityType: "reconciliation_decision",
+        entityId: null,
+        metadata: { code: error?.code ?? "invalid_rpc_response", count: normalized.length }
+      });
+    } catch {
+      // Auditoria indisponível: o erro original abaixo é a resposta.
+    }
     return NextResponse.json({ error: "decisions_commit_failed", reason }, { status });
   }
 

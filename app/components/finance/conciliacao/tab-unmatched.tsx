@@ -2,8 +2,8 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/finance";
-import { batchFlowCounters, batchQueueProgress, batchScopeRecords, selectAllFiltered, selectionScopeText, toggleBatchSelection } from "@/lib/batch-reconciliation-selection";
-import { batchPreparerGroups, buildBatchPreparer, type BatchPreparer } from "@/lib/batch-match-plan";
+import { batchFlowCounters, batchQueueProgress, batchScopeRecords, selectAllFiltered, selectedInScopeCount, selectionScopeText, toggleBatchSelection } from "@/lib/batch-reconciliation-selection";
+import { batchPreparerGroups, buildBatchPreparer, exactReadyCounts, exactReadyDispositions, type BatchPreparer } from "@/lib/batch-match-plan";
 import { formatDatePtBr } from "@/lib/date-format";
 import { canConfirmBankLinkedSettlement, canUseTransactionalBankAllocation } from "@/lib/title-settlement";
 import { QUICK_JUSTIFICATIONS } from "./shared";
@@ -70,7 +70,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
   const batchSelectedSet = new Set(batchSelectedIds);
   const batchScope = batchScopeRecords(filteredUnmatchedBank, batchSelectedIds);
-  const counters = batchFlowCounters({ period: bankRecords.length, pending: unmatchedBank.length, filtered: filteredUnmatchedBank.length, selectedInScope: batchScope.length, selectedTotal: batchSelectedIds.length });
+  // Seleção real (interseção com o recorte), nunca batchScope: sem seleção
+  // o lote cobre o recorte inteiro, mas selecionadas continua 0.
+  const counters = batchFlowCounters({ period: bankRecords.length, pending: unmatchedBank.length, filtered: filteredUnmatchedBank.length, selectedInScope: selectedInScopeCount(filteredUnmatchedBank, batchSelectedIds), selectedTotal: batchSelectedIds.length });
   const preparer = buildBatchPreparer(batchScope, titleCandidatesByBankId);
   const preparerGroups = batchPreparerGroups(preparer);
   const executableCount = preparer.conferir.items.length + preparer.baixar.items.length + preparer.agregados.length;
@@ -106,10 +108,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   );
   const totalItems = batchQueue.length > 0 ? batchProgress.pendingCount : unmatchedBank.length;
   const withSuggestions = batchQueue.length > 0 ? batchProgress.suggestedCount : suggestedBankIds.length;
-  // Fonte única: os mesmos grupos do preparador, derivados do recorte
-  // filtrado — título da lista e lote nunca divergem nem ignoram filtro.
-  const exactConferenceCount = preparer.conferir.items.length;
-  const exactReadyCount = exactConferenceCount + preparer.baixar.items.length;
+  // Fonte única da lista: disposição exata de cada linha filtrada (mesma
+  // régua do lote: confiança, duplicado e agregado fora). Título, dica e
+  // selo da linha leem daqui — contagem do título = linhas seladas.
+  const exactDispositions = exactReadyDispositions(filteredUnmatchedBank, titleCandidatesByBankId);
+  const exactCounts = exactReadyCounts(exactDispositions);
+  const exactConferenceCount = exactCounts.conferir;
+  const exactReadyCount = exactCounts.total;
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
   // Chips de situação com contagem real, mesma régua do filtro.
   const situationCounts = { all: unmatchedBank.length, exact: 0, partial: 0, none: 0 };
@@ -439,8 +444,8 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <span style={{ fontSize: "13px", fontWeight: 600 }}>{formatDatePtBr(record.date)}</span>
                         <span style={{ fontSize: "12px", color: "var(--muted)" }}>{record.bankName || record.source}</span>
                         {hasMatch && (
-                          <span className={quickTitle && !isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? "badge badge-yellow" : "badge badge-green"} style={{ fontSize: "12.5px", padding: "2px 6px" }}>
-                            {quickTitle ? `${isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? (quickTitle.title.status === "baixado" ? "Exato · conferir" : "Pronto · baixar") : "Parcial · conferir"} · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
+                          <span className={quickTitle && !exactDispositions.has(record.id) ? "badge badge-yellow" : "badge badge-green"} style={{ fontSize: "12.5px", padding: "2px 6px" }}>
+                            {quickTitle ? `${exactDispositions.get(record.id) === "conferir" ? "Exato · conferir" : exactDispositions.get(record.id) === "baixar" ? "Pronto · baixar" : isExactMatch(record.amount, titleComparisonAmount(quickTitle.title)) ? "Exato · revisar" : "Parcial · conferir"} · ${quickTitle.title.customerName}` : candidates.length > 0 ? `${candidates.length} matches` : `${titleCandidates.length} títulos`}
                           </span>
                         )}
                       </div>
