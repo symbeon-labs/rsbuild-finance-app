@@ -25,6 +25,8 @@ interface TopbarProps {
   onOpenConfig: () => void;
   onOpenTour?: () => void;
   onBackToControl?: () => void;
+  /** Nome da página inicial: operacional é "Início"; QA/RSBUILD mantêm "Central". */
+  homeLabel?: string;
 }
 
 export function Topbar({
@@ -44,9 +46,10 @@ export function Topbar({
   onResetSession,
   onOpenConfig,
   onOpenTour,
-  onBackToControl
+  onBackToControl,
+  homeLabel = "Central"
 }: TopbarProps) {
-  const currentLabel = ALL_NAV_ITEMS.find((item) => item.id === section)?.label || "Visão Geral";
+  const currentLabel = section === "workspace" ? homeLabel : ALL_NAV_ITEMS.find((item) => item.id === section)?.label || "Visão Geral";
   const roleMeta = getRoleMetadata(userRole);
 
   const displayUserText = userFullName ? userFullName : userEmail;

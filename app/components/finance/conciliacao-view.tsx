@@ -180,7 +180,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           <span>Prontos · baixar</span><strong>{props.countsLoading ? "—" : kpis.titlesReadyCount}</strong><small>{props.countsLoading ? "lendo…" : formatCurrency(kpis.titlesReadyAmount)}</small>
         </button>
         <button type="button" className={selectedTab === "transfers" ? "is-active" : ""} onClick={() => setSelectedTab("transfers")}>
-          <span>Entre contas</span><strong>{props.countsLoading ? "—" : kpis.internalTransfersCount}</strong><small>{props.countsLoading ? "lendo…" : `${kpis.suggestedTransfersCount} pares · ${ctx.ambiguousTransfers.length} ambíguos`}</small>
+          <span>Entre contas</span><strong>{props.countsLoading ? "—" : kpis.internalTransfersCount}</strong><small>{props.countsLoading ? "lendo…" : `${kpis.suggestedTransfersCount} pares sugeridos · ${ctx.ambiguousTransfers.length} ambíguos`}</small>
         </button>
         <button type="button" className={selectedTab === "matched" ? "is-active" : ""} onClick={() => setSelectedTab("matched")}>
           <span>Conciliado</span><strong>{props.countsLoading ? "—" : `${kpis.matchedPercentage}%`}</strong><small>{props.countsLoading ? "lendo…" : `${kpis.matchedCount} de ${kpis.totalBankCount} · ${formatCurrency(kpis.matchedAmount)}`}</small>

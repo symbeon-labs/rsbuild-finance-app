@@ -106,7 +106,7 @@ export function torreGauges(input: TorreOpsStats): TorreGauge[] {
       id: "atencao",
       label: "divergências ou sem identificação",
       value: String(stats.attentionCount),
-      hint: "Títulos que precisam de revisão manual",
+      hint: "Movimentos elegíveis sem sugestão — agregados ficam na trilha própria",
       source: "mesmo motor da mesa",
       alert: stats.attentionCount > 0,
       target: "conciliacao"

@@ -467,7 +467,7 @@ export function OperationalWorkspaceHomeView({
 
       {opsStatsLoading && (
         <section aria-label="Painel do dia carregando" role="status" style={{ display: "grid", gap: 12 }}>
-          <div className="eyebrow">PAINEL DO DIA · O QUE A RUBI ESTÁ VENDO</div>
+          <div className="eyebrow">{operationalLayout ? "PAINEL DO DIA" : "PAINEL DO DIA · O QUE A RUBI ESTÁ VENDO"}</div>
           <p style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
           <div aria-hidden="true" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12 }}>
             {[0,1,2,3].map((i) => <div key={i} className="card" style={{ minHeight: 118, opacity: .45 }} />)}
@@ -477,9 +477,9 @@ export function OperationalWorkspaceHomeView({
       {!opsStatsLoading && opsStats && (
         <section style={{ display: "grid", gap: 12 }}>
           <div>
-            <div className="eyebrow">PAINEL DO DIA · TRANSPARÊNCIA DA RUBI</div>
+            <div className="eyebrow">{operationalLayout ? "PAINEL DO DIA" : "PAINEL DO DIA · TRANSPARÊNCIA DA RUBI"}</div>
             <h2 style={{ color: "var(--ink)", margin: "4px 0 2px", fontSize: 18 }}>
-              O que ela está vendo agora
+              {operationalLayout ? "Operação agora" : "O que ela está vendo agora"}
             </h2>
             <p style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>
               Mesmos números da mesa e do registro — cada mostrador diz a fonte e abre a camada dele.
@@ -510,7 +510,7 @@ export function OperationalWorkspaceHomeView({
                 icon="matching"
                 label="divergências ou sem identificação"
                 value={String(opsStats.attentionCount)}
-                hint="Títulos que precisam de revisão manual"
+                hint="Movimentos elegíveis sem sugestão — agregados ficam na trilha própria"
                 source="mesmo motor da mesa"
                 observedAt={opsStats.observedAt}
                 alert={opsStats.attentionCount > 0}
