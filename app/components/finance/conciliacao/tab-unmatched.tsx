@@ -14,6 +14,7 @@ import { createBatchPauseControl, initialBatchProcess, type BatchPauseControl, t
 import { Icon, type IconName } from "@/app/components/ui/rs-icon";
 import { classifyMatchSituation } from "@/lib/reconciliation-journey";
 import { canApproveBatchSettlement, canApproveDiscrepantMatch } from "@/lib/permissions";
+import { findDdaCandidateSets, isDdaAggregateMovement } from "@/lib/dda-candidate-sets";
 
 const SITUATION_CHIPS = [
   { id: "all", label: "Todas", icon: "matching" },
@@ -55,7 +56,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     selectedBankCandidateMap, selectedBankRecord,
     filteredUnmatchedOmie, unmatchedOmie, selectedOmieRecord,
     roleMeta, manualJustification, setManualJustification,
-    handleClearSelection, handleManualMatch, handleConfirmExactConference, handleConfirmBatchPreparer, canMatch, canApproveDiscrepancy,
+    handleClearSelection, handleManualMatch, handleConfirmExactConference, handleConfirmDdaCandidateSet, handleConfirmBatchPreparer, canMatch, canApproveDiscrepancy,
     titles = [], onConfirmSettlementInSession
   } = ctx;
   const [settlingTitleId, setSettlingTitleId] = useState<string | null>(null);
@@ -87,6 +88,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     bankAccountKeyFilter !== "all", natureFilter !== "all", dateFromFilter, dateToFilter,
     amountMinFilter, amountMaxFilter, selectedBankAccountFilter].filter(Boolean).length;
   const [manualTitleQuery, setManualTitleQuery] = useState("");
+  const [ddaBusyKey, setDdaBusyKey] = useState<string | null>(null);
+  const [ddaError, setDdaError] = useState("");
+  const [showManualTitleSearch, setShowManualTitleSearch] = useState(false);
   const PAGE_SIZE = 100;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   useEffect(() => { setVisibleCount(PAGE_SIZE); }, [searchQuery, directionFilter, sortBy, selectedBankAccountFilter, natureFilter, bankAccountKeyFilter, dateFromFilter, dateToFilter, situationFilter, amountMinFilter, amountMaxFilter]);
@@ -464,13 +468,15 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>Toque para revisar {titleCandidates.length + candidates.length} candidato(s) associados</div>
                       ) : (
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>
-                          Sem título associado — revisão humana.{" "}
+                          {isDdaAggregateMovement(record.description)
+                            ? "Boleto DDA agregado — sem título único associado. "
+                            : "Sem título associado — revisão humana. "}
                           <button
                             type="button"
                             className="text-button"
                             onClick={(e) => { e.stopPropagation(); setSelectedBankId(record.id); setExpandedBankId(record.id); setManualTitleQuery(""); }}
                           >
-                            Indicar título manualmente
+                            {isDdaAggregateMovement(record.description) ? "Ver conjuntos candidatos" : "Indicar título manualmente"}
                           </button>
                         </div>
                       )}
@@ -525,7 +531,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                       <div role="note" aria-label="Próximo passo da revisão humana" style={{ marginBottom: 12, fontSize: "12.5px", display: "grid", gap: 4 }}>
                         <strong>Revisão humana — próximo passo</strong>
                         <span>
-                          {titleCandidates.length === 0
+                          {isDdaAggregateMovement(record.description) && titleCandidates.length === 0
+                            ? "Boleto DDA é um lançamento agregado: vários boletos num débito só. O caminho é o conjunto de títulos Omie que fecha o valor — montado abaixo —, não indicar um título manualmente."
+                            : titleCandidates.length === 0
                             ? "Nenhum título Omie casou com esta transação do banco. Indique o título manualmente abaixo ou melhore a descrição na fonte Omie (contraparte, documento e observação do título) e sincronize de novo — nada é escrito no Omie automaticamente."
                             : titleCandidates.length > 1
                               ? "Mais de um título Omie pode ser o par desta transação. Escolha o vínculo correto abaixo; se nenhum for, melhore a descrição na fonte Omie e sincronize de novo — sem escrita automática no Omie."
@@ -678,9 +686,77 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                     {/* Sem sugestões */}
                     {candidates.length === 0 && titleCandidates.length === 0 && (
                       <div style={{ display: "grid", gap: 8 }}>
+                        {isDdaAggregateMovement(record.description) && (() => {
+                          const result = findDdaCandidateSets(record, titles);
+                          return (
+                            <div style={{ display: "grid", gap: 8 }} aria-label="Conjuntos candidatos DDA">
+                              <strong style={{ fontSize: "13px" }}>Conjuntos candidatos que fecham {formatCurrency(record.amount)}</strong>
+                              {result.sets.length === 0 ? (
+                                <p role="status" style={{ margin: 0, fontSize: "13px" }}>
+                                  Nenhum conjunto de títulos Omie fecha este valor ao centavo na janela de 14 dias
+                                  {result.truncated ? " dentro dos tetos de busca" : ""} ({result.poolSize} título(s) avaliado(s)).
+                                  Este item fica na <strong>trilha de agregado DDA</strong>: peça o detalhamento do banco
+                                  (arquivo DDA/CNAB, boleto a boleto) para casar automaticamente — não force um título único.
+                                </p>
+                              ) : result.sets.map((set, setIndex) => {
+                                const busyKey = `${record.id}:${setIndex}`;
+                                return (
+                                  <div key={busyKey} style={{ display: "grid", gap: 6, padding: 10, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 8 }}>
+                                    <span style={{ fontSize: "13px" }}>
+                                      <strong>Conjunto {setIndex + 1}</strong> · {set.titles.length} título(s) · soma {formatCurrency(set.totalMinor / 100)} · diferença {formatCurrency(set.differenceMinor / 100)}
+                                    </span>
+                                    {set.titles.map((title) => (
+                                      <span key={title.id} style={{ fontSize: "13px" }}>
+                                        Omie · <span className="tx-omie" title="Origem: título Omie">{title.customerName}</span>
+                                        {" "}· {formatCurrency(titleComparisonAmount(title))} · venc. {formatDatePtBr(title.dueDate)}
+                                        {" "}· {title.documentNumber || "sem documento"} · {title.status === "baixado" ? "já liquidado" : "aberto"}
+                                      </span>
+                                    ))}
+                                    <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>{set.reason}</span>
+                                    {set.confirmableAsConference ? (
+                                      <button
+                                        type="button"
+                                        className="primary-button"
+                                        style={{ justifySelf: "start", minHeight: 44 }}
+                                        disabled={ddaBusyKey === busyKey}
+                                        onClick={async (e) => {
+                                          e.stopPropagation();
+                                          if (ddaBusyKey) return;
+                                          setDdaBusyKey(busyKey);
+                                          setDdaError("");
+                                          try { await handleConfirmDdaCandidateSet(record.id, set); }
+                                          catch (error) { setDdaError(error instanceof Error ? error.message : "Não foi possível registrar a conferência do conjunto."); }
+                                          finally { setDdaBusyKey(null); }
+                                        }}
+                                      >
+                                        {ddaBusyKey === busyKey ? "Confirmando..." : "Confirmar conferência do conjunto"}
+                                      </button>
+                                    ) : (
+                                      <span role="status" style={{ fontSize: "12.5px", color: "var(--muted)" }}>
+                                        Conjunto com título aberto não baixa aqui: a alocação atual é 1 movimento → 1 título e o servidor bloqueia agregado.
+                                        Direção: trilha de agregado DDA aguardando detalhamento do banco (arquivo DDA/CNAB) ou alocação N:1 transacional.
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                              {ddaError && <p role="alert" style={{ margin: 0, fontSize: "13px" }}>{ddaError}</p>}
+                            </div>
+                          );
+                        })()}
+                        {isDdaAggregateMovement(record.description) ? (
+                          <details onToggle={(e) => setShowManualTitleSearch(e.currentTarget.open)}>
+                            <summary style={{ fontSize: "13px", cursor: "pointer", minHeight: 44 }}>Busca manual de título (último recurso)</summary>
+                        <p style={{ margin: "8px 0 0", fontSize: "13px" }}>
+                          Só se o conjunto não resolver: busque o título pelo nome, documento ou valor.
+                        </p>
+                          </details>
+                        ) : (
                         <p style={{ margin: 0, fontSize: "13px" }}>
                           Nenhuma sugestão automática para este movimento. Busque o título pelo nome, documento ou valor e baixe vinculado a ele:
                         </p>
+                        )}
+                        {(!isDdaAggregateMovement(record.description) || showManualTitleSearch) && (<>
                         <input
                           type="search"
                           value={manualTitleQuery}
@@ -733,6 +809,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                             );
                           });
                         })()}
+                        </>)}
                       </div>
                     )}
                   </div>
