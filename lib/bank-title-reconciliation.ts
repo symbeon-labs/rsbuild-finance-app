@@ -8,6 +8,8 @@ export type BankMovement = {
 };
 export type FinancialTitle = {
   id: string; direction: "receivable" | "payable"; counterparty: string;
+  /** Razão social: a similaridade usa o melhor sinal entre os dois nomes. */
+  counterpartyLegalName?: string | null;
   documentNumber: string | null; dueDate: string; amountMinor: number;
   remainingMinor: number;
 };
@@ -42,7 +44,10 @@ function scoreMovement(title: FinancialTitle, movement: BankMovement): number {
   if (movement.direction !== expectedDirection(title) || movement.availableMinor <= 0) return 0;
   const days = daysBetween(title.dueDate, movement.transactionDate);
   if (days > RECONCILIATION_RULE.windowDays) return 0;
-  const nameScore = similarity(title.counterparty, movement.description);
+  const nameScore = Math.max(
+    similarity(title.counterparty, movement.description),
+    title.counterpartyLegalName ? similarity(title.counterpartyLegalName, movement.description) : 0
+  );
   if (nameScore < 0.18) return 0;
   const amountRatio = Math.min(movement.availableMinor, title.remainingMinor) /
     Math.max(movement.availableMinor, title.remainingMinor);

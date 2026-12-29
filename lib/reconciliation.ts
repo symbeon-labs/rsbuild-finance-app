@@ -6,7 +6,8 @@ import { titleComparisonAmount } from "./match-memory";
 export type ReceivableTitle = {
   id: string;
   documentNumber: string; // Número da NF-e ou Pedido de Venda
-  customerName: string;   // Razão Social ou Nome do Cliente
+  customerName: string;   // Nome fantasia de exibição (fallback razão social)
+  customerLegalName?: string; // Razão social: casamento e busca usam os dois nomes
   customerDoc?: string;   // CNPJ ou CPF
   amount: number;         // Valor original do título em R$
   dueDate: string;        // Data de Vencimento YYYY-MM-DD
@@ -214,6 +215,7 @@ export function matchTitlesWithRecords(
         id: r.title.id,
         direction: r.title.category === "payable" ? "payable" as const : "receivable" as const,
         counterparty: r.title.customerName,
+        counterpartyLegalName: r.title.customerLegalName,
         documentNumber: r.title.documentNumber,
         dueDate: r.title.dueDate,
         amountMinor: Math.round(r.title.amount * 100),

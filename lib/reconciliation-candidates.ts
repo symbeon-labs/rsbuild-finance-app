@@ -107,8 +107,12 @@ export function buildTitleCandidates(
     title,
     document: normalizeIdentity(title.documentNumber).replace(/\s+/g, ""),
     ourNumber: normalizeIdentity(title.ourNumber ?? "").replace(/\s+/g, ""),
-    identityTokens: normalizeIdentity(title.customerName).split(/\s+/)
-      .filter((token) => token.length >= 4 && !ignored.has(token)),
+    // Fantasia e razão social são sinais alternativos: vale o melhor dos
+    // dois conjuntos, sem somar token de um nome com token do outro.
+    identityTokenSets: [title.customerName, title.customerLegalName ?? ""]
+      .map((name) => normalizeIdentity(name).split(/\s+/)
+        .filter((token) => token.length >= 4 && !ignored.has(token)))
+      .filter((tokens) => tokens.length > 0),
     // CPF/CNPJ é a identidade forte do extrato (PIX/boleto trazem o documento);
     // razão social × nome fantasia diverge demais para ser a única via.
     counterpartyDocDigits: (title.customerDoc ?? "").replace(/\D/g, ""),
@@ -150,7 +154,9 @@ export function buildTitleCandidates(
       if (diff >= 0.01 && diff > approxLimit) continue;
       const documentMatch = prep.document.length >= 4 && descriptionCompact.includes(prep.document);
       const ourNumberMatch = prep.ourNumber.length >= 4 && descriptionCompact.includes(prep.ourNumber);
-      const matchedTokens = prep.identityTokens.filter((token) => descriptionTokens.has(token));
+      const matchedTokens = prep.identityTokenSets
+        .map((tokens) => tokens.filter((token) => descriptionTokens.has(token)))
+        .sort((a, b) => b.length - a.length)[0] ?? [];
       const counterpartyMatch = matchedTokens.length >= 2 || matchedTokens.some((token) => token.length >= 8);
       const docMatch = prep.counterpartyDocDigits.length >= 11 && descriptionDigits.includes(prep.counterpartyDocDigits);
       if (!documentMatch && !ourNumberMatch && !counterpartyMatch && !docMatch) continue;

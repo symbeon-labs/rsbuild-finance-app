@@ -25,14 +25,22 @@ export async function GET(request: Request) {
     }
     return { data: rows, error: null };
   };
-  const [{ data, error }, { data: payableData, error: payableError }] = await Promise.all([
+  // counterparty_legal_name (razão social) pode ainda não existir se a
+  // migration não foi aplicada: nesse caso relê sem a coluna — a mesa
+  // segue com o nome fantasia, sem quebrar.
+  const loadTitles = (legalName: boolean) => Promise.all([
     loadAll((from, to) => supabase.from("receivable_titles")
-      .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time, settlement_interest_minor, settlement_fine_minor, settlement_discount_minor")
+      .select(`id, document_number, customer_name, ${legalName ? "counterparty_legal_name, " : ""}customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time, settlement_interest_minor, settlement_fine_minor, settlement_discount_minor` as any)
       .eq("organization_id", organizationId).is("legacy_migrated_at", null).neq("category", "payable").order("due_date", { ascending: true }).range(from, to)),
     loadAll((from, to) => supabase.from("payable_titles")
-      .select("id, document_number, supplier_name, supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time, settlement_interest_minor, settlement_fine_minor, settlement_discount_minor")
+      .select(`id, document_number, supplier_name, ${legalName ? "counterparty_legal_name, " : ""}supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time, settlement_interest_minor, settlement_fine_minor, settlement_discount_minor` as any)
       .eq("organization_id", organizationId).order("due_date", { ascending: true }).range(from, to))
   ]);
+  let [{ data, error }, { data: payableData, error: payableError }] = await loadTitles(true);
+  if ((error && /counterparty_legal_name/.test(error.message ?? "")) ||
+      (payableError && /counterparty_legal_name/.test(payableError.message ?? ""))) {
+    [{ data, error }, { data: payableData, error: payableError }] = await loadTitles(false);
+  }
 
   if (error || payableError) {
     console.error(JSON.stringify({ event: "rsbuild_titles_read_failed", organizationId, code: error?.code ?? payableError?.code ?? "unknown" }));
@@ -43,6 +51,7 @@ export async function GET(request: Request) {
     id: row.id,
     documentNumber: row.document_number,
     customerName: row.customer_name,
+    customerLegalName: row.counterparty_legal_name ?? undefined,
     customerDoc: row.customer_doc ?? undefined,
     amount: Number(row.amount_minor) / 100,
     dueDate: row.due_date,
@@ -66,6 +75,7 @@ export async function GET(request: Request) {
     id: row.id,
     documentNumber: row.document_number,
     customerName: row.supplier_name,
+    customerLegalName: row.counterparty_legal_name ?? undefined,
     customerDoc: row.supplier_document ?? undefined,
     amount: Number(row.amount_minor) / 100,
     dueDate: row.due_date,
