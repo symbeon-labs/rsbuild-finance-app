@@ -18,6 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { hasActiveStoredOmieCredentials } from "@/lib/erp-credentials-store";
 import { OmieClientError, buildOmieMonthPeriod } from "@/lib/omie/read-only-policy";
 import { buildTitleReport, type TitleView } from "@/lib/omie/read-only-report";
+import { readAllRows } from "@/lib/api/read-all";
 import {
   buildLocalRegistryStatus,
   type OmieSyncAttempt,
@@ -142,17 +143,24 @@ export async function GET(request: Request) {
     const from = `${year}-${String(month).padStart(2, "0")}-01`;
     const to = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
     const loadSide = async (table: "payable_titles" | "receivable_titles"): Promise<TitleView[]> => {
-      const { data, error } = await guard.ctx.supabase
-        .from(table)
-        .select(table === "payable_titles" ? "document_number, due_date, amount_minor, status, category, source_reference, supplier_name" : "document_number, due_date, amount_minor, status, category, source_reference, customer_name")
-        .eq("organization_id", organizationId)
-        .eq("source_system", "omie_api")
-        .gte("due_date", from)
-        .lte("due_date", to)
-        .order("due_date", { ascending: true })
-        .limit(5000);
-      if (error) throw new OmieClientError("Não foi possível ler os títulos do registro local.", "local_titles_unavailable");
-      return (data ?? []).map((row) => ({
+      // Mês completo pelo helper único: .limit(5000) era cortado em
+      // 1.000 pelo PostgREST com truncated:false fixo no relatório.
+      let data: any[];
+      try {
+        data = (await readAllRows((fromRow, toRow) => guard.ctx.supabase
+          .from(table)
+          .select(table === "payable_titles" ? "id, document_number, due_date, amount_minor, status, category, source_reference, supplier_name" : "id, document_number, due_date, amount_minor, status, category, source_reference, customer_name")
+          .eq("organization_id", organizationId)
+          .eq("source_system", "omie_api")
+          .gte("due_date", from)
+          .lte("due_date", to)
+          .order("due_date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(fromRow, toRow))).rows;
+      } catch {
+        throw new OmieClientError("Não foi possível ler os títulos do registro local.", "local_titles_unavailable");
+      }
+      return data.map((row) => ({
         id: Number(row.source_reference) || 0,
         documentNumber: String(row.document_number ?? ""),
         counterpartyName: String((row as any).supplier_name ?? (row as any).customer_name ?? ""),

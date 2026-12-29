@@ -9,6 +9,7 @@
  */
 
 import { executeOmieCall } from "./omie/read-only-client";
+import { omiePaginationIncomplete, OMIE_PAGINATION_SAFETY_MAX_PAGES } from "./omie/title-sync";
 
 export { OmieClientError } from "./omie/read-only-policy";
 
@@ -128,22 +129,33 @@ export async function listReceivableTitles(
   };
 }
 
-/** Busca todas as páginas até o limite definido (default: 4 páginas = 2000 títulos) */
+/**
+ * Busca todas as páginas reportadas. Teto explícito atingido antes do fim
+ * é falha nomeada de paginação incompleta, nunca lista parcial silenciosa.
+ */
 export async function listAllReceivableTitles(
   credentials: OmieCredentials,
   params: Omit<OmieListTitlesParams, "nPagina"> = {},
-  maxPages = 4
+  maxPages: number = OMIE_PAGINATION_SAFETY_MAX_PAGES
 ): Promise<OmieTitleSummary[]> {
   const all: OmieTitleSummary[] = [];
-  let page = 1;
-
-  while (page <= maxPages) {
+  let totalPages = 1;
+  for (let page = 1; page <= totalPages; page++) {
+    if (page > maxPages) {
+      throw omiePaginationIncomplete(`títulos a receber: ${totalPages} páginas acima do teto de ${maxPages}`);
+    }
     const res = await listReceivableTitles(credentials, { ...params, nPagina: page, nRegPorPagina: 100 });
+    if (page === 1) {
+      totalPages = Math.max(1, res.totalPages);
+      if (totalPages > maxPages) {
+        throw omiePaginationIncomplete(`títulos a receber: ${totalPages} páginas acima do teto de ${maxPages}`);
+      }
+    }
+    if (!res.titles.length && page < totalPages) {
+      throw omiePaginationIncomplete(`títulos a receber: página ${page} vazia de ${totalPages}`);
+    }
     all.push(...res.titles);
-    if (page >= res.totalPages) break;
-    page++;
   }
-
   return all;
 }
 

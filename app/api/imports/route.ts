@@ -9,6 +9,7 @@ import { MAX_IMPORT_FILE_BYTES, validateImportFile } from "@/lib/import-validati
 import { recordAuditEvent } from "@/lib/api/audit";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { statementCompetence } from "@/lib/document-month-folder";
+import { readAllRows } from "@/lib/api/read-all";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,18 +29,21 @@ export async function GET(request: Request) {
   const capabilityGuard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator", "viewer"], "finance");
   if (!capabilityGuard.ok) return capabilityGuard.response;
 
-  // Paginar: PostgREST limita 1000 linhas por consulta.
-  const data: any[] = [];
+  // Helper único: teto de produto com flag truncado honesta.
+  let data: any[] = [];
+  let truncated = false;
   let error: any = null;
-  for (let from = 0; from < MAX_RECORDS; from += 1000) {
-    const page = await userClient.from("financial_records")
+  try {
+    const result = await readAllRows((from, to) => userClient.from("financial_records")
       .select("id, organization_id, account_id, data_source_id, import_batch_id, source_record_id, transaction_date, description, amount_minor, direction, category, status, raw_payload, created_by, created_at, financial_accounts(institution,name,external_reference,bank_code,branch_id), data_sources(provider,display_name,configuration), import_batches(metadata)")
       .eq("organization_id", organizationId)
       .order("transaction_date", { ascending: false })
-      .order("created_at", { ascending: false }).range(from, from + 999);
-    if (page.error) { error = page.error; break; }
-    data.push(...(page.data ?? []));
-    if (!page.data || page.data.length < 1000) break;
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true }).range(from, to), { maxRows: MAX_RECORDS });
+    data = result.rows;
+    truncated = result.truncated;
+  } catch (err) {
+    error = err;
   }
   if (error) {
     console.error(JSON.stringify({ event: "rsbuild_financial_records_read_failed", organizationId, code: error.code }));
@@ -96,7 +100,7 @@ export async function GET(request: Request) {
       createdAt: row.created_at ?? undefined, createdBy: row.created_by ?? undefined
     };
   });
-  return NextResponse.json({ records, count: records.length, truncated: records.length === MAX_RECORDS }, {
+  return NextResponse.json({ records, count: records.length, truncated }, {
     status: 200, headers: { "Cache-Control": "private, no-store" }
   });
 }

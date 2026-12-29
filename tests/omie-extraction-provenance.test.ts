@@ -32,7 +32,6 @@ function row(overrides: Partial<SyncedTitleRow> = {}): SyncedTitleRow {
     notes: "",
     counterparty_code: 7,
     counterparty_name: "Fornecedor",
-    counterparty_legal_name: "Fornecedor Comercio Ltda",
     counterparty_doc: null,
     installment: null,
     registration_date: null,
@@ -108,13 +107,13 @@ test("rota abre run antes do Omie, usa gate da main e fecha a trilha", () => {
     "utf8"
   );
   assert.ok(route.includes("requireOmieGate"), "gate servidor já existente na main");
-  assert.ok(route.includes('from("integration_runs")'));
+  assert.ok(route.includes("claimOmieSyncLock"), "lock no banco abre o run");
   assert.ok(route.includes('from("integration_records")'));
   assert.ok(route.includes("source_extraction_id"));
-  assert.ok(route.includes("omie_extraction_audit_unavailable"));
+  assert.ok(fs.readFileSync(path.join(ROOT, "lib", "api", "omie-sync-lock.ts"), "utf8").includes("omie_sync_lock_unavailable"));
   assert.ok(!route.includes('"completed"'), "sem status que o schema rejeita");
   assert.ok(
-    route.indexOf('from("integration_runs").insert') < route.indexOf("fetchOmieEnrichment(credentials);\n    const payables"),
+    route.indexOf("claimOmieSyncLock(admin") < route.indexOf("fetchOmieEnrichment(credentials);\n    const payables"),
     "run criado antes da extração de títulos"
   );
 });
@@ -141,10 +140,4 @@ test("fallback remove só a coluna ausente: sem proveniência, campos novos grav
   });
   assert.ok(returnAttempts[0].includes("registration_date"));
   assert.ok(!returnAttempts[0].includes("source_extraction_id"));
-  // Sem a migration da razão social, só ela sai do upsert.
-  const legalAttempts = upsertFallbackAttempts({
-    code: "PGRST204",
-    message: "Could not find the 'counterparty_legal_name' column of 'payable_titles' in the schema cache",
-  });
-  assert.deepEqual(legalAttempts[0], ["counterparty_legal_name"]);
 });

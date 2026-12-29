@@ -11,10 +11,10 @@
  */
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
+import { readAllRows } from "@/lib/api/read-all";
 
 export const dynamic = "force-dynamic";
 
-const PAGE = 1000;
 
 /** Status Omie pedido → status local do registro. Desconhecido recusa, sem filtro inventado. */
 const LOCAL_STATUS: Record<string, string[]> = {
@@ -55,29 +55,29 @@ export async function GET(request: Request) {
     );
   }
 
-  // Paginar até o fim: sem teto silencioso sobre o registro local.
-  const rows: any[] = [];
-  for (let from = 0; ; from += PAGE) {
-    let query = supabase
-      .from("receivable_titles")
-      .select("id, document_number, customer_name, customer_doc, amount_minor, balance_minor, due_date, issue_date, status, source_reference")
-      .eq("organization_id", organizationId)
-      .eq("source_system", "omie_api")
-      .in("status", localStatuses)
-      .order("due_date", { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (dueFrom) query = query.gte("due_date", dueFrom);
-    if (dueTo) query = query.lte("due_date", dueTo);
-    const { data, error } = await query;
-    if (error) {
-      console.error(JSON.stringify({ event: "rsbuild_omie_local_titles_failed", organizationId, code: error.code }));
-      return NextResponse.json(
-        { error: "omie_local_titles_unavailable", detail: "Registro local de títulos indisponível agora." },
-        { status: 502, headers: { "Cache-Control": "private, no-store" } }
-      );
-    }
-    rows.push(...(data ?? []));
-    if (!data || data.length < PAGE) break;
+  // Leitura completa pelo helper único, sem teto silencioso.
+  let rows: any[];
+  try {
+    rows = (await readAllRows((from, to) => {
+      let query = supabase
+        .from("receivable_titles")
+        .select("id, document_number, customer_name, customer_doc, amount_minor, balance_minor, due_date, issue_date, status, source_reference")
+        .eq("organization_id", organizationId)
+        .eq("source_system", "omie_api")
+        .in("status", localStatuses)
+        .order("due_date", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to);
+      if (dueFrom) query = query.gte("due_date", dueFrom);
+      if (dueTo) query = query.lte("due_date", dueTo);
+      return query;
+    })).rows;
+  } catch (error: any) {
+    console.error(JSON.stringify({ event: "rsbuild_omie_local_titles_failed", organizationId, code: error?.code }));
+    return NextResponse.json(
+      { error: "omie_local_titles_unavailable", detail: "Registro local de títulos indisponível agora." },
+      { status: 502, headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 
   const titles = rows.map((row: any) => ({
@@ -95,7 +95,7 @@ export async function GET(request: Request) {
   }));
 
   return NextResponse.json(
-    { titles, count: titles.length, source: "local_registry", omieCalls: 0 },
+    { titles, count: titles.length, truncated: false, source: "local_registry", omieCalls: 0 },
     { status: 200, headers: { "Cache-Control": "private, no-store" } }
   );
 }

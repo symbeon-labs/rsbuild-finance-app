@@ -98,8 +98,9 @@ test("abertura de tela não chama a Omie: rota status/titles só lê o banco", (
 
 test("sync: fila única por organização, backoff e consumo na auditoria", () => {
   const route = read("app/api/omie/sync-titles/route.ts");
-  assert.match(route, /syncInFlight/);
-  assert.match(route, /omie_sync_in_progress/);
+  assert.match(route, /claimOmieSyncLock/); // fila única no banco (lote 3)
+  assert.doesNotMatch(route, /syncInFlight/);
+  assert.match(read("lib/api/omie-sync-lock.ts"), /omie_sync_in_progress/);
   assert.match(route, /omieSyncBackoffUntil/);
   assert.match(route, /FULL_SYNC_COOLDOWN_MS/);
   assert.match(route, /integration\.omie_sync_failed/);

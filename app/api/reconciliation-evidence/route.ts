@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
+import { readAllRows } from "@/lib/api/read-all";
 
 export const dynamic = "force-dynamic";
 
@@ -15,25 +16,38 @@ export async function GET(request: Request) {
   );
   if (!guard.ok) return guard.response;
 
+  // Leitura completa pelo helper único: .limit(10000) era cortado em
+  // 1.000 pelo PostgREST e a evidência sumia sem flag.
+  const readEvidence = async (build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>) => {
+    try {
+      const result = await readAllRows(build);
+      return { data: result.rows, error: null };
+    } catch (error) {
+      return { data: null, error: error as any };
+    }
+  };
   const [movementsResult, payablesResult, receivablesResult] = await Promise.all([
-    guard.ctx.supabase
+    readEvidence((from, to) => guard.ctx.supabase
       .from("erp_movements")
       .select("id, movement_date, description, amount_minor, direction, document_number, category")
       .eq("organization_id", organizationId)
       .order("movement_date", { ascending: false })
-      .limit(10000),
-    guard.ctx.supabase
+      .order("id", { ascending: true })
+      .range(from, to)),
+    readEvidence((from, to) => guard.ctx.supabase
       .from("payable_titles")
       .select("id, supplier_name, document_number, due_date, settlement_date, amount_minor, paid_amount_minor, balance_minor, status, category, source_system, source_reference")
       .eq("organization_id", organizationId)
       .order("due_date", { ascending: false })
-      .limit(10000),
-    guard.ctx.supabase
+      .order("id", { ascending: true })
+      .range(from, to)),
+    readEvidence((from, to) => guard.ctx.supabase
       .from("receivable_titles")
       .select("id, customer_name, document_number, due_date, settlement_date, amount_minor, paid_amount_minor, balance_minor, status, category, source_system, source_reference")
       .eq("organization_id", organizationId)
       .order("due_date", { ascending: false })
-      .limit(10000)
+      .order("id", { ascending: true })
+      .range(from, to))
   ]);
 
   const failed = [movementsResult, payablesResult, receivablesResult].find((result) => result.error);
@@ -100,7 +114,8 @@ export async function GET(request: Request) {
       movements: movements.length,
       payableTitles: payables.length,
       receivableTitles: receivables.length
-    }
+    },
+    truncated: false
   }, {
     status: 200,
     headers: { "Cache-Control": "private, no-store" }

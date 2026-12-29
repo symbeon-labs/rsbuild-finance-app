@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
+import { readAllRows } from "@/lib/api/read-all";
 
 export const dynamic = "force-dynamic";
 
@@ -58,20 +59,30 @@ export async function GET(request: Request) {
   const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const since30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
+  // Contagens completas pelo helper único: .limit(20000/50000) era
+  // cortado em 1.000 pelo PostgREST e o resumo subcontava em silêncio.
+  const readSummary = async (build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>) => {
+    try {
+      const result = await readAllRows(build);
+      return { data: result.rows, error: null };
+    } catch (error) {
+      return { data: null, error: error as any };
+    }
+  };
   const [
     titles, proofs, orders, settlements, records, movements,
     snapshots, memberships, invitations, auditEvents
   ] = await Promise.all([
-    admin.from("receivable_titles").select("organization_id, status").in("organization_id", orgIds).limit(20000),
-    admin.from("delivery_proofs").select("organization_id, status").in("organization_id", orgIds).limit(20000),
-    admin.from("whatsapp_orders").select("organization_id").in("organization_id", orgIds).limit(20000),
-    admin.from("settlements").select("organization_id, amount_minor, settlement_date").in("organization_id", orgIds).limit(20000),
-    admin.from("financial_records").select("organization_id, status").in("organization_id", orgIds).limit(20000),
-    admin.from("erp_movements").select("organization_id").in("organization_id", orgIds).limit(50000),
-    admin.from("erp_snapshots").select("organization_id, record_count, created_at").in("organization_id", orgIds).order("created_at", { ascending: false }).limit(20000),
-    admin.from("organization_memberships").select("organization_id").in("organization_id", orgIds).limit(20000),
-    admin.from("organization_invitations").select("organization_id, status").in("organization_id", orgIds).limit(5000),
-    admin.from("audit_events").select("organization_id, event_type, occurred_at").in("organization_id", orgIds).gte("occurred_at", since7d).order("occurred_at", { ascending: false }).limit(5000)
+    readSummary((from, to) => admin.from("receivable_titles").select("id, organization_id, status").in("organization_id", orgIds).order("id", { ascending: true }).range(from, to)),
+    readSummary((from, to) => admin.from("delivery_proofs").select("id, organization_id, status").in("organization_id", orgIds).order("id", { ascending: true }).range(from, to)),
+    readSummary((from, to) => admin.from("whatsapp_orders").select("id, organization_id").in("organization_id", orgIds).order("id", { ascending: true }).range(from, to)),
+    readSummary((from, to) => admin.from("settlements").select("id, organization_id, amount_minor, settlement_date").in("organization_id", orgIds).order("id", { ascending: true }).range(from, to)),
+    readSummary((from, to) => admin.from("financial_records").select("id, organization_id, status").in("organization_id", orgIds).order("id", { ascending: true }).range(from, to)),
+    readSummary((from, to) => admin.from("erp_movements").select("id, organization_id").in("organization_id", orgIds).order("id", { ascending: true }).range(from, to)),
+    readSummary((from, to) => admin.from("erp_snapshots").select("id, organization_id, record_count, created_at").in("organization_id", orgIds).order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, to)),
+    readSummary((from, to) => admin.from("organization_memberships").select("organization_id, user_id").in("organization_id", orgIds).order("organization_id", { ascending: true }).order("user_id", { ascending: true }).range(from, to)),
+    readSummary((from, to) => admin.from("organization_invitations").select("id, organization_id, status").in("organization_id", orgIds).order("id", { ascending: true }).range(from, to)),
+    readSummary((from, to) => admin.from("audit_events").select("id, organization_id, event_type, occurred_at").in("organization_id", orgIds).gte("occurred_at", since7d).order("occurred_at", { ascending: false }).order("id", { ascending: false }).range(from, to))
   ]);
 
   const firstError = [titles, proofs, orders, settlements, records, movements, snapshots, memberships, invitations, auditEvents]

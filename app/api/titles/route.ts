@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readAllRows } from "@/lib/api/read-all";
 import {
   MANUAL_SOURCE_SYSTEM,
   checkManualImportGate,
@@ -11,7 +12,6 @@ import {
 export const dynamic = "force-dynamic";
 
 const MAX_TITLES = 20000;
-const PAGE = 1000;
 
 export async function GET(request: Request) {
   const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
@@ -19,17 +19,15 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const { supabase } = guard.ctx;
 
-  // PostgREST devolve no máximo 1000 linhas por consulta: paginar para
-  // enxergar o registro permanente inteiro, sem teto silencioso.
+  // Helper único de leitura paginada: teto de produto por lado com flag
+  // truncado honesta (linha sentinela além do teto), sem corte de 1.000.
   const loadAll = async (build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>) => {
-    const rows: any[] = [];
-    for (let from = 0; from < MAX_TITLES; from += PAGE) {
-      const { data, error } = await build(from, from + PAGE - 1);
-      if (error) return { data: null, error };
-      rows.push(...(data ?? []));
-      if (!data || data.length < PAGE) break;
+    try {
+      const result = await readAllRows(build, { maxRows: MAX_TITLES });
+      return { data: result.rows, error: null, truncated: result.truncated };
+    } catch (error) {
+      return { data: null, error: error as any, truncated: false };
     }
-    return { data: rows, error: null };
   };
   // counterparty_legal_name (razão social) pode ainda não existir se a
   // migration não foi aplicada: nesse caso relê sem a coluna — a mesa
@@ -37,15 +35,15 @@ export async function GET(request: Request) {
   const loadTitles = (legalName: boolean) => Promise.all([
     loadAll((from, to) => supabase.from("receivable_titles")
       .select(`id, document_number, customer_name, ${legalName ? "counterparty_legal_name, " : ""}customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time, settlement_interest_minor, settlement_fine_minor, settlement_discount_minor` as any)
-      .eq("organization_id", organizationId).is("legacy_migrated_at", null).neq("category", "payable").order("due_date", { ascending: true }).range(from, to)),
+      .eq("organization_id", organizationId).is("legacy_migrated_at", null).neq("category", "payable").order("due_date", { ascending: true }).order("id", { ascending: true }).range(from, to)),
     loadAll((from, to) => supabase.from("payable_titles")
       .select(`id, document_number, supplier_name, ${legalName ? "counterparty_legal_name, " : ""}supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time, settlement_interest_minor, settlement_fine_minor, settlement_discount_minor` as any)
-      .eq("organization_id", organizationId).order("due_date", { ascending: true }).range(from, to))
+      .eq("organization_id", organizationId).order("due_date", { ascending: true }).order("id", { ascending: true }).range(from, to))
   ]);
-  let [{ data, error }, { data: payableData, error: payableError }] = await loadTitles(true);
+  let [{ data, error, truncated: receivableTruncated }, { data: payableData, error: payableError, truncated: payableTruncated }] = await loadTitles(true);
   if ((error && /counterparty_legal_name/.test(error.message ?? "")) ||
       (payableError && /counterparty_legal_name/.test(payableError.message ?? ""))) {
-    [{ data, error }, { data: payableData, error: payableError }] = await loadTitles(false);
+    [{ data, error, truncated: receivableTruncated }, { data: payableData, error: payableError, truncated: payableTruncated }] = await loadTitles(false);
   }
 
   if (error || payableError) {
@@ -101,7 +99,7 @@ export async function GET(request: Request) {
   }));
 
   const allTitles = [...titles, ...payables].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  return NextResponse.json({ titles: allTitles, count: allTitles.length }, {
+  return NextResponse.json({ titles: allTitles, count: allTitles.length, truncated: receivableTruncated || payableTruncated }, {
     status: 200, headers: { "Cache-Control": "private, no-store" }
   });
 }

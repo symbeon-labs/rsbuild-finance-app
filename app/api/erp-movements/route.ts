@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MANUAL_ERP_SOURCE_LABEL, checkManualImportGate } from "@/lib/manual-import-gate";
+import { readAllRows } from "@/lib/api/read-all";
 
 export const dynamic = "force-dynamic";
 
@@ -33,13 +34,22 @@ export async function GET(request: Request) {
     });
   }
 
-  const { data, error } = await supabase
-    .from("erp_movements")
-    .select("id, movement_date, description, amount_minor, direction, document_number, category, created_at")
-    .eq("organization_id", organizationId)
-    .eq("snapshot_id", snapshot.id)
-    .order("movement_date", { ascending: true })
-    .limit(10000);
+  // Leitura completa pelo helper único: .limit(10000) era cortado em
+  // 1.000 pelo PostgREST sem avisar.
+  let data: any[] = [];
+  let error: any = null;
+  try {
+    data = (await readAllRows((from, to) => supabase
+      .from("erp_movements")
+      .select("id, movement_date, description, amount_minor, direction, document_number, category, created_at")
+      .eq("organization_id", organizationId)
+      .eq("snapshot_id", snapshot.id)
+      .order("movement_date", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to))).rows;
+  } catch (err) {
+    error = err;
+  }
 
   if (error) {
     console.error(JSON.stringify({ event: "rsbuild_erp_movements_read_failed", organizationId, code: error.code }));
@@ -56,7 +66,7 @@ export async function GET(request: Request) {
     category: row.category ?? undefined
   }));
 
-  return NextResponse.json({ movements, snapshot }, {
+  return NextResponse.json({ movements, snapshot, count: movements.length, truncated: false }, {
     status: 200, headers: { "Cache-Control": "private, no-store" }
   });
 }
