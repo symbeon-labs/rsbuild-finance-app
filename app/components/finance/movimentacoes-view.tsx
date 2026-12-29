@@ -21,6 +21,8 @@ interface MovimentacoesViewProps {
   organizationId?: string;
   /** Conta vinda da Torre (?account=): abre Lançamentos já filtrado nela. */
   initialAccountId?: string;
+  /** Limpar também remove ?account= da URL, senão recarregar refiltra. */
+  onClearAccount?: () => void;
 }
 
 export function MovimentacoesView({
@@ -28,7 +30,8 @@ export function MovimentacoesView({
   onOpenImport,
   onExportOmie,
   organizationId = "",
-  initialAccountId
+  initialAccountId,
+  onClearAccount
 }: MovimentacoesViewProps) {
   const [accountId, setAccountId] = useState<string | undefined>(initialAccountId);
   useEffect(() => { setAccountId(initialAccountId); }, [initialAccountId]);
@@ -193,7 +196,7 @@ export function MovimentacoesView({
           {accountId && (
             <span className="subtle-tag">
               Conta: {records.find((record) => record.accountId === accountId)?.accountLabel || records.find((record) => record.accountId === accountId)?.bankName || "selecionada"}
-              {" "}<button type="button" className="text-button" onClick={() => setAccountId(undefined)}>limpar</button>
+              {" "}<button type="button" className="text-button" onClick={() => { setAccountId(undefined); onClearAccount?.(); }}>limpar</button>
             </span>
           )}
         </div>

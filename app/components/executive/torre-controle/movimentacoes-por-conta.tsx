@@ -20,6 +20,22 @@ export function TorreMovimentacoesPorConta({ ctx }: { ctx: TorreContext }) {
   const { bankDistribution, onNavigateToTab } = ctx;
   const { items, count, incoming, outgoing, balance, total, periodStart, periodEnd } =
     bankDistribution;
+  const maxTotal = Math.max(0, ...items.map((item) => item.total));
+  const bar = (incomingValue: number, outgoingValue: number, label: string) => {
+    const rowTotal = incomingValue + outgoingValue;
+    const width = maxTotal > 0 ? Math.max(2, (rowTotal / maxTotal) * 100) : 0;
+    const incomingShare = rowTotal > 0 ? (incomingValue / rowTotal) * 100 : 0;
+    return (
+      <div
+        role="img"
+        aria-label={`Barrinha de ${label}: entradas ${formatCurrency(incomingValue)}, saídas ${formatCurrency(outgoingValue)}; comprimento proporcional ao volume da maior conta`}
+        style={{ display: "flex", width: `${width}%`, minWidth: 48, height: 8, borderRadius: 4, overflow: "hidden", background: "var(--surface-raised)", marginTop: 6 }}
+      >
+        <span style={{ width: `${incomingShare}%`, background: "var(--green)" }} />
+        <span style={{ flex: 1, background: "var(--rsbuild-terracotta)" }} />
+      </div>
+    );
+  };
   const period = periodStart && periodEnd
     ? periodStart === periodEnd
       ? formatDate(periodStart)
@@ -33,7 +49,7 @@ export function TorreMovimentacoesPorConta({ ctx }: { ctx: TorreContext }) {
           <h2>Movimentações por conta</h2>
           <p>
             {count > 0
-              ? `${count.toLocaleString("pt-BR")} lançamento(s)${period ? ` · ${period}` : ""} · entradas, saídas e saldo por conta`
+              ? `${count.toLocaleString("pt-BR")} lançamento(s)${period ? ` · ${period}` : ""} · entradas (verde), saídas (terracota) e saldo por conta · barrinha proporcional ao volume da maior conta`
               : "Nenhuma movimentação bancária importada ainda."}
           </p>
         </div>
@@ -59,6 +75,7 @@ export function TorreMovimentacoesPorConta({ ctx }: { ctx: TorreContext }) {
                 <tr key={item.accountId ?? "unidentified"}>
                   <td>
                     <strong>{item.label}</strong>
+                    {bar(item.incoming, item.outgoing, item.label)}
                   </td>
                   <td className="dre-num">{item.count.toLocaleString("pt-BR")}</td>
                   <td className="dre-num">{formatCurrency(item.incoming)}</td>
@@ -67,7 +84,7 @@ export function TorreMovimentacoesPorConta({ ctx }: { ctx: TorreContext }) {
                     {formatCurrency(item.balance)}
                   </td>
                   <td className="dre-num">
-                    {total > 0 ? `${Math.round((item.total / total) * 100)}%` : "—"}
+                    {total > 0 ? `${item.sharePercent}%` : "—"}
                   </td>
                   <td className="dre-num">
                     {item.accountId ? (
@@ -87,7 +104,7 @@ export function TorreMovimentacoesPorConta({ ctx }: { ctx: TorreContext }) {
             </tbody>
             <tfoot>
               <tr>
-                <td><strong>Total</strong></td>
+                <td><strong>Total</strong>{bar(incoming, outgoing, "Total")}</td>
                 <td className="dre-num"><strong>{count.toLocaleString("pt-BR")}</strong></td>
                 <td className="dre-num"><strong>{formatCurrency(incoming)}</strong></td>
                 <td className="dre-num"><strong>{formatCurrency(outgoing)}</strong></td>
