@@ -126,3 +126,22 @@ test("fiação: painel sóbrio na mesa, sem Torre, clique filtra Com juros + per
   const shortcuts = readFileSync("app/components/executive/operational-shortcuts-view.tsx", "utf8");
   assert.doesNotMatch(shortcuts, /Juros recebidos no mês/);
 });
+
+test("juros conhecido sem data de baixa: fora da série, contado e somado", () => {
+  // Forma QA 2026-12-29: 82 títulos com juros real e settlement_date nula
+  // geraram painel vazio dizendo "nenhum juros conhecido".
+  const summary = summarizeMonthlyInterest([
+    settled({ settlementDate: undefined, interest: 25.25 }),
+    settled({ settlementDate: undefined, interest: 16.94 }),
+    settled({ category: "payable", settlementDate: undefined, interest: 57.48 })
+  ]);
+  assert.deepEqual(summary.received, []);
+  assert.deepEqual(summary.paid, []);
+  assert.equal(summary.coverage.received.interestWithoutDate, 2);
+  assert.equal(summary.coverage.received.interestWithoutDateTotal, 42.19);
+  assert.equal(summary.coverage.paid.interestWithoutDate, 1);
+  assert.equal(summary.coverage.paid.interestWithoutDateTotal, 57.48);
+  const panel = readFileSync("app/components/finance/conciliacao/monthly-interest-panel.tsx", "utf8");
+  assert.match(panel, /sem data de baixa/);
+  assert.match(panel, /ressincronizar o histórico/);
+});

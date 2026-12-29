@@ -50,6 +50,11 @@ export interface MonthlyInterestCoverage {
   known: number;
   /** Total de liquidados do lado. */
   settled: number;
+  /** Títulos com juros real conhecido mas sem data de baixa: fora da série
+   * mensal, nunca em silêncio (QA 2026-12-29: 82 títulos, painel vazio). */
+  interestWithoutDate: number;
+  /** Soma dos juros conhecidos sem data de baixa. */
+  interestWithoutDateTotal: number;
 }
 
 export interface MonthlyInterestSummary {
@@ -94,8 +99,8 @@ export function summarizeMonthlyInterest(
     paid: new Map()
   };
   const coverage: MonthlyInterestSummary["coverage"] = {
-    received: { known: 0, settled: 0 },
-    paid: { known: 0, settled: 0 }
+    received: { known: 0, settled: 0, interestWithoutDate: 0, interestWithoutDateTotal: 0 },
+    paid: { known: 0, settled: 0, interestWithoutDate: 0, interestWithoutDateTotal: 0 }
   };
 
   for (const title of titles) {
@@ -106,7 +111,13 @@ export function summarizeMonthlyInterest(
     coverage[side].known += 1;
     if (!(title.interest > 0)) continue; // conhecida sem juros: cobertura, não mês
     const month = monthKeyOf(title.settlementDate);
-    if (!month) continue;
+    if (!month) {
+      // Juros real sem data de baixa: fora da série, contado e somado na
+      // cobertura para o painel nomear — nunca "nenhum juros conhecido".
+      coverage[side].interestWithoutDate += 1;
+      coverage[side].interestWithoutDateTotal += title.interest;
+      continue;
+    }
 
     let bucket = buckets[side].get(month);
     if (!bucket) {
@@ -142,6 +153,8 @@ export function summarizeMonthlyInterest(
         avgLateDays: lateDaysCount > 0 ? Math.round((lateDaysSum / lateDaysCount) * 10) / 10 : null
       }));
 
+  coverage.received.interestWithoutDateTotal = round2(coverage.received.interestWithoutDateTotal);
+  coverage.paid.interestWithoutDateTotal = round2(coverage.paid.interestWithoutDateTotal);
   return { received: finalize("received"), paid: finalize("paid"), coverage };
 }
 

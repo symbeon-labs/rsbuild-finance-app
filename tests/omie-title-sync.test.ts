@@ -411,9 +411,12 @@ test("histórico: sem nValorMovCC, pago é a composição e data vem do moviment
     if (body.call === "ListarMovimentos") {
       return jsonResponse({ nTotPaginas: 1, movimentos: [
         // Com juros: total do movimento é só o principal -> composição vence.
-        { dDtPagto: "20/11/2026", detalhes: { nCodTitulo: 9101, cNatureza: "R", nJuros: 25, nMulta: 5, nDesconto: 0 }, resumo: { nValPago: 1000, nValAberto: 0 } },
+        // Data só na parte aninhada (cabecalho), com vencimento junto para
+        // provar que vencimento nunca vira data de baixa — forma do QA
+        // 2026-12-29, onde dDtPagto no topo não existia e a data ficou nula.
+        { cabecalho: { dDtLancamento: "20/11/2026", dDtVencimento: "10/11/2026" }, detalhes: { nCodTitulo: 9101, cNatureza: "R", nJuros: 25, nMulta: 5, nDesconto: 0 }, resumo: { nValPago: 1000, nValAberto: 0 } },
         // Divergência real: total 520 ≠ composição 510 ≠ principal 500.
-        { dDtPagto: "21/11/2026", detalhes: { nCodTitulo: 9102, cNatureza: "R", nJuros: 10, nMulta: 0, nDesconto: 0, nValorMovCC: 520 }, resumo: { nValPago: 520, nValAberto: 0 } },
+        { detalhes: { nCodTitulo: 9102, cNatureza: "R", nJuros: 10, nMulta: 0, nDesconto: 0, nValorMovCC: 520, dDataMovimento: "21/11/2026" }, resumo: { nValPago: 520, nValAberto: 0 } },
         // 9103 sem movimento: mantém comportamento anterior.
       ] });
     }
@@ -435,4 +438,6 @@ test("histórico: sem nValorMovCC, pago é a composição e data vem do moviment
   assert.equal(result.settlementCoverage.paidFromMovement, 1);
   assert.equal(result.settlementCoverage.compositionDivergent, 1);
   assert.equal(result.settlementCoverage.withSettlementDate, 2);
+  assert.ok(result.settlementCoverage.movementDateFields.includes("dDtLancamento"));
+  assert.ok(result.settlementCoverage.movementDateFields.includes("dDataMovimento"));
 });

@@ -623,8 +623,60 @@ export type SettlementCoverage = {
   paidFromComposition: number;
   /** Liquidados com data de baixa gravada (listagem ou movimento). */
   withSettlementDate: number;
+  /** Nomes de campos de data vistos nos movimentos (diagnóstico: a data
+   * real da baixa tem de estar entre eles; só nomes, nunca valores). */
+  movementDateFields: string[];
   movementsComplete: boolean;
 };
+
+const MOVEMENT_DATE_PRIORITY = [
+  "dDtPagto", "dDtBaixa", "dDtLancamento", "dDataLancamento",
+  "dDtMovimento", "dDataMovimento", "dDtLanc", "data_pagamento",
+  "data_baixa", "data_lancamento", "data_movimento",
+];
+const MOVEMENT_DATE_EXCLUDED = /venc|previs|emiss|registr|alter|inclus|cria/i;
+
+/**
+ * Data do movimento ListarMovimentos. Prova QA 2026-12-29 pós-ressync:
+ * quebra e total gravaram, mas withSettlementDate = 0 em todos os blocos —
+ * os nomes chutados (dDtPagto/dDtBaixa no topo/detalhes) não existem na
+ * resposta real, e o painel Juros por mês (mês do pagamento) nasceu vazio
+ * com 82 títulos de juros conhecidos. O movimento é um objeto aninhado
+ * (detalhes/resumo provados; cabecalho é a terceira parte do mf): procurar
+ * a data em todas as partes, primeiro pelos nomes de pagamento/lançamento
+ * conhecidos, depois por qualquer campo de data que não seja vencimento/
+ * previsão/emissão/registro. Devolve também os nomes vistos para a
+ * cobertura nomear a fonte na próxima sync — nunca inventa data.
+ */
+export function movementSettlementDate(record: Record<string, unknown>): {
+  date: string | null;
+  dateFields: string[];
+} {
+  const parts: Record<string, unknown>[] = [record];
+  for (const key of ["cabecalho", "detalhes", "resumo"]) {
+    const part = record[key];
+    if (part && typeof part === "object") parts.push(part as Record<string, unknown>);
+  }
+  const dateFields: string[] = [];
+  const candidates = new Map<string, string>();
+  for (const part of parts) {
+    for (const [key, value] of Object.entries(part)) {
+      if (!/dt|data/i.test(key) || typeof value !== "string") continue;
+      const iso = omieDateToIso(value);
+      if (!iso) continue;
+      if (!dateFields.includes(key)) dateFields.push(key);
+      if (!MOVEMENT_DATE_EXCLUDED.test(key) && !candidates.has(key)) {
+        candidates.set(key, iso);
+      }
+    }
+  }
+  for (const key of MOVEMENT_DATE_PRIORITY) {
+    const iso = candidates.get(key);
+    if (iso) return { date: iso, dateFields };
+  }
+  const first = candidates.values().next();
+  return { date: first.done ? null : first.value, dateFields };
+}
 
 /**
  * Quebra da baixa (juros/multa/desconto) por título.
@@ -641,8 +693,9 @@ export async function fetchSettlementBreakdowns(
   side: OmieTitleSide,
   period: { de: string; ate: string },
   fetchImpl?: OmieFetch
-): Promise<{ byTitle: Map<number, SettlementBreakdown>; complete: boolean }> {
+): Promise<{ byTitle: Map<number, SettlementBreakdown>; complete: boolean; dateFields: string[] }> {
   const byTitle = new Map<number, SettlementBreakdown>();
+  const dateFields: string[] = [];
   const nature = side === "payable" ? "P" : "R";
   let complete = false;
   for (let page = 1; page <= 50; page++) {
@@ -696,16 +749,14 @@ export async function fetchSettlementBreakdowns(
         Math.round(Math.abs(num(summary.nValPago)) * 100)
       );
       // A listagem de títulos não entrega data de baixa (settlement_date
-      // nula em todos os liquidados do QA); a data real é a do movimento.
-      const movementDate =
-        omieDateToIso(text(record.dDtPagto)) ||
-        omieDateToIso(text(details.dDtPagto)) ||
-        omieDateToIso(text(record.dDtBaixa)) ||
-        omieDateToIso(text(details.dDtBaixa)) ||
-        omieDateToIso(text(record.data_pagamento)) ||
-        omieDateToIso(text(record.data_baixa));
-      if (movementDate && (!current.settlementDate || movementDate > current.settlementDate)) {
-        current.settlementDate = movementDate;
+      // nula em todos os liquidados do QA); a data real é a do movimento,
+      // em qualquer parte do objeto aninhado (ver movementSettlementDate).
+      const movementDate = movementSettlementDate(record);
+      for (const field of movementDate.dateFields) {
+        if (!dateFields.includes(field)) dateFields.push(field);
+      }
+      if (movementDate.date && (!current.settlementDate || movementDate.date > current.settlementDate)) {
+        current.settlementDate = movementDate.date;
       }
       current.movements += 1;
       byTitle.set(omieId, current);
@@ -716,7 +767,7 @@ export async function fetchSettlementBreakdowns(
       break;
     }
   }
-  return { byTitle, complete };
+  return { byTitle, complete, dateFields };
 }
 
 /**
@@ -813,6 +864,7 @@ export async function fetchSettledOmieTitles(
     settledTitles: 0, withBreakdown: 0, withInterest: 0, withFine: 0,
     withDiscount: 0, compositionDivergent: 0, paidFromMovement: 0,
     paidFromComposition: 0, withSettlementDate: 0,
+    movementDateFields: breakdowns.dateFields,
     movementsComplete: breakdowns.complete,
   };
   for (const row of rows) {
