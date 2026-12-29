@@ -128,7 +128,9 @@ export function buildTitleCandidates(
       })));
       continue;
     }
-    const isBankCredit = bankRecord.amount > 0 || bankRecord.direction === "entrada";
+    // amount é sempre positivo (Math.abs na ingestão) — quem manda é direction.
+    // Sem isto, toda saída virava crédito e casava com título a receber (P0 28/12).
+    const isBankCredit = bankRecord.direction === "entrada";
     const description = normalizeIdentity(bankRecord.description);
     const descriptionCompact = description.replace(/\s+/g, "");
     const descriptionTokens = new Set(description.split(/\s+/));

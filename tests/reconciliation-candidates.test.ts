@@ -75,3 +75,17 @@ test("liquidado usa data da baixa na janela, não vencimento distante", () => {
   assert.equal(map.get("r1")?.[0].confidence, "exato");
   assert.ok(map.get("r1")?.[0].evidence.some((e) => e.startsWith("Baixa até")));
 });
+
+test("P0 direção: saída casa com a pagar, nunca com a receber (amount sempre positivo)", () => {
+  const saida = [record({ direction: "saida", amount: 100 })];
+  const payable = [title({ category: "payable" })];
+  const receivable = [title({ category: "receivable" })];
+  assert.equal(buildTitleCandidates(saida as any, payable as any).get("r1")?.[0].confidence, "exato");
+  assert.equal(buildTitleCandidates(saida as any, receivable as any).size, 0);
+});
+
+test("P0 direção: entrada casa com a receber, nunca com a pagar", () => {
+  const entrada = [record({ direction: "entrada", amount: 100 })];
+  assert.equal(buildTitleCandidates(entrada as any, [title({ category: "receivable" })] as any).size, 1);
+  assert.equal(buildTitleCandidates(entrada as any, [title({ category: "payable" })] as any).size, 0);
+});
