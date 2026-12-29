@@ -155,10 +155,9 @@ export function BaixasView({
         const q = searchQuery.toLowerCase().trim();
         const doc = String(t.documentNumber ?? "").toLocaleLowerCase("pt-BR");
         const cust = String(t.customerName ?? "").toLocaleLowerCase("pt-BR");
-        const legal = String(t.customerLegalName ?? "").toLocaleLowerCase("pt-BR");
         const ourNum = (t.ourNumber || "").toLowerCase();
         const bank = (t.bankAccount || "").toLowerCase();
-        if (!doc.includes(q) && !cust.includes(q) && !legal.includes(q) && !ourNum.includes(q) && !bank.includes(q)) {
+        if (!doc.includes(q) && !cust.includes(q) && !ourNum.includes(q) && !bank.includes(q)) {
           return false;
         }
       }
@@ -284,10 +283,9 @@ export function BaixasView({
               <button
                 className="secondary-button"
                 onClick={onExportBatchSettlement}
-                disabled={!hasSettlementAuth}
-                title={!hasSettlementAuth ? "Ação restrita à Diretoria (Owner ou Admin)." : "Exportar lote para importação no ERP Omie."}
+                title="CSV de prontos aposentado: retorno Omie só de baixa executada, em Fechamento → Exportar formato Omie."
               >
-                📥 CSV Omie
+                📥 Retorno Omie
               </button>
             </div>
             {!hasSettlementAuth && (

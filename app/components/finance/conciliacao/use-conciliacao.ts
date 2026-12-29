@@ -448,7 +448,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
           record.bankName,
           identity.bankName,
           identity.accountId,
-          ...(titleCandidatesByBankId.get(record.id) ?? []).flatMap((c) => [c.title.customerName, c.title.customerLegalName, c.title.documentNumber, c.title.customerDoc])
+          ...(titleCandidatesByBankId.get(record.id) ?? []).flatMap((c) => [c.title.customerName, c.title.documentNumber, c.title.customerDoc])
         ]);
         if (!matches) return false;
       }
@@ -635,7 +635,8 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       `Conjunto DDA · ${set.titles.length} título(s) Omie já liquidado(s)`,
       `Boleto DDA agregado conferido contra conjunto de ${set.titles.length} título(s) já liquidado(s) no Omie, soma exata do movimento, sem nova baixa: ${listing}.`,
       set.titles[0].id,
-      "payable_title"
+      "payable_title",
+      set.titles.map((title) => title.id)
     );
     await loadDecisionHistory();
     setBatchSelectionFeedback("Conferência do conjunto DDA registrada: movimento conciliado contra títulos já liquidados no Omie, sem nova baixa.");

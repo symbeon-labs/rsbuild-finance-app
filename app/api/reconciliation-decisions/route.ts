@@ -16,6 +16,7 @@ type DecisionInput = {
   decisionType?: unknown;
   counterpartLabel?: unknown;
   justification?: unknown;
+  evidenceTitleIds?: unknown;
 };
 
 export async function GET(request: Request) {
@@ -183,7 +184,17 @@ export async function POST(request: Request) {
       || (decision.counterpartLabel !== undefined && decision.counterpartLabel !== null
         && typeof decision.counterpartLabel !== "string")
       || (decision.justification !== undefined && decision.justification !== null
-        && typeof decision.justification !== "string");
+        && typeof decision.justification !== "string")
+      || (decision.evidenceTitleIds !== undefined && decision.evidenceTitleIds !== null
+        && (!Array.isArray(decision.evidenceTitleIds)
+          || decision.evidenceTitleIds.length < 2
+          || decision.evidenceTitleIds.length > 50
+          || decision.evidenceTitleIds.some(
+            (id) => typeof id !== "string" || !UUID_PATTERN.test(id))
+          || new Set(decision.evidenceTitleIds).size !== decision.evidenceTitleIds.length
+          || type === "unmatch"
+          || !["payable_title", "receivable_title"].includes(
+            String(decision.erpEvidenceType ?? "movement"))));
   });
   if (invalid) {
     return NextResponse.json({ error: "invalid_decisions_payload" }, { status: 422 });
@@ -200,6 +211,9 @@ export async function POST(request: Request) {
       : null,
     justification: typeof decision.justification === "string"
       ? decision.justification.slice(0, 2000).trim()
+      : null,
+    evidenceTitleIds: Array.isArray(decision.evidenceTitleIds)
+      ? decision.evidenceTitleIds
       : null
   }));
 
@@ -226,7 +240,18 @@ export async function POST(request: Request) {
       : 502;
     // Motivo nomeado para a tela: o operador precisa saber se já estava
     // decidido (retomada segura) ou se é falha de verdade.
-    const reason = error?.code === "23505"
+    const rpcMessage = error?.message ?? "";
+    const reason = rpcMessage.includes("title_already_conferenced")
+      ? "Título já conferido contra outro movimento — o mesmo título não confere duas vezes. Confira o vínculo anterior ou desfaça a conferência dele."
+      : rpcMessage.includes("conference_requires_settled_title")
+        ? "Conferência só de título já liquidado no Omie. Título aberto/parcial se resolve executando a baixa, não conferindo."
+        : rpcMessage.includes("conference_requires_exact_amount")
+          ? "Conferência só exata ao centavo. Valor divergente vai para Revisão humana com direção, nunca vira conferência."
+          : rpcMessage.includes("aggregate_movement_requires_set")
+            ? "Movimento agregado não casa título a título: reconheça a natureza na trilha de agregados ou confira um conjunto de títulos liquidados somando exato."
+            : rpcMessage.includes("title_has_active_settlement")
+              ? "Título já tem baixa ativa registrada — outro movimento não confere contra ele. Confira a baixa existente."
+              : error?.code === "23505"
       ? "Movimento já tem decisão ativa — provavelmente entrou numa confirmação anterior. Retomar não duplica."
       : error?.code === "P0002"
         ? "Movimento ou título não encontrado neste workspace."
