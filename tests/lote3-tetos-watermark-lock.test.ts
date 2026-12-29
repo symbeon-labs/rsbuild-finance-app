@@ -12,6 +12,8 @@ import {
 } from "../lib/omie/title-sync";
 
 const read = (path: string) => readFileSync(path, "utf8");
+// Pausas de 300ms entre páginas são o ritmo real respeitado na Omie;
+// os testes de paginação longa pagam esse ritmo de propósito.
 const CREDENTIALS = { appKey: "app-key-teste", appSecret: "app-secret-teste" };
 
 function jsonResponse(payload: unknown): Response {
