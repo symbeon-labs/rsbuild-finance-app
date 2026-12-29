@@ -804,6 +804,16 @@ details[open] > .disclosure-summary::after { transform: rotate(90deg); }
 .quality-row strong { font-size: 12px; color: var(--ink); }
 .quality-footnote { font-size: 12px; line-height: 1.6; color: #9BA1AC; margin-top: 14px; }
 .recent-panel { padding-bottom: 7px; }
+.recent-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 4px 0 10px; }
+.recent-filters label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 650; }
+.recent-filters select, .recent-filters input { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 16px; background: var(--surface); color: var(--ink); }
+.recent-filters .recent-search { flex: 1 1 220px; }
+.recent-filters .text-button { min-height: 44px; }
+.recent-cut-summary { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; padding-right: 76px; }
+.traceability-details { margin-top: 5px; }
+.traceability-details summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 650; min-height: 32px; display: inline-flex; align-items: center; }
+@media(max-width: 600px) { .recent-filters label { flex: 1 1 140px; } .recent-cut-summary { padding-right: 0; } }
+
 
 /* Tabelas e dados operacionais */
 .table-wrap { overflow-x: auto; }

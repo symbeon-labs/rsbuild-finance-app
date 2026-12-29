@@ -121,17 +121,17 @@ function CopyableReference({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function RecordTable({ records }: { records: FinancialRecord[] }) {
+export function RecordTable({ records, compact = false }: { records: FinancialRecord[]; compact?: boolean }) {
   return (
     <>
-      <details className="traceability-legend">
+      {!compact && (<details className="traceability-legend">
         <summary className="disclosure-summary">Entenda os códigos de rastreabilidade</summary>
         <div className="traceability-legend-grid">
           <p><b>ID RSBUILD</b><span>Identificador único interno do registro financeiro na plataforma.</span></p>
           <p><b>Código de origem</b><span>Código da transação recebido da instituição financeira no extrato, quando fornecido.</span></p>
           <p><b>ID do lote</b><span>Identifica a importação que originou o registro e permite agrupar itens do mesmo arquivo.</span></p>
         </div>
-      </details>
+      </details>)}
       <DataTable
         caption="Lançamentos financeiros do período"
         rows={records}
@@ -140,17 +140,20 @@ export function RecordTable({ records }: { records: FinancialRecord[] }) {
           { id: "date", header: "Data", sortValue: (record) => record.date, cell: (record) => formatDatePtBr(record.date) },
           {
             id: "description",
-            header: "Descrição / rastreabilidade",
+            header: "Descrição",
             sortValue: (record) => record.description,
             cell: (record) => (
               <div className="description-cell">
                 <div>{record.description}</div>
                 <div className="record-origin-mobile"><span>ORIGEM / INSTITUIÇÃO</span><strong>{record.bankName || record.source || "Origem não identificada"}</strong></div>
-                <div className="traceability-stack">
-                  <CopyableReference label="RSBUILD" value={record.id} />
-                  {record.sourceRecordId && <CopyableReference label="ORIGEM" value={record.sourceRecordId} />}
-                  {record.importBatchId && <CopyableReference label="LOTE" value={record.importBatchId} />}
-                </div>
+                <details className="traceability-details">
+                  <summary aria-label="Ver código de rastreabilidade">Rastreabilidade</summary>
+                  <div className="traceability-stack">
+                    <CopyableReference label="RSBUILD" value={record.id} />
+                    {record.sourceRecordId && <CopyableReference label="ORIGEM" value={record.sourceRecordId} />}
+                    {record.importBatchId && <CopyableReference label="LOTE" value={record.importBatchId} />}
+                  </div>
+                </details>
               </div>
             )
           },
