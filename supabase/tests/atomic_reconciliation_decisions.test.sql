@@ -26,8 +26,8 @@ on conflict do nothing;
 
 insert into public.erp_snapshots (id, organization_id, source_label, record_count, created_by)
 values
- ('c1111111-1111-4111-8111-111111111111','b1111111-1111-4111-8111-111111111111','pgtap recon fixture',7,'abababab-abab-4bab-8bab-abababababab'),
- ('c2222222-2222-4222-8222-222222222222','b2222222-2222-4222-8222-222222222222','pgtap foreign fixture',1,'adadadad-adad-4dad-8dad-adadadadadad')
+ ('c1111111-1111-4111-8111-111111111111','b1111111-1111-4111-8111-111111111111','Omie movimentos fixture',7,'abababab-abab-4bab-8bab-abababababab'),
+ ('c2222222-2222-4222-8222-222222222222','b2222222-2222-4222-8222-222222222222','Omie movimentos foreign fixture',1,'adadadad-adad-4dad-8dad-adadadadadad')
 on conflict (id) do nothing;
 
 insert into public.financial_records
