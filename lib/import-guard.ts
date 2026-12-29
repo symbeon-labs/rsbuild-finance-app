@@ -33,8 +33,12 @@ const descriptionKey = (record: FinancialRecord) =>
   norm(record.description).replace(/\s+/g, " ").trim();
 
 // Prévia honesta: quantos movimentos do arquivo já estão importados.
-// Duplicado exige identidade forte (FITID + data + valor + direção, banco
-// compatível) ou a tupla exata sem FITID; repetição dentro do arquivo conta.
+// Duplicado por identidade forte (FITID + data + valor + direção, banco
+// compatível) ou por conteúdo exato (data + valor + direção + descrição)
+// quando o banco desloca o FITID entre exportações (Safra provado).
+// Casamento multiset em duas passadas: FITID exato primeiro, conteúdo
+// depois; cada movimento já importado satisfaz uma única ocorrência do
+// arquivo, então repetido legítimo além da contagem existente segue novo.
 export function summarizeImportPreview(
   pending: FinancialRecord[],
   existing: FinancialRecord[]
@@ -55,20 +59,32 @@ export function summarizeImportPreview(
     const [ca, cb] = [bankCodeKey(a), bankCodeKey(b)];
     return !ca || !cb || ca === cb;
   };
-  const seenInFile = new Set<string>();
-  let duplicateCount = 0;
-  for (const record of pending) {
+  const consumed = new Set<FinancialRecord>();
+  const take = (pool: FinancialRecord[] | undefined, record: FinancialRecord) => {
+    const match = (pool ?? []).find(other => !consumed.has(other) && bankCompatible(record, other));
+    if (match) consumed.add(match);
+    return Boolean(match);
+  };
+  const duplicate = new Array<boolean>(pending.length).fill(false);
+  const seenFitidInFile = new Set<string>();
+  // Passada 1: FITID exato (e repetição do mesmo FITID dentro do arquivo).
+  pending.forEach((record, index) => {
     const fitid = fitidKey(record);
+    if (!fitid) return;
+    if (seenFitidInFile.has(fitid) || take(byFitid.get(fitid), record)) duplicate[index] = true;
+    seenFitidInFile.add(fitid);
+  });
+  // Passada 2: conteúdo exato para o restante — FITID deslocado não cria
+  // movimento novo se data/valor/direção/descrição já estão na base.
+  const seenTupleWithoutFitid = new Set<string>();
+  pending.forEach((record, index) => {
+    if (duplicate[index]) return;
     const tuple = tupleKey(record);
-    const fileKey = fitid || tuple;
-    // Com FITID, só o FITID decide: tupla igual com FITID diferente é
-    // ocorrência nova (ex.: tarifas repetidas), não duplicado.
-    const alreadyImported = fitid
-      ? (byFitid.get(fitid) ?? []).some(other => bankCompatible(record, other))
-      : (byTuple.get(tuple) ?? []).some(other => bankCompatible(record, other));
-    if (alreadyImported || seenInFile.has(fileKey)) duplicateCount += 1;
-    seenInFile.add(fileKey);
-  }
+    if (!fitidKey(record) && seenTupleWithoutFitid.has(tuple)) { duplicate[index] = true; return; }
+    if (!fitidKey(record)) seenTupleWithoutFitid.add(tuple);
+    if (take(byTuple.get(tuple), record)) duplicate[index] = true;
+  });
+  const duplicateCount = duplicate.filter(Boolean).length;
   const total = pending.length;
   const newCount = total - duplicateCount;
   return { total, newCount, duplicateCount, allDuplicates: total > 0 && newCount === 0 };

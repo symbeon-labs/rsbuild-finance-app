@@ -424,10 +424,14 @@ export function parseOfx(text: string, filenameHint?: string): ImportResult {
       return;
     }
     const description = get(block, "NAME") || get(block, "MEMO") || "Movimento bancário";
-    // OFX de alguns bancos representa o saldo de abertura como STMTTRN.
-    // Esse valor é posição inicial, não fluxo financeiro, e nunca deve virar lançamento.
-    const normalizedDescription = description.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("pt-BR");
-    if (/^(SALDO ANTERIOR|SALDO INICIAL|SALDO DE ABERTURA)(?:\b|\s|$)/.test(normalizedDescription)) return;
+    // OFX de alguns bancos representa saldo/posição como STMTTRN: abertura
+    // (SALDO ANTERIOR) e posição do dia (SALDO TOTAL DISPONÍVEL DIA, provado
+    // no Itaú parcial retido — 5 linhas virariam entradas falsas). Posição
+    // não é fluxo financeiro e nunca deve virar lançamento.
+    const positionLabel = /^(SALDO (ANTERIOR|INICIAL|DE ABERTURA|TOTAL DISPONIVEL( DIA)?|DISPONIVEL( DO DIA| DIA)?|DO DIA|FINAL|ATUAL))(?:\b|\s|$)/;
+    const isPosition = [get(block, "NAME"), get(block, "MEMO")].some((field) =>
+      positionLabel.test(field.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("pt-BR")));
+    if (isPosition) return;
     const direction: Direction = trnType === "DEBIT" ? "saída" : trnType === "CREDIT" ? "entrada" : signedAmount < 0 ? "saída" : "entrada";
     records.push({
       id: "ofx-" + importBatchId + "-" + (index + 1),

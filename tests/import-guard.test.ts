@@ -50,3 +50,33 @@ test("prévia parcial separa novos de duplicados e FITID novo não é duplicado 
   assert.equal(summary.duplicateCount, 1);
   assert.equal(summary.allDuplicates, false);
 });
+
+test("prévia: FITID deslocado com conteúdo exato é duplicado (Safra)", () => {
+  const pending = [record({ sourceRecordId: "DESLOCADO-9" })];
+  const existing = [record({ sourceRecordId: "ORIGINAL-1", bankCode: "422" })];
+  assert.deepEqual(summarizeImportPreview(pending, existing), {
+    total: 1, newCount: 0, duplicateCount: 1, allDuplicates: true
+  });
+});
+
+test("prévia multiset: repetido legítimo além da base segue novo", () => {
+  const pending = [record({ sourceRecordId: "T1" }), record({ sourceRecordId: "T2" })];
+  const existing = [record({ sourceRecordId: "T0", bankCode: "422" })];
+  const summary = summarizeImportPreview(pending, existing);
+  assert.equal(summary.duplicateCount, 1);
+  assert.equal(summary.newCount, 1);
+  const both = summarizeImportPreview(pending, [
+    record({ sourceRecordId: "T0", bankCode: "422" }),
+    record({ sourceRecordId: "T9", bankCode: "422" })
+  ]);
+  assert.equal(both.duplicateCount, 2);
+  assert.equal(both.newCount, 0);
+});
+
+test("prévia: FITID exato tem prioridade sobre conteúdo, em qualquer ordem", () => {
+  const pending = [record({ sourceRecordId: "A9" }), record({})];
+  const existing = [record({ bankCode: "422" })];
+  const summary = summarizeImportPreview(pending, existing);
+  assert.equal(summary.duplicateCount, 1);
+  assert.equal(summary.newCount, 1);
+});
