@@ -597,8 +597,15 @@ export type SettlementBreakdown = {
   interestMinor: number;
   fineMinor: number;
   discountMinor: number;
-  /** Total recebido/pago no movimento de conta corrente (nValorMovCC). */
+  /** Total recebido/pago somado dos movimentos (detalhes.nValorMovCC). */
   receivedMinor: number;
+  /** Total pago acumulado do título (resumo.nValPago, maior valor visto:
+   * o resumo repete por movimento, somar duplicaria). */
+  summaryPaidMinor: number;
+  /** Data da baixa mais recente entre os movimentos (dDtPagto/dDtBaixa). */
+  settlementDate: string | null;
+  /** Algum movimento trouxe campo de quebra (mesmo zerado). */
+  hasComponents: boolean;
   movements: number;
 };
 
@@ -610,6 +617,12 @@ export type SettlementCoverage = {
   withDiscount: number;
   /** Composição principal+juros+multa−desconto ≠ recebido: divergência nomeada. */
   compositionDivergent: number;
+  /** Pago gravado do total do movimento (nValorMovCC/resumo.nValPago). */
+  paidFromMovement: number;
+  /** Pago gravado da composição provada (movimento sem total). */
+  paidFromComposition: number;
+  /** Liquidados com data de baixa gravada (listagem ou movimento). */
+  withSettlementDate: number;
   movementsComplete: boolean;
 };
 
@@ -659,13 +672,41 @@ export async function fetchSettlementBreakdowns(
       if (!omieId) continue;
       const movementNature = text(details.cNatureza).toUpperCase();
       if (movementNature && movementNature !== nature) continue;
+      const summary = (record.resumo && typeof record.resumo === "object"
+        ? record.resumo
+        : {}) as Record<string, unknown>;
       const current = byTitle.get(omieId) ?? {
-        interestMinor: 0, fineMinor: 0, discountMinor: 0, receivedMinor: 0, movements: 0,
+        interestMinor: 0, fineMinor: 0, discountMinor: 0, receivedMinor: 0,
+        summaryPaidMinor: 0, settlementDate: null, hasComponents: false, movements: 0,
       };
+      if (details.nJuros != null || details.nMulta != null || details.nDesconto != null) {
+        current.hasComponents = true;
+      }
       current.interestMinor += Math.round(num(details.nJuros) * 100);
       current.fineMinor += Math.round(num(details.nMulta) * 100);
       current.discountMinor += Math.round(num(details.nDesconto) * 100);
       current.receivedMinor += Math.round(Math.abs(num(details.nValorMovCC)) * 100);
+      // Prova QA 2026-12-29: quebra gravou mas pago ficou = principal e
+      // compositionDivergent deu 0 — detalhes.nValorMovCC não veio (ou veio
+      // zerado) na resposta real. O total acumulado vive em resumo.nValPago,
+      // o mesmo resumo que o saldo parcial já lê; repete por movimento,
+      // então vale o maior, nunca a soma.
+      current.summaryPaidMinor = Math.max(
+        current.summaryPaidMinor,
+        Math.round(Math.abs(num(summary.nValPago)) * 100)
+      );
+      // A listagem de títulos não entrega data de baixa (settlement_date
+      // nula em todos os liquidados do QA); a data real é a do movimento.
+      const movementDate =
+        omieDateToIso(text(record.dDtPagto)) ||
+        omieDateToIso(text(details.dDtPagto)) ||
+        omieDateToIso(text(record.dDtBaixa)) ||
+        omieDateToIso(text(details.dDtBaixa)) ||
+        omieDateToIso(text(record.data_pagamento)) ||
+        omieDateToIso(text(record.data_baixa));
+      if (movementDate && (!current.settlementDate || movementDate > current.settlementDate)) {
+        current.settlementDate = movementDate;
+      }
       current.movements += 1;
       byTitle.set(omieId, current);
     }
@@ -770,26 +811,55 @@ export async function fetchSettledOmieTitles(
   const breakdowns = await fetchSettlementBreakdowns(credentials, side, period, fetchImpl);
   const settlementCoverage: SettlementCoverage = {
     settledTitles: 0, withBreakdown: 0, withInterest: 0, withFine: 0,
-    withDiscount: 0, compositionDivergent: 0, movementsComplete: breakdowns.complete,
+    withDiscount: 0, compositionDivergent: 0, paidFromMovement: 0,
+    paidFromComposition: 0, withSettlementDate: 0,
+    movementsComplete: breakdowns.complete,
   };
   for (const row of rows) {
     if (row.status === "cancelled" || row.status === "cancelado") continue;
     settlementCoverage.settledTitles += 1;
     const breakdown = breakdowns.byTitle.get(Math.trunc(num(row.source_reference)));
-    if (!breakdown) continue;
-    settlementCoverage.withBreakdown += 1;
-    if (breakdown.interestMinor > 0) settlementCoverage.withInterest += 1;
-    if (breakdown.fineMinor > 0) settlementCoverage.withFine += 1;
-    if (breakdown.discountMinor > 0) settlementCoverage.withDiscount += 1;
-    row.settlement_interest_minor = breakdown.interestMinor;
-    row.settlement_fine_minor = breakdown.fineMinor;
-    row.settlement_discount_minor = breakdown.discountMinor;
-    if (breakdown.receivedMinor > 0) row.paid_amount_minor = breakdown.receivedMinor;
-    const compositionMinor = row.amount_minor + breakdown.interestMinor
-      + breakdown.fineMinor - breakdown.discountMinor;
-    if (breakdown.receivedMinor > 0 && compositionMinor !== breakdown.receivedMinor) {
-      settlementCoverage.compositionDivergent += 1;
+    if (breakdown) {
+      settlementCoverage.withBreakdown += 1;
+      if (breakdown.interestMinor > 0) settlementCoverage.withInterest += 1;
+      if (breakdown.fineMinor > 0) settlementCoverage.withFine += 1;
+      if (breakdown.discountMinor > 0) settlementCoverage.withDiscount += 1;
+      row.settlement_interest_minor = breakdown.interestMinor;
+      row.settlement_fine_minor = breakdown.fineMinor;
+      row.settlement_discount_minor = breakdown.discountMinor;
+      if (!row.settlement_date && breakdown.settlementDate) {
+        row.settlement_date = breakdown.settlementDate;
+      }
+      // Total pago com fonte nomeada, nesta ordem: total do movimento
+      // (nValorMovCC somado ou resumo.nValPago acumulado); sem total no
+      // movimento, a composição provada principal+juros+multa−desconto.
+      // Divergência entre total e composição fica contada, nunca
+      // sobrescrita em silêncio — o pago gravado é o total real.
+      const movementTotalMinor = breakdown.receivedMinor > 0
+        ? breakdown.receivedMinor
+        : breakdown.summaryPaidMinor;
+      const compositionMinor = row.amount_minor + breakdown.interestMinor
+        + breakdown.fineMinor - breakdown.discountMinor;
+      if (movementTotalMinor > 0 && breakdown.hasComponents
+        && movementTotalMinor === row.amount_minor && compositionMinor !== movementTotalMinor
+        && compositionMinor > 0) {
+        // Total do movimento igual ao principal com quebra presente: é o
+        // principal repetido (valor_pago do QA), não o recebido. A
+        // composição provada é o total; divergência explicada, não contada.
+        row.paid_amount_minor = compositionMinor;
+        settlementCoverage.paidFromComposition += 1;
+      } else if (movementTotalMinor > 0) {
+        row.paid_amount_minor = movementTotalMinor;
+        settlementCoverage.paidFromMovement += 1;
+        if (breakdown.hasComponents && compositionMinor !== movementTotalMinor) {
+          settlementCoverage.compositionDivergent += 1;
+        }
+      } else if (breakdown.hasComponents && compositionMinor > 0) {
+        row.paid_amount_minor = compositionMinor;
+        settlementCoverage.paidFromComposition += 1;
+      }
     }
+    if (row.settlement_date) settlementCoverage.withSettlementDate += 1;
   }
   return { rows, reportedTotal, complete, settlementCoverage };
 }

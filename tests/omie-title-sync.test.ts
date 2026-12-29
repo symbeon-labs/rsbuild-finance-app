@@ -388,3 +388,51 @@ test("histórico liquidado enriquece contraparte e não força cancelado como ba
   assert.equal(result.rows[0].paid_amount_minor, 800250);
   assert.equal(result.settlementCoverage.withInterest, 1);
 });
+
+test("histórico: sem nValorMovCC, pago é a composição e data vem do movimento", async () => {
+  // Forma provada no QA 2026-12-29: quebra gravou, mas pago ficou =
+  // principal e settlement_date nula — nValorMovCC não veio e a listagem
+  // não entrega data de baixa. resumo.nValPago repetia o principal.
+  const fetchImpl = async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { call: string };
+    if (body.call === "ListarContasReceber") {
+      return jsonResponse({
+        total_de_registros: 3, total_de_paginas: 1,
+        conta_receber_cadastro: [
+          { codigo_lancamento_omie: 9101, codigo_cliente_fornecedor: 321, numero_documento: "1", data_vencimento: "10/11/2026", valor_documento: 1000, valor_pago: 1000, status_titulo: "RECEBIDO" },
+          { codigo_lancamento_omie: 9102, codigo_cliente_fornecedor: 321, numero_documento: "2", data_vencimento: "10/11/2026", valor_documento: 500, valor_pago: 500, status_titulo: "RECEBIDO" },
+          { codigo_lancamento_omie: 9103, codigo_cliente_fornecedor: 321, numero_documento: "3", data_vencimento: "10/11/2026", valor_documento: 700, valor_pago: 700, status_titulo: "RECEBIDO" },
+        ],
+      });
+    }
+    if (body.call === "ListarClientes") {
+      return jsonResponse({ clientes_cadastro: [{ codigo_cliente_omie: 321, razao_social: "CLIENTE LTDA" }] });
+    }
+    if (body.call === "ListarMovimentos") {
+      return jsonResponse({ nTotPaginas: 1, movimentos: [
+        // Com juros: total do movimento é só o principal -> composição vence.
+        { dDtPagto: "20/11/2026", detalhes: { nCodTitulo: 9101, cNatureza: "R", nJuros: 25, nMulta: 5, nDesconto: 0 }, resumo: { nValPago: 1000, nValAberto: 0 } },
+        // Divergência real: total 520 ≠ composição 510 ≠ principal 500.
+        { dDtPagto: "21/11/2026", detalhes: { nCodTitulo: 9102, cNatureza: "R", nJuros: 10, nMulta: 0, nDesconto: 0, nValorMovCC: 520 }, resumo: { nValPago: 520, nValAberto: 0 } },
+        // 9103 sem movimento: mantém comportamento anterior.
+      ] });
+    }
+    throw new Error(`chamada inesperada ${body.call}`);
+  };
+  const enrichment = { counterpartyNames: new Map(), counterpartyDocs: new Map(), categoryNames: new Map(), accountNames: new Map() };
+  const result = await fetchSettledOmieTitles(
+    CREDENTIALS, "org-1", "receivable", { de: "01/11/2026", ate: "30/11/2026" },
+    enrichment.counterpartyNames, fetchImpl, enrichment
+  );
+  const [comJuros, divergente, semQuebra] = result.rows;
+  assert.equal(comJuros.paid_amount_minor, 103000);
+  assert.equal(comJuros.settlement_date, "2026-11-20");
+  assert.equal(divergente.paid_amount_minor, 52000);
+  assert.equal(divergente.settlement_date, "2026-11-21");
+  assert.equal(semQuebra.paid_amount_minor, 70000);
+  assert.equal(semQuebra.settlement_date, null);
+  assert.equal(result.settlementCoverage.paidFromComposition, 1);
+  assert.equal(result.settlementCoverage.paidFromMovement, 1);
+  assert.equal(result.settlementCoverage.compositionDivergent, 1);
+  assert.equal(result.settlementCoverage.withSettlementDate, 2);
+});

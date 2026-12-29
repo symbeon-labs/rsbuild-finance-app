@@ -119,7 +119,8 @@ test("extração: quebra da baixa vem de ListarMovimentos detalhes", async () =>
   assert.equal(complete, true);
   assert.deepEqual(byTitle.get(9001), {
     interestMinor: 2500, fineMinor: 500, discountMinor: 0,
-    receivedMinor: 103000, movements: 1,
+    receivedMinor: 103000, summaryPaidMinor: 0, settlementDate: null,
+    hasComponents: true, movements: 1,
   });
   assert.equal(byTitle.has(9002), false);
 });
