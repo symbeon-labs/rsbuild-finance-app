@@ -1,24 +1,34 @@
 /**
  * GET /api/omie/titles?organizationId=&status=ABERTO&dDtVencIni=DD/MM/AAAA&dDtVencFim=DD/MM/AAAA
  *
- * Consulta títulos a receber diretamente na API Omie (Financas.ContaReceber.ListarContasReceber).
- * As credenciais são resolvidas server-side a partir das variáveis de ambiente da organização.
+ * Registro local permanente, zero chamada ao Omie. A versão anterior
+ * chamava ListarContasReceber direto, fora da fila/cooldown/auditoria da
+ * sincronização (porta lateral, lote 2 auditoria 2026-12-28). Título
+ * novo/alterado entra só pela sincronização auditada
+ * (POST /api/omie/sync-titles); esta rota só lê o que já foi sincronizado.
  *
  * Requer: role operator|admin|owner + módulo reconciliation ativo.
- * Nunca expõe app_key/app_secret ao cliente.
  */
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { resolveOrgOmieCredentials } from "@/lib/erp-credentials-store";
-import {
-  listAllReceivableTitles,
-  OmieClientError,
-  OmieListTitlesParams,
-} from "@/lib/omie-client";
-import { isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
 
 export const dynamic = "force-dynamic";
+
+const PAGE = 1000;
+
+/** Status Omie pedido → status local do registro. Desconhecido recusa, sem filtro inventado. */
+const LOCAL_STATUS: Record<string, string[]> = {
+  ABERTO: ["pendente", "parcial"],
+  RECEBIDO: ["baixado"],
+  CANCELADO: ["cancelado"],
+};
+
+function omieDateToIso(value: string | null): string | null | "invalid" {
+  if (!value) return null;
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  if (!match) return "invalid";
+  return `${match[3]}-${match[2]}-${match[1]}`;
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -26,56 +36,66 @@ export async function GET(request: Request) {
 
   const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator"], "reconciliation");
   if (!guard.ok) return guard.response;
+  const { supabase } = guard.ctx;
 
-  const admin = createAdminClient();
-  const { data: org } = await admin
-    .from("organizations")
-    .select("slug")
-    .eq("id", organizationId)
-    .maybeSingle();
-
-  if (!isOmieApiSyncEnabledForSlug(org?.slug)) {
+  const statusParam = (url.searchParams.get("status") ?? "ABERTO").toUpperCase();
+  const localStatuses = LOCAL_STATUS[statusParam];
+  if (!localStatuses) {
     return NextResponse.json(
-      {
-        error: "omie_api_sync_in_development",
-        detail: "Sincronização direta via API do Omie em desenvolvimento até validação no ambiente QA.",
-      },
-      { status: 403 }
+      { error: "invalid_status", detail: "Status deve ser ABERTO, RECEBIDO ou CANCELADO." },
+      { status: 400, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+  const dueFrom = omieDateToIso(url.searchParams.get("dDtVencIni"));
+  const dueTo = omieDateToIso(url.searchParams.get("dDtVencFim"));
+  if (dueFrom === "invalid" || dueTo === "invalid") {
+    return NextResponse.json(
+      { error: "invalid_period", detail: "Período de vencimento deve ser dd/mm/aaaa." },
+      { status: 400, headers: { "Cache-Control": "private, no-store" } }
     );
   }
 
-  const credentials = await resolveOrgOmieCredentials(organizationId);
-  if (!credentials) {
-    return NextResponse.json(
-      {
-        error: "omie_credentials_not_configured",
-        detail: "As credenciais Omie não estão configuradas para esta organização. Acesse Governança & Identidade > Integrações ERP para configurar.",
-      },
-      { status: 503 }
-    );
-  }
-
-  const params: OmieListTitlesParams = {
-    cStatus: (url.searchParams.get("status") as "ABERTO" | "RECEBIDO" | "CANCELADO") ?? "ABERTO",
-  };
-  if (url.searchParams.has("dDtVencIni")) params.dDtVencIni = url.searchParams.get("dDtVencIni")!;
-  if (url.searchParams.has("dDtVencFim")) params.dDtVencFim = url.searchParams.get("dDtVencFim")!;
-
-  try {
-    const titles = await listAllReceivableTitles(credentials, params);
-    return NextResponse.json(
-      { titles, count: titles.length },
-      { status: 200, headers: { "Cache-Control": "private, max-age=60" } }
-    );
-  } catch (err) {
-    if (err instanceof OmieClientError) {
-      const statusCode = err.code.startsWith("HTTP_") ? parseInt(err.code.slice(5)) : 502;
+  // Paginar até o fim: sem teto silencioso sobre o registro local.
+  const rows: any[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let query = supabase
+      .from("receivable_titles")
+      .select("id, document_number, customer_name, customer_doc, amount_minor, balance_minor, due_date, issue_date, status, source_reference")
+      .eq("organization_id", organizationId)
+      .eq("source_system", "omie_api")
+      .in("status", localStatuses)
+      .order("due_date", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (dueFrom) query = query.gte("due_date", dueFrom);
+    if (dueTo) query = query.lte("due_date", dueTo);
+    const { data, error } = await query;
+    if (error) {
+      console.error(JSON.stringify({ event: "rsbuild_omie_local_titles_failed", organizationId, code: error.code }));
       return NextResponse.json(
-        { error: "omie_api_error", detail: err.message, code: err.code },
-        { status: statusCode >= 400 && statusCode < 600 ? statusCode : 502 }
+        { error: "omie_local_titles_unavailable", detail: "Registro local de títulos indisponível agora." },
+        { status: 502, headers: { "Cache-Control": "private, no-store" } }
       );
     }
-    console.error(JSON.stringify({ event: "rsbuild_omie_titles_failed", organizationId, err: String(err) }));
-    return NextResponse.json({ error: "omie_titles_unavailable" }, { status: 502 });
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
   }
+
+  const titles = rows.map((row: any) => ({
+    id: row.id,
+    documentNumber: row.document_number,
+    customerName: row.customer_name,
+    customerDoc: row.customer_doc ?? undefined,
+    amount: Number(row.amount_minor) / 100,
+    balance: row.balance_minor == null ? undefined : Number(row.balance_minor) / 100,
+    dueDate: row.due_date,
+    issueDate: row.issue_date ?? undefined,
+    status: statusParam,
+    localStatus: row.status,
+    sourceReference: row.source_reference ?? undefined,
+  }));
+
+  return NextResponse.json(
+    { titles, count: titles.length, source: "local_registry", omieCalls: 0 },
+    { status: 200, headers: { "Cache-Control": "private, no-store" } }
+  );
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { MANUAL_ERP_SOURCE_LABEL, checkManualImportGate } from "@/lib/manual-import-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,31 @@ export async function POST(request: Request) {
   if (!guard.ok) return guard.response;
   const { supabase, userId, userEmail } = guard.ctx;
 
+  // Movimento ERP manual é porta lateral em workspace Omie (origem
+  // forjável, ex.: "Importação CSV Omie"): fechado aqui e no banco.
+  // Fora de workspace Omie, source_label é fixo do servidor.
+  const gate = await checkManualImportGate(createAdminClient(), organizationId);
+  if (gate.unavailable) {
+    return NextResponse.json(
+      { error: "organization_unavailable", detail: "Não foi possível confirmar o workspace. Nada foi importado." },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+  if (gate.omieWorkspace) {
+    await recordAuditEvent({
+      organizationId, actorId: userId, actorEmail: userEmail,
+      eventType: "erp.manual_import_refused", entityType: "erp_snapshot",
+      metadata: { reason: "omie_workspace" }
+    });
+    return NextResponse.json(
+      {
+        error: "manual_erp_import_closed_omie_workspace",
+        detail: "Neste workspace os lançamentos ERP vêm só da sincronização Omie (somente leitura). Importação manual de movimentos ERP está fechada. Nada foi importado."
+      },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
   let body: { sourceLabel?: string; movements?: Array<{ date?: unknown; description?: unknown; amount?: unknown; direction?: unknown; documentNumber?: unknown; category?: unknown }> };
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "invalid_json" }, { status: 400 }); }
@@ -79,7 +105,7 @@ export async function POST(request: Request) {
     .from("erp_snapshots")
     .insert({
       organization_id: organizationId,
-      source_label: typeof body.sourceLabel === "string" ? body.sourceLabel.slice(0, 200) : null,
+      source_label: MANUAL_ERP_SOURCE_LABEL,
       record_count: inputs.length,
       created_by: userId
     })
@@ -127,7 +153,7 @@ export async function POST(request: Request) {
   await recordAuditEvent({
     organizationId, actorId: userId, actorEmail: userEmail,
     eventType: "erp.snapshot_imported", entityType: "erp_snapshot", entityId: snapshot.id,
-    metadata: { insertedCount: rows.length, sourceLabel: typeof body.sourceLabel === "string" ? body.sourceLabel.slice(0, 200) : null }
+    metadata: { insertedCount: rows.length, sourceLabel: MANUAL_ERP_SOURCE_LABEL }
   });
 
   return NextResponse.json({ insertedCount: rows.length, snapshotId: snapshot.id }, {

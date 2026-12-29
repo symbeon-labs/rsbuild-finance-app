@@ -5,6 +5,7 @@ import { consumeRateLimit } from "@/lib/api/rate-limit";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { decryptOrganizationSecret, encryptOrganizationSecret } from "@/lib/erp-tenant-keyring";
 import {
+  bindOmieMcpExecution,
   buildAuthorizeUrl,
   callOmieMcpTool,
   createPkcePair,
@@ -136,7 +137,9 @@ export async function POST(request: Request) {
       && (!connection.token_expires_at || Date.parse(connection.token_expires_at) > Date.now())
     );
     const decision = decideOmieMcpCall({
-      config, connected, operation, callsToday: count ?? 0, hasCapability, environment
+      config, connected, operation,
+      toolName: body?.toolName, arguments: body?.arguments,
+      callsToday: count ?? 0, hasCapability, environment
     });
     await admin.from("omie_mcp_calls").insert({
       organization_id: organizationId,
@@ -158,11 +161,21 @@ export async function POST(request: Request) {
       const accessToken = await decryptOrganizationSecret(
         connection!.access_token_encrypted as string, organizationId
       );
+      // Executa exatamente o que foi validado: tool fixa do servidor e
+      // argumentos amarrados à operação (cliente não troca a execução).
+      const bound = bindOmieMcpExecution({
+        operation, toolName: body?.toolName, arguments: body?.arguments
+      });
+      if (!bound) {
+        return NextResponse.json(
+          { error: "omie_mcp_refused", refusal: "write_refused" },
+          { status: 403, headers: NO_STORE }
+        );
+      }
       const result = await callOmieMcpTool({
         accessToken,
-        toolName: String(body?.toolName ?? "execute_operation"),
-        arguments: (body?.arguments && typeof body.arguments === "object"
-          ? body.arguments : { operation }) as Record<string, unknown>
+        toolName: bound.toolName,
+        arguments: bound.arguments
       });
       return NextResponse.json({ result }, { headers: NO_STORE });
     } catch {

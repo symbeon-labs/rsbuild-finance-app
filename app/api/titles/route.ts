@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  MANUAL_SOURCE_SYSTEM,
+  checkManualImportGate,
+  manualSourceReference,
+} from "@/lib/manual-import-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -112,6 +118,31 @@ export async function POST(request: Request) {
   if (!guard.ok) return guard.response;
   const { supabase, userId, userEmail } = guard.ctx;
 
+  // Título só do Omie em workspace Omie: importação manual fechada aqui
+  // (e no RPC/banco). Fora de workspace Omie é migração, com origem fixa
+  // do servidor — sourceSystem do cliente é ignorado sempre.
+  const gate = await checkManualImportGate(createAdminClient(), organizationId);
+  if (gate.unavailable) {
+    return NextResponse.json(
+      { error: "organization_unavailable", detail: "Não foi possível confirmar o workspace. Nada foi importado." },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+  if (gate.omieWorkspace) {
+    await recordAuditEvent({
+      organizationId, actorId: userId, actorEmail: userEmail,
+      eventType: "titles.manual_import_refused", entityType: "financial_title",
+      metadata: { reason: "omie_workspace" }
+    });
+    return NextResponse.json(
+      {
+        error: "manual_title_import_closed_omie_workspace",
+        detail: "Neste workspace os títulos vêm só da sincronização Omie (somente leitura). Importação manual de títulos está fechada; corrija no Omie e sincronize. Nada foi importado."
+      },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
   let body: { titles?: TitleInput[] };
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "invalid_json" }, { status: 400 }); }
@@ -150,8 +181,8 @@ export async function POST(request: Request) {
       category: category.slice(0, 120) || null,
       ourNumber: typeof t.ourNumber === "string" ? t.ourNumber.slice(0, 80) : null,
       status: typeof (t as any).status === "string" ? (t as any).status : null,
-      sourceSystem: typeof (t as any).sourceSystem === "string" ? (t as any).sourceSystem.slice(0, 80) : "omie",
-      sourceReference: typeof (t as any).sourceReference === "string" ? (t as any).sourceReference.slice(0, 160) : null,
+      sourceSystem: MANUAL_SOURCE_SYSTEM,
+      sourceReference: manualSourceReference((t as any).sourceReference),
       notes: typeof (t as any).notes === "string" ? (t as any).notes.slice(0, 1000) : null
     };
   });
@@ -191,6 +222,7 @@ export async function POST(request: Request) {
     organizationId, actorId: userId, actorEmail: userEmail,
     eventType: "titles.imported", entityType: "financial_title",
     metadata: {
+      sourceSystem: MANUAL_SOURCE_SYSTEM,
       receivedCount: result?.receivedCount ?? rows.length,
       insertedReceivableCount: result?.insertedReceivableCount ?? 0,
       insertedPayableCount: result?.insertedPayableCount ?? 0,
