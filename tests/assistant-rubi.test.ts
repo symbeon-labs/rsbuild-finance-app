@@ -385,11 +385,8 @@ test("Decisão propõe expressão com confiança; fato tem precedência e nada f
   assert.doesNotMatch(layer, /jev-1|gpt-oss|groq/i);
 });
 
-test("torre: centro é núcleo cerebral/instrumento, sem corpo da Rubi", () => {
-  const center = source("app/components/ai/rubi-command-center.tsx");
-  assert.match(center, /torre-brain-nucleus/);
-  assert.match(center, /variant === "torre" \? \(/);
+test("torre: sem núcleo cerebral nem animação, leitura sóbria da diretoria", () => {
   const torre = source("app/components/executive/torre-controle/rubi-torre.tsx");
-  assert.match(torre, /CÉREBRO DA OPERAÇÃO/);
-  assert.doesNotMatch(torre, /RUBI · TORRE/);
+  assert.doesNotMatch(torre, /RubiCommandCenter|CÉREBRO DA OPERAÇÃO|animationDelay/);
+  assert.match(torre, /VISÃO DA DIRETORIA/);
 });

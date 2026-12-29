@@ -5,8 +5,6 @@ import { searchPlatformResources } from "@/lib/resource-search";
 import { RUBI_CONVERSATION_LABEL, resolveRubiContextualAction } from "@/lib/rubi-contextual-action";
 
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
-import { type RubiPresenceState } from "@/app/components/ai/rubi-presence";
-import { RubiCommandCenter, type RubiOrbitModule } from "@/app/components/ai/rubi-command-center";
 import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
 import { RubiWhatsAppPanel } from "@/app/components/admin/rubi-whatsapp-panel";
 import { MODULE_CONFIGS } from "@/app/components/shell/sidebar";
@@ -315,12 +313,10 @@ export function OperationalWorkspaceHomeView({
   onNavigateToSection
 }: Props) {
   const profile = resolveRealityProfile(organizationSlug, organizationName, organizationDescription);
-  // Celeridade operacional (28/12/2026): no ambiente operacional, interface
-  // leve — atalhos primeiro e sem Central de Comandos da Rubi. O QA fica
-  // fora desta mudança e mantém a Central e os atalhos como estão.
-  const isQaEnvironment = organizationSlug.endsWith("_qa");
-  const operationalLayout = !isQaEnvironment;
-  const showRubiCommandCenter = !operationalLayout;
+  // Correção de escopo (JX, 29/12/2026): atalhos substituem só a Central
+  // da Rubi na home — QA e operacional iguais, Início com atalhos sóbrios.
+  // A Torre de Controle continua nos dois ambientes, sem animação/orbital;
+  // Governança não recebe bloco de atalhos.
   const activeModules = MODULE_CONFIGS.filter((mod) => enabledModules[mod.id]);
   const hasFinance = enabledModules.finance;
   const hasReconciliation = enabledModules.reconciliation;
@@ -361,7 +357,6 @@ export function OperationalWorkspaceHomeView({
     else if (rubiAction.target === "propostas" || rubiAction.target === "memoria") onNavigateToSection("auditoria");
     else if (rubiAction.target === "conversa") setRubiOpen(true);
   };
-  const rubiState: RubiPresenceState = !opsStats ? "observando" : opsStats.readyToSettleCount > 0 ? "propondo" : opsStats.attentionCount > 0 ? "alerta" : (opsStats.suggestedCount ?? 0) > 0 ? "propondo" : "observando";
   const rubiLine = opsStatsLoading
     ? "Lendo a operação agora — os números aparecem assim que a leitura terminar."
     : !opsStats
@@ -371,17 +366,9 @@ export function OperationalWorkspaceHomeView({
       : opsStats.attentionCount > 0
         ? `${opsStats.attentionCount} ${opsStats.attentionCount === 1 ? "item pede" : "itens pedem"} revisão na conciliação.`
         : `${opsStats.pendingReviewCount} pendentes na mesa · ${opsStats.titlesOpenCount} títulos em aberto no registro. Sem proposta aguardando agora.`;
-  const rubiModules: RubiOrbitModule[] = [
-    ...(hasFinance ? [{ label: "Documentos", icon: "document" as const, hint: "Extratos e arquivos do mês", onClick: () => onNavigateToSection("importacoes") }] : []),
-    ...(hasReconciliation ? [{ label: "Conciliar", icon: "matching" as const, hint: "Entradas, mesa e fechamento", badge: opsStats?.attentionCount || undefined, status: opsStats ? `${opsStats.pendingReviewCount} pendentes` : undefined, onClick: () => onNavigateToSection("conciliacao") }] : []),
-    ...(hasFinance ? [{ label: "Finanças", icon: "finance" as const, hint: "Caixa e movimentações", status: opsStats ? `${opsStats.movementsCount} movimentos` : undefined, onClick: () => onNavigateToSection("movimentacoes") }] : []),
-    ...(hasFinance ? [{ label: "Precificação", icon: "analytics" as const, hint: "Preço com margem protegida", onClick: () => onNavigateToSection("precificacao") }] : []),
-    ...(hasLogistics ? [{ label: "Logística", icon: "delivery" as const, hint: "Pedidos e canhotos", onClick: () => onNavigateToSection("pedidos-ha") }] : []),
-    ...(enabledModules.audit ? [{ label: "Governança", icon: "guardian" as const, hint: "Auditoria e acessos", onClick: () => onNavigateToSection("auditoria") }] : [])
-  ];
   const resourceResults = useMemo(
-    () => searchPlatformResources(resourceQuery, enabledModules, 8, { operational: operationalLayout }),
-    [resourceQuery, enabledModules, operationalLayout]
+    () => searchPlatformResources(resourceQuery, enabledModules, 8),
+    [resourceQuery, enabledModules]
   );
 
   const shortcutsSection = (
@@ -447,27 +434,25 @@ export function OperationalWorkspaceHomeView({
           )}
       </section>
 
-      {operationalLayout && shortcutsSection}
+      {shortcutsSection}
 
-      {showRubiCommandCenter && (
-      <RubiCommandCenter
-        workspaceKey={organizationSlug}
-        organizationId={organizationId}
-        eyebrow="RUBI · CENTRAL DE COMANDOS"
-        line={rubiLine}
-        state={rubiState}
-        primaryLabel={rubiAction.label}
-        primaryDisabled={rubiAction.disabled}
-        onPrimary={runRubiAction}
-        secondaryLabel={RUBI_CONVERSATION_LABEL}
-        onSecondary={() => setRubiOpen(true)}
-        modules={rubiModules}
-      />
-      )}
+      {/* Rubi discreta: leitura do estado real e próxima ação, sem Central
+          orbital. A presença dela segue no botão do canto. */}
+      <section aria-label="Rubi, próxima ação" className="panel" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "12px 16px" }}>
+        <strong style={{ fontSize: 13.5 }}>Rubi</strong>
+        <span style={{ fontSize: 13.5, color: "var(--muted)", flex: "1 1 280px" }}>{rubiLine}</span>
+        <button type="button" className="secondary-button" disabled={rubiAction.disabled} onClick={runRubiAction} style={{ minHeight: 44 }}>
+          {rubiAction.label}
+        </button>
+        <button type="button" className="secondary-button" onClick={() => setRubiOpen(true)} style={{ minHeight: 44 }}>
+          {RUBI_CONVERSATION_LABEL}
+        </button>
+      </section>
+
 
       {opsStatsLoading && (
         <section aria-label="Painel do dia carregando" role="status" style={{ display: "grid", gap: 12 }}>
-          <div className="eyebrow">{operationalLayout ? "PAINEL DO DIA" : "PAINEL DO DIA · O QUE A RUBI ESTÁ VENDO"}</div>
+          <div className="eyebrow">"PAINEL DO DIA"</div>
           <p style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
           <div aria-hidden="true" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12 }}>
             {[0,1,2,3].map((i) => <div key={i} className="card" style={{ minHeight: 118, opacity: .45 }} />)}
@@ -477,9 +462,9 @@ export function OperationalWorkspaceHomeView({
       {!opsStatsLoading && opsStats && (
         <section style={{ display: "grid", gap: 12 }}>
           <div>
-            <div className="eyebrow">{operationalLayout ? "PAINEL DO DIA" : "PAINEL DO DIA · TRANSPARÊNCIA DA RUBI"}</div>
+            <div className="eyebrow">"PAINEL DO DIA"</div>
             <h2 style={{ color: "var(--ink)", margin: "4px 0 2px", fontSize: 18 }}>
-              {operationalLayout ? "Operação agora" : "O que ela está vendo agora"}
+              "Operação agora"
             </h2>
             <p style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>
               Mesmos números da mesa e do registro — cada mostrador diz a fonte e abre a camada dele.
@@ -607,7 +592,6 @@ export function OperationalWorkspaceHomeView({
 
       {organizationId && <RubiWhatsAppPanel organizationId={organizationId} />}
 
-      {!operationalLayout && shortcutsSection}
       <RubiChannelDrawer
         isOpen={rubiOpen}
         onClose={() => setRubiOpen(false)}

@@ -183,9 +183,10 @@ test("Torre observa: órbita lenta, sentido contrário e elipse achatada", async
   const torre = fitOrbitRadius(1200, 510, "torre");
   const central = fitOrbitRadius(1200, 510, "central");
   assert.ok(torre.ry < central.ry);
-  // Mesma identidade: Torre usa o mesmo palco/Rubi, só muda o perfil.
+  // Correção de escopo 29/12: Torre do cliente sem palco/orbital; o perfil
+  // orbital segue só para a Central RSBUILD.
   const torreView = readFileSync("app/components/executive/torre-controle/rubi-torre.tsx", "utf8");
-  assert.match(torreView, /variant="torre"/);
+  assert.doesNotMatch(torreView, /RubiCommandCenter|variant="torre"/);
   const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
   assert.match(center, /rubi-torre-scan/);
   assert.match(center, /observation: variant === "torre"/);

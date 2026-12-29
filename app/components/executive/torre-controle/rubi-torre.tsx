@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RubiCommandCenter, type RubiOrbitModule } from "@/app/components/ai/rubi-command-center";
 import { RubiChannelDrawer } from "@/app/components/ai/rubi-channel-drawer";
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 import type { TransparencyLine } from "@/lib/rubi-transparency";
@@ -10,25 +9,24 @@ import {
   summarizeTorreTransparency,
   torreGauges,
   torreRubiLine,
-  torreRubiState,
   type TorreTransparencySummary
 } from "@/lib/torre-rubi";
 import type { TorreContext } from "./use-torre-controle";
 import { RUBI_CONVERSATION_LABEL, resolveRubiContextualAction } from "@/lib/rubi-contextual-action";
 
 /**
- * Rubi na Torre de Controle: mesma identidade da Central, presença
- * própria de observação (órbita lenta contrária, varredura, áreas
- * reportando), orbitando as áreas
- * da Torre com badge de estado real. Mostradores abaixo leem a mesma
- * fonte única da Central — nenhum contador recalculado aqui.
+ * Torre de Controle sóbria (correção de escopo de JX, 29/12/2026): a Torre
+ * continua no operacional e no QA, só sem animação — nada de orbital,
+ * partículas ou medidores decorativos. Leitura
+ * executiva em KPIs e registros reais; Rubi discreta, estado só de evento
+ * real, presença no botão do canto.
  */
 export function TorreRubi({ ctx }: { ctx: TorreContext }) {
   const [rubiOpen, setRubiOpen] = useState(false);
   const [summary, setSummary] = useState<TorreTransparencySummary | null>(null);
   const [lines, setLines] = useState<TransparencyLine[]>([]);
   const [instances, setInstances] = useState<{ total: number; scope: string } | null>(null);
-  const { organizationId, organizationSlug, companyName, opsStats, opsStatsLoading, onNavigateToTab, setActiveSubTab, controllershipSummary, documentaryReviewCount } = ctx;
+  const { organizationId, organizationSlug, companyName, opsStats, opsStatsLoading, onNavigateToTab } = ctx;
 
   useEffect(() => {
     if (!organizationId) return;
@@ -51,14 +49,6 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
     return () => { alive = false; clearInterval(timer); };
   }, [organizationId]);
 
-  const modules: RubiOrbitModule[] = [
-    { label: "Operação", color: "#c98a5a", icon: "control-tower", hint: "Indicadores e ação imediata", badge: safeTorreNumber(opsStats?.attentionCount) || undefined, status: opsStats ? `${safeTorreNumber(opsStats.pendingReviewCount)} pendentes` : undefined, onClick: () => setActiveSubTab("estrategia") },
-    { label: "Caixa 7–60d", color: "#7fa3c0", icon: "analytics", hint: "Projeção de caixa", status: opsStats ? `${safeTorreNumber(opsStats.titlesOpenCount)} títulos abertos` : undefined, onClick: () => setActiveSubTab("fluxo") },
-    { label: "Alertas e trilha", color: "#6fb3a6", icon: "guardian", hint: "Alertas e trilha", badge: controllershipSummary.totalAlerts || undefined, onClick: () => setActiveSubTab("controladoria") },
-    { label: "Documentos e Omie", color: "#a58ac2", icon: "matching", hint: "Documentos e integração", badge: documentaryReviewCount || undefined, onClick: () => setActiveSubTab("sincronizacao") },
-    { label: "Resultado", color: "#d9a441", icon: "finance", hint: "Resultado de caixa", onClick: () => setActiveSubTab("dre") },
-    { label: "Conciliar", color: "#d98a68", icon: "reconciliation", hint: "Mesa de conciliação", badge: safeTorreNumber(opsStats?.readyToSettleCount) || undefined, status: opsStats ? `${safeTorreNumber(opsStats.readyToSettleCount)} prontos p/ baixa` : undefined, onClick: () => onNavigateToTab("conciliacao") }
-  ];
 
   const wakeLabel = summary?.lastWakeAt
     ? new Date(summary.lastWakeAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Bahia" })
@@ -84,22 +74,19 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
     : null;
 
   return (
-    <section aria-label="Torre de Controle, cérebro da operação" style={{ display: "grid", gap: 14 }}>
-      <RubiCommandCenter
-        variant="torre"
-        workspaceKey={organizationSlug || "torre"}
-        organizationId={organizationId || undefined}
-        eyebrow="TORRE DE CONTROLE · CÉREBRO DA OPERAÇÃO"
-        line={torreRubiLine(opsStats, Boolean(opsStatsLoading))}
-        state={torreRubiState(opsStats)}
-        primaryLabel={rubiAction.label}
-        primaryDisabled={rubiAction.disabled}
-        onPrimary={runRubiAction}
-        secondaryLabel={RUBI_CONVERSATION_LABEL}
-        onSecondary={() => setRubiOpen(true)}
-        ariaLabel="Torre de Controle escaneando as áreas"
-        modules={modules}
-      />
+    <section aria-label="Torre de Controle, visão da diretoria" style={{ display: "grid", gap: 14 }}>
+      <div className="panel" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "12px 16px" }}>
+        <strong style={{ fontSize: 13.5 }}>Rubi</strong>
+        <span style={{ fontSize: 13.5, color: "var(--muted)", flex: "1 1 280px" }}>
+          {torreRubiLine(opsStats, Boolean(opsStatsLoading))}
+        </span>
+        <button type="button" className="secondary-button" disabled={rubiAction.disabled} onClick={runRubiAction} style={{ minHeight: 44 }}>
+          {rubiAction.label}
+        </button>
+        <button type="button" className="secondary-button" onClick={() => setRubiOpen(true)} style={{ minHeight: 44 }}>
+          {RUBI_CONVERSATION_LABEL}
+        </button>
+      </div>
 
       {summary && (
         <div aria-label="Propostas, Despertar e escalações registrados" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -114,11 +101,11 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
       )}
 
       {lines.length > 0 && (
-        <div aria-label="Registros se organizando" className="torre-records">
-          <div className="eyebrow">REGISTROS SE ORGANIZANDO · ÚLTIMOS EVENTOS REAIS</div>
+        <div aria-label="Últimos registros reais" className="torre-records">
+          <div className="eyebrow">ÚLTIMOS REGISTROS REAIS</div>
           <ol style={{ listStyle: "none", margin: "10px 0 0", padding: 0, display: "grid", gap: 6 }}>
-            {lines.map((line, i) => (
-              <li key={line.id} className="torre-record" style={{ animationDelay: `${(i * 0.12).toFixed(2)}s` }}>
+            {lines.map((line) => (
+              <li key={line.id} className="torre-record">
                 <button
                   type="button"
                   onClick={() => onNavigateToTab("auditoria")}
@@ -141,7 +128,7 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
         <p role="status" style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
       ) : opsStats ? (
         <div>
-          <div className="eyebrow">VISÃO DA DIRETORIA · O QUE O INSTRUMENTO ESTÁ VENDO AGORA</div>
+          <div className="eyebrow">VISÃO DA DIRETORIA · ESTADO AGORA</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12, marginTop: 10 }}>
             {torreGauges(opsStats).map((gauge) => (
               <button
@@ -150,7 +137,7 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
                 onClick={() => onNavigateToTab(gauge.target)}
                 className="card cockpit-card"
                 aria-label={`${gauge.label}: ${gauge.value}. Fonte: ${gauge.source}. Abrir camada.`}
-                style={{ display: "grid", gap: 6, padding: 16, borderRadius: 14, textAlign: "left", color: "var(--ink)", cursor: "pointer", minHeight: 44, borderTop: `3px solid ${GAUGE_COLORS[gauge.id] ?? "#d98a68"}` }}
+                style={{ display: "grid", gap: 6, padding: 16, borderRadius: 14, textAlign: "left", color: "var(--ink)", cursor: "pointer", minHeight: 44 }}
               >
                 <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
                   <strong style={{ fontSize: 26, lineHeight: 1 }}>{gauge.value}</strong>
@@ -158,11 +145,6 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
                 </span>
                 <span style={{ fontSize: 13.5, fontWeight: 650 }}>{gauge.label}</span>
                 <span style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.45 }}>{gauge.hint}</span>
-                {typeof gauge.proportion === "number" && (
-                  <span aria-hidden="true" style={{ height: 6, borderRadius: 999, background: "var(--line)", overflow: "hidden" }}>
-                    <span style={{ display: "block", height: "100%", width: `${Math.min(100, Math.max(0, gauge.proportion * 100))}%`, background: "var(--rsbuild-terracotta)" }} />
-                  </span>
-                )}
                 <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
                   Fonte: {gauge.source}{observedLabel ? ` · leitura ${observedLabel}` : ""}
                 </span>
@@ -206,9 +188,3 @@ const RECORD_COLORS: Record<string, string> = {
   registro: "#a58ac2"
 };
 
-const GAUGE_COLORS: Record<string, string> = {
-  prontos: "#8ab08a",
-  atencao: "#d97a7a",
-  movimentos: "#7fa3c0",
-  titulos: "#d9a441"
-};
