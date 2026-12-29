@@ -11,6 +11,7 @@ import { summarizeMovementNatures } from "@/lib/movement-nature";
 import { administratorTrail, groupAggregates, isAcknowledgedAggregate, AGGREGATE_CATEGORY_PREFIX, type AggregateGroup } from "@/lib/aggregate-trail";
 import type { BankFeeSchedule } from "@/lib/bank-fees";
 import { UnmatchedTab } from "./conciliacao/tab-unmatched";
+import { MonthlyInterestPanel } from "./conciliacao/monthly-interest-panel";
 import { BaixasView } from "./baixas-view";
 import {
   formatCompactAccountId,
@@ -186,6 +187,17 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
           <span>Conciliado</span><strong>{props.countsLoading ? "—" : `${kpis.matchedPercentage}%`}</strong><small>{props.countsLoading ? "lendo…" : `${kpis.matchedCount} de ${kpis.totalBankCount} · ${formatCurrency(kpis.matchedAmount)}`}</small>
         </button>
       </div>
+
+      <MonthlyInterestPanel
+        titles={props.titles ?? []}
+        onSelectMonth={(intent) => {
+          ctx.setInterestFilter(true);
+          ctx.setDateFromFilter(intent.dateFrom);
+          ctx.setDateToFilter(intent.dateTo);
+          setSelectedTab("unmatched");
+          document.getElementById("mesa-pendentes")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
 
       <div className="conciliar-nav-filters" aria-label="Abas e filtros da mesa">
       {unmatchedBank.length > 0 && (
