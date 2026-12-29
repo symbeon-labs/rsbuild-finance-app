@@ -1,10 +1,19 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { FinancialRecord, formatCurrency } from "@/lib/finance";
 import { Metric, EmptyState, RecordTable } from "./common";
 import { CashFlowChart } from "@/app/components/ui/charts";
 import { Icon } from "@/app/components/ui/rs-icon";
+import {
+  DEFAULT_RECENT_FILTERS,
+  filterRecentMovements,
+  hasActiveRecentFilters,
+  recentCategories,
+  type RecentDirection,
+  type RecentMovementFilters,
+  type RecentPeriod
+} from "@/lib/recent-movements";
 
 interface VisaoGeralViewProps {
   records: FinancialRecord[];
@@ -19,6 +28,9 @@ export function VisaoGeralView({
   onNavigateToMovimentacoes,
   onOpenImport
 }: VisaoGeralViewProps) {
+  const [recentFilters, setRecentFilters] = useState<RecentMovementFilters>(DEFAULT_RECENT_FILTERS);
+  const categories = useMemo(() => recentCategories(records), [records]);
+  const recentCut = useMemo(() => filterRecentMovements(records, recentFilters), [records, recentFilters]);
   const series = useMemo(() => {
     const buckets = new Map<string, { incoming: number; outgoing: number }>();
     for (const record of records) {
@@ -135,7 +147,52 @@ export function VisaoGeralView({
           </button>
         </div>
         {records.length ? (
-          <RecordTable records={[...records].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)} />
+          <>
+            <div className="recent-filters" role="group" aria-label="Filtrar movimentações recentes">
+              <label>
+                <span>Período</span>
+                <select value={recentFilters.period} onChange={(e) => setRecentFilters({ ...recentFilters, period: e.target.value as RecentPeriod })}>
+                  <option value="todos">Todos</option>
+                  <option value="mes-atual">Mês atual</option>
+                  <option value="ultimos-30">Últimos 30 dias</option>
+                </select>
+              </label>
+              <label>
+                <span>Direção</span>
+                <select value={recentFilters.direction} onChange={(e) => setRecentFilters({ ...recentFilters, direction: e.target.value as RecentDirection })}>
+                  <option value="todas">Entradas e saídas</option>
+                  <option value="entrada">Só entradas</option>
+                  <option value="saída">Só saídas</option>
+                </select>
+              </label>
+              <label>
+                <span>Categoria</span>
+                <select value={recentFilters.category} onChange={(e) => setRecentFilters({ ...recentFilters, category: e.target.value })}>
+                  <option value="">Todas</option>
+                  {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                </select>
+              </label>
+              <label className="recent-search">
+                <span>Buscar</span>
+                <input type="search" value={recentFilters.search} placeholder="Descrição, banco ou categoria"
+                  onChange={(e) => setRecentFilters({ ...recentFilters, search: e.target.value })} />
+              </label>
+              {hasActiveRecentFilters(recentFilters) && (
+                <button type="button" className="text-button" onClick={() => setRecentFilters(DEFAULT_RECENT_FILTERS)}>Limpar filtros</button>
+              )}
+            </div>
+            <div className="recent-cut-summary" role="status">
+              <span>{recentCut.rows.length} de {records.length} movimentações · mostrando {Math.min(5, recentCut.rows.length)} mais recentes</span>
+              <span>Entradas <strong className="positive">{formatCurrency(recentCut.incoming)}</strong></span>
+              <span>Saídas <strong className="negative">{formatCurrency(recentCut.outgoing)}</strong></span>
+              <span>Saldo do recorte <strong>{formatCurrency(recentCut.balance)}</strong></span>
+            </div>
+            {recentCut.rows.length ? (
+              <RecordTable compact records={recentCut.rows.slice(0, 5)} />
+            ) : (
+              <div className="table-empty">Nenhuma movimentação neste recorte. Limpe os filtros para ver todas.</div>
+            )}
+          </>
         ) : (
           <div className="table-empty">Os registros aparecerão aqui após a primeira importação.</div>
         )}
