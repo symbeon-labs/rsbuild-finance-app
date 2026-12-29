@@ -67,9 +67,9 @@ test("resumo de transparência só conta registro real", () => {
   assert.equal(summarizeTorreTransparency([]).lastWakeAt, null);
 });
 
-test("Torre usa a mesma Central da Rubi e a fonte única, sem contador próprio", () => {
+test("Torre sóbria lê a fonte única, sem palco nem contador próprio", () => {
   const rubiTorre = readFileSync("app/components/executive/torre-controle/rubi-torre.tsx", "utf8");
-  assert.match(rubiTorre, /RubiCommandCenter/);
+  assert.doesNotMatch(rubiTorre, /RubiCommandCenter/);
   assert.match(rubiTorre, /api\/rubi\/transparency/);
   const hook = readFileSync("app/components/executive/torre-controle/use-torre-controle.ts", "utf8");
   assert.match(hook, /opsStats\.readyToSettleCount/);
@@ -77,17 +77,12 @@ test("Torre usa a mesma Central da Rubi e a fonte única, sem contador próprio"
   assert.match(workspace, /opsStats=\{opsStats\}/);
 });
 
-test("Torre escaneia áreas, organiza registros e dá visão da diretoria", () => {
-  const center = readFileSync("app/components/ai/rubi-command-center.tsx", "utf8");
-  assert.match(center, /is-scanned/);
-  assert.match(center, /scanRef/);
+test("Torre sem animação: registros estáticos e visão da diretoria", () => {
   const torre = readFileSync("app/components/executive/torre-controle/rubi-torre.tsx", "utf8");
-  assert.match(torre, /REGISTROS SE ORGANIZANDO/);
+  assert.doesNotMatch(torre, /animationDelay|REGISTROS SE ORGANIZANDO/);
+  assert.match(torre, /ÚLTIMOS REGISTROS REAIS/);
   assert.match(torre, /VISÃO DA DIRETORIA/);
-  assert.match(torre, /color: "#6fb3a6"/);
-  const css = readFileSync("app/components/ai/assistant-motion.css", "utf8");
-  assert.match(css, /rubi-torre-sweep/);
-  assert.match(css, /torre-record-in/);
+  assert.ok(torre.includes("#6fb3a6"));
 });
 
 test("Torre: terminal em fluxo abaixo do palco, sem sobrepor o texto", () => {

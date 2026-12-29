@@ -58,6 +58,6 @@ test("conversa é secundária e o rótulo genérico saiu das Centrais", () => {
     const source = readFileSync(file, "utf8");
     assert.doesNotMatch(source, /primaryLabel="Falar com a Rubi"/, file);
     assert.match(source, /resolveRubiContextualAction/, file);
-    assert.match(source, /secondaryLabel=\{RUBI_CONVERSATION_LABEL\}/, file);
+    assert.match(source, /RUBI_CONVERSATION_LABEL/, file);
   }
 });

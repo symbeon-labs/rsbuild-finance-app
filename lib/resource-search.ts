@@ -39,20 +39,11 @@ export function searchPlatformResources(
   limit = 6,
   options?: { operational?: boolean }
 ): PlatformResource[] {
+  // Torre de Controle existe no QA e no operacional (sem animação/orbital);
+  // a busca a nomeia igual nos dois ambientes.
+  void options;
   const available = PLATFORM_RESOURCES.filter(
     (resource) => resource.module === "all" || enabledModules[resource.module]
-  ).map((resource) =>
-    // No operacional não há Torre orbital: a seção abre atalhos sóbrios.
-    // O QA mantém a Torre com o nome de sempre.
-    options?.operational && resource.section === "torre-controle"
-      ? {
-          ...resource,
-          title: "Atalhos operacionais",
-          description: "Entradas, conciliar, fechamento e acompanhamento da operação",
-          icon: "shortcuts" as const,
-          keywords: `${resource.keywords} atalhos operacao`
-        }
-      : resource
   );
   const tokens = normalizeSearchText(query).split(/[^a-z0-9]+/).filter((token) => token.length > 1 && !STOPWORDS.has(token));
   if (!tokens.length) return available.slice(0, limit);

@@ -23,7 +23,6 @@ import { RelatoriosDreView } from "@/app/components/finance/relatorios-dre-view"
 import { CanhotosView } from "@/app/components/logistics/canhotos-view";
 import { PedidosHaView } from "@/app/components/logistics/pedidos-ha-view";
 import { TorreControleView } from "@/app/components/executive/torre-controle-view";
-import { OperationalShortcutsView } from "@/app/components/executive/operational-shortcuts-view";
 import { AuditTrailView } from "@/app/components/admin/audit-trail-view";
 import { OrganizationAdminPanel } from "@/app/components/admin/organization-admin-panel";
 import { AIPetButton } from "@/app/components/ai/ai-pet-button";
@@ -136,8 +135,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
           onResetSession={resetSession}
           onOpenConfig={() => setIsConfigOpen(true)}
           onOpenTour={() => setIsTourOpen(true)}
-          homeLabel={organizationSlug.endsWith("_qa") ? "Central" : "Início"}
-          torreLabel={organizationSlug.endsWith("_qa") ? undefined : "Atalhos"}
+          homeLabel="Início"
           onBackToControl={holdingOrganizationId && organizationSlug.endsWith("_qa") ? () => {
             document.cookie = `rsbuild_selected_org=${encodeURIComponent(holdingOrganizationId)}; path=/; max-age=31536000; SameSite=Lax`;
             window.location.href = `/?organizationId=${encodeURIComponent(holdingOrganizationId)}&tab=visao-geral`;
@@ -190,15 +188,11 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               onOpenImport={() => inputRef.current?.click()}
             />
           )}
-          {section === "torre-controle" && !organizationSlug.endsWith("_qa") && (
-            <OperationalShortcutsView
-              enabledModules={enabledModules}
-              opsStats={opsStats}
-              opsStatsLoading={opsStatsLoading}
-              onNavigateToSection={navigateTo}
-            />
-          )}
-          {section === "torre-controle" && organizationSlug.endsWith("_qa") && (
+          {/* Torre de Controle continua no operacional e no QA, sem
+              animação/orbital (correção de escopo de JX, 29/12/2026):
+              atalhos substituem só a Central da Rubi na home; Governança
+              não recebe bloco de atalhos. */}
+          {section === "torre-controle" && (
             <TorreControleView
               organizationId={organizationId}
               organizationSlug={organizationSlug}

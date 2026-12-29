@@ -61,19 +61,16 @@ test("Central liga partículas ao estado real e mantém a Rubi original", () => 
   assert.match(css, /\.rubi-neural, \.rubi-hud-rings \{ display: none; \}/);
 });
 
-test("Painel do dia fica abaixo da Central como mostradores de transparência", () => {
+test("Painel do dia abaixo dos atalhos, mostradores com fonte nomeada", () => {
   const home = readFileSync("app/components/executive/operational-workspace-home-view.tsx", "utf8");
-  const central = home.indexOf("<RubiCommandCenter");
-  const panel = home.indexOf("O que ela está vendo agora");
-  const shortcuts = home.indexOf("{operationalLayout && shortcutsSection}");
-  assert.ok(shortcuts >= 0 && shortcuts < central && panel > central, "atalhos no começo no operacional; painel abaixo da Central no QA");
-  assert.match(home, /PAINEL DO DIA · TRANSPARÊNCIA DA RUBI/);
+  assert.doesNotMatch(home, /RubiCommandCenter/);
+  assert.ok(home.indexOf("{shortcutsSection}") < home.indexOf("Operação agora"));
+  assert.match(home, /PAINEL DO DIA/);
   assert.match(home, /Mesmos números da mesa e do registro/);
   for (const source of ["motor da mesa de conciliação", "extratos importados no registro", "registro permanente de títulos"]) {
     assert.ok(home.includes(source), source);
   }
   assert.match(home, /lido às/);
-  // clicável até a camada/módulo de cada número
   assert.match(home, /onClick=\{\(\) => onNavigateToSection\("conciliacao"\)\}/);
   assert.match(home, /onClick=\{\(\) => onNavigateToSection\("baixas"\)\}/);
   const hook = readFileSync("app/workspaces/operational/use-operational-workspace.ts", "utf8");
