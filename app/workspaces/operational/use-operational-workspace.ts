@@ -89,6 +89,7 @@ export function useOperationalWorkspace({
   const canViewProjectPortfolio = false;
 
   const urlTab = searchParams.get("tab") as NavSection | null;
+  const accountIdFromUrl = searchParams.get("account") || undefined;
   // Abrir o workspace cai sempre na Central; só um link direto com ?tab= abre outra tela.
   const initialSection: NavSection = urlTab && OPERATIONAL_NAV_SECTIONS.includes(urlTab) ? urlTab : "workspace";
 
@@ -110,12 +111,13 @@ export function useOperationalWorkspace({
     }
   }, [urlTab, organizationSlug, organizationId, router]);
 
-  function navigateTo(nextSection: NavSection) {
+  function navigateTo(nextSection: NavSection, accountId?: string) {
     if (!modulesResolved || !canAccessWorkspaceSection(nextSection, enabledModules)) return;
     setSection(nextSection);
     const nextModule = getOperationalModuleForSection(nextSection, organizationSlug);
     if (nextModule) setActiveModule(nextModule);
-    router.push(`/?organizationId=${encodeURIComponent(organizationId)}&tab=${nextSection}`, { scroll: false });
+    const accountQuery = accountId ? `&account=${encodeURIComponent(accountId)}` : "";
+    router.push(`/?organizationId=${encodeURIComponent(organizationId)}&tab=${nextSection}${accountQuery}`, { scroll: false });
   }
 
   // Estados Financeiros & Sessão
@@ -1193,7 +1195,7 @@ export function useOperationalWorkspace({
 
 
   return {
-    section, setSection, activeModule, setActiveModule, sectionRef, navigateTo,
+    section, setSection, activeModule, setActiveModule, sectionRef, navigateTo, accountIdFromUrl,
     canViewProjectPortfolio, startSignOutTransition,
     records, setRecords, pendingReconciliationIds, setPendingReconciliationIds,
     isLoadingRecords, isImporting, pendingImport, pendingMetadata, importErrors,

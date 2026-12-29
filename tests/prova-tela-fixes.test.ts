@@ -36,9 +36,10 @@ test("filtro: texto da seleção distingue recorte e fora do recorte", () => {
 test("caixa de categoria alcança registros sem categoria", () => {
   const view = readFileSync("app/components/finance/movimentacoes-view.tsx", "utf8");
   assert.match(view, /__sem_categoria__/);
-  assert.match(view, /Sem categoria \(\{uncategorizedCount\}\)/);
+  assert.match(view, /UNCATEGORIZED_LABEL/);
+  assert.match(view, /countUncategorized\(records\)/);
   const common = readFileSync("app/components/finance/common.tsx", "utf8");
-  assert.match(common, /record\.category\?\.trim\(\) \|\| "Sem categoria"/);
+  assert.match(common, /categoryLabel\(record\.category\)/);
 });
 
 test("transparência deduplica proposta auditoria+linha e repetição seguida", () => {

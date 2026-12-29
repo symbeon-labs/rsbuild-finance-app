@@ -30,7 +30,7 @@ export interface TorreControleViewProps {
   opsStats?: TorreOpsStats;
   opsStatsLoading?: boolean;
   hasSprintZone?: boolean; // Zona das Sprints apenas para RSBUILD
-  onNavigateToTab: (tab: any) => void;
+  onNavigateToTab: (tab: any, accountId?: string) => void;
 }
 
 export type TorreSubTab = "estrategia" | "fluxo" | "controladoria" | "sincronizacao" | "dre";

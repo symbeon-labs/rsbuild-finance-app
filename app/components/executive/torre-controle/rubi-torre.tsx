@@ -18,7 +18,8 @@ import { RUBI_CONVERSATION_LABEL, resolveRubiContextualAction } from "@/lib/rubi
  * Torre de Controle sóbria (correção de escopo de JX, 29/12/2026): a Torre
  * continua no operacional e no QA, só sem animação — nada de orbital,
  * partículas ou medidores decorativos. Leitura
- * executiva em KPIs e registros reais; Rubi discreta, estado só de evento
+ * executiva em KPIs primeiro e registros reais; Rubi discreta abaixo dos
+ * KPIs, estado só de evento
  * real, presença no botão do canto.
  */
 export function TorreRubi({ ctx }: { ctx: TorreContext }) {
@@ -75,6 +76,36 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
 
   return (
     <section aria-label="Torre de Controle, visão da diretoria" style={{ display: "grid", gap: 14 }}>
+      {opsStatsLoading && !opsStats ? (
+        <p role="status" style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
+      ) : opsStats ? (
+        <div>
+          <div className="eyebrow">VISÃO DA DIRETORIA · ESTADO AGORA</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12, marginTop: 10 }}>
+            {torreGauges(opsStats).map((gauge) => (
+              <button
+                key={gauge.id}
+                type="button"
+                onClick={() => onNavigateToTab(gauge.target)}
+                className="card cockpit-card"
+                aria-label={`${gauge.label}: ${gauge.value}. Fonte: ${gauge.source}. Abrir camada.`}
+                style={{ display: "grid", gap: 6, padding: 16, borderRadius: 14, textAlign: "left", color: "var(--ink)", cursor: "pointer", minHeight: 44 }}
+              >
+                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                  <strong style={{ fontSize: 26, lineHeight: 1 }}>{gauge.value}</strong>
+                  {gauge.alert && <span style={{ color: "var(--rsbuild-terracotta)", fontSize: 11, fontWeight: 800, letterSpacing: ".6px" }}>ATENÇÃO</span>}
+                </span>
+                <span style={{ fontSize: 13.5, fontWeight: 650 }}>{gauge.label}</span>
+                <span style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.45 }}>{gauge.hint}</span>
+                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                  Fonte: {gauge.source}{observedLabel ? ` · leitura ${observedLabel}` : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="panel" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "12px 16px" }}>
         <strong style={{ fontSize: 13.5 }}>Rubi</strong>
         <span style={{ fontSize: 13.5, color: "var(--muted)", flex: "1 1 280px" }}>
@@ -123,36 +154,6 @@ export function TorreRubi({ ctx }: { ctx: TorreContext }) {
           </ol>
         </div>
       )}
-
-      {opsStatsLoading && !opsStats ? (
-        <p role="status" style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}>Lendo movimentos e títulos do registro…</p>
-      ) : opsStats ? (
-        <div>
-          <div className="eyebrow">VISÃO DA DIRETORIA · ESTADO AGORA</div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12, marginTop: 10 }}>
-            {torreGauges(opsStats).map((gauge) => (
-              <button
-                key={gauge.id}
-                type="button"
-                onClick={() => onNavigateToTab(gauge.target)}
-                className="card cockpit-card"
-                aria-label={`${gauge.label}: ${gauge.value}. Fonte: ${gauge.source}. Abrir camada.`}
-                style={{ display: "grid", gap: 6, padding: 16, borderRadius: 14, textAlign: "left", color: "var(--ink)", cursor: "pointer", minHeight: 44 }}
-              >
-                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                  <strong style={{ fontSize: 26, lineHeight: 1 }}>{gauge.value}</strong>
-                  {gauge.alert && <span style={{ color: "var(--rsbuild-terracotta)", fontSize: 11, fontWeight: 800, letterSpacing: ".6px" }}>ATENÇÃO</span>}
-                </span>
-                <span style={{ fontSize: 13.5, fontWeight: 650 }}>{gauge.label}</span>
-                <span style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.45 }}>{gauge.hint}</span>
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                  Fonte: {gauge.source}{observedLabel ? ` · leitura ${observedLabel}` : ""}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
 
       <RubiChannelDrawer
         isOpen={rubiOpen}

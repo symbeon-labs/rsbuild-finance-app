@@ -54,7 +54,7 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
     availableOrganizations = []
   } = props;
   const {
-    section, setSection, activeModule, setActiveModule, sectionRef, navigateTo,
+    section, setSection, activeModule, setActiveModule, sectionRef, navigateTo, accountIdFromUrl,
     canViewProjectPortfolio, startSignOutTransition,
     records, setRecords, pendingReconciliationIds, setPendingReconciliationIds,
     isLoadingRecords, isImporting, pendingImport, pendingMetadata, importErrors,
@@ -224,6 +224,8 @@ export default function OperationalWorkspace(props: OperationalWorkspaceProps) {
               records={filteredRecords}
               onOpenImport={() => inputRef.current?.click()}
               onExportOmie={handleExportOmie}
+              organizationId={organizationId}
+              initialAccountId={accountIdFromUrl}
             />
           )}
           {(section === "importacoes" || section === "integracao-omie") && (
