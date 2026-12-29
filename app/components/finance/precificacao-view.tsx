@@ -49,6 +49,8 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
   const [page, setPage] = useState(1);
   const [family, setFamily] = useState("");
   const [priceTable, setPriceTable] = useState("");
+  const [exporting, setExporting] = useState<"xlsx" | "csv" | null>(null);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
   const requestRef = useRef(0);
 
   useEffect(() => { const t = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [query]);
@@ -73,6 +75,34 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
   }, [organizationId]);
 
   useEffect(() => { void load(page, debouncedQuery, family, priceTable); }, [load, page, debouncedQuery, family, priceTable]);
+
+  async function exportProducts(format: "xlsx" | "csv") {
+    if (!organizationId || exporting) return;
+    setExporting(format); setExportMessage(null);
+    try {
+      const params = new URLSearchParams({ organizationId, format });
+      if (debouncedQuery) params.set("q", debouncedQuery);
+      if (family) params.set("family", family);
+      if (priceTable) params.set("priceTable", priceTable);
+      const response = await fetch(`/api/omie/products/export?${params}`, { cache: "no-store" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { detail?: string; error?: string } | null;
+        throw new Error(body?.detail || body?.error || `Não foi possível exportar (HTTP ${response.status}).`);
+      }
+      const rows = response.headers.get("X-Export-Rows");
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `precificacao.${format}`;
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setExportMessage(`Exportados ${rows ? Number(rows).toLocaleString("pt-BR") : "—"} produto(s) do recorte atual em ${format.toUpperCase()}.`);
+    } catch (error) {
+      setExportMessage(error instanceof Error ? error.message : "Não foi possível exportar os produtos.");
+    } finally { setExporting(null); }
+  }
   async function syncProducts() {
     if (!organizationId) return;
     setSyncing(true); setSyncMessage(null);
@@ -190,8 +220,22 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Descrição, código, EAN ou NCM" aria-label="Buscar produto"
               style={{ minHeight: 44, minWidth: 260, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }} />
           </label>
+          <div style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
+            <span>Exportar recorte</span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={!organizationId || !data?.snapshot || data.total === 0 || exporting != null}
+                onClick={() => void exportProducts("xlsx")} aria-label="Exportar recorte atual em XLSX">
+                {exporting === "xlsx" ? "Exportando…" : "Exportar XLSX"}
+              </button>
+              <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={!organizationId || !data?.snapshot || data.total === 0 || exporting != null}
+                onClick={() => void exportProducts("csv")} aria-label="Exportar recorte atual em CSV">
+                {exporting === "csv" ? "Exportando…" : "Exportar CSV"}
+              </button>
+            </div>
+          </div>
           </div>
         </div>
+        {exportMessage && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{exportMessage}</p>}
 
         {loadError ? (
           <div role="alert" style={{ display: "grid", gap: 8, justifyItems: "start" }}>
