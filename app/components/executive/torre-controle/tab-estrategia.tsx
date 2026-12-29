@@ -12,7 +12,6 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
     scoreCompositionText,
     rsGuardiaoDiagnosis,
     flavorsBreakdown,
-    bankDistribution,
     hubAcaiMetrics,
     deliveryMetrics,
     documentaryReviewCount,
@@ -412,10 +411,10 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
           </section>
 
 
-      {/* Gráficos Estratégicos Cruzados */}
+      {/* Movimentações por conta subiu para o topo da Torre (JX, 29/12/2026); aqui ficam demanda Hub e metadados. */}
       <div className="dashboard-grid" style={{ marginBottom: "24px" }}>
+        {isHubAcai && (
         <section className="panel">
-          {isHubAcai ? (
             <>
               <div className="panel-heading">
                 <div>
@@ -456,49 +455,8 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
                 <p style={{ color: "var(--muted)", fontSize: "12px" }}>Nenhum pedido processado para gerar a curva de demanda.</p>
               )}
             </>
-          ) : (
-            <>
-              <div className="panel-heading">
-                <div>
-                  <h2>Movimentações por conta</h2>
-                </div>
-                <span className="subtle-tag">MULTIBANCO</span>
-              </div>
-
-              {bankDistribution.length > 0 ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "12px" }}>
-                  {bankDistribution.map((item, idx) => {
-                    const totalOverall = bankDistribution.reduce((acc, curr) => acc + curr.total, 0) || 1;
-                    const percentage = Math.round((item.total / totalOverall) * 100);
-                    return (
-                      <div key={idx}>
-                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
-                          <strong>{item.bank}</strong>
-                          <span style={{ color: "var(--muted)" }}>
-                            {item.count} lançamento(s) ({percentage}%) · {formatCurrency(item.total)}
-                          </span>
-                        </div>
-                        <div style={{ width: "100%", height: "8px", background: "var(--surface-raised)", borderRadius: "4px", overflow: "hidden", border: "1px solid var(--line)" }}>
-                          <div
-                            style={{
-                              width: `${percentage}%`,
-                              height: "100%",
-                              background: idx === 0 ? "var(--rsbuild-terracotta)" : "var(--ink)",
-                              borderRadius: "4px",
-                              transition: "width 0.4s ease"
-                            }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p style={{ color: "var(--muted)", fontSize: "12px" }}>Nenhuma movimentação bancária importada para o período.</p>
-              )}
-            </>
-          )}
         </section>
+        )}
 
         {/* Cobertura Documental */}
         <section className="panel">

@@ -6,7 +6,7 @@ import { ReceivableTitle } from "@/lib/reconciliation";
 import { OmieIntegrationStatus } from "@/app/components/admin/omie-integration-card";
 import { computeCashFlowProjection, PayableTitleInput } from "@/lib/cash-flow";
 import { buildControllershipSummary, ControllershipAuditInput } from "@/lib/controllership";
-import { buildBankMovementDistribution } from "@/lib/executive-bank-distribution";
+import { summarizeBankMovementsByAccount } from "@/lib/executive-bank-distribution";
 import { isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
 import type { TorreControleViewProps, TorreSubTab } from "./types";
 
@@ -180,7 +180,7 @@ export function useTorreControle({
   // Distribuição de Títulos por Banco (para RSBUILD e Indústria)
   // Extratos: financial_records.account_id é a única chave de atribuição.
   const bankDistribution = useMemo(
-    () => buildBankMovementDistribution(records),
+    () => summarizeBankMovementsByAccount(records),
     [records]
   );
 

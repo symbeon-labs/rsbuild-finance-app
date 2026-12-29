@@ -1,4 +1,5 @@
 import type { FinancialRecord } from "./finance";
+import { categoryLabel } from "./category-label";
 
 export type RecentPeriod = "todos" | "mes-atual" | "ultimos-30";
 export type RecentDirection = "todas" | "entrada" | "saída";
@@ -22,7 +23,7 @@ function normalize(value: string): string {
 }
 
 export function recentCategories(records: FinancialRecord[]): string[] {
-  return [...new Set(records.map((r) => r.category?.trim() || "Sem categoria"))].sort((a, b) =>
+  return [...new Set(records.map((r) => categoryLabel(r.category)))].sort((a, b) =>
     a.localeCompare(b, "pt-BR")
   );
 }
@@ -44,7 +45,7 @@ export function filterRecentMovements(
       if (filters.period === "mes-atual" && !record.date.startsWith(monthPrefix)) return false;
       if (filters.period === "ultimos-30" && record.date.slice(0, 10) < cutoffKey) return false;
       if (filters.direction !== "todas" && record.direction !== filters.direction) return false;
-      if (filters.category && (record.category?.trim() || "Sem categoria") !== filters.category) return false;
+      if (filters.category && categoryLabel(record.category) !== filters.category) return false;
       if (search) {
         const haystack = normalize(
           [record.description, record.category, record.bankName, record.source, record.accountLabel]

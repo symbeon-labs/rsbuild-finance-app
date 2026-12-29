@@ -7,6 +7,7 @@ import { generateDreExcel, downloadExcelFile } from "@/lib/export";
 import { ExportMenu, type ExportFormat } from "@/app/components/finance/export-menu";
 import { generateDreErpCsv, type ErpFormat } from "@/lib/erp-export";
 import { CashFlowChart } from "@/app/components/ui/charts";
+import { categoryLabel, countUncategorized } from "@/lib/category-label";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 
@@ -28,7 +29,7 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
  const rows=useMemo(()=>movementRecords.filter(r=>year==="all"||r.date.startsWith(year)),[movementRecords,year]);
  const dreEngine=useMemo(()=>runDreEngine(rows),[rows]);
  const totals=useMemo<Totals>(()=>rows.reduce((a,r)=>{if(r.direction==="entrada")a.incoming+=Math.abs(r.amount);else a.outgoing+=Math.abs(r.amount);a.count++;a.result=a.incoming-a.outgoing;return a;},{incoming:0,outgoing:0,result:0,count:0}),[rows]);
- const categories=useMemo(()=>{const map=new Map<string,{direction:string;category:string;amount:number;count:number}>();rows.forEach(r=>{const category=r.category?.trim()||"Não classificado";const key=r.direction+"|"+category;const v=map.get(key)||{direction:r.direction,category,amount:0,count:0};v.amount+=Math.abs(r.amount);v.count++;map.set(key,v)});return [...map.values()].sort((a,b)=>b.amount-a.amount)},[rows]);
+ const categories=useMemo(()=>{const map=new Map<string,{direction:string;category:string;amount:number;count:number}>();rows.forEach(r=>{const category=categoryLabel(r.category);const key=r.direction+"|"+category;const v=map.get(key)||{direction:r.direction,category,amount:0,count:0};v.amount+=Math.abs(r.amount);v.count++;map.set(key,v)});return [...map.values()].sort((a,b)=>b.amount-a.amount)},[rows]);
  const months=useMemo(()=>{const map=new Map<string,{incoming:number;outgoing:number;count:number}>();rows.forEach(r=>{const k=r.date.slice(0,7);const v=map.get(k)||{incoming:0,outgoing:0,count:0};if(r.direction==="entrada")v.incoming+=Math.abs(r.amount);else v.outgoing+=Math.abs(r.amount);v.count++;map.set(k,v)});return [...map.entries()].sort(([a],[b])=>a.localeCompare(b))},[rows]);
  const onExportFormat=async(format:ExportFormat,erpFormat?:ErpFormat)=>{
   if(!dreEngine.classifications.length)return;
@@ -57,7 +58,7 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
   <article className="dre-kpi dre-kpi--income"><span className="dre-kpi-label"><RsbuildIcon name="analytics" size={15} aria-hidden="true"/> Entradas</span><strong>{formatCurrency(totals.incoming)}</strong><small>{rows.filter(r=>r.direction==="entrada").length} lançamentos</small></article>
   <article className="dre-kpi dre-kpi--expense"><span className="dre-kpi-label"><RsbuildIcon name="finance" size={15} aria-hidden="true"/> Saídas</span><strong>{formatCurrency(totals.outgoing)}</strong><small>{rows.filter(r=>r.direction==="saída").length} lançamentos</small></article>
   <article className={`dre-kpi ${totals.result>=0?"dre-kpi--result-positive":"dre-kpi--result-negative"}`}><span className="dre-kpi-label"><RsbuildIcon name="reconciliation" size={15} aria-hidden="true"/> Resultado líquido</span><strong>{formatCurrency(totals.result)}</strong><small>Entradas menos saídas</small></article>
-  <article className="dre-kpi dre-kpi--volume"><span className="dre-kpi-label"><RsbuildIcon name="document" size={15} aria-hidden="true"/> Movimentações</span><strong>{totals.count.toLocaleString("pt-BR")}</strong><small>{rows.filter(r=>!r.category?.trim()).length} sem categoria</small></article>
+  <article className="dre-kpi dre-kpi--volume"><span className="dre-kpi-label"><RsbuildIcon name="document" size={15} aria-hidden="true"/> Movimentações</span><strong>{totals.count.toLocaleString("pt-BR")}</strong><small>{countUncategorized(rows)} não classificado(s)</small></article>
  </section>
  <section className="panel dre-panel"><div className="panel-heading"><div><h2>Composição por categoria</h2></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th scope="col">Natureza</th><th scope="col">Categoria</th><th scope="col" className="dre-num">Registros</th><th scope="col" className="dre-num">Total</th></tr></thead><tbody>{categories.map(c=><tr key={c.direction+c.category}><td><span className={`dre-nature dre-nature--${c.direction==="entrada"?"income":"expense"}`}>{c.direction==="entrada"?"Entrada":"Saída"}</span></td><td>{c.category}</td><td className="dre-num">{c.count}</td><td className="dre-num">{formatCurrency(c.amount)}</td></tr>)}</tbody></table></div></section>
  <section className="panel dre-panel"><div className="panel-heading"><div><h2>Evolução mensal</h2></div><span className="dre-legend"><i className="dre-legend-income" aria-hidden="true"/> Entradas <i className="dre-legend-expense" aria-hidden="true"/> Saídas</span></div>
