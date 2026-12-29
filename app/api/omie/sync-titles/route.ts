@@ -366,7 +366,7 @@ async function handleSyncPost(request: Request) {
       // timeout sem JSON. O cliente pede em blocos lado x mês; sem "side",
       // mantém o comportamento antigo de sincronizar os dois lados.
       const side = body?.side === "payable" || body?.side === "receivable" ? body.side : null;
-      const empty = { rows: [], reportedTotal: 0, complete: true };
+      const empty = { rows: [], reportedTotal: 0, complete: true, settlementCoverage: null };
       const payables = side === "receivable" ? empty : await fetchSettledOmieTitles(credentials, organizationId, "payable", period, enrichment.counterpartyNames, undefined, enrichment);
       const receivables = side === "payable" ? empty : await fetchSettledOmieTitles(credentials, organizationId, "receivable", period, enrichment.counterpartyNames, undefined, enrichment);
       const payableResult = side === "receivable" ? { synced: 0, closed: 0 } : await upsertSide(admin, organizationId, "payable", payables.rows, false);
@@ -380,15 +380,15 @@ async function handleSyncPost(request: Request) {
         entityId: `${organizationId}:omie`,
         metadata: { omieCalls: omieCallAccountingSnapshot(), period, side, payables: payableResult, receivables: receivableResult,
           captureSignals: captureSignals([...payables.rows, ...receivables.rows]),
-          captureCoverage: captureCoverage() },
+          captureCoverage: captureCoverage(), settlementCoverage: { payables: payables.settlementCoverage, receivables: receivables.settlementCoverage } },
       });
       return NextResponse.json(
         {
           ok: true,
           mode: "history",
           period,
-          payables: { ...payableResult, reportedTotal: payables.reportedTotal, complete: payables.complete },
-          receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, complete: receivables.complete },
+          payables: { ...payableResult, reportedTotal: payables.reportedTotal, complete: payables.complete, settlementCoverage: payables.settlementCoverage },
+          receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, complete: receivables.complete, settlementCoverage: receivables.settlementCoverage },
           captureSignals: captureSignals([...payables.rows, ...receivables.rows]),
           captureCoverage: captureCoverage(),
           syncedAt: syncStartedAt.toISOString(),

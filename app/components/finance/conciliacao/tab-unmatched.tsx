@@ -15,6 +15,7 @@ import { Icon, type IconName } from "@/app/components/ui/rs-icon";
 import { classifyMatchSituation } from "@/lib/reconciliation-journey";
 import { canApproveBatchSettlement, canApproveDiscrepantMatch } from "@/lib/permissions";
 import { findDdaCandidateSets, isDdaAggregateMovement } from "@/lib/dda-candidate-sets";
+import { candidateInterest, compositionLabel, explainInterest } from "@/lib/settlement-composition";
 
 const SITUATION_CHIPS = [
   { id: "all", label: "Todas", icon: "matching" },
@@ -46,7 +47,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     directionFilter, setDirectionFilter, sortBy, setSortBy,
     natureFilter, setNatureFilter, bankAccountKeyFilter, setBankAccountKeyFilter, bankAccountOptions,
     dateFromFilter, setDateFromFilter, dateToFilter, setDateToFilter,
-    situationFilter, setSituationFilter, amountMinFilter, setAmountMinFilter,
+    situationFilter, setSituationFilter, interestFilter, setInterestFilter, amountMinFilter, setAmountMinFilter,
     amountMaxFilter, setAmountMaxFilter, clearDeskFilters,
     selectedBankAccountFilter, setSelectedBankAccountFilter,
     filteredUnmatchedBank, unmatchedBank, suggestionsByBankId,
@@ -84,7 +85,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const pauseRef = useRef<BatchPauseControl | null>(null);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<string>("prontos");
-  const activeFilterCount = [searchQuery, situationFilter !== "all", directionFilter !== "all",
+  const activeFilterCount = [searchQuery, situationFilter !== "all", interestFilter, directionFilter !== "all",
     bankAccountKeyFilter !== "all", natureFilter !== "all", dateFromFilter, dateToFilter,
     amountMinFilter, amountMaxFilter, selectedBankAccountFilter].filter(Boolean).length;
   const [manualTitleQuery, setManualTitleQuery] = useState("");
@@ -93,7 +94,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const [showManualTitleSearch, setShowManualTitleSearch] = useState(false);
   const PAGE_SIZE = 100;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [searchQuery, directionFilter, sortBy, selectedBankAccountFilter, natureFilter, bankAccountKeyFilter, dateFromFilter, dateToFilter, situationFilter, amountMinFilter, amountMaxFilter]);
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [searchQuery, directionFilter, sortBy, selectedBankAccountFilter, natureFilter, bankAccountKeyFilter, dateFromFilter, dateToFilter, situationFilter, interestFilter, amountMinFilter, amountMaxFilter]);
   const selectedRecordRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll para o extrato selecionado
@@ -121,8 +122,18 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
   const progress = totalItems > 0 ? Math.round((withSuggestions / totalItems) * 100) : 0;
   // Chips de situação com contagem real, mesma régua do filtro.
   const situationCounts = { all: unmatchedBank.length, exact: 0, partial: 0, none: 0 };
+  let interestCount = 0;
+  let interestTotal = 0;
   for (const record of unmatchedBank) {
     situationCounts[classifyMatchSituation(record, titleCandidatesByBankId.get(record.id))] += 1;
+    const found = (titleCandidatesByBankId.get(record.id) ?? [])
+      .map((c) => candidateInterest({
+        bankAmount: record.amount, principal: c.title.amount,
+        settled: c.title.status === "baixado",
+        interest: c.title.interest, fine: c.title.fine, discount: c.title.discount,
+      }))
+      .find((v) => v !== null);
+    if (found) { interestCount += 1; interestTotal += found.interest; }
   }
   const advancedActiveCount = [directionFilter !== "all", natureFilter !== "all",
     dateFromFilter, dateToFilter, amountMinFilter, amountMaxFilter].filter(Boolean).length;
@@ -144,7 +155,8 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     ...(dateFromFilter ? [{ key: "from", label: `desde ${formatDatePtBr(dateFromFilter)}`, clear: () => setDateFromFilter("") }] : []),
     ...(dateToFilter ? [{ key: "to", label: `até ${formatDatePtBr(dateToFilter)}`, clear: () => setDateToFilter("") }] : []),
     ...(amountMinFilter ? [{ key: "min", label: `≥ R$ ${amountMinFilter}`, clear: () => setAmountMinFilter("") }] : []),
-    ...(amountMaxFilter ? [{ key: "max", label: `≤ R$ ${amountMaxFilter}`, clear: () => setAmountMaxFilter("") }] : [])
+    ...(amountMaxFilter ? [{ key: "max", label: `≤ R$ ${amountMaxFilter}`, clear: () => setAmountMaxFilter("") }] : []),
+    ...(interestFilter ? [{ key: "interest", label: "Com juros", clear: () => setInterestFilter(false) }] : [])
   ];
 
   return (
@@ -262,6 +274,13 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
               <strong>{situationCounts[chip.id]}</strong>
             </button>
           ))}
+          <button type="button" aria-pressed={interestFilter}
+            className={`desk-chip${interestFilter ? " is-selected" : ""}`}
+            onClick={() => setInterestFilter(!interestFilter)}
+            title="Boletos pagos com juros: juros da Omie (liquidado) ou presumido (aberto pago atrasado)">
+            Com juros <strong>{interestCount}</strong>
+            {interestTotal > 0 ? <span>· {formatCurrency(interestTotal)} de juros</span> : null}
+          </button>
           <label className={`desk-chip-select${bankAccountKeyFilter !== "all" ? " is-active" : ""}`}>
             <span className="sr-only">Banco / conta</span>
             <select value={bankAccountKeyFilter} onChange={(e) => setBankAccountKeyFilter(e.target.value)} aria-label="Banco / conta">
@@ -578,7 +597,26 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                 <div style={{ fontSize: "12.5px", color: "var(--muted)", marginTop: 2 }}>
                                   <span className="tx-omie" title="Origem: título Omie">{cand.title.customerName}</span> · {cand.title.documentNumber || "S/N"}
                                 </div>
-                                {cand.amountDifference !== 0 && <div style={{ fontSize: "12.5px", marginTop: 4 }}>Valor divergente: confira se é pagamento parcial/agrupado. Você pode baixar parcial (saldo permanece) ou não baixar e deixar pendente para revisão.</div>}
+                                {(() => {
+                                  const explanation = explainInterest({
+                                    bankAmount: record.amount, principal: cand.title.amount,
+                                    settled: cand.title.status === "baixado",
+                                    interest: cand.title.interest, fine: cand.title.fine, discount: cand.title.discount,
+                                  });
+                                  if (explanation.kind === "omie") return (
+                                    <div style={{ fontSize: "12.5px", marginTop: 4 }}>
+                                      <span className="tx-omie">OMIE</span> {compositionLabel({ principal: cand.title.amount, interest: explanation.interest, fine: explanation.fine, discount: explanation.discount, source: "omie" })} — exato com juros, conferir sem nova baixa.
+                                    </div>
+                                  );
+                                  if (explanation.kind === "presumed" && cand.amountDifference !== 0) return (
+                                    <div style={{ fontSize: "12.5px", marginTop: 4 }}>
+                                      <span className="tx-omie">OMIE</span> {compositionLabel({ principal: cand.title.amount, interest: explanation.interest, source: "presumed" })} — confirme a composição na baixa; o retorno leva o juros na coluna própria.
+                                    </div>
+                                  );
+                                  return cand.amountDifference !== 0
+                                    ? <div style={{ fontSize: "12.5px", marginTop: 4 }}>Valor divergente sem explicação de juros: confira se é pagamento parcial/agrupado. Você pode baixar parcial (saldo permanece) ou não baixar e deixar pendente para revisão.</div>
+                                    : null;
+                                })()}
                                 <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: 4 }} aria-label="Evidências do match">
                                   Evidências: {(cand.evidence ?? cand.notes ?? [cand.confidence === "exato" ? "Correspondência exata" : "Correspondência aproximada"]).join(" · ")}
                                 </div>

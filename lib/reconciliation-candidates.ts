@@ -1,5 +1,6 @@
 import { suggestOmieCandidates, type OmieCandidate } from "./reconciliation-suggestions";
 import { titleComparisonAmount } from "./match-memory";
+import { compositionLabel, explainInterest } from "./settlement-composition";
 import type { FinancialRecord, OmieRecord } from "./finance";
 import type { ReceivableTitle, ReconciliationMatch } from "./reconciliation";
 import {
@@ -155,14 +156,25 @@ export function buildTitleCandidates(
       const dateEvidence = prep.settledByDate
         ? `Baixa até ${config.windowDays} dias`
         : `Vencimento até ${config.windowDays} dias`;
+      const explanation = explainInterest({
+        bankAmount: bankAbs, principal: title.amount,
+        settled: title.status === "baixado",
+        interest: title.interest, fine: title.fine, discount: title.discount,
+      });
       if (isExactAmount(bankAbs, prep.titleAmount)) {
         candidates.push({ title, confidence: "exato", amountDifference: 0,
-          notes: ["Valor idêntico ao saldo do título"],
-          evidence: [evidenceKind, "Direção compatível", dateEvidence, "Valor exato"] });
+          notes: [explanation.kind === "omie"
+            ? `Exato com juros · conferir: ${compositionLabel({ principal: title.amount, interest: explanation.interest, fine: explanation.fine, discount: explanation.discount, source: "omie" })}`
+            : "Valor idêntico ao saldo do título"],
+          evidence: [evidenceKind, "Direção compatível", dateEvidence,
+            explanation.kind === "omie" ? "Exato com juros (Omie)" : "Valor exato"] });
       } else {
         candidates.push({ title, confidence: "aproximado", amountDifference: bankAbs - prep.titleAmount,
-          notes: [`Diferença de valor: ${(bankAbs - prep.titleAmount).toFixed(2)}`],
-          evidence: [evidenceKind, "Direção compatível", dateEvidence, "Valor aproximado"] });
+          notes: [explanation.kind === "presumed"
+            ? `Juros presumido (título aberto pago atrasado): ${compositionLabel({ principal: title.amount, interest: explanation.interest, source: "presumed" })}`
+            : `Diferença de valor: ${(bankAbs - prep.titleAmount).toFixed(2)}`],
+          evidence: [evidenceKind, "Direção compatível", dateEvidence,
+            explanation.kind === "presumed" ? "Juros presumido — confirmar" : "Valor aproximado"] });
       }
     }
     if (!candidates.length) continue;

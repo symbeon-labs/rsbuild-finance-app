@@ -593,6 +593,91 @@ export async function fetchOpenOmieTitles(
 
 export type SettledTitleRow = SyncedTitleRow & { settlement_date: string | null };
 
+export type SettlementBreakdown = {
+  interestMinor: number;
+  fineMinor: number;
+  discountMinor: number;
+  /** Total recebido/pago no movimento de conta corrente (nValorMovCC). */
+  receivedMinor: number;
+  movements: number;
+};
+
+export type SettlementCoverage = {
+  settledTitles: number;
+  withBreakdown: number;
+  withInterest: number;
+  withFine: number;
+  withDiscount: number;
+  /** Composição principal+juros+multa−desconto ≠ recebido: divergência nomeada. */
+  compositionDivergent: number;
+  movementsComplete: boolean;
+};
+
+/**
+ * Quebra da baixa (juros/multa/desconto) por título.
+ *
+ * Prova da fonte (QA, 2026-12-28): 3.908 recebíveis liquidados no registro,
+ * settlement_interest 100% nulo e pago = principal em 100% — a listagem de
+ * títulos (ListarContasReceber) não entrega o bloco recebimento.juros.
+ * ListarRecebimentosRealizados também não: devolve só o valor total.
+ * A quebra vive em ListarMovimentos (financas/mf): detalhes.nJuros/nMulta/
+ * nDesconto/nValorMovCC por nCodTitulo. Somente leitura, já na allowlist.
+ */
+export async function fetchSettlementBreakdowns(
+  credentials: OmieEnvCredentials,
+  side: OmieTitleSide,
+  period: { de: string; ate: string },
+  fetchImpl?: OmieFetch
+): Promise<{ byTitle: Map<number, SettlementBreakdown>; complete: boolean }> {
+  const byTitle = new Map<number, SettlementBreakdown>();
+  const nature = side === "payable" ? "P" : "R";
+  let complete = false;
+  for (let page = 1; page <= 50; page++) {
+    if (page > 1) await new Promise((r) => setTimeout(r, PAUSE_MS));
+    const payload = await executeOmieCall<Record<string, unknown>>({
+      credentials,
+      path: OMIE_READ_ENDPOINTS.movements.path,
+      call: OMIE_READ_ENDPOINTS.movements.call,
+      param: [{
+        nPagina: page,
+        nRegPorPagina: 100,
+        cNatureza: nature,
+        cTpLancamento: side === "payable" ? "CP" : "CR",
+        dDtPagtoDe: period.de,
+        dDtPagtoAte: period.ate,
+      }],
+      fetchImpl,
+    });
+    const list = Array.isArray(payload.movimentos) ? payload.movimentos : [];
+    for (const movement of list) {
+      if (!movement || typeof movement !== "object") continue;
+      const record = movement as Record<string, unknown>;
+      const details = (record.detalhes && typeof record.detalhes === "object"
+        ? record.detalhes
+        : {}) as Record<string, unknown>;
+      const omieId = Math.trunc(num(details.nCodTitulo));
+      if (!omieId) continue;
+      const movementNature = text(details.cNatureza).toUpperCase();
+      if (movementNature && movementNature !== nature) continue;
+      const current = byTitle.get(omieId) ?? {
+        interestMinor: 0, fineMinor: 0, discountMinor: 0, receivedMinor: 0, movements: 0,
+      };
+      current.interestMinor += Math.round(num(details.nJuros) * 100);
+      current.fineMinor += Math.round(num(details.nMulta) * 100);
+      current.discountMinor += Math.round(num(details.nDesconto) * 100);
+      current.receivedMinor += Math.round(Math.abs(num(details.nValorMovCC)) * 100);
+      current.movements += 1;
+      byTitle.set(omieId, current);
+    }
+    const totalPages = Math.max(1, Math.trunc(num(payload.nTotPaginas ?? payload.total_de_paginas)) || 1);
+    if (page >= totalPages || list.length === 0) {
+      complete = page >= totalPages;
+      break;
+    }
+  }
+  return { byTitle, complete };
+}
+
 /**
  * Histórico de títulos liquidados na Omie — é contra eles que o extrato
  * passado confere. Sem isto, a mesa só enxerga título aberto (futuro) e
@@ -608,7 +693,7 @@ export async function fetchSettledOmieTitles(
   counterpartyNames: Map<number, string>,
   fetchImpl?: OmieFetch,
   enrichment?: Partial<OmieEnrichment>
-): Promise<{ rows: SettledTitleRow[]; reportedTotal: number; complete: boolean }> {
+): Promise<{ rows: SettledTitleRow[]; reportedTotal: number; complete: boolean; settlementCoverage: SettlementCoverage }> {
   const endpoint = side === "payable" ? OMIE_READ_ENDPOINTS.payables : OMIE_READ_ENDPOINTS.receivables;
   const { records, reportedTotal, complete } = await fetchPages(
     credentials,
@@ -679,7 +764,34 @@ export async function fetchSettledOmieTitles(
       settlement_date: settlementDate,
     });
   }
-  return { rows, reportedTotal, complete };
+  // Quebra da baixa via ListarMovimentos: juros/multa/desconto reais da Omie
+  // e pago = recebido total. Sem quebra, mantém o que a listagem deu —
+  // nunca inventa juros. Divergência de composição fica nomeada na cobertura.
+  const breakdowns = await fetchSettlementBreakdowns(credentials, side, period, fetchImpl);
+  const settlementCoverage: SettlementCoverage = {
+    settledTitles: 0, withBreakdown: 0, withInterest: 0, withFine: 0,
+    withDiscount: 0, compositionDivergent: 0, movementsComplete: breakdowns.complete,
+  };
+  for (const row of rows) {
+    if (row.status === "cancelled" || row.status === "cancelado") continue;
+    settlementCoverage.settledTitles += 1;
+    const breakdown = breakdowns.byTitle.get(Math.trunc(num(row.source_reference)));
+    if (!breakdown) continue;
+    settlementCoverage.withBreakdown += 1;
+    if (breakdown.interestMinor > 0) settlementCoverage.withInterest += 1;
+    if (breakdown.fineMinor > 0) settlementCoverage.withFine += 1;
+    if (breakdown.discountMinor > 0) settlementCoverage.withDiscount += 1;
+    row.settlement_interest_minor = breakdown.interestMinor;
+    row.settlement_fine_minor = breakdown.fineMinor;
+    row.settlement_discount_minor = breakdown.discountMinor;
+    if (breakdown.receivedMinor > 0) row.paid_amount_minor = breakdown.receivedMinor;
+    const compositionMinor = row.amount_minor + breakdown.interestMinor
+      + breakdown.fineMinor - breakdown.discountMinor;
+    if (breakdown.receivedMinor > 0 && compositionMinor !== breakdown.receivedMinor) {
+      settlementCoverage.compositionDivergent += 1;
+    }
+  }
+  return { rows, reportedTotal, complete, settlementCoverage };
 }
 
 export type OmieMovementRow = {
