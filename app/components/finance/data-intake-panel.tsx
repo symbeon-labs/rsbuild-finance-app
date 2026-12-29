@@ -53,7 +53,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-type ImportedStatement = { batchId: string; accountName: string; institution: string; bankCode: string; movements: number; periodStart: string; periodEnd: string; competence: string };
+type ImportedStatement = { batchId: string; accountName: string; institution: string; bankCode: string; bankFolder: string; fileName: string | null; hasOriginalFile: boolean; movements: number; periodStart: string; periodEnd: string; competence: string };
 
 export function DataIntakePanel({ organizationId, canWrite }: { organizationId: string; canWrite: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -88,8 +88,11 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
     if (folder === month) setFolder("2026-11");
   };
   const bankOf = (name: string) => documentBankFolder(name, mappedBanks);
-  const statementBank = (st: ImportedStatement) => documentBankFolder(`${st.institution} ${st.bankCode} ${st.accountName}`, mappedBanks);
-  const statementsIn = (bank: string, month: string) => importedStatements.filter(st => st.competence === month && statementBank(st) === bank);
+  // Banco do extrato vem da conta persistida (bankFolder da API), nunca do nome do arquivo.
+  const statementBank = (st: ImportedStatement) => st.bankFolder || documentBankFolder(`${st.institution} ${st.bankCode} ${st.accountName}`, mappedBanks);
+  // Com arquivo original arquivado, o documento já conta na pasta: o extrato
+  // refletido só entra na contagem quando o arquivo não existe (sem duplicar).
+  const statementsIn = (bank: string, month: string) => importedStatements.filter(st => !st.hasOriginalFile && st.competence === month && statementBank(st) === bank);
   const docsIn = (bank: string, month: string) => documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === month && bankOf(d.original_filename) === bank);
   // Extrato de mês ainda sem pasta: a pasta do mês nasce ao arquivar e o
   // arquivo cai na pasta do banco dentro dela. Mês apagado antes volta.
@@ -347,7 +350,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
             </button>
           ))}
         </div>
-        {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder).length + importedStatements.filter(st => st.competence === folder).length === 0 ? (
+        {documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder).length + importedStatements.filter(st => !st.hasOriginalFile && st.competence === folder).length === 0 ? (
           <div style={{ padding: 24, textAlign: "center", border: "1px dashed var(--border)", borderRadius: 9, color: "var(--muted)", fontSize: 12 }}>
             {mappedBanks.length === 0
               ? "Nenhum banco mapeado neste workspace ainda. Cadastre as contas da organização para as pastas dos bancos aparecerem aqui."
@@ -361,9 +364,9 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           {openBank && statementsIn(openBank, folder).map(st => (
             <article key={st.batchId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: 11, border: "1px solid var(--border)", borderRadius: 8 }}>
               <div style={{ minWidth: 0 }}>
-                <strong style={{ display: "block", fontSize: 12 }}>Extrato importado · {st.accountName}</strong>
+                <strong style={{ display: "block", fontSize: 12 }}>Extrato importado · {st.accountName} · sem arquivo original arquivado</strong>
                 <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10 }}>
-                  {st.movements} movimentações · {new Date(`${st.periodStart}T12:00:00`).toLocaleDateString("pt-BR")} a {new Date(`${st.periodEnd}T12:00:00`).toLocaleDateString("pt-BR")} · já na base, sem duplicar
+                  {st.fileName ? `${st.fileName} · ` : ""}{st.movements} movimentações · {new Date(`${st.periodStart}T12:00:00`).toLocaleDateString("pt-BR")} a {new Date(`${st.periodEnd}T12:00:00`).toLocaleDateString("pt-BR")} · já na base, sem duplicar
                 </span>
               </div>
               <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 600, color: "var(--rsbuild-terracotta)" }}>Na conciliação</span>
