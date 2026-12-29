@@ -158,13 +158,21 @@ async function upsertSide(
   const nameColumn = side === "payable" ? "supplier_name" : "customer_name";
   const docColumn = side === "payable" ? "supplier_document" : "customer_doc";
   const existingRows: Array<Record<string, unknown>> = [];
+  // counterparty_legal_name pode ainda não existir (migration pendente):
+  // a leitura cai para o select sem ela em vez de quebrar o sync.
+  let selectLegalName = true;
   for (let from = 0; ; from += 1000) {
     const { data, error } = await admin
       .from(table)
-      .select(`deduplication_key, paid_amount_minor, balance_minor, category, bank_account, ${nameColumn}, ${docColumn}`)
+      .select(`deduplication_key, paid_amount_minor, balance_minor, category, bank_account, ${nameColumn}, ${docColumn}${selectLegalName ? ", counterparty_legal_name" : ""}`)
       .eq("organization_id", organizationId)
       .eq("source_system", "omie_api")
       .range(from, from + 999);
+    if (error && selectLegalName && /counterparty_legal_name/.test(error.message ?? "")) {
+      selectLegalName = false;
+      from -= 1000;
+      continue;
+    }
     if (error) throw new Error(`sync_existing_read_failed:${side}`);
     existingRows.push(...((data ?? []) as unknown as Array<Record<string, unknown>>));
     if (!data || data.length < 1000) break;
@@ -179,6 +187,7 @@ async function upsertSide(
         paid_amount_minor: typeof record.paid_amount_minor === "number" ? record.paid_amount_minor : null,
         balance_minor: typeof record.balance_minor === "number" ? record.balance_minor : null,
         counterparty_name: typeof record[nameColumn] === "string" ? record[nameColumn] : null,
+        counterparty_legal_name: typeof record.counterparty_legal_name === "string" ? record.counterparty_legal_name : null,
         counterparty_doc: typeof record[docColumn] === "string" ? record[docColumn] : null,
         category: typeof record.category === "string" ? record.category : null,
         bank_account: typeof record.bank_account === "string" ? record.bank_account : null,
@@ -199,6 +208,7 @@ async function upsertSide(
   // erro continua fatal.
   let sourceExtractionLinked = Boolean(extractionId);
   let returnFieldsLinked = true;
+  let legalNameLinked = true;
   for (let i = 0; i < payload.length; i += 500) {
     const chunk = payload.slice(i, i + 500);
     const { error } = await admin
@@ -224,6 +234,7 @@ async function upsertSide(
       if (!retryError) {
         if (strip.includes("source_extraction_id")) sourceExtractionLinked = false;
         if (strip.includes("registration_date")) returnFieldsLinked = false;
+        if (strip.includes("counterparty_legal_name")) legalNameLinked = false;
         saved = true;
         break;
       }
@@ -275,7 +286,7 @@ async function upsertSide(
     }
     closed = staleIds.length;
   }
-  return { synced: rows.length, closed, evidenceRecords, sourceExtractionLinked, returnFieldsLinked };
+  return { synced: rows.length, closed, evidenceRecords, sourceExtractionLinked, returnFieldsLinked, legalNameLinked };
 }
 
 async function handleSyncPost(request: Request) {
@@ -515,6 +526,7 @@ async function handleSyncPost(request: Request) {
       records_normalized: payables.rows.length + receivables.rows.length,
       records_rejected_by_mapper: Math.max(0, payables.reportedTotal - payables.rows.length) + Math.max(0, receivables.reportedTotal - receivables.rows.length),
       source_extraction_linked: payableResult.sourceExtractionLinked && receivableResult.sourceExtractionLinked,
+      legal_name_linked: payableResult.legalNameLinked && receivableResult.legalNameLinked,
     };
     const { error: finishError } = await admin.from("integration_runs").update({
       status: extractionStatus,

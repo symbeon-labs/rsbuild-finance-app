@@ -448,7 +448,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
           record.bankName,
           identity.bankName,
           identity.accountId,
-          ...(titleCandidatesByBankId.get(record.id) ?? []).flatMap((c) => [c.title.customerName, c.title.documentNumber, c.title.customerDoc])
+          ...(titleCandidatesByBankId.get(record.id) ?? []).flatMap((c) => [c.title.customerName, c.title.customerLegalName, c.title.documentNumber, c.title.customerDoc])
         ]);
         if (!matches) return false;
       }

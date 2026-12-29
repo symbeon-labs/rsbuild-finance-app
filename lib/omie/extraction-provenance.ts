@@ -86,7 +86,7 @@ export function buildProvenanceEvidence(
 export function isMissingColumnError(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
   if (error.code === "PGRST204" || error.code === "42703") return true;
-  return /source_extraction_id/.test(error.message ?? "") &&
+  return /(source_extraction_id|counterparty_legal_name)/.test(error.message ?? "") &&
     /(column|schema cache)/i.test(error.message ?? "");
 }
 
@@ -112,10 +112,18 @@ export function upsertFallbackAttempts(
   const message = error?.message ?? "";
   const mentionsExtraction = /source_extraction_id/.test(message);
   const mentionsReturn = RETURN_SPREADSHEET_COLUMNS.some((c) => message.includes(c));
+  const mentionsLegalName = /counterparty_legal_name/.test(message);
   const withoutExtraction = ["source_extraction_id"];
   const withoutReturn = [...RETURN_SPREADSHEET_COLUMNS];
+  const withoutLegalName = ["counterparty_legal_name"];
   const withoutBoth = [...withoutExtraction, ...withoutReturn];
-  if (mentionsExtraction && !mentionsReturn) return [withoutExtraction, withoutBoth];
-  if (mentionsReturn && !mentionsExtraction) return [withoutReturn, withoutBoth];
-  return [withoutExtraction, withoutReturn, withoutBoth];
+  const withoutAll = [...withoutBoth, ...withoutLegalName];
+  // Grupo nomeado primeiro: sem a migration da razão social, só ela sai do
+  // upsert e o resto (fantasia, planilha, proveniência) continua gravando.
+  if (mentionsLegalName && !mentionsExtraction && !mentionsReturn) {
+    return [withoutLegalName, withoutAll];
+  }
+  if (mentionsExtraction && !mentionsReturn) return [withoutExtraction, withoutBoth, withoutAll];
+  if (mentionsReturn && !mentionsExtraction) return [withoutReturn, withoutBoth, withoutAll];
+  return [withoutExtraction, withoutReturn, withoutLegalName, withoutBoth, withoutAll];
 }

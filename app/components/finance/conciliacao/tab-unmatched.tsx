@@ -807,6 +807,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           const query = manualTitleQuery.trim().toLocaleLowerCase("pt-BR");
                           const found = titles.filter((title) =>
                             title.customerName.toLocaleLowerCase("pt-BR").includes(query) ||
+                            (title.customerLegalName ?? "").toLocaleLowerCase("pt-BR").includes(query) ||
                             (title.documentNumber ?? "").toLocaleLowerCase("pt-BR").includes(query) ||
                             String(title.balance ?? title.amount).includes(query.replace(",", "."))
                           ).slice(0, 8);

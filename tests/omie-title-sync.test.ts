@@ -187,8 +187,12 @@ test("contraparte identificada pelo nome fantasia, razão social como fallback",
     titleBalances: new Map(),
   });
 
+  // Exibição pelo nome fantasia, razão social guardada ao lado (2026-12-29).
   assert.equal(result.rows[0].counterparty_name, "Masion Tortas");
+  assert.equal(result.rows[0].counterparty_legal_name, "Masion das Tortas Comercio de Alimentos Ltda");
+  // Fantasia vazia: exibição cai para a razão, que também fica guardada.
   assert.equal(result.rows[1].counterparty_name, "Fornecedor Sem Fantasia Ltda");
+  assert.equal(result.rows[1].counterparty_legal_name, "Fornecedor Sem Fantasia Ltda");
 });
 
 test("saldo parcial sem resumo autoritativo falha em vez de persistir saldo cheio", async () => {
@@ -246,9 +250,11 @@ test("sincronização preserva baixa local e contraparte já resolvida", () => {
     paid_amount_minor: 27756,
     balance_minor: 5166,
     counterparty_name: "MASION DAS TORTAS COMERCIO DE ALIMENTOS LTDA",
+    counterparty_legal_name: "MASION DAS TORTAS COMERCIO DE ALIMENTOS LTDA",
     counterparty_doc: "12.345.678/0001-90",
   }]);
   assert.equal(preserved.counterparty_name, "MASION DAS TORTAS COMERCIO DE ALIMENTOS LTDA");
+  assert.equal(preserved.counterparty_legal_name, "MASION DAS TORTAS COMERCIO DE ALIMENTOS LTDA");
   assert.equal(preserved.counterparty_doc, "12.345.678/0001-90");
   assert.equal(preserved.paid_amount_minor, 27756);
   assert.equal(preserved.balance_minor, 5166);
