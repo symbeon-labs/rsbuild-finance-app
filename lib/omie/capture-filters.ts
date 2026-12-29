@@ -64,13 +64,13 @@ const titleFields = (sideLabel: string): CaptureField[] => [
 const settlementFields: CaptureField[] = [
   { field: "settlement_date", label: "Data do Pagamento/Recebimento", source: "pagamento/recebimento.data · data_pagamento/data_baixa", neededFor: ["conciliacao", "planilha"], status: "mapped" },
   { field: "settlement_amount", label: "Valor do Pagamento/Recebimento", source: "pagamento/recebimento.valor · valor_pago", neededFor: ["conciliacao", "planilha"], status: "mapped" },
-  { field: "settlement_interest_minor", label: "Juros", source: "pagamento/recebimento.juros", neededFor: ["planilha"], status: "mapped" },
-  { field: "settlement_fine_minor", label: "Multa", source: "pagamento/recebimento.multa", neededFor: ["planilha"], status: "mapped" },
-  { field: "settlement_discount_minor", label: "Desconto", source: "pagamento/recebimento.desconto", neededFor: ["planilha"], status: "mapped" },
+  { field: "settlement_interest_minor", label: "Juros", source: "ListarMovimentos detalhes.nJuros", neededFor: ["conciliacao", "planilha"], status: "mapped" },
+  { field: "settlement_fine_minor", label: "Multa", source: "ListarMovimentos detalhes.nMulta", neededFor: ["conciliacao", "planilha"], status: "mapped" },
+  { field: "settlement_discount_minor", label: "Desconto", source: "ListarMovimentos detalhes.nDesconto", neededFor: ["conciliacao", "planilha"], status: "mapped" },
   { field: "settlement_observation", label: "Observação da baixa", source: "pagamento/recebimento.observacao com exibir_obs=S", neededFor: ["conciliacao", "planilha"], status: "mapped" },
   { field: "reconciliation_date", label: "Data de Conciliação", source: "decisão registrada no RSBUILD (não vem da Omie)", neededFor: ["planilha"], status: "mapped" },
   { field: "payment_method", label: "Forma de Pagamento / NSU / código de barras", source: null, neededFor: ["planilha"], status: "gap", gapNote: "Fora do escopo atual da conciliação; só entra com uso declarado e campo validado contra resposta real." },
-  { field: "settlement_events", label: "Baixas detalhadas como evento (múltiplas por título)", source: null, neededFor: ["conciliacao"], status: "gap", gapNote: "ListarPagamentosRealizados/ListarRecebimentosRealizados ainda não ligados; hoje o bloco pagamento/recebimento do título é a evidência." },
+  { field: "settlement_events", label: "Baixas detalhadas como evento (múltiplas por título)", source: null, neededFor: ["conciliacao"], status: "gap", gapNote: "Quebra juros/multa/desconto vem de ListarMovimentos (detalhes) na sincronização do histórico; ListarRecebimentosRealizados só devolve valor total, sem quebra." },
 ];
 
 export const OMIE_CAPTURE_LAYERS: CaptureLayer[] = [

@@ -23,13 +23,15 @@ export async function POST(request:Request){
  const justification=typeof body.justification==="string"?body.justification.trim():"";
  if(justification.length<10)return NextResponse.json({error:"justification_required"},{status:422});
  const observation=resolveAllocationObservation(body);
+ const minor=(v:any)=>Number.isInteger(v)&&v>=0&&v<=100000000000?v:0;
+ const interestMinor=minor(body.interestMinor),fineMinor=minor(body.fineMinor),discountMinor=minor(body.discountMinor);
  // P0 no servidor: agregado nunca baixa título a título, nem via API direta.
  const {data:movements,error:movementsError}=await supabase.from("financial_records").select("id,description").eq("organization_id",organizationId).in("id",movementIds);
  if(movementsError)return NextResponse.json({error:"allocation_confirmation_failed"},{status:502});
  if(!movements||movements.length!==movementIds.length)return NextResponse.json({error:"movement_not_found"},{status:422});
  if(movements.some((m:any)=>isAggregateMovement(m.description??"")))return NextResponse.json({error:"aggregate_movement_not_settleable"},{status:422});
- const {data,error}=await admin.rpc("confirm_bank_title_allocation",{p_actor_id:userId,p_organization_id:organizationId,p_title_id:titleId,p_direction:direction,p_movement_ids:movementIds,p_idempotency_key:idempotencyKey,p_observation:observation});
+ const {data,error}=await admin.rpc("confirm_bank_title_allocation",{p_actor_id:userId,p_organization_id:organizationId,p_title_id:titleId,p_direction:direction,p_movement_ids:movementIds,p_idempotency_key:idempotencyKey,p_observation:observation,p_interest_minor:interestMinor,p_fine_minor:fineMinor,p_discount_minor:discountMinor});
  if(error){const status=["23514","23505","P0002"].includes(error.code??"")?409:error.code==="42501"?403:502;return NextResponse.json({error:"allocation_confirmation_failed",code:error.code},{status});}
- await recordAuditEvent({organizationId,actorId:userId,actorEmail:userEmail,eventType:"bank_title_allocation.confirmed",entityType:"financial_title",metadata:{titleId,direction,movementIds,idempotencyKey,hasJustification:true,result:data}});
+ await recordAuditEvent({organizationId,actorId:userId,actorEmail:userEmail,eventType:"bank_title_allocation.confirmed",entityType:"financial_title",metadata:{titleId,direction,movementIds,idempotencyKey,hasJustification:true,interestMinor,fineMinor,discountMinor,result:data}});
  return NextResponse.json({ok:true,result:data},{headers:{"Cache-Control":"private, no-store"}});
 }

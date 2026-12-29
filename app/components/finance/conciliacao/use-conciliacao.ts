@@ -30,6 +30,7 @@ import {
 import type { ReconciliationMatch, ReceivableTitle } from "@/lib/reconciliation";
 import { buildExactConferenceDecision, classifyMatchSituation } from "@/lib/reconciliation-journey";
 import { titleComparisonAmount } from "@/lib/match-memory";
+import { candidateInterest } from "@/lib/settlement-composition";
 import type { DdaCandidateSet } from "@/lib/dda-candidate-sets";
 import { finishBatchProcess, initialBatchProcess, updateBatchStep, type BatchPauseControl, type BatchProcessState } from "@/lib/batch-process";
 import { batchMatchSummary, batchPreparerSummary, runBatchMatchPlan, runBatchMatchPlanChunked, runBatchPreparer, type BatchMatchItem, type BatchMatchPlan, type BatchPreparer } from "@/lib/batch-match-plan";
@@ -88,6 +89,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const [dateFromFilter, setDateFromFilter] = useState("");
   const [dateToFilter, setDateToFilter] = useState("");
   const [situationFilter, setSituationFilter] = useState<"all" | "exact" | "partial" | "none">("all");
+  const [interestFilter, setInterestFilter] = useState(false);
   const [amountMinFilter, setAmountMinFilter] = useState("");
   const [amountMaxFilter, setAmountMaxFilter] = useState("");
   const omieInputRef = useRef<HTMLInputElement>(null);
@@ -428,6 +430,15 @@ export function useConciliacao(props: ConciliacaoViewProps) {
         const situation = classifyMatchSituation(record, titleCandidatesByBankId.get(record.id));
         if (situation !== situationFilter) return false;
       }
+      if (interestFilter) {
+        const withInterest = (titleCandidatesByBankId.get(record.id) ?? []).some((c) =>
+          candidateInterest({
+            bankAmount: record.amount, principal: c.title.amount,
+            settled: c.title.status === "baixado",
+            interest: c.title.interest, fine: c.title.fine, discount: c.title.discount,
+          }) !== null);
+        if (!withInterest) return false;
+      }
       if (searchQuery.trim()) {
         const identity = getBankAccountIdentity(record);
         const matches = matchesSearchTerm(searchQuery, [
@@ -461,7 +472,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (bTopScore !== aTopScore) return bTopScore - aTopScore;
       return b.amount - a.amount;
     });
-  }, [unmatchedBank, selectedBankAccountFilter, directionFilter, natureFilter, searchQuery, sortBy, suggestionsByBankId, batchQueue, selectedBankId, bankAccountKeyFilter, dateFromFilter, dateToFilter, situationFilter, amountMinFilter, amountMaxFilter, titleCandidatesByBankId]);
+  }, [unmatchedBank, selectedBankAccountFilter, directionFilter, natureFilter, searchQuery, sortBy, suggestionsByBankId, batchQueue, selectedBankId, bankAccountKeyFilter, dateFromFilter, dateToFilter, situationFilter, interestFilter, amountMinFilter, amountMaxFilter, titleCandidatesByBankId]);
 
   const filteredUnmatchedOmie = useMemo(() => {
     const filtered = unmatchedOmie.filter((record) => {
@@ -813,7 +824,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
   const clearDeskFilters = () => {
     setSearchQuery(""); setDirectionFilter("all"); setNatureFilter("all");
     setBankAccountKeyFilter("all"); setDateFromFilter(""); setDateToFilter("");
-    setSituationFilter("all"); setAmountMinFilter(""); setAmountMaxFilter("");
+    setSituationFilter("all"); setInterestFilter(false); setAmountMinFilter(""); setAmountMaxFilter("");
     setSelectedBankAccountFilter(null);
   };
 
@@ -836,7 +847,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     sortBy, setSortBy,
     bankAccountKeyFilter, setBankAccountKeyFilter, bankAccountOptions,
     dateFromFilter, setDateFromFilter, dateToFilter, setDateToFilter,
-    situationFilter, setSituationFilter,
+    situationFilter, setSituationFilter, interestFilter, setInterestFilter,
     amountMinFilter, setAmountMinFilter, amountMaxFilter, setAmountMaxFilter,
     clearDeskFilters,
     omieInputRef, titlesInputRef,

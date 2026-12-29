@@ -1,6 +1,7 @@
 import type { FinancialRecord } from "./finance";
 import type { ReceivableTitle, ReconciliationMatch } from "./reconciliation";
 import { isEligibleForTitleMatch, isExactAmount } from "./reconciliation-rule";
+import { explainInterest } from "./settlement-composition";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -43,18 +44,37 @@ export function canUseTransactionalBankAllocation(
   if (!isEligibleForTitleMatch(record.description)) return false;
   const openMinor = Math.round((title.balance ?? title.amount) * 100);
   const moveMinor = Math.round(Math.abs(record.amount) * 100);
-  return openMinor > 0 && moveMinor > 0 && moveMinor <= openMinor;
+  if (openMinor <= 0 || moveMinor <= 0) return false;
+  if (moveMinor <= openMinor) return true;
+  // Boleto pago atrasado: movimento = saldo + juros presumido. Só com
+  // vencimento anterior ao movimento — diferença sem atraso é divergência.
+  return title.dueDate < record.date
+    && explainInterest({
+      bankAmount: record.amount, principal: title.balance ?? title.amount,
+      settled: false,
+    }).kind === "presumed";
 }
 
 export function buildBankAllocationRequest(title: ReceivableTitle, record: FinancialRecord) {
   const openAmount = title.balance ?? title.amount;
   const isExact = isExactAmount(record.amount, openAmount);
+  const explanation = !isExact && title.dueDate < record.date
+    ? explainInterest({ bankAmount: record.amount, principal: openAmount, settled: false })
+    : { kind: "none" as const };
+  const presumedInterestMinor = explanation.kind === "presumed"
+    ? Math.round(explanation.interest * 100)
+    : 0;
   return {
     titleId: title.id,
     direction: title.category === "payable" ? ("payable" as const) : ("receivable" as const),
     movementIds: [record.id],
-    status: isExact ? ("exact" as const) : ("partial" as const),
+    // Composição que fecha (saldo + juros presumido) é exata: alçada de
+    // divergente só quando sobra resto não explicado.
+    status: isExact || presumedInterestMinor > 0 ? ("exact" as const) : ("partial" as const),
     idempotencyKey: `ui-settle:${title.id}:${record.id}`,
-    observation: `Baixa conciliada via Mesa de Conciliação · ${title.documentNumber || "S/N"}`
+    observation: `Baixa conciliada via Mesa de Conciliação · ${title.documentNumber || "S/N"}`,
+    interestMinor: presumedInterestMinor,
+    fineMinor: 0,
+    discountMinor: 0,
   };
 }

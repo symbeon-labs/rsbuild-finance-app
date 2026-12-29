@@ -367,6 +367,11 @@ test("histórico liquidado enriquece contraparte e não força cancelado como ba
         }],
       });
     }
+    if (body.call === "ListarMovimentos") {
+      return jsonResponse({ nTotPaginas: 1, movimentos: [
+        { detalhes: { nCodTitulo: 8001, cNatureza: "R", nJuros: 10, nMulta: 0, nDesconto: 0, nValorMovCC: 8002.5 } },
+      ] });
+    }
     throw new Error(`chamada inesperada ${body.call}`);
   };
   const enrichment = { counterpartyNames: new Map(), counterpartyDocs: new Map(), categoryNames: new Map(), accountNames: new Map() };
@@ -374,9 +379,12 @@ test("histórico liquidado enriquece contraparte e não força cancelado como ba
     CREDENTIALS, "org-1", "receivable", { de: "01/11/2026", ate: "30/11/2026" },
     enrichment.counterpartyNames, fetchImpl, enrichment
   );
-  assert.deepEqual(calls, ["ListarContasReceber", "ListarClientes"]);
+  assert.deepEqual(calls, ["ListarContasReceber", "ListarClientes", "ListarMovimentos"]);
   assert.equal(result.rows[0].counterparty_name, "MEG ACAI INDUSTRIA E DISTRIBUICAO LTDA");
   assert.equal(result.rows[0].counterparty_doc, "15.363.442/0001-70");
   assert.equal(result.rows[0].status, "baixado");
   assert.equal(result.rows[1].status, "cancelado");
+  assert.equal(result.rows[0].settlement_interest_minor, 1000);
+  assert.equal(result.rows[0].paid_amount_minor, 800250);
+  assert.equal(result.settlementCoverage.withInterest, 1);
 });

@@ -27,10 +27,10 @@ export async function GET(request: Request) {
   };
   const [{ data, error }, { data: payableData, error: payableError }] = await Promise.all([
     loadAll((from, to) => supabase.from("receivable_titles")
-      .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time")
+      .select("id, document_number, customer_name, customer_doc, amount_minor, due_date, issue_date, bank_account, category, our_number, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time, settlement_interest_minor, settlement_fine_minor, settlement_discount_minor")
       .eq("organization_id", organizationId).is("legacy_migrated_at", null).neq("category", "payable").order("due_date", { ascending: true }).range(from, to)),
     loadAll((from, to) => supabase.from("payable_titles")
-      .select("id, document_number, supplier_name, supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time")
+      .select("id, document_number, supplier_name, supplier_document, amount_minor, due_date, issue_date, bank_account, category, status, paid_amount_minor, balance_minor, settlement_date, due_time, issue_time, settlement_time, settlement_interest_minor, settlement_fine_minor, settlement_discount_minor")
       .eq("organization_id", organizationId).order("due_date", { ascending: true }).range(from, to))
   ]);
 
@@ -53,6 +53,9 @@ export async function GET(request: Request) {
     category: row.category ?? undefined,
     ourNumber: row.our_number ?? undefined,
     paidAmount: Number(row.paid_amount_minor ?? 0) / 100,
+    interest: row.settlement_interest_minor == null ? undefined : Number(row.settlement_interest_minor) / 100,
+    fine: row.settlement_fine_minor == null ? undefined : Number(row.settlement_fine_minor) / 100,
+    discount: row.settlement_discount_minor == null ? undefined : Number(row.settlement_discount_minor) / 100,
     balance: row.balance_minor == null ? undefined : Number(row.balance_minor) / 100,
     settlementDate: row.settlement_date ?? undefined,
     settlementTime: row.settlement_time ?? undefined,
@@ -74,6 +77,9 @@ export async function GET(request: Request) {
     bankAccount: row.bank_account ?? undefined,
     category: "payable",
     paidAmount: Number(row.paid_amount_minor ?? 0) / 100,
+    interest: row.settlement_interest_minor == null ? undefined : Number(row.settlement_interest_minor) / 100,
+    fine: row.settlement_fine_minor == null ? undefined : Number(row.settlement_fine_minor) / 100,
+    discount: row.settlement_discount_minor == null ? undefined : Number(row.settlement_discount_minor) / 100,
     balance: row.balance_minor == null ? undefined : Number(row.balance_minor) / 100,
     status: row.status === "paid" ? "baixado" : row.status === "partially_paid" ? "parcial" : row.status === "cancelled" ? "cancelado" : "pendente"
   }));
