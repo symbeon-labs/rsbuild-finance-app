@@ -58,6 +58,10 @@ export function MonthlyInterestPanel({
           <span style={{ fontSize: 13, fontWeight: 600 }}>
             Juros recebidos no mês {formatCurrency(line.received)} · pagos {formatCurrency(line.paid)}
           </span>
+        ) : summary.coverage.received.interestWithoutDate + summary.coverage.paid.interestWithoutDate > 0 ? (
+          <span style={{ fontSize: 13, fontWeight: 600 }}>
+            Juros conhecidos sem data de baixa: recebidos {formatCurrency(summary.coverage.received.interestWithoutDateTotal)} · pagos {formatCurrency(summary.coverage.paid.interestWithoutDateTotal)} — ressincronizar o histórico
+          </span>
         ) : (
           <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
             mês do pagamento · só juros real de título liquidado
@@ -142,7 +146,9 @@ export function MonthlyInterestPanel({
             </div>
           ) : (
             <p style={{ margin: 0, fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>
-              Nenhum juros {side === "received" ? "recebido" : "pago"} conhecido ainda — a série nasce da sincronização do histórico com a quebra juros/multa/desconto.
+              {coverage.interestWithoutDate > 0
+                ? `${coverage.interestWithoutDate} título(s) com juros ${side === "received" ? "recebido" : "pago"} conhecido somando ${formatCurrency(coverage.interestWithoutDateTotal)}, mas sem data de baixa gravada — a série mensal nasce quando a sincronização do histórico gravar a data do movimento.`
+                : `Nenhum juros ${side === "received" ? "recebido" : "pago"} conhecido ainda — a série nasce da sincronização do histórico com a quebra juros/multa/desconto.`}
             </p>
           )}
 
