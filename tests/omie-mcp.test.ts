@@ -35,7 +35,9 @@ const base = {
 
   test("allowlist só leitura; escrita recusada antes de chamar", () => {
     assert.equal(isReadOnlyOmieOperation("ListarContasReceber"), true);
-    assert.equal(isReadOnlyOmieOperation("ConsultarContaPagar"), true);
+    // Allowlist fechada (lote 2): prefixo livre não entra.
+    assert.equal(isReadOnlyOmieOperation("ConsultarContaPagar"), false);
+    assert.equal(isReadOnlyOmieOperation("ListarQualquerCoisa"), false);
     for (const write of ["LancarPagamento", "AlterarContaPagar", "IncluirContaReceber", "ExcluirLancCC"]) {
       assert.equal(isReadOnlyOmieOperation(write), false);
       assert.equal(decideOmieMcpCall({ ...base, operation: write }).refusal, "write_refused");
