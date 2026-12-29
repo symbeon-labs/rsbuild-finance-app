@@ -10,6 +10,7 @@ import {
   filterRecentMovements,
   hasActiveRecentFilters,
   recentCategories,
+  recentRangeLabel,
   type RecentDirection,
   type RecentMovementFilters,
   type RecentPeriod
@@ -188,7 +189,7 @@ export function VisaoGeralView({
               <span>Saldo do recorte <strong>{formatCurrency(recentCut.balance)}</strong></span>
             </div>
             {recentCut.rows.length ? (
-              <RecordTable compact records={recentCut.rows.slice(0, 5)} />
+              <RecordTable compact rangeLabel={recentRangeLabel(Math.min(5, recentCut.rows.length), recentCut.rows.length)} records={recentCut.rows.slice(0, 5)} />
             ) : (
               <div className="table-empty">Nenhuma movimentação neste recorte. Limpe os filtros para ver todas.</div>
             )}

@@ -74,3 +74,12 @@ export function hasActiveRecentFilters(filters: RecentMovementFilters): boolean 
     filters.search.trim() !== ""
   );
 }
+
+/** Rodapé da tabela recente: exibidas × recorte filtrado inteiro, nunca só a fatia. */
+export function recentRangeLabel(shown: number, totalInCut: number): string {
+  if (totalInCut === 0) return "0 registros";
+  const visible = Math.min(shown, totalInCut);
+  return visible < totalInCut
+    ? `1–${visible} de ${totalInCut} no recorte`
+    : `1–${visible} de ${totalInCut}`;
+}

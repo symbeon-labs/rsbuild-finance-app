@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { FinancialRecord } from "../lib/finance";
 import {
   DEFAULT_RECENT_FILTERS,
   filterRecentMovements,
   hasActiveRecentFilters,
-  recentCategories
+  recentCategories,
+  recentRangeLabel
 } from "../lib/recent-movements";
 
 const base: FinancialRecord = {
@@ -51,4 +53,15 @@ test("categorias reais ordenadas, vazia vira Sem categoria", () => {
   assert.deepEqual(recentCategories(records), ["Compras", "Sem categoria", "Vendas"]);
   const cut = filterRecentMovements(records, { ...DEFAULT_RECENT_FILTERS, category: "Sem categoria" }, ref);
   assert.deepEqual(cut.rows.map((r) => r.id), ["3"]);
+});
+
+test("rodapé reflete exibidas × recorte filtrado, nunca só a fatia de 5", () => {
+  assert.equal(recentRangeLabel(5, 668), "1–5 de 668 no recorte");
+  assert.equal(recentRangeLabel(5, 5), "1–5 de 5");
+  assert.equal(recentRangeLabel(3, 3), "1–3 de 3");
+  assert.equal(recentRangeLabel(0, 0), "0 registros");
+  const view = readFileSync("app/components/finance/visao-geral-view.tsx", "utf8");
+  assert.match(view, /rangeLabel=\{recentRangeLabel\(Math\.min\(5, recentCut\.rows\.length\), recentCut\.rows\.length\)\}/);
+  const table = readFileSync("app/components/ui/data-table.tsx", "utf8");
+  assert.match(table, /rangeLabel \?\?/);
 });

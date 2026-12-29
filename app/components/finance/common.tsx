@@ -121,7 +121,7 @@ function CopyableReference({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function RecordTable({ records, compact = false }: { records: FinancialRecord[]; compact?: boolean }) {
+export function RecordTable({ records, compact = false, rangeLabel }: { records: FinancialRecord[]; compact?: boolean; rangeLabel?: string }) {
   return (
     <>
       {!compact && (<details className="traceability-legend">
@@ -133,6 +133,7 @@ export function RecordTable({ records, compact = false }: { records: FinancialRe
         </div>
       </details>)}
       <DataTable
+        rangeLabel={rangeLabel}
         caption="Lançamentos financeiros do período"
         rows={records}
         rowKey={(record) => record.id}

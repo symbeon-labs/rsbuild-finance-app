@@ -19,6 +19,8 @@ interface DataTableProps<T> {
   pageSizeOptions?: number[];
   initialPageSize?: number;
   emptyLabel?: string;
+  /** Rodapé esquerdo quando a tabela mostra uma fatia de um recorte maior. */
+  rangeLabel?: string;
 }
 
 type SortState = { id: string; direction: "ascending" | "descending" };
@@ -30,7 +32,8 @@ export function DataTable<T>({
   rowKey,
   pageSizeOptions = [20, 50, 100],
   initialPageSize = 20,
-  emptyLabel = "Nenhum registro neste recorte."
+  emptyLabel = "Nenhum registro neste recorte.",
+  rangeLabel
 }: DataTableProps<T>) {
   const [sort, setSort] = useState<SortState | null>(null);
   const [page, setPage] = useState(0);
@@ -131,7 +134,7 @@ export function DataTable<T>({
         ))}
       </div>
       <div className="rs-datatable-pager">
-        <span>{sorted.length === 0 ? "0 registros" : `${from}–${to} de ${sorted.length}`}</span>
+        <span>{rangeLabel ?? (sorted.length === 0 ? "0 registros" : `${from}–${to} de ${sorted.length}`)}</span>
         <label>
           Linhas
           <select
