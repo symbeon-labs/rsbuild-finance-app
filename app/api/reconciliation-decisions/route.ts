@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { resolveActors } from "@/lib/api/actor-names";
+import { formatActorLabel } from "@/lib/actor-label";
 import type { OmieRecord } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
@@ -121,6 +123,7 @@ export async function GET(request: Request) {
     });
   }
 
+  const actors = await resolveActors(createAdminClient(), organizationId, (decisions ?? []).map((d) => d.actor_id));
   const history = (decisions ?? []).map((decision) => ({
     id: decision.id,
     financialRecordId: decision.financial_record_id,
@@ -130,6 +133,9 @@ export async function GET(request: Request) {
     counterpartLabel: decision.counterpart_label,
     justification: decision.justification,
     actorId: decision.actor_id,
+    actorName: decision.actor_id ? actors.get(decision.actor_id)?.name ?? null : null,
+    actorRole: decision.actor_id ? actors.get(decision.actor_id)?.role ?? null : null,
+    actorLabel: decision.actor_id ? actors.get(decision.actor_id)?.label ?? formatActorLabel({}) : "Sistema",
     createdAt: decision.created_at,
     sequence: String(decision.decision_sequence),
     erpMovement: decision.erp_movement_id

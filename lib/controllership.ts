@@ -10,6 +10,7 @@
  *   - Divergências entre extrato bancário e ERP
  */
 import type { ReconciliationMatch } from "./reconciliation";
+import { actorLabelFromRaw } from "./actor-label";
 
 export type ControllershipCategory =
   | "desconto_abatimento"
@@ -81,7 +82,7 @@ export function buildControllershipSummary(params: {
 
   for (const ev of params.auditEvents) {
     const meta = ev.metadata ?? {};
-    const actorLabel = ev.actorEmail || "Sistema / Não identificado";
+    const actorLabel = ev.actorEmail ? actorLabelFromRaw(ev.actorEmail) : "Sistema / Não identificado";
     const justification =
       asOptionalString(meta.justification) ??
       asOptionalString(meta.reason) ??
@@ -176,7 +177,7 @@ export function buildControllershipSummary(params: {
         category: "desconto_abatimento",
         categoryLabel: CONTROLLERSHIP_CATEGORY_LABELS.desconto_abatimento,
         title: `Desconto/abatimento no título ${m.title.documentNumber} (${m.title.customerName})`,
-        actorLabel: m.statementRecord.matchAuthor || "Pendente de revisão",
+        actorLabel: m.statementRecord.matchAuthor ? actorLabelFromRaw(m.statementRecord.matchAuthor) : "Pendente de revisão",
         occurredAt: m.statementRecord.matchDate || m.statementRecord.date,
         justification: m.notes.join(" · ") || null,
         financialImpact: -discount,

@@ -557,7 +557,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
                           <td><span className={`badge ${decision.decisionType === "unmatch" ? "badge-orange" : "badge-blue"}`}>{eventLabel}</span></td>
                           <td>{bank?.description || decision.financialRecordId}</td>
                           <td>{decision.erpMovement?.description || decision.counterpartLabel || "—"}</td>
-                          <td>{decision.actorId || "Sistema"}</td>
+                          <td>{decision.actorLabel || "ator não identificado"}{decision.actorId ? <details><summary style={{ cursor: "pointer", color: "var(--muted)", fontSize: 11 }}>detalhe</summary><small>{decision.actorId}</small></details> : null}</td>
                           <td className="cell-justify">{decision.justification || "—"}</td>
                         </tr>
                       );
