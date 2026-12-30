@@ -52,6 +52,9 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
   const [exporting, setExporting] = useState<"xlsx" | "csv" | null>(null);
   const [itemSync, setItemSync] = useState<Record<string, { status: "syncing" | "success" | "error"; message: string }>>({});
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [dryDiffing, setDryDiffing] = useState(false);
+  const [dryDiffMessage, setDryDiffMessage] = useState<string | null>(null);
+  const [dryDiffReport, setDryDiffReport] = useState<string[] | null>(null);
   const requestRef = useRef(0);
 
   useEffect(() => { const t = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [query]);
@@ -133,6 +136,61 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
       setItemSync((current) => ({ ...current, [product.omieCode]: { status: "error", message: error instanceof Error ? error.message : "Não foi possível sincronizar o item." } }));
     }
   }
+  async function dryDiff() {
+    if (!organizationId || dryDiffing) return;
+    setDryDiffing(true); setDryDiffReport(null);
+    const post = async (payload: Record<string, unknown>) => {
+      const response = await fetch("/api/omie/products/price-diff", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, ...payload }) });
+      const body = await response.json().catch(() => null) as Record<string, unknown> & { detail?: string; error?: string } | null;
+      if (!response.ok || !body) throw new Error(body?.detail || body?.error || `Diff seco falhou (HTTP ${response.status}).`);
+      return body;
+    };
+    try {
+      setDryDiffMessage("Conferindo alterações no Omie (teste seco, sem alertar)…");
+      const probe = await post({ phase: "probe" });
+      const runId = String(probe.runId);
+      const probeInfo = probe.probe as { filterVerdict?: string; products?: { totalRecords?: number; dateLikeFields?: string[] }; costs?: { dateLikeFields?: string[] } };
+      let calls = Number((probe.omieCalls as { calls?: number })?.calls ?? 0);
+      let rateLimited = Number((probe.omieCalls as { rateLimited?: number })?.rateLimited ?? 0);
+      const changed = new Map<string, { fields: string[]; before: Record<string, number | null>; after: Record<string, number | null> }>();
+      const newCodes = new Set<string>();
+      const seenProductCodes: string[] = [];
+      for (const phase of ["products", "costs"] as const) {
+        let page = 1;
+        for (;;) {
+          const body = await post({ phase, runId, page });
+          calls += Number((body.omieCalls as { calls?: number })?.calls ?? 0);
+          rateLimited += Number((body.omieCalls as { rateLimited?: number })?.rateLimited ?? 0);
+          for (const entry of (body.changed as Array<{ omieCode: string; fields: string[]; before: Record<string, number | null>; after: Record<string, number | null> }>) ?? []) {
+            const existing = changed.get(entry.omieCode);
+            changed.set(entry.omieCode, existing
+              ? { fields: [...new Set([...existing.fields, ...entry.fields])], before: { ...entry.before, ...existing.before }, after: { ...existing.after, ...entry.after } }
+              : entry);
+          }
+          for (const code of (body.newCodes as string[]) ?? []) newCodes.add(code);
+          if (phase === "products") seenProductCodes.push(...((body.seenCodes as string[]) ?? []));
+          setDryDiffMessage(`Teste seco: ${phase === "products" ? "produtos" : "custo"} página ${String(body.page)} de ${String(body.totalPages)} · ${changed.size} alterado(s) até aqui…`);
+          if (Number(body.page) >= Number(body.totalPages)) break;
+          page = Number(body.page) + 1;
+        }
+      }
+      const finish = await post({
+        phase: "finish", runId, seenProductCodes,
+        summary: { complete: true, changed_count: changed.size, new_count: newCodes.size, omie_calls_total: calls, rate_limited: rateLimited, filter_verdict: probeInfo.filterVerdict ?? null },
+      });
+      const fieldLabel: Record<string, string> = { unit_price_minor: "preço", cost_cmc_minor: "custo CMC", last_purchase_minor: "últ. compra" };
+      const examples = [...changed.entries()].slice(0, 10).map(([code, entry]) =>
+        `${code}: ${entry.fields.map((field) => `${fieldLabel[field] ?? field} ${entry.before[field] != null ? brl(Number(entry.before[field])) : "—"} → ${entry.after[field] != null ? brl(Number(entry.after[field])) : "—"}`).join(" · ")}`);
+      setDryDiffReport([
+        `${changed.size} alterado(s) · ${newCodes.size} novo(s) · ${Number(finish.removedCount ?? 0)} removido(s) de ${Number(finish.localTotal ?? 0)} no registro local.`,
+        `Consumo: ${calls} chamada(s) ao Omie${rateLimited ? ` · ${rateLimited} limite(s) de consumo` : ""}. Filtro por data de alteração: ${probeInfo.filterVerdict === "proven" ? "provado" : probeInfo.filterVerdict === "rejected" ? "recusado pelo Omie" : "inconclusivo (varredura completa)"}.`,
+        ...examples,
+      ]);
+      setDryDiffMessage("Teste seco concluído: nada foi alertado nem alterado. Relatório abaixo.");
+    } catch (error) {
+      setDryDiffMessage(error instanceof Error ? error.message : "Não foi possível concluir o teste seco.");
+    } finally { setDryDiffing(false); }
+  }
   async function syncProducts() {
     if (!organizationId) return;
     setSyncing(true); setSyncMessage(null);
@@ -208,6 +266,16 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
             <span>{syncing ? "Sincronizando produtos…" : "Sincronizar produtos do Omie"}</span>
           </button>
           {syncMessage && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)", maxWidth: 360, textAlign: "right" }}>{syncMessage}</p>}
+          <button type="button" className="sync-liquid-btn" data-sync-state={dryDiffing ? "syncing" : "idle"} aria-busy={dryDiffing} disabled={!organizationId || dryDiffing || syncing} onClick={() => void dryDiff()} style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }}>
+            <span className="sync-liquid-fill" aria-hidden="true" />
+            <span>{dryDiffing ? "Conferindo alterações…" : "Conferir alterações (teste seco)"}</span>
+          </button>
+          {dryDiffMessage && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)", maxWidth: 360, textAlign: "right" }}>{dryDiffMessage}</p>}
+          {dryDiffReport && (
+            <div role="status" style={{ display: "grid", gap: 4, maxWidth: 420, textAlign: "right" }}>
+              {dryDiffReport.map((line) => <p key={line} style={{ margin: 0, fontSize: 12.5, color: "var(--muted)", lineHeight: 1.5 }}>{line}</p>)}
+            </div>
+          )}
         </div>
       </header>
 
