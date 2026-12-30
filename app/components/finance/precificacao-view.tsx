@@ -300,7 +300,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null && effectivePrice > 0 ? `${(((effectivePrice - p.costCmcMinor) / effectivePrice) * 100).toFixed(1).replace(".", ",")}%` : "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.costCmcMinor == null ? "sem custo" : effectivePrice <= p.costCmcMinor ? "abaixo do custo" : ((effectivePrice - p.costCmcMinor) / effectivePrice) * 100 < 20 ? "margem baixa" : "ok"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>
-                        <button type="button" className="primary-action" style={{ minHeight: 44, minWidth: 44, display: "inline-flex", alignItems: "center", gap: 6 }}
+                        <button type="button" style={{ minHeight: 44, minWidth: 44, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }}
                           disabled={!organizationId || syncing || itemSync[p.omieCode]?.status === "syncing"}
                           onClick={() => void syncItem(p)}
                           aria-label={`Sincronizar item ${p.description} (${p.omieCode}) com o Omie, somente leitura`}>
