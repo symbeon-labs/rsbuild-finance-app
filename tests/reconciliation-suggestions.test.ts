@@ -32,9 +32,11 @@ test("S3: never suggests opposite direction", () => {
   assert.equal(result.length, 0);
 });
 
-test("S4: date beyond tolerance is excluded", () => {
-  const result = suggestOmieCandidates(bank(), [omie({ date: "2026-11-30" })], { maxDaysTolerance: 5 });
-  assert.equal(result.length, 0);
+test("S4: janela única da fachada (14d) exclui fora e ignora tolerância própria", () => {
+  // 13 dias: dentro da janela única, mesmo pedindo tolerância de 5.
+  assert.equal(suggestOmieCandidates(bank(), [omie({ date: "2026-11-30" })], { maxDaysTolerance: 5 }).length, 1);
+  // 18 dias: fora da janela única.
+  assert.equal(suggestOmieCandidates(bank(), [omie({ date: "2026-12-05" })]).length, 0);
 });
 
 test("S5: amount mismatch caps score and surfaces difference", () => {

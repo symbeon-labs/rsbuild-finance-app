@@ -1,5 +1,5 @@
 import { BANK_REGISTRY, KNOWN_ORG_KEYWORDS } from "./bank-identification";
-import { isEligibleForTitleMatch, isExactAmount } from "./reconciliation-rule";
+import { counterpartySignal, isEligibleForTitleMatch, isExactAmount, isPendingMovement, RECONCILIATION_RULE, withinWindow } from "./reconciliation-rule";
 
 export type Direction = "entrada" | "saída";
 
@@ -635,11 +635,10 @@ export type MatchResult = {
 };
 
 /**
- * Motor de correspondência v1: valor, data e documento
- * Regras:
- * - Correspondência automática se valor, data e documento coincidem exatamente
- * - Correspondência automática se valor e data coincidem e descrição contém documento
- * - Tolerância de 2 dias na data para correspondência automática
+ * Motor de correspondência v1 (sandbox/validação): mesma régua da
+ * fachada (lote 4) — entrada pendente elegível, valor exato, janela de
+ * 14 dias e sinal de contraparte/documento da fachada. Sem sinal de
+ * identidade, valor+data não casa automaticamente.
  */
 export function matchRecords(
   bankRecords: FinancialRecord[],
@@ -656,8 +655,8 @@ export function matchRecords(
   const now = new Date().toISOString();
 
   for (const bankRecord of bankRecords) {
-    // P0: agregado nunca casa lançamento a lançamento automaticamente.
-    if (!isEligibleForTitleMatch(bankRecord.description)) { unmatchedBank.push(bankRecord); continue; }
+    // Entrada única: pendente + elegível (agregado na trilha própria).
+    if (!isPendingMovement(bankRecord) || !isEligibleForTitleMatch(bankRecord.description)) { unmatchedBank.push(bankRecord); continue; }
     let bestMatch: OmieRecord | undefined;
     let bestScore = 0;
     let bestReason = "";
@@ -676,21 +675,14 @@ export function matchRecords(
       score += 50;
       reason += "valor exato; ";
 
-      // Data exata
+      // Janela única da fachada (14 dias), não tolerância própria.
+      if (!withinWindow(bankRecord.date, omieRecord.date, RECONCILIATION_RULE.windowDays)) continue;
       if (bankRecord.date === omieRecord.date) {
         score += 30;
         reason += "data exata; ";
       } else {
-        // Tolerância de 2 dias
-        const bankDate = new Date(bankRecord.date);
-        const omieDate = new Date(omieRecord.date);
-        const diffDays = Math.abs((bankDate.getTime() - omieDate.getTime()) / (1000 * 60 * 60 * 24));
-        if (diffDays <= 2) {
-          score += 20;
-          reason += `data com ${diffDays} dias de diferença; `;
-        } else {
-          continue;
-        }
+        score += 20;
+        reason += `data dentro da janela de ${RECONCILIATION_RULE.windowDays} dias; `;
       }
 
       // Documento coincidente
@@ -707,17 +699,22 @@ export function matchRecords(
         reason += "descrição contém documento; ";
       }
 
-      // Similaridade de descrição (básica)
-      const bankDesc = bankRecord.description.toLowerCase();
-      const omieDesc = omieRecord.description.toLowerCase();
-      const commonWords = bankDesc.split(" ").filter(w => w.length > 3 && omieDesc.includes(w));
-      if (commonWords.length >= 2) {
+      // Sinal de contraparte único da fachada sobre a descrição ERP.
+      const signal = counterpartySignal(bankRecord.description, {
+        documentNumber: omieRecord.documentNumber,
+        names: [omieRecord.description],
+      });
+      if (signal === "contraparte") {
         score += 10;
-        reason += `${commonWords.length} palavras em comum; `;
+        reason += "contraparte compatível; ";
       }
 
-      // Threshold para correspondência automática
-      if (score >= 80 && score > bestScore) {
+      // Automático só com identidade (documento/contraparte), nunca
+      // valor+data sozinhos.
+      const hasIdentity = signal !== null ||
+        (bankRecord.sourceRecordId && omieRecord.documentNumber &&
+          bankRecord.sourceRecordId === omieRecord.documentNumber);
+      if (hasIdentity && score >= 80 && score > bestScore) {
         bestMatch = omieRecord;
         bestScore = score;
         bestReason = reason;

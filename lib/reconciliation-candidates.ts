@@ -4,7 +4,8 @@ import { compositionLabel, explainInterest } from "./settlement-composition";
 import type { FinancialRecord, OmieRecord } from "./finance";
 import type { ReceivableTitle, ReconciliationMatch } from "./reconciliation";
 import {
-  approxToleranceLimit, countReady, isEligibleForTitleMatch, isExactAmount,
+  accountCompatibility, approxToleranceLimit, counterpartySignal, countReady,
+  isEligibleForTitleMatch, isExactAmount, isPendingMovement,
   RECONCILIATION_RULE, type ReadyCounters,
 } from "./reconciliation-rule";
 
@@ -43,27 +44,25 @@ export const DEFAULT_TENANT_RECONCILIATION_CONFIG: TenantReconciliationConfig = 
   ignoredIdentityTokens: [...RECONCILIATION_RULE.ignoredIdentityTokens],
 };
 
-function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
-  const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, n));
-}
-
 /** Resolve config por organização com fallback seguro para qualquer entrada. */
 export function resolveTenantReconciliationConfig(input?: unknown): TenantReconciliationConfig {
   const d = DEFAULT_TENANT_RECONCILIATION_CONFIG;
   if (!input || typeof input !== "object") return { ...d, ignoredIdentityTokens: [...d.ignoredIdentityTokens] };
   const raw = input as Record<string, unknown>;
-  const tokens = Array.isArray(raw.ignoredIdentityTokens)
-    ? raw.ignoredIdentityTokens.filter((t): t is string => typeof t === "string" && t.trim().length > 0).map((t) => t.trim().toLowerCase())
-    : [...d.ignoredIdentityTokens];
+  // Régua única (lote 4): janela, tolerância, limite e tokens de
+  // contraparte são os da fachada em TODA superfície. A config local do
+  // navegador (até 60 dias) divergia da Rubi/servidor, que não leem
+  // localStorage — personalização da régua volta quando morar no
+  // servidor (lote 5), valendo para todos ao mesmo tempo. Só
+  // includeSettledTitles segue personalizável: é recorte de exibição do
+  // histórico, não definição de exato/pronto.
   return {
-    windowDays: Math.round(clampNumber(raw.windowDays, d.windowDays, 0, 60)),
-    approxTolerancePercent: clampNumber(raw.approxTolerancePercent, d.approxTolerancePercent, 0, 20),
-    approxToleranceFloor: clampNumber(raw.approxToleranceFloor, d.approxToleranceFloor, 0, 1000),
+    windowDays: d.windowDays,
+    approxTolerancePercent: d.approxTolerancePercent,
+    approxToleranceFloor: d.approxToleranceFloor,
     includeSettledTitles: typeof raw.includeSettledTitles === "boolean" ? raw.includeSettledTitles : d.includeSettledTitles,
-    candidateLimit: Math.round(clampNumber(raw.candidateLimit, d.candidateLimit, 1, 10)),
-    ignoredIdentityTokens: tokens,
+    candidateLimit: d.candidateLimit,
+    ignoredIdentityTokens: [...d.ignoredIdentityTokens],
   };
 }
 
@@ -75,9 +74,6 @@ export type TitleCandidate = {
   evidence: string[];
 };
 
-const normalizeIdentity = (value: string) =>
-  value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
-
 /** Candidatos de título Omie por movimento pendente — a régua da mesa. */
 export function buildTitleCandidates(
   pendingRecords: FinancialRecord[],
@@ -88,9 +84,14 @@ export function buildTitleCandidates(
   const config = resolveTenantReconciliationConfig(configInput);
   const map = new Map<string, TitleCandidate[]>();
   if (!titles.length) return map;
-  // P0: agregado nunca vira candidato título a título — em nenhum caminho,
-  // inclusive o atalho de matches pré-calculados e chamada direta a esta função.
-  pendingRecords = pendingRecords.filter((r) => isEligibleForTitleMatch(r.description));
+  // Entrada única (lote 4): pendente + elegível. Agregado nunca vira
+  // candidato título a título e movimento já conciliado/ignorado não
+  // entra — em nenhum caminho, inclusive atalho de matches e chamada
+  // direta. Mesa e Central podem passar universos diferentes; a
+  // disposição nasce do mesmo recorte.
+  pendingRecords = pendingRecords.filter(
+    (r) => isPendingMovement(r) && isEligibleForTitleMatch(r.description)
+  );
   const eligible = titles.filter(
     (t) => t.status !== "cancelado" && (config.includeSettledTitles || t.status !== "baixado")
   );
@@ -101,21 +102,18 @@ export function buildTitleCandidates(
     list.push(m);
     matchesByBankId.set(m.statementRecord.id, list);
   }
-  const ignored = new Set(config.ignoredIdentityTokens);
-  // Pré-cálculo: normalizar 6k títulos uma vez, não 4k×6k vezes.
+  // Identidade preparada uma vez por título; o sinal em si é o da fachada.
   const prepared = eligible.map((title) => ({
     title,
-    document: normalizeIdentity(title.documentNumber).replace(/\s+/g, ""),
-    ourNumber: normalizeIdentity(title.ourNumber ?? "").replace(/\s+/g, ""),
-    // Fantasia e razão social são sinais alternativos: vale o melhor dos
-    // dois conjuntos, sem somar token de um nome com token do outro.
-    identityTokenSets: [title.customerName, title.customerLegalName ?? ""]
-      .map((name) => normalizeIdentity(name).split(/\s+/)
-        .filter((token) => token.length >= 4 && !ignored.has(token)))
-      .filter((tokens) => tokens.length > 0),
-    // CPF/CNPJ é a identidade forte do extrato (PIX/boleto trazem o documento);
-    // razão social × nome fantasia diverge demais para ser a única via.
-    counterpartyDocDigits: (title.customerDoc ?? "").replace(/\D/g, ""),
+    identity: {
+      documentNumber: title.documentNumber,
+      ourNumber: title.ourNumber,
+      // Fantasia e razão social são sinais alternativos (fachada).
+      names: [title.customerName, title.customerLegalName],
+      // CPF/CNPJ é a identidade forte do extrato (PIX/boleto trazem o
+      // documento); razão × fantasia diverge demais p/ ser a única via.
+      counterpartyDoc: title.customerDoc,
+    },
     // Título liquidado confere contra a data da baixa, não do vencimento:
     // prazo de 30-60 dias jogava o movimento para fora da janela.
     dueMs: Date.parse(`${title.status === "baixado" && title.settlementDate ? title.settlementDate : title.dueDate}T00:00:00Z`),
@@ -126,19 +124,27 @@ export function buildTitleCandidates(
   for (const bankRecord of pendingRecords) {
     const exacts = matchesByBankId.get(bankRecord.id)?.filter((m) => m.title.status !== "cancelado");
     if (exacts?.length) {
-      map.set(bankRecord.id, exacts.map((m) => ({
-        title: m.title, confidence: m.confidence, amountDifference: m.amountDifference,
-        notes: m.notes, evidence: m.notes,
-      })));
+      // Atalho não fura a régua: exato só com valor exato contra o saldo
+      // comparável e conta não divergente; senão é revisão nomeada.
+      map.set(bankRecord.id, exacts.map((m) => {
+        const exactAmount = isExactAmount(bankRecord.amount, titleComparisonAmount(m.title));
+        const accountDivergent = accountCompatibility(m.title.bankAccount, bankRecord) === "divergente";
+        const confidence = m.confidence === "exato" && exactAmount && !accountDivergent
+          ? "exato" : "aproximado";
+        const notes = accountDivergent
+          ? [...m.notes, `Conta divergente: título prevê ${m.title.bankAccount}, movimento em outra conta — revisar.`]
+          : m.notes;
+        return {
+          title: m.title, confidence,
+          amountDifference: exactAmount ? 0 : m.amountDifference,
+          notes, evidence: notes,
+        };
+      }));
       continue;
     }
     // amount é sempre positivo (Math.abs na ingestão) — quem manda é direction.
     // Sem isto, toda saída virava crédito e casava com título a receber (P0 28/12).
     const isBankCredit = bankRecord.direction === "entrada";
-    const description = normalizeIdentity(bankRecord.description);
-    const descriptionCompact = description.replace(/\s+/g, "");
-    const descriptionTokens = new Set(description.split(/\s+/));
-    const descriptionDigits = bankRecord.description.replace(/\D/g, "");
     const movementDate = Date.parse(`${bankRecord.date}T00:00:00Z`);
     const bankAbs = Math.abs(bankRecord.amount);
     const candidates: TitleCandidate[] = [];
@@ -152,15 +158,18 @@ export function buildTitleCandidates(
       const diff = Math.abs(bankAbs - prep.titleAmount);
       const approxLimit = approxToleranceLimit(prep.titleAmount, config);
       if (diff >= 0.01 && diff > approxLimit) continue;
-      const documentMatch = prep.document.length >= 4 && descriptionCompact.includes(prep.document);
-      const ourNumberMatch = prep.ourNumber.length >= 4 && descriptionCompact.includes(prep.ourNumber);
-      const matchedTokens = prep.identityTokenSets
-        .map((tokens) => tokens.filter((token) => descriptionTokens.has(token)))
-        .sort((a, b) => b.length - a.length)[0] ?? [];
-      const counterpartyMatch = matchedTokens.length >= 2 || matchedTokens.some((token) => token.length >= 8);
-      const docMatch = prep.counterpartyDocDigits.length >= 11 && descriptionDigits.includes(prep.counterpartyDocDigits);
-      if (!documentMatch && !ourNumberMatch && !counterpartyMatch && !docMatch) continue;
-      const evidenceKind = docMatch ? "CPF/CNPJ" : documentMatch ? "Documento" : ourNumberMatch ? "Nosso número" : "Contraparte";
+      const signal = counterpartySignal(bankRecord.description, prep.identity);
+      if (!signal) continue;
+      const evidenceKind = signal === "documento_contraparte" ? "CPF/CNPJ"
+        : signal === "documento" ? "Documento"
+        : signal === "nosso_numero" ? "Nosso número" : "Contraparte";
+      const identificationNote = signal === "documento"
+        ? `Identificado pelo nº do documento ${title.documentNumber}`
+        : signal === "nosso_numero"
+          ? "Identificado pelo Nosso Número do boleto"
+          : signal === "documento_contraparte"
+            ? "Identificado pelo CPF/CNPJ da contraparte"
+            : null;
       const dateEvidence = prep.settledByDate
         ? `Baixa até ${config.windowDays} dias`
         : `Vencimento até ${config.windowDays} dias`;
@@ -169,16 +178,22 @@ export function buildTitleCandidates(
         settled: title.status === "baixado",
         interest: title.interest, fine: title.fine, discount: title.discount,
       });
-      if (isExactAmount(bankAbs, prep.titleAmount)) {
+      const accountDivergent = accountCompatibility(title.bankAccount, bankRecord) === "divergente";
+      if (isExactAmount(bankAbs, prep.titleAmount) && !accountDivergent) {
         candidates.push({ title, confidence: "exato", amountDifference: 0,
-          notes: [explanation.kind === "omie"
+          notes: [...(identificationNote ? [identificationNote] : []), explanation.kind === "omie"
             ? `Exato com juros · conferir: ${compositionLabel({ principal: title.amount, interest: explanation.interest, fine: explanation.fine, discount: explanation.discount, source: "omie" })}`
             : "Valor idêntico ao saldo do título"],
           evidence: [evidenceKind, "Direção compatível", dateEvidence,
             explanation.kind === "omie" ? "Exato com juros (Omie)" : "Valor exato"] });
+      } else if (isExactAmount(bankAbs, prep.titleAmount) && accountDivergent) {
+        // Valor exato em conta errada não é pronto: revisão nomeada.
+        candidates.push({ title, confidence: "aproximado", amountDifference: 0,
+          notes: [...(identificationNote ? [identificationNote] : []), `Conta divergente: título prevê ${title.bankAccount}, movimento em outra conta — revisar.`],
+          evidence: [evidenceKind, "Conta divergente", dateEvidence, "Valor exato"] });
       } else {
         candidates.push({ title, confidence: "aproximado", amountDifference: bankAbs - prep.titleAmount,
-          notes: [explanation.kind === "presumed"
+          notes: [...(identificationNote ? [identificationNote] : []), explanation.kind === "presumed"
             ? `Juros presumido (título aberto pago atrasado): ${compositionLabel({ principal: title.amount, interest: explanation.interest, source: "presumed" })}`
             : `Diferença de valor: ${(bankAbs - prep.titleAmount).toFixed(2)}`],
           evidence: [evidenceKind, "Direção compatível", dateEvidence,
@@ -194,6 +209,23 @@ export function buildTitleCandidates(
     const tied = candidates.filter((c) => c.confidence === best.confidence
       && Math.abs(c.amountDifference) === Math.abs(best.amountDifference));
     map.set(bankRecord.id, tied.length === 1 ? [best] : tied.slice(0, config.candidateLimit));
+  }
+  // Reserva única título↔movimento na disposição (lote 4): o mesmo
+  // título exato para dois movimentos é pronto para UM; o outro vira
+  // revisão nomeada já no candidato — card, chip/filtro, lista e lote
+  // leem a mesma disposição sem dedup paralelo em cada tela.
+  const reservedTitleIds = new Set<string>();
+  for (const record of pendingRecords) {
+    const candidates = map.get(record.id);
+    if (!candidates || candidates.length !== 1 || candidates[0].confidence !== "exato") continue;
+    const titleId = candidates[0].title.id;
+    if (!reservedTitleIds.has(titleId)) { reservedTitleIds.add(titleId); continue; }
+    const note = "Título já está pronto por outro movimento — possível duplicado, revisar.";
+    map.set(record.id, [{
+      ...candidates[0], confidence: "aproximado",
+      notes: [...candidates[0].notes, note],
+      evidence: [...candidates[0].evidence, "Título duplicado"],
+    }]);
   }
   return map;
 }
@@ -218,9 +250,12 @@ export function suggestionSummary(
   configInput?: unknown
 ): SuggestionSummary {
   const config = resolveTenantReconciliationConfig(configInput);
-  // Agregado (tarifa/cartão/lote/transferência/rendimento) não casa título
-  // a título: fora das sugestões e dos prontos, na trilha própria.
-  pendingRecords = pendingRecords.filter((record) => isEligibleForTitleMatch(record.description));
+  // Mesma entrada da fachada: pendente + elegível (agregado na trilha
+  // própria, conciliado/ignorado fora) — Central e mesa convergem aqui
+  // mesmo passando universos diferentes.
+  pendingRecords = pendingRecords.filter(
+    (record) => isPendingMovement(record) && isEligibleForTitleMatch(record.description)
+  );
   const titleCandidatesByBankId = buildTitleCandidates(pendingRecords, titles, matches, config);
   const suggestionsByBankId = new Map<string, OmieCandidate[]>();
   for (const record of pendingRecords) {

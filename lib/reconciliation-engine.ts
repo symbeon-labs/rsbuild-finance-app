@@ -1,10 +1,14 @@
 import type { Direction, FinancialRecord } from "./finance";
-import { isEligibleForTitleMatch, RECONCILIATION_RULE } from "./reconciliation-rule";
+import { accountCompatibility, counterpartySignal, isEligibleForTitleMatch, isPendingMovement, RECONCILIATION_RULE } from "./reconciliation-rule";
 
 export type FinancialTitle = {
   id: string;
   documentNumber?: string;
+  ourNumber?: string;
   counterpartyName: string;
+  counterpartyLegalName?: string | null;
+  counterpartyDoc?: string | null;
+  bankAccount?: string | null;
   amount: number;
   dueDate: string;
   direction: Direction;
@@ -33,13 +37,6 @@ export type BidirectionalMatchOptions = {
   maxDaysTolerance?: number;
   autoMatchMinimumScore?: number;
 };
-
-const normalize = (value: string) => value
-  .normalize("NFD")
-  .replace(/[\u0300-\u036f]/g, "")
-  .toLocaleLowerCase("pt-BR")
-  .replace(/[^a-z0-9]+/g, " ")
-  .trim();
 
 const cents = (value: number) => Number.isFinite(value) ? Math.round(value * 100) : NaN;
 
@@ -75,9 +72,10 @@ export function matchFinancialTitlesWithRecords(
   records: FinancialRecord[],
   options: BidirectionalMatchOptions = {}
 ): FinancialMatchResult[] {
-  const maxDays = options.maxDaysTolerance ?? RECONCILIATION_RULE.windowDays;
+  // Janela única da fachada (lote 4): opção legada não redefine a régua
+  // da Rubi contra mesa/Central.
+  const maxDays = RECONCILIATION_RULE.windowDays;
   const minimumScore = options.autoMatchMinimumScore ?? 90;
-  if (!Number.isInteger(maxDays) || maxDays < 0) throw new Error("maxDaysTolerance must be a non-negative integer.");
   // The scoring model is additive: document (55) + counterparty (35) +
   // exact amount (30) + same date (10), for a maximum of 130.
   if (!Number.isInteger(minimumScore) || minimumScore < 1 || minimumScore > 130) {
@@ -86,13 +84,16 @@ export function matchFinancialTitlesWithRecords(
 
   const eligibleTitles = titles.filter((title) => title.status === "pendente");
   // P0: agregado nunca casa título a título, nem como candidato da Rubi.
-  const eligibleRecords = records.filter((record) => record.status === "pendente" && isEligibleForTitleMatch(record.description));
+  const eligibleRecords = records.filter((record) => isPendingMovement(record) && record.status === "pendente" && isEligibleForTitleMatch(record.description));
   const candidatesByTitle = new Map<string, ReconciliationCandidate[]>();
 
   for (const title of eligibleTitles) {
     const titleAmount = cents(title.amount);
-    const titleName = normalize(title.counterpartyName);
-    const titleDoc = normalize(title.documentNumber ?? "");
+    const identity = {
+      documentNumber: title.documentNumber, ourNumber: title.ourNumber,
+      names: [title.counterpartyName, title.counterpartyLegalName],
+      counterpartyDoc: title.counterpartyDoc,
+    };
     const candidates: ReconciliationCandidate[] = [];
 
     for (const record of eligibleRecords) {
@@ -102,15 +103,18 @@ export function matchFinancialTitlesWithRecords(
       const distance = dayDistance(record.date, title.dueDate);
       if (distance === null || distance > maxDays) continue;
 
-      const recordText = normalize(record.description);
-      const docMatch = titleDoc.length >= 3 && recordText.includes(titleDoc);
-      const nameMatch = titleName.length >= 5 && recordText.includes(titleName);
+      // Sinal de contraparte único da fachada (mesmo limiar da mesa).
+      const signal = counterpartySignal(record.description, identity);
+      const docMatch = signal === "documento" || signal === "nosso_numero" || signal === "documento_contraparte";
+      const nameMatch = signal === "contraparte";
+      const accountDivergent = accountCompatibility(title.bankAccount, record) === "divergente";
       const differenceCents = recordAmount - titleAmount;
       const amountDifference = differenceCents / 100;
       const exactAmount = differenceCents === 0;
       const evidence: string[] = [];
       if (docMatch) evidence.push("document_reference");
       if (nameMatch) evidence.push("counterparty_name");
+      if (accountDivergent) evidence.push("account_mismatch");
       if (exactAmount) evidence.push("exact_amount");
       if (distance === 0) evidence.push("same_date");
       else evidence.push("date_window");
@@ -122,6 +126,8 @@ export function matchFinancialTitlesWithRecords(
       if (distance === 0) score += 10;
       else score += Math.max(0, 5 - distance);
       if (!exactAmount && (docMatch || nameMatch)) score = Math.min(score, 65);
+      // Conta divergente real: nunca match automático, revisão nomeada.
+      if (accountDivergent) score = Math.min(score, 65);
       if (score > 0) candidates.push({ titleId: title.id, recordId: record.id, score, amountDifference, evidence });
     }
 

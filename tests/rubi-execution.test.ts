@@ -781,12 +781,12 @@ test("diagnosticar_conciliacao_bancaria executa somente com módulo ativo e reje
 test("auditBankReconciliation agrega exatos, agrupados, transferências e descarta saldo já alocado sem vazar PII", () => {
   const summary = auditBankReconciliation({
     titles: [
-      { id: "t1", direction: "receivable", counterparty: "Distribuidora Alfa Ltda", documentNumber: "1001", dueDate: "2026-11-10", amountMinor: 50_000, remainingMinor: 50_000 },
+      { id: "t1", direction: "receivable", counterparty: "Alfa Nordeste Ltda", documentNumber: "1001", dueDate: "2026-11-10", amountMinor: 50_000, remainingMinor: 50_000 },
       { id: "t2", direction: "payable", counterparty: "Fornecedor Beta S/A", documentNumber: "2002", dueDate: "2026-11-12", amountMinor: 30_000, remainingMinor: 30_000 },
       { id: "t3", direction: "receivable", counterparty: "Cliente Gama Sem Saldo", documentNumber: "3003", dueDate: "2026-11-15", amountMinor: 40_000, remainingMinor: 40_000 }
     ],
     movements: [
-      { id: "m1", transactionDate: "2026-11-10", description: "PIX DISTRIBUIDORA ALFA 12345678000199", amountMinor: 50_000, direction: "entrada", sourceRecordId: null, availableMinor: 50_000 },
+      { id: "m1", transactionDate: "2026-11-10", description: "PIX ALFA NORDESTE 12345678000199", amountMinor: 50_000, direction: "entrada", sourceRecordId: null, availableMinor: 50_000 },
       { id: "m2a", transactionDate: "2026-11-11", description: "TED FORNECEDOR BETA PARTE 1", amountMinor: 10_000, direction: "saída", sourceRecordId: null, availableMinor: 10_000 },
       { id: "m2b", transactionDate: "2026-11-12", description: "TED FORNECEDOR BETA PARTE 2", amountMinor: 20_000, direction: "saída", sourceRecordId: null, availableMinor: 20_000 },
       { id: "m3", transactionDate: "2026-11-15", description: "PIX CLIENTE GAMA JA BAIXADO", amountMinor: 40_000, direction: "entrada", sourceRecordId: null, availableMinor: 0 }

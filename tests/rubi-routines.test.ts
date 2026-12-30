@@ -51,7 +51,7 @@ test("rota executa a verificação e registra na auditoria com throttle", () => 
   const route = readFileSync("app/api/rubi/transparency/route.ts", "utf8");
   assert.match(route, /routineCheckDue/);
   assert.match(route, /RUBI_ROUTINE_EVENT/);
-  assert.match(route, /financial_records/);
+  assert.match(route, /reconciledCounts/);
   assert.match(route, /executes: false/);
 });
 
