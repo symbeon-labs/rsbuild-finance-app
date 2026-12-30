@@ -21,6 +21,8 @@ export type BankMovementDistributionItem = {
   balance: number;
   /** Volume movimentado (entradas + saídas). */
   total: number;
+  /** Participação inteira no volume; soma das linhas = 100 (maior resto). */
+  sharePercent: number;
 };
 
 export type BankMovementDistribution = {
@@ -85,7 +87,8 @@ export function summarizeBankMovementsByAccount(
         incoming: 0,
         outgoing: 0,
         balance: 0,
-        total: 0
+        total: 0,
+        sharePercent: 0
       };
       groups.set(key, current);
     }
@@ -106,6 +109,20 @@ export function summarizeBankMovementsByAccount(
   }
 
   const items = [...groups.values()].sort((a, b) => b.total - a.total);
+  const grandTotal = items.reduce((sum, item) => sum + item.total, 0);
+  if (grandTotal > 0) {
+    const exact = items.map((item) => (item.total / grandTotal) * 100);
+    items.forEach((item, index) => { item.sharePercent = Math.floor(exact[index]); });
+    let remaining = 100 - items.reduce((sum, item) => sum + item.sharePercent, 0);
+    const byRemainder = items
+      .map((item, index) => ({ item, remainder: exact[index] - Math.floor(exact[index]) }))
+      .sort((a, b) => b.remainder - a.remainder);
+    for (const { item } of byRemainder) {
+      if (remaining <= 0) break;
+      item.sharePercent += 1;
+      remaining -= 1;
+    }
+  }
   return {
     items,
     count: items.reduce((sum, item) => sum + item.count, 0),

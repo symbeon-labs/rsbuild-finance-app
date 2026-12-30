@@ -7,7 +7,7 @@ import type { SeverityFilter } from "./types";
 import type { TorreContext } from "./use-torre-controle";
 
 export function TorreControladoriaTab({ ctx }: { ctx: TorreContext }) {
-  const { controllershipSummary, onNavigateToTab } = ctx;
+  const { controllershipSummary, onNavigateToTab, healthScore, scoreCompositionText } = ctx;
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
 
   const filteredControllershipItems = useMemo(() => {
@@ -41,6 +41,13 @@ export function TorreControladoriaTab({ ctx }: { ctx: TorreContext }) {
           </button>
         </div>
       </div>
+
+      <details style={{ marginBottom: "16px" }}>
+        <summary style={{ cursor: "pointer", minHeight: 44 }}>
+          Indicador experimental{healthScore === null ? "" : ` · ${healthScore}%`} — pesos provisórios, não é KPI oficial
+        </summary>
+        <p role="note" style={{ color: "var(--muted)", fontSize: 13 }}>{scoreCompositionText}</p>
+      </details>
 
       {/* 5 Contadores de Exceção */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px", marginBottom: "16px" }}>

@@ -18,7 +18,7 @@ test("Torre: leitura parcial nunca vira undefined nem NaN", () => {
 });
 
 test("ação imediata não contradiz pendentes da fonte única", () => {
-  const tab = readFileSync("app/components/executive/torre-controle/tab-estrategia.tsx", "utf8");
+  const tab = readFileSync("app/components/executive/torre-controle/acao-imediata.tsx", "utf8");
   assert.match(tab, /pendente\(s\) para revisar/);
   assert.match(tab, /título\(s\) em aberto no registro/);
   assert.match(tab, /pendingReview > 0/);

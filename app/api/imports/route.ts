@@ -9,6 +9,7 @@ import { MAX_IMPORT_FILE_BYTES, validateImportFile } from "@/lib/import-validati
 import { recordAuditEvent } from "@/lib/api/audit";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { statementCompetence } from "@/lib/document-month-folder";
+import { accountDisplayLabel } from "@/lib/account-display";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,6 +46,9 @@ export async function GET(request: Request) {
     console.error(JSON.stringify({ event: "rsbuild_financial_records_read_failed", organizationId, code: error.code }));
     return NextResponse.json({ error: "financial_records_unavailable" }, { status: 502 });
   }
+  const { data: orgAccounts } = await userClient.from("financial_accounts")
+    .select("institution,name,external_reference,bank_code,branch_id")
+    .eq("organization_id", organizationId);
   const records = (data ?? []).map((row) => {
     const amountMinor = Number(row.amount_minor);
     if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) throw new Error("Invalid persisted financial amount.");
@@ -91,7 +95,7 @@ export async function GET(request: Request) {
       identityReview: row.raw_payload?.transaction_identity?.review ?? undefined, sourceRecordId: row.source_record_id ?? undefined,
       importBatchId: row.import_batch_id ?? undefined,
       accountId: row.account_id ?? undefined,
-      accountLabel: [bankName, account?.branch_id ? `ag. ${account.branch_id}` : null, account?.external_reference ? `conta ${account.external_reference}` : account?.name && account.name !== bankName ? account.name : null].filter(Boolean).join(" · ") || undefined,
+      accountLabel: accountDisplayLabel(bankName, account, orgAccounts ?? []),
       dataSourceId: row.data_source_id ?? undefined,
       createdAt: row.created_at ?? undefined, createdBy: row.created_by ?? undefined
     };

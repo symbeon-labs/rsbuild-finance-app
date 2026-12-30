@@ -33,8 +33,8 @@ test("Torre sem animação: nada orbital, registros estáticos, abas simples e J
     assert.ok(view.includes(label), label);
   }
   assert.match(view, /MonthlyInterestPanel/);
-  const estrategia = readFileSync("app/components/executive/torre-controle/tab-estrategia.tsx", "utf8");
-  assert.match(estrategia, /Ação imediata/);
+  const acao = readFileSync("app/components/executive/torre-controle/acao-imediata.tsx", "utf8");
+  assert.match(acao, /Ação imediata/);
   const header = readFileSync("app/components/executive/torre-controle/header.tsx", "utf8");
   assert.match(header, /torreProcessNav/);
 });

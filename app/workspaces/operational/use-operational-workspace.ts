@@ -120,6 +120,10 @@ export function useOperationalWorkspace({
     router.push(`/?organizationId=${encodeURIComponent(organizationId)}&tab=${nextSection}${accountQuery}`, { scroll: false });
   }
 
+  function clearAccountFilter() {
+    router.replace(`/?organizationId=${encodeURIComponent(organizationId)}&tab=movimentacoes`, { scroll: false });
+  }
+
   // Estados Financeiros & Sessão
   const [records, setRecords] = useState<FinancialRecord[]>([]);
   const [pendingReconciliationIds, setPendingReconciliationIds] = useState<string[]>([]);
@@ -1195,7 +1199,7 @@ export function useOperationalWorkspace({
 
 
   return {
-    section, setSection, activeModule, setActiveModule, sectionRef, navigateTo, accountIdFromUrl,
+    section, setSection, activeModule, setActiveModule, sectionRef, navigateTo, accountIdFromUrl, clearAccountFilter,
     canViewProjectPortfolio, startSignOutTransition,
     records, setRecords, pendingReconciliationIds, setPendingReconciliationIds,
     isLoadingRecords, isImporting, pendingImport, pendingMetadata, importErrors,
