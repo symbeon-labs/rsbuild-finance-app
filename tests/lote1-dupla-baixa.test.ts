@@ -92,6 +92,7 @@ test("lote1: anti-dupla geração — baixa antiga não reentra quando nova entr
   // Regerar explícito inclui a antiga, nomeado pela opção.
   const regenerated = classifyReturnItems([antiga, nova], { includeAlreadyExported: true });
   assert.equal(regenerated.valid.length, 2);
+  assert.equal(buildReturnPreview([antiga]).sides.receivable.rows, 0);
 });
 
 test("lote1: CSV legado aposentado na rota e na tela", () => {
@@ -112,14 +113,14 @@ test("lote1: registro da geração é fail-closed e reivindica por decisão", ()
   assert.match(route, /return_spreadsheet_export_mark_unavailable/);
   assert.doesNotMatch(route, /tabela ausente não/);
   const migration = readFileSync(
-    "supabase/migrations/20270111000000_lote1_dupla_baixa_reuso.sql", "utf8");
+    "supabase/migrations/20270115000000_lote1_dupla_baixa_reuso.sql", "utf8");
   assert.match(migration, /create table if not exists public\.organization_exported_decisions/);
   assert.match(migration, /export_already_generated/);
 });
 
 test("lote1: guardas de conferência/baixa vivem no servidor (RPC)", () => {
   const migration = readFileSync(
-    "supabase/migrations/20270111000000_lote1_dupla_baixa_reuso.sql", "utf8");
+    "supabase/migrations/20270115000000_lote1_dupla_baixa_reuso.sql", "utf8");
   for (const guard of [
     "conference_requires_settled_title",
     "conference_requires_exact_amount",
