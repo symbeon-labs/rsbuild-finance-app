@@ -49,71 +49,28 @@ export function TorreControladoriaTab({ ctx }: { ctx: TorreContext }) {
         <p role="note" style={{ color: "var(--muted)", fontSize: 13 }}>{scoreCompositionText}</p>
       </details>
 
-      {/* 5 Contadores de Exceção */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px", marginBottom: "16px" }}>
-        <div style={{ padding: "10px 14px", borderRadius: "6px", background: "var(--surface-raised)", border: "1px solid var(--line)" }}>
-          <div style={{ fontSize: "12px", color: "var(--muted)" }}>Descontos Concedidos</div>
-          <div
-            style={{
-              fontSize: "15px",
-              fontWeight: 700,
-              color: controllershipSummary.totalDiscountsGranted > 0 ? "var(--rsbuild-terracotta)" : "var(--ink)",
-              marginTop: "2px"
-            }}
-          >
-            {formatCurrency(controllershipSummary.totalDiscountsGranted)}
+      {/* Contadores de exceção: só categoria com ocorrência; zero não vira card grande. */}
+      {controllershipSummary.totalAlerts === 0 ? (
+        <p role="status" style={{ color: "var(--muted)", fontSize: 13, margin: "0 0 16px" }}>
+          Nenhuma exceção registrada — descontos, alterações, baixas/estornos, alçada e divergências zerados nesta leitura.
+        </p>
+      ) : (
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: "10px", marginBottom: "16px" }}>
+        {[
+          { label: "Descontos concedidos", value: formatCurrency(controllershipSummary.totalDiscountsGranted), detail: `${controllershipSummary.countsByCategory.desconto_abatimento} título(s)`, count: controllershipSummary.countsByCategory.desconto_abatimento, alert: true },
+          { label: "Alterações valor/venc.", value: String(controllershipSummary.countsByCategory.alteracao_valor_vencimento), detail: "ajustes registrados", count: controllershipSummary.countsByCategory.alteracao_valor_vencimento, alert: false },
+          { label: "Baixas & estornos", value: String(controllershipSummary.countsByCategory.baixa_manual_estorno), detail: "intervenções manuais", count: controllershipSummary.countsByCategory.baixa_manual_estorno, alert: false },
+          { label: "Fora de alçada", value: String(controllershipSummary.countsByCategory.fora_de_alcada), detail: "bloqueios preventivos", count: controllershipSummary.countsByCategory.fora_de_alcada, alert: true },
+          { label: "Divergências banco/ERP", value: String(controllershipSummary.countsByCategory.divergencia_conciliacao), detail: "inconsistências", count: controllershipSummary.countsByCategory.divergencia_conciliacao, alert: true }
+        ].filter((item) => item.count > 0).map((item) => (
+          <div key={item.label} style={{ padding: "10px 14px", borderRadius: "6px", background: "var(--surface-raised)", border: "1px solid var(--line)" }}>
+            <div style={{ fontSize: "12px", color: "var(--muted)" }}>{item.label}</div>
+            <div style={{ fontSize: "15px", fontWeight: 700, color: item.alert ? "var(--rsbuild-terracotta)" : "var(--ink)", marginTop: "2px" }}>{item.value}</div>
+            <span style={{ fontSize: "12px", color: "var(--muted)" }}>{item.detail}</span>
           </div>
-          <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-            {controllershipSummary.countsByCategory.desconto_abatimento} título(s)
-          </span>
-        </div>
-
-        <div style={{ padding: "10px 14px", borderRadius: "6px", background: "var(--surface-raised)", border: "1px solid var(--line)" }}>
-          <div style={{ fontSize: "12px", color: "var(--muted)" }}>Alterações Valor/Venc.</div>
-          <div style={{ fontSize: "15px", fontWeight: 700, color: "var(--ink)", marginTop: "2px" }}>
-            {controllershipSummary.countsByCategory.alteracao_valor_vencimento}
-          </div>
-          <span style={{ fontSize: "12px", color: "var(--muted)" }}>ajustes registrados</span>
-        </div>
-
-        <div style={{ padding: "10px 14px", borderRadius: "6px", background: "var(--surface-raised)", border: "1px solid var(--line)" }}>
-          <div style={{ fontSize: "12px", color: "var(--muted)" }}>Baixas &amp; Estornos</div>
-          <div style={{ fontSize: "15px", fontWeight: 700, color: "var(--ink)", marginTop: "2px" }}>
-            {controllershipSummary.countsByCategory.baixa_manual_estorno}
-          </div>
-          <span style={{ fontSize: "12px", color: "var(--muted)" }}>intervenções manuais</span>
-        </div>
-
-        <div style={{ padding: "10px 14px", borderRadius: "6px", background: "var(--surface-raised)", border: "1px solid var(--line)" }}>
-          <div style={{ fontSize: "12px", color: "var(--muted)" }}>Fora de Alçada</div>
-          <div
-            style={{
-              fontSize: "15px",
-              fontWeight: 700,
-              color: controllershipSummary.countsByCategory.fora_de_alcada > 0 ? "var(--red)" : "var(--ink)",
-              marginTop: "2px"
-            }}
-          >
-            {controllershipSummary.countsByCategory.fora_de_alcada}
-          </div>
-          <span style={{ fontSize: "12px", color: "var(--muted)" }}>bloqueios preventivos</span>
-        </div>
-
-        <div style={{ padding: "10px 14px", borderRadius: "6px", background: "var(--surface-raised)", border: "1px solid var(--line)" }}>
-          <div style={{ fontSize: "12px", color: "var(--muted)" }}>Divergências Banco/ERP</div>
-          <div
-            style={{
-              fontSize: "15px",
-              fontWeight: 700,
-              color: controllershipSummary.countsByCategory.divergencia_conciliacao > 0 ? "var(--red)" : "var(--ink)",
-              marginTop: "2px"
-            }}
-          >
-            {controllershipSummary.countsByCategory.divergencia_conciliacao}
-          </div>
-          <span style={{ fontSize: "12px", color: "var(--muted)" }}>inconsistências</span>
-        </div>
+        ))}
       </div>
+      )}
 
       {/* Filtro rápido por severidade */}
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "14px" }}>
@@ -133,6 +90,7 @@ export function TorreControladoriaTab({ ctx }: { ctx: TorreContext }) {
             className="secondary-button"
             style={{
               padding: "4px 12px",
+              minHeight: 44,
               fontSize: "12px",
               fontWeight: severityFilter === opt.id ? 700 : 500,
               borderColor: severityFilter === opt.id ? "var(--rsbuild-terracotta)" : "var(--line)",

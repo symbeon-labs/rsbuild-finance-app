@@ -115,7 +115,7 @@ export function torreGauges(input: TorreOpsStats): TorreGauge[] {
       id: "movimentos",
       label: "movimentações no período",
       value: String(stats.movementsCount),
-      hint: `${stats.pendingReviewCount} pendentes na mesa · saldo no período ${safeMoney(stats.periodBalance)}`,
+      hint: `${stats.pendingReviewCount} pendentes na mesa · detalhe por conta acima`,
       source: "extratos importados no registro",
       proportion: stats.movementsCount ? Math.min(1, stats.pendingReviewCount / stats.movementsCount) : 0,
       target: "movimentacoes"

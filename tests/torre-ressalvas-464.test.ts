@@ -67,7 +67,7 @@ test("Torre: contas primeiro, Ação imediata depois, Indicadores sem duplicar",
   assert.ok(contas > -1 && acao > contas && abas > acao);
   const estrategia = readFileSync("app/components/executive/torre-controle/tab-estrategia.tsx", "utf8");
   assert.doesNotMatch(estrategia, /Entradas importadas|Saldo calculado|Indicador experimental|Ação imediata/);
-  assert.match(estrategia, /readySettlements > 0 && \(/);
+  assert.doesNotMatch(estrategia, /Correspondências bancárias/, "correspondência já vive na Ação/KPI, sem duplicar na aba");
   const controladoria = readFileSync("app/components/executive/torre-controle/tab-controladoria.tsx", "utf8");
   assert.match(controladoria, /<details[\s\S]*Indicador experimental[\s\S]*pesos provisórios/);
 });

@@ -198,46 +198,6 @@ export function useTorreControle({
     };
   }, [payableTitles, readySettlements, deliveryMetrics.atRiskProtestAmount, documentaryReviewCount]);
 
-  const liquidityClassification = useMemo(() => {
-    let operationalFree = 0; // Itaú, Safra, Inter, Cora, Caixinha
-    let strategicReserve = 0; // XP
-    let lockedFinancing = 0;  // BNB, Financiamento, L2P
-
-    if (records.length > 0) {
-      records.forEach((record) => {
-        const name = (record.bankName || record.source || "").toLowerCase();
-        const raw = Number.isFinite(record.amount) ? record.amount : 0;
-        const amount = record.direction === "entrada" ? raw : -raw;
-        if (name.includes("bnb") || name.includes("nordeste") || name.includes("financiamento") || name.includes("l2p") || name.includes("23713") || name.includes("9938")) {
-          lockedFinancing += amount;
-        } else if (name.includes("xp") || name.includes("invest") || name.includes("aplicação") || name.includes("reserva")) {
-          strategicReserve += amount;
-        } else {
-          operationalFree += amount;
-        }
-      });
-    }
-
-    const total = operationalFree + strategicReserve + lockedFinancing;
-    if (total === 0 && totals.balance !== 0) {
-      operationalFree = totals.balance;
-    }
-
-    const freeBase = Math.max(0, operationalFree);
-    const reserveBase = Math.max(0, strategicReserve);
-    const lockedBase = Math.max(0, lockedFinancing);
-    const sumPositive = freeBase + reserveBase + lockedBase || 1;
-
-    return {
-      operationalFree,
-      strategicReserve,
-      lockedFinancing,
-      freePercentage: Math.min(100, Math.max(0, Math.round((freeBase / sumPositive) * 100))),
-      reservePercentage: Math.max(0, Math.round((reserveBase / sumPositive) * 100)),
-      lockedPercentage: Math.max(0, Math.round((lockedBase / sumPositive) * 100)),
-    };
-  }, [records, totals.balance]);
-
   const rsGuardiaoDiagnosis = useMemo(() => {
     if (healthScore === null) {
       return {
@@ -345,11 +305,14 @@ export function useTorreControle({
   const cashFlowProjection = useMemo(
     () =>
       computeCashFlowProjection({
-        currentBalance: totals.balance,
+        // Sem saldo atual por conta na Torre: base zero só para ler o
+        // resultado previsto de cada janela. O movimento líquido do
+        // período (totals.balance) nunca vira saldo atual/caixa livre.
+        currentBalance: 0,
         titles: receivableTitles,
         payables: payableTitles
       }),
-    [totals.balance, receivableTitles, payableTitles]
+    [receivableTitles, payableTitles]
   );
 
   // Painel de Controladoria e Auditoria
@@ -364,7 +327,7 @@ export function useTorreControle({
         `Ocupação estimada da HR: ${hubAcaiMetrics.hrOccupancy}%\n` +
         `Pendências documentais: ${formatCurrency(deliveryMetrics.atRiskProtestAmount)}\n`
       : `Entradas importadas: ${formatCurrency(totals.incoming)}\n` +
-        `Saldo consolidado: ${formatCurrency(totals.balance)}\n` +
+        `Movimento líquido do período: ${formatCurrency(totals.balance)} (não é saldo atual nem caixa livre)\n` +
         `Correspondências prontas: ${readySettlements} título(s)\n` +
         `Contas a pagar em aberto: ${payableTitles.length} título(s)\n`;
 
@@ -421,7 +384,6 @@ export function useTorreControle({
     flavorsBreakdown,
     bankDistribution,
     morningCockpit,
-    liquidityClassification,
     rsGuardiaoDiagnosis,
     cashFlowProjection,
     controllershipSummary,

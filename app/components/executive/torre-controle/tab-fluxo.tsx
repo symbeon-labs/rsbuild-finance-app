@@ -21,32 +21,12 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
             <h2>Fluxo projetado 7–60d</h2>
           </div>
           <p>
-            Saldo {formatCurrency(cashFlowProjection.currentBalance)} · {receivableTitles.length} a receber · {payableTitles.length} a pagar
+            {receivableTitles.length} a receber · {payableTitles.length} a pagar · sem saldo atual — leitura do resultado previsto de cada janela, não de caixa livre.
           </p>
         </div>
-        {cashFlowProjection.hasNegativeBalanceRisk ? (
-          <span
-            className="status-pill"
-            style={{
-              background: "var(--red-soft)",
-              color: "var(--red)",
-              fontWeight: 700
-            }}
-          >
-            Saldo negativo em D+{cashFlowProjection.firstNegativeHorizonDays}
-          </span>
-        ) : (
-          <span
-            className="status-pill"
-            style={{
-              background: "var(--green-soft)",
-              color: "var(--green)",
-              fontWeight: 700
-            }}
-          >
-            Liquidez preservada
-          </span>
-        )}
+        <span className="status-pill" style={{ background: "var(--surface-raised)", color: "var(--ink)", fontWeight: 700 }}>
+          Sem saldo atual
+        </span>
       </div>
 
       {/* Alerta de Títulos Vencidos (Receber e/ou Pagar) */}
@@ -95,7 +75,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
       )}
 
       {/* Grid dos 4 Horizontes */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "14px" }}>
         {cashFlowProjection.horizons.map((h) => (
           <div
             key={h.days}
@@ -123,7 +103,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
                   color: h.negativeAlert ? "var(--red)" : "var(--green)"
                 }}
               >
-                {h.negativeAlert ? "DÉFICIT" : "SUPERÁVIT"}
+                {h.projectedBalance < 0 ? "SAÍDA MAIOR" : "ENTRADA MAIOR"}
               </span>
             </div>
 
@@ -141,7 +121,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
             </div>
 
             <div style={{ borderTop: "1px solid var(--line)", paddingTop: "8px" }}>
-              <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "2px" }}>Saldo Projetado:</div>
+              <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "2px" }}>Resultado previsto da janela:</div>
               <div
                 style={{
                   fontSize: "16px",
@@ -153,7 +133,7 @@ export function TorreFluxoTab({ ctx }: { ctx: TorreContext }) {
               </div>
               {(cashFlowProjection.overdueReceivables > 0 || cashFlowProjection.overduePayables > 0) && (
                 <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
-                  c/ vencidos: <strong>{formatCurrency(h.projectedBalanceWithOverdue)}</strong>
+                  c/ vencidos, resultado: <strong>{formatCurrency(h.projectedBalanceWithOverdue)}</strong>
                 </div>
               )}
             </div>
