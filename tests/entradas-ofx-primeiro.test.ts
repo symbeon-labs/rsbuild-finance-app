@@ -65,8 +65,9 @@ test("exportar formato Omie visível no fechamento com modelo da empresa", () =>
   const panel = readFileSync("app/components/finance/return-spreadsheet-panel.tsx", "utf8");
   assert.ok(baixas.indexOf("<ReturnSpreadsheetPanel") < baixas.indexOf("Painel Principal de Reconciliação"));
   assert.match(panel, /Fechamento · Exportar formato Omie/);
-  assert.match(panel, /"Exportar formato Omie"/);
-  assert.match(panel, /Modelo de exportação/);
+  assert.match(panel, /Conferir baixas: separar Pagar e Receber/);
+  assert.match(panel, /Modelo Contas a Pagar/);
+  assert.match(panel, /Modelo Contas a Receber/);
   assert.match(panel, /Adicionar modelo da empresa/);
 });
 
