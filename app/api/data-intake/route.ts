@@ -1,24 +1,17 @@
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { buildImportedStatements } from "@/lib/imported-statements";
+import { readAllRows } from "@/lib/api/read-all";
 
 export const dynamic = "force-dynamic";
 
 // PostgREST corta cada leitura em 1.000 linhas sem avisar: toda leitura que
-// alimenta contagem de pasta pagina até o fim, senão a pasta reflete só a
-// primeira página (novembro operacional: 2.469 movimentos viravam Safra · 1).
-const PAGE = 1000;
-
+// alimenta contagem de pasta pagina até o fim pelo helper único, senão a
+// pasta reflete só a primeira página (novembro: 2.469 movimentos).
 async function readAll<T>(
   page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>
 ): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) throw error;
-    rows.push(...(data ?? []));
-    if (!data || data.length < PAGE) return rows;
-  }
+  return (await readAllRows(page)).rows;
 }
 
 export async function GET(request: Request) {

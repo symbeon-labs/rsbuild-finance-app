@@ -9,6 +9,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readAllRows } from "@/lib/api/read-all";
 import { PRODUCTS_NO_FAMILY, PRODUCTS_SNAPSHOT_LABEL, parseProductsQuery, productsSearchFilter, summarizePriceTables, summarizeProductFamilies, totalPagesFor } from "@/lib/omie-products-registry";
 
 export const dynamic = "force-dynamic";
@@ -50,14 +51,14 @@ export async function GET(request: Request) {
       return NextResponse.json({ products: [], page: 1, pageSize, total: 0, totalPages: 1, snapshot: null, snapshotTotal: 0, registry, costAvailable: false, families: [], withFamily: 0, withoutFamily: 0, family, priceTables: [], priceTable }, { headers: noStore });
     }
 
-    const priceRows: Array<{ table_code: string; table_name: string; table_active: boolean; omie_code: string; price_minor: number }> = [];
-    for (let fromP = 0; ; fromP += 1000) {
-      const { data, error } = await admin.from("erp_product_prices").select("table_code, table_name, table_active, omie_code, price_minor")
-        .eq("organization_id", organizationId).eq("snapshot_id", snapshot.id).range(fromP, fromP + 999);
-      if (error) break; // registro antigo sem tabelas: preço de cadastro segue valendo
-      priceRows.push(...(data ?? []));
-      if (!data || data.length < 1000) break;
-    }
+    // Leituras completas pelo helper único (preços/famílias do snapshot
+    // passam de 1.000 linhas; corte silencioso escondia tabela/produto).
+    let priceRows: Array<{ table_code: string; table_name: string; table_active: boolean; omie_code: string; price_minor: number }> = [];
+    try {
+      priceRows = (await readAllRows((from, to) => admin.from("erp_product_prices").select("id, table_code, table_name, table_active, omie_code, price_minor")
+        .eq("organization_id", organizationId).eq("snapshot_id", snapshot.id)
+        .order("id", { ascending: true }).range(from, to))).rows;
+    } catch { /* registro antigo sem tabelas: preço de cadastro segue valendo */ }
     const priceTables = summarizePriceTables(priceRows);
     const tablePriceByCode = new Map(priceRows.filter((r) => r.table_code === priceTable).map((r) => [r.omie_code, Number(r.price_minor)]));
     const filter = productsSearchFilter(query);
@@ -70,18 +71,19 @@ export async function GET(request: Request) {
     const from = (page - 1) * pageSize;
     const fetchPage = async () => {
       if (!priceTable) return listQuery.order("description", { ascending: true }).order("omie_code", { ascending: true }).range(from, from + pageSize - 1);
-      const all: Array<Record<string, unknown>> = [];
-      for (let fromA = 0; ; fromA += 1000) {
-        let q = admin.from("erp_products")
-          .select("omie_code, description, unit_price_minor, unit, ncm, ean, family_code, family_name, cost_cmc_minor, last_purchase_minor")
-          .eq("organization_id", organizationId).eq("snapshot_id", snapshot.id);
-        if (filter) q = q.or(filter);
-        if (family === PRODUCTS_NO_FAMILY) q = q.is("family_name", null);
-        else if (family) q = q.eq("family_name", family);
-        const { data, error } = await q.order("description", { ascending: true }).order("omie_code", { ascending: true }).range(fromA, fromA + 999);
-        if (error) return { data: null, count: null, error };
-        all.push(...((data ?? []) as Array<Record<string, unknown>>));
-        if (!data || data.length < 1000) break;
+      let all: Array<Record<string, unknown>>;
+      try {
+        all = (await readAllRows((fromA, toA) => {
+          let q = admin.from("erp_products")
+            .select("id, omie_code, description, unit_price_minor, unit, ncm, ean, family_code, family_name, cost_cmc_minor, last_purchase_minor")
+            .eq("organization_id", organizationId).eq("snapshot_id", snapshot.id);
+          if (filter) q = q.or(filter);
+          if (family === PRODUCTS_NO_FAMILY) q = q.is("family_name", null);
+          else if (family) q = q.eq("family_name", family);
+          return q.order("description", { ascending: true }).order("omie_code", { ascending: true }).order("id", { ascending: true }).range(fromA, toA);
+        })).rows as Array<Record<string, unknown>>;
+      } catch (error) {
+        return { data: null, count: null, error };
       }
       const inTable = all.filter((row) => tablePriceByCode.has(String(row.omie_code)));
       return { data: inTable.slice(from, from + pageSize), count: inTable.length, error: null };
@@ -95,14 +97,9 @@ export async function GET(request: Request) {
     ]);
     if (listResult.error || snapshotTotalResult.error) throw new Error("products_registry_read_failed");
 
-    const familyRows: Array<{ family_name: string | null; family_code: string | null }> = [];
-    for (let fromF = 0; ; fromF += 1000) {
-      const { data, error } = await admin.from("erp_products").select("family_name, family_code")
-        .eq("organization_id", organizationId).eq("snapshot_id", snapshot.id).range(fromF, fromF + 999);
-      if (error) throw new Error("products_registry_read_failed");
-      familyRows.push(...(data ?? []));
-      if (!data || data.length < 1000) break;
-    }
+    const familyRows = (await readAllRows((from, to) => admin.from("erp_products").select("id, family_name, family_code")
+      .eq("organization_id", organizationId).eq("snapshot_id", snapshot.id)
+      .order("id", { ascending: true }).range(from, to))).rows;
     const familySummary = summarizeProductFamilies(familyRows);
     const total = listResult.count ?? 0;
     return NextResponse.json({

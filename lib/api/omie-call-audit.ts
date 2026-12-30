@@ -4,6 +4,8 @@ import {
   omieCallAccountingSnapshot,
   runWithOmieCallAccounting,
 } from "@/lib/omie/read-only-client";
+import { claimOmieSyncLock, finishOmieSyncLock } from "@/lib/api/omie-sync-lock";
+import { OMIE_PROVENANCE_ADAPTER_VERSION } from "@/lib/omie/extraction-provenance";
 
 /**
  * Chamada Omie fora da sincronização só existe como exceção declarada e
@@ -73,28 +75,27 @@ export async function runAuditedOmieExceptionCall<T>(input: {
   const admin = createAdminClient();
   const startedAt = new Date();
 
-  // Fila: sincronização em andamento segura qualquer chamada lateral.
-  const { data: runningRun, error: runningError } = await admin
-    .from("integration_runs")
-    .select("id")
-    .eq("organization_id", input.organizationId)
-    .eq("target_system", "omie")
-    .eq("status", "running")
-    .gte("started_at", new Date(startedAt.getTime() - 10 * 60_000).toISOString())
-    .limit(1)
-    .maybeSingle();
-  if (runningError) {
-    return {
-      ok: false, status: 503, error: "omie_call_audit_unavailable",
-      detail: "Não foi possível confirmar a fila Omie. Nenhuma consulta foi enviada ao Omie.",
-    };
+  // Fila única no banco: sincronização em andamento (qualquer modo,
+  // qualquer instância) segura a chamada lateral, e vice-versa.
+  const claim = await claimOmieSyncLock(admin, {
+    organizationId: input.organizationId,
+    mode: "credential_validation",
+    actorId: input.actorId,
+    adapterVersion: OMIE_PROVENANCE_ADAPTER_VERSION,
+    summary: { exception: input.exception, operation: input.operation },
+  });
+  if (!claim.ok) {
+    return { ok: false, status: claim.status, error: claim.error, detail: claim.detail };
   }
-  if (runningRun) {
-    return {
-      ok: false, status: 409, error: "omie_sync_in_progress",
-      detail: "Já há uma sincronização Omie em andamento neste workspace. Aguarde ela concluir.",
-    };
-  }
+  const lockRunId = claim.runId;
+  const finishLock = async (status: "succeeded" | "failed") => {
+    await finishOmieSyncLock(admin, {
+      organizationId: input.organizationId,
+      runId: lockRunId,
+      status,
+      summary: { exception: input.exception, operation: input.operation },
+    });
+  };
 
   // Cooldown da exceção: validar de novo em seguida só consome a Omie.
   const { data: lastValidation, error: lastError } = await admin
@@ -106,6 +107,7 @@ export async function runAuditedOmieExceptionCall<T>(input: {
     .limit(1)
     .maybeSingle();
   if (lastError) {
+    await finishLock("failed");
     return {
       ok: false, status: 503, error: "omie_call_audit_unavailable",
       detail: "Não foi possível confirmar a auditoria Omie. Nenhuma consulta foi enviada ao Omie.",
@@ -116,6 +118,7 @@ export async function runAuditedOmieExceptionCall<T>(input: {
     startedAt.getTime() - new Date(String(lastValidation.occurred_at)).getTime() <
       VALIDATION_COOLDOWN_MS
   ) {
+    await finishLock("failed");
     return {
       ok: false, status: 429, error: "omie_validation_cooldown",
       detail: "Validação Omie feita há menos de 1 minuto. Aguarde para validar de novo.",
@@ -130,6 +133,7 @@ export async function runAuditedOmieExceptionCall<T>(input: {
     metadata: { exception: input.exception, operation: input.operation },
   });
   if (!audited) {
+    await finishLock("failed");
     return {
       ok: false, status: 503, error: "omie_call_audit_unavailable",
       detail: "Não foi possível gravar a auditoria da validação. Nenhuma consulta foi enviada ao Omie.",
@@ -162,8 +166,10 @@ export async function runAuditedOmieExceptionCall<T>(input: {
       }
       return result;
     });
+    await finishLock("succeeded");
     return { ok: true, value };
   } catch (cause) {
+    await finishLock("failed");
     await insertAuditFailClosed(admin, {
       organizationId: input.organizationId,
       actorId: input.actorId,

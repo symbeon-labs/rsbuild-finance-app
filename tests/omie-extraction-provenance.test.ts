@@ -108,13 +108,13 @@ test("rota abre run antes do Omie, usa gate da main e fecha a trilha", () => {
     "utf8"
   );
   assert.ok(route.includes("requireOmieGate"), "gate servidor já existente na main");
-  assert.ok(route.includes('from("integration_runs")'));
+  assert.ok(route.includes("claimOmieSyncLock"), "lock no banco abre o run");
   assert.ok(route.includes('from("integration_records")'));
   assert.ok(route.includes("source_extraction_id"));
-  assert.ok(route.includes("omie_extraction_audit_unavailable"));
+  assert.ok(fs.readFileSync(path.join(ROOT, "lib", "api", "omie-sync-lock.ts"), "utf8").includes("omie_sync_lock_unavailable"));
   assert.ok(!route.includes('"completed"'), "sem status que o schema rejeita");
   assert.ok(
-    route.indexOf('from("integration_runs").insert') < route.indexOf("fetchOmieEnrichment(credentials);\n    const payables"),
+    route.indexOf("claimOmieSyncLock(admin") < route.indexOf("fetchOmieEnrichment(credentials);\n    const payables"),
     "run criado antes da extração de títulos"
   );
 });

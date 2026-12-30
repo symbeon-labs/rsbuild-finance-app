@@ -73,7 +73,8 @@ test("validação de credencial é exceção declarada, auditada e com fila/cool
   const helper = read("lib/api/omie-call-audit.ts");
   assert.match(helper, /credential_validation_before_storage/);
   assert.match(helper, /omie_credential_validation_started/);
-  assert.match(helper, /omie_sync_in_progress/);
+  assert.match(helper, /claimOmieSyncLock/); // fila única no banco (lote 3)
+  assert.match(read("lib/api/omie-sync-lock.ts"), /omie_sync_in_progress/);
   assert.match(helper, /omie_validation_cooldown/);
   assert.match(helper, /omieCallAccountingSnapshot/);
 });

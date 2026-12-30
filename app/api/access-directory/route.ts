@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
+import { readAllRows } from "@/lib/api/read-all";
 
 export const dynamic = "force-dynamic";
 
@@ -77,13 +78,23 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "access_directory_forbidden" }, { status: 403 });
     }
 
+    // Leituras completas pelo helper único: .limit(20000) era cortado
+    // em 1.000 pelo PostgREST e o diretório escondia membros/projetos.
+    const readDirectory = async (build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>) => {
+      try {
+        const result = await readAllRows(build);
+        return { data: result.rows, error: null };
+      } catch (error) {
+        return { data: null, error: error as any };
+      }
+    };
     const [orgsRes, membershipsRes, invitesRes, userGrantsRes, orgGrantsRes, projectsRes] = await Promise.all([
-      admin.from("organizations").select("id, slug, display_name").order("display_name"),
-      admin.from("organization_memberships").select("organization_id, user_id, role, custom_title, created_at").limit(20000),
-      admin.from("organization_invitations").select("organization_id, email, role, status, invited_by, invited_user_id, created_at").limit(10000),
-      admin.from("project_memberships").select("project_id, managing_organization_id, user_id, access_level, created_at").limit(20000),
-      admin.from("project_organization_access").select("project_id, managing_organization_id, client_organization_id, access_level, created_at").limit(20000),
-      admin.from("projects").select("id, managing_organization_id, client_organization_id, client_display_name, project_key, name, status").limit(5000)
+      readDirectory((from, to) => admin.from("organizations").select("id, slug, display_name").order("display_name").order("id", { ascending: true }).range(from, to)),
+      readDirectory((from, to) => admin.from("organization_memberships").select("organization_id, user_id, role, custom_title, created_at").order("organization_id", { ascending: true }).order("user_id", { ascending: true }).range(from, to)),
+      readDirectory((from, to) => admin.from("organization_invitations").select("id, organization_id, email, role, status, invited_by, invited_user_id, created_at").order("id", { ascending: true }).range(from, to)),
+      readDirectory((from, to) => admin.from("project_memberships").select("project_id, managing_organization_id, user_id, access_level, created_at").order("project_id", { ascending: true }).order("user_id", { ascending: true }).range(from, to)),
+      readDirectory((from, to) => admin.from("project_organization_access").select("id, project_id, managing_organization_id, client_organization_id, access_level, created_at").order("id", { ascending: true }).range(from, to)),
+      readDirectory((from, to) => admin.from("projects").select("id, managing_organization_id, client_organization_id, client_display_name, project_key, name, status").order("id", { ascending: true }).range(from, to))
     ]);
 
     const firstError = [orgsRes, membershipsRes, invitesRes, userGrantsRes, orgGrantsRes, projectsRes]
@@ -99,7 +110,7 @@ export async function GET(request: Request) {
 
     const usersById = new Map<string, { email: string | null; lastSignInAt: string | null }>();
     try {
-      for (let page = 1; page <= 10; page++) {
+      for (let page = 1; ; page++) {
         const { data: list, error: listError } = await admin.auth.admin.listUsers({ page, perPage: 200 });
         if (listError) {
           console.warn(JSON.stringify({ event: "access_directory_auth_users_unavailable", message: listError.message }));

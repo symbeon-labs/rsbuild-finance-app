@@ -80,10 +80,24 @@ export type OmieSyncCoverage = {
 type RawTitle = Record<string, unknown>;
 
 const PAGE_SIZE = 100;
-const MAX_PAGES = 60;
-const ENRICHMENT_MAX_PAGES = 20;
+/**
+ * Teto de segurança da paginação Omie (lote 3 auditoria 2026-12-28): não é
+ * teto de produto — a leitura vai até `total_de_paginas`. Se o total passar
+ * deste limite (100 mil registros por leitura), a sincronização falha
+ * nomeada como incompleta em vez de gravar sucesso parcial e avançar o
+ * watermark perdendo as páginas além do teto.
+ */
+export const OMIE_PAGINATION_SAFETY_MAX_PAGES = 1000;
 const COUNTERPARTY_BATCH_SIZE = 100;
 const PAUSE_MS = 300;
+
+/** Falha nomeada de paginação incompleta: nunca vira sucesso parcial. */
+export function omiePaginationIncomplete(detail: string): OmieClientError {
+  return new OmieClientError(
+    `Leitura Omie incompleta (${detail}). Nenhum sucesso foi gravado e o watermark não avançou; tente sincronizar de novo.`,
+    "omie_pagination_incomplete"
+  );
+}
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -224,6 +238,10 @@ export type FetchOpenTitlesResult = {
   pagesFetched: number;
   /** Verdadeiro só na leitura completa dos abertos; incremental nunca fecha por ausência. */
   complete: boolean;
+  /** Paginação percorreu todas as páginas reportadas (full ou incremental). */
+  paginationComplete: boolean;
+  /** Títulos lidos que o mapper recusou (sem id/vencimento/valor). */
+  rejectedByMapper: number;
   coverage: OmieSyncCoverage;
   mode: "full" | "incremental";
   window: OmieTitleSyncWindow | null;
@@ -236,14 +254,19 @@ async function fetchPages(
   paramForPage: (page: number) => Record<string, unknown>,
   listKey: string,
   fetchImpl?: OmieFetch,
-  maxPages: number = MAX_PAGES
-): Promise<{ records: RawTitle[]; reportedTotal: number; pagesFetched: number; complete: boolean }> {
+  label: string = call
+): Promise<{ records: RawTitle[]; reportedTotal: number; pagesFetched: number; totalPages: number; complete: boolean }> {
   const records: RawTitle[] = [];
   let reportedTotal = 0;
   let totalPages = 1;
   let page = 0;
-  while (page < Math.min(totalPages, maxPages)) {
+  while (page < totalPages) {
     page += 1;
+    if (page > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+      throw omiePaginationIncomplete(
+        `${label}: ${totalPages} páginas reportadas acima do teto de segurança de ${OMIE_PAGINATION_SAFETY_MAX_PAGES}`
+      );
+    }
     if (page > 1) await new Promise((r) => setTimeout(r, PAUSE_MS));
     const payload = await executeOmieCall<Record<string, unknown>>({
       credentials,
@@ -256,11 +279,20 @@ async function fetchPages(
     records.push(...list);
     if (page === 1) {
       reportedTotal = Math.trunc(num(payload.total_de_registros)) || list.length;
-      totalPages = Math.trunc(num(payload.total_de_paginas)) || 1;
+      totalPages = Math.max(1, Math.trunc(num(payload.total_de_paginas)) || 1);
+      if (totalPages > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+        throw omiePaginationIncomplete(
+          `${label}: ${totalPages} páginas reportadas acima do teto de segurança de ${OMIE_PAGINATION_SAFETY_MAX_PAGES}`
+        );
+      }
     }
-    if (list.length === 0) break;
+    if (list.length === 0 && page < totalPages) {
+      throw omiePaginationIncomplete(
+        `${label}: página ${page} vazia antes do fim (${totalPages} páginas reportadas)`
+      );
+    }
   }
-  return { records, reportedTotal, pagesFetched: page, complete: page >= totalPages };
+  return { records, reportedTotal, pagesFetched: page, totalPages, complete: page >= totalPages };
 }
 
 export async function fetchOmieEnrichment(
@@ -272,41 +304,36 @@ export async function fetchOmieEnrichment(
   // Contraparte não é mais lida varrendo as primeiras páginas do cadastro:
   // isso deixava de fora todo código além do teto. Os códigos reais dos
   // títulos são consultados em lote em fetchOpenOmieTitles.
-  try {
-    const { records } = await fetchPages(
-      credentials,
-      OMIE_READ_ENDPOINTS.categories.path,
-      OMIE_READ_ENDPOINTS.categories.call,
-      (page) => ({ pagina: page, registros_por_pagina: PAGE_SIZE }),
-      "categoria_cadastro",
-      fetchImpl,
-      ENRICHMENT_MAX_PAGES
-    );
-    for (const row of records) {
-      const code = text(row.codigo);
-      const name = text(row.descricao);
-      if (code && name) categoryNames.set(code, name);
-    }
-  } catch (error) {
-    if (!(error instanceof OmieClientError)) throw error;
+  // Enriquecimento incompleto não é engolido: categoria/conta sem nome
+  // regrediria o registro para código cru e o sucesso esconderia a falha.
+  // Qualquer erro aqui falha a sincronização nomeado, sem watermark novo.
+  const categories = await fetchPages(
+    credentials,
+    OMIE_READ_ENDPOINTS.categories.path,
+    OMIE_READ_ENDPOINTS.categories.call,
+    (page) => ({ pagina: page, registros_por_pagina: PAGE_SIZE }),
+    "categoria_cadastro",
+    fetchImpl,
+    "categorias do enriquecimento"
+  );
+  for (const row of categories.records) {
+    const code = text(row.codigo);
+    const name = text(row.descricao);
+    if (code && name) categoryNames.set(code, name);
   }
-  try {
-    const { records } = await fetchPages(
-      credentials,
-      OMIE_READ_ENDPOINTS.accounts.path,
-      OMIE_READ_ENDPOINTS.accounts.call,
-      (page) => ({ pagina: page, registros_por_pagina: PAGE_SIZE, apenas_importado_api: "N" }),
-      "ListarContasCorrentes",
-      fetchImpl,
-      ENRICHMENT_MAX_PAGES
-    );
-    for (const row of records) {
-      const code = Math.trunc(num(row.nCodCC));
-      const label = [text(row.descricao), text(row.codigo_banco)].filter(Boolean).join(" · ");
-      if (code && label) accountNames.set(code, label);
-    }
-  } catch (error) {
-    if (!(error instanceof OmieClientError)) throw error;
+  const accounts = await fetchPages(
+    credentials,
+    OMIE_READ_ENDPOINTS.accounts.path,
+    OMIE_READ_ENDPOINTS.accounts.call,
+    (page) => ({ pagina: page, registros_por_pagina: PAGE_SIZE, apenas_importado_api: "N" }),
+    "ListarContasCorrentes",
+    fetchImpl,
+    "contas do enriquecimento"
+  );
+  for (const row of accounts.records) {
+    const code = Math.trunc(num(row.nCodCC));
+    const label = [text(row.descricao), text(row.codigo_banco)].filter(Boolean).join(" · ");
+    if (code && label) accountNames.set(code, label);
   }
   return {
     counterpartyNames: new Map(),
@@ -349,6 +376,12 @@ async function fetchCounterpartiesByCode(
       }],
       fetchImpl,
     });
+    const counterpartyTotalPages = Math.max(1, Math.trunc(num(payload.total_de_paginas)) || 1);
+    if (counterpartyTotalPages > 1) {
+      throw omiePaginationIncomplete(
+        `contrapartes: lote de ${batch.length} códigos reportou ${counterpartyTotalPages} páginas`
+      );
+    }
     for (const code of batch) attempted.add(code);
     const records = Array.isArray(payload.clientes_cadastro)
       ? (payload.clientes_cadastro as RawTitle[])
@@ -418,20 +451,38 @@ async function fetchPartialTitleBalances(
     const omieId = Math.trunc(num(raw.codigo_lancamento_omie));
     const amountMinor = Math.round(num(raw.valor_documento) * 100);
     if (!omieId || amountMinor <= 0 || balances.has(omieId)) continue;
-    const payload = await executeOmieCall<Record<string, unknown>>({
-      credentials,
-      path: OMIE_READ_ENDPOINTS.movements.path,
-      call: OMIE_READ_ENDPOINTS.movements.call,
-      param: [{
-        nPagina: 1,
-        nRegPorPagina: 50,
-        nCodTitulo: omieId,
-        cNatureza: side === "payable" ? "P" : "R",
-        cTpLancamento: side === "payable" ? "CP" : "CR",
-      }],
-      fetchImpl,
-    });
-    const balance = balanceFromMovement(payload, omieId, side, amountMinor);
+    // Todas as páginas de movimentos do título: saldo parcial lido só da
+    // primeira página pode ser o resumo antigo, não o autoritativo.
+    const allMovements: unknown[] = [];
+    let movementTotalPages = 1;
+    for (let page = 1; page <= movementTotalPages; page += 1) {
+      if (page > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+        throw omiePaginationIncomplete(`movimentos do título parcial ${omieId}: ${movementTotalPages} páginas`);
+      }
+      if (page > 1) await new Promise((r) => setTimeout(r, PAUSE_MS));
+      const payload = await executeOmieCall<Record<string, unknown>>({
+        credentials,
+        path: OMIE_READ_ENDPOINTS.movements.path,
+        call: OMIE_READ_ENDPOINTS.movements.call,
+        param: [{
+          nPagina: page,
+          nRegPorPagina: 50,
+          nCodTitulo: omieId,
+          cNatureza: side === "payable" ? "P" : "R",
+          cTpLancamento: side === "payable" ? "CP" : "CR",
+        }],
+        fetchImpl,
+      });
+      const list = Array.isArray(payload.movimentos) ? payload.movimentos : [];
+      allMovements.push(...list);
+      if (page === 1) {
+        movementTotalPages = Math.max(1, Math.trunc(num(payload.nTotPaginas ?? payload.total_de_paginas)) || 1);
+      }
+      if (list.length === 0 && page < movementTotalPages) {
+        throw omiePaginationIncomplete(`movimentos do título parcial ${omieId}: página ${page} vazia de ${movementTotalPages}`);
+      }
+    }
+    const balance = balanceFromMovement({ movimentos: allMovements }, omieId, side, amountMinor);
     if (balance) balances.set(omieId, balance);
     else unresolved.push(omieId);
   }
@@ -601,11 +652,16 @@ export async function fetchOpenOmieTitles(
   const rows = uniqueRecords
     .map((raw) => mapOmieTitle(organizationId, side, raw, counterpartyNames, enrichment))
     .filter((row): row is SyncedTitleRow => row !== null);
+  const rejectedByMapper = uniqueRecords.length - rows.length;
   return {
     rows,
     reportedTotal,
     pagesFetched,
-    complete: window ? false : complete,
+    // Fechar por ausência só na leitura completa dos abertos E sem título
+    // recusado pelo mapper (recusado não é ausente).
+    complete: window ? false : complete && rejectedByMapper === 0,
+    paginationComplete: complete,
+    rejectedByMapper,
     coverage: coverageOf(rows, enrichment),
     mode: window ? "incremental" : "full",
     window: window ?? null,
@@ -719,7 +775,11 @@ export async function fetchSettlementBreakdowns(
   const dateFields: string[] = [];
   const nature = side === "payable" ? "P" : "R";
   let complete = false;
-  for (let page = 1; page <= 50; page++) {
+  let breakdownTotalPages = 1;
+  for (let page = 1; page <= breakdownTotalPages; page++) {
+    if (page > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+      throw omiePaginationIncomplete(`movimentos da quebra de baixa: ${breakdownTotalPages} páginas`);
+    }
     if (page > 1) await new Promise((r) => setTimeout(r, PAUSE_MS));
     const payload = await executeOmieCall<Record<string, unknown>>({
       credentials,
@@ -782,11 +842,19 @@ export async function fetchSettlementBreakdowns(
       current.movements += 1;
       byTitle.set(omieId, current);
     }
-    const totalPages = Math.max(1, Math.trunc(num(payload.nTotPaginas ?? payload.total_de_paginas)) || 1);
-    if (page >= totalPages || list.length === 0) {
-      complete = page >= totalPages;
-      break;
+    if (page === 1) {
+      breakdownTotalPages = Math.max(1, Math.trunc(num(payload.nTotPaginas ?? payload.total_de_paginas)) || 1);
+      if (breakdownTotalPages > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+        throw omiePaginationIncomplete(`movimentos da quebra de baixa: ${breakdownTotalPages} páginas`);
+      }
     }
+    if (list.length === 0 && page < breakdownTotalPages) {
+      throw omiePaginationIncomplete(`movimentos da quebra de baixa: página ${page} vazia de ${breakdownTotalPages}`);
+    }
+    if (page >= breakdownTotalPages) complete = true;
+  }
+  if (!complete) {
+    throw omiePaginationIncomplete("movimentos da quebra de baixa não percorreram todas as páginas");
   }
   return { byTitle, complete, dateFields };
 }
@@ -806,7 +874,7 @@ export async function fetchSettledOmieTitles(
   counterpartyNames: Map<number, string>,
   fetchImpl?: OmieFetch,
   enrichment?: Partial<OmieEnrichment>
-): Promise<{ rows: SettledTitleRow[]; reportedTotal: number; complete: boolean; settlementCoverage: SettlementCoverage }> {
+): Promise<{ rows: SettledTitleRow[]; reportedTotal: number; complete: boolean; rejectedByMapper: number; settlementCoverage: SettlementCoverage }> {
   const endpoint = side === "payable" ? OMIE_READ_ENDPOINTS.payables : OMIE_READ_ENDPOINTS.receivables;
   const { records, reportedTotal, complete } = await fetchPages(
     credentials,
@@ -936,7 +1004,7 @@ export async function fetchSettledOmieTitles(
     }
     if (row.settlement_date) settlementCoverage.withSettlementDate += 1;
   }
-  return { rows, reportedTotal, complete, settlementCoverage };
+  return { rows, reportedTotal, complete, rejectedByMapper: uniqueRecords.length - rows.length, settlementCoverage };
 }
 
 export type OmieMovementRow = {
@@ -956,7 +1024,13 @@ export async function fetchOmieMovements(
   deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
 ): Promise<OmieMovementRow[]> {
   const rows: OmieMovementRow[] = [];
-  for (let page = 1; page <= 50; page++) {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let totalPages = 1;
+  for (let page = 1; page <= totalPages; page++) {
+    if (page > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+      throw omiePaginationIncomplete(`movimentos Omie: ${totalPages} páginas`);
+    }
+    if (page > 1) await sleep(PAUSE_MS);
     const payload = await executeOmieCall<Record<string, unknown>>({
       credentials,
       path: OMIE_READ_ENDPOINTS.movements.path,
@@ -966,7 +1040,15 @@ export async function fetchOmieMovements(
       sleep: deps.sleep,
     });
     const list = (payload.movimentos ?? payload.listaMovimentos ?? []) as Array<Record<string, unknown>>;
-    if (!Array.isArray(list) || !list.length) break;
+    if (page === 1) {
+      totalPages = Math.max(1, Math.trunc(num(payload.nTotPaginas ?? payload.total_de_paginas)) || 1);
+      if (totalPages > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+        throw omiePaginationIncomplete(`movimentos Omie: ${totalPages} páginas`);
+      }
+    }
+    if (!Array.isArray(list) || (list.length === 0 && page < totalPages)) {
+      throw omiePaginationIncomplete(`movimentos Omie: página ${page} vazia de ${totalPages}`);
+    }
     for (const m of list) {
       const value = Number(m.nValor ?? m.valor ?? 0);
       const dateRaw = String(m.dDtPagto ?? m.data_pagamento ?? m.dDtLanc ?? "");
@@ -981,8 +1063,6 @@ export async function fetchOmieMovements(
         category: m.cCodCateg ? String(m.cCodCateg) : null,
       });
     }
-    const totalPages = Number(payload.nTotPaginas ?? payload.total_de_paginas ?? page);
-    if (page >= totalPages) break;
   }
   return rows;
 }
@@ -1030,10 +1110,24 @@ export async function fetchOmieProducts(
   deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
 ): Promise<OmieProductRow[]> {
   const rows: OmieProductRow[] = [];
-  for (let page = 1; page <= 50; page++) {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let totalPages = 1;
+  for (let page = 1; page <= totalPages; page++) {
+    if (page > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+      throw omiePaginationIncomplete(`produtos Omie: ${totalPages} páginas`);
+    }
+    if (page > 1) await sleep(PAUSE_MS);
     const result = await fetchOmieProductsPage(credentials, page, deps);
+    if (page === 1) {
+      totalPages = Math.max(1, result.totalPages);
+      if (totalPages > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+        throw omiePaginationIncomplete(`produtos Omie: ${totalPages} páginas`);
+      }
+    }
+    if (!result.rows.length && page < totalPages) {
+      throw omiePaginationIncomplete(`produtos Omie: página ${page} vazia de ${totalPages}`);
+    }
     rows.push(...result.rows);
-    if (!result.rows.length || page >= result.totalPages) break;
   }
   return rows;
 }
@@ -1074,21 +1168,34 @@ export async function fetchOmiePriceTables(
   deps: { fetchImpl?: OmieFetch; sleep?: (ms: number) => Promise<void> } = {}
 ): Promise<OmiePriceTable[]> {
   const tables: OmiePriceTable[] = [];
-  for (let page = 1; page <= 10; page++) {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let totalPages = 1;
+  for (let page = 1; page <= totalPages; page++) {
+    if (page > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+      throw omiePaginationIncomplete(`tabelas de preço Omie: ${totalPages} páginas`);
+    }
+    if (page > 1) await sleep(PAUSE_MS);
     const payload = await executeOmieCall<Record<string, unknown>>({
       credentials, path: OMIE_READ_ENDPOINTS.priceTables.path, call: OMIE_READ_ENDPOINTS.priceTables.call,
       param: [{ nPagina: page, nRegPorPagina: 100 }],
       fetchImpl: deps.fetchImpl, sleep: deps.sleep,
     });
     const list = (payload.listaTabelasPreco ?? []) as Array<Record<string, unknown>>;
-    if (!Array.isArray(list) || !list.length) break;
+    if (page === 1) {
+      totalPages = Math.max(1, Math.trunc(num(payload.nTotPaginas ?? payload.total_de_paginas)) || 1);
+      if (totalPages > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
+        throw omiePaginationIncomplete(`tabelas de preço Omie: ${totalPages} páginas`);
+      }
+    }
+    if (!Array.isArray(list) || (list.length === 0 && page < totalPages)) {
+      throw omiePaginationIncomplete(`tabelas de preço Omie: página ${page} vazia de ${totalPages}`);
+    }
     for (const t of list) {
       const code = String(t.nCodTabPreco ?? "").trim();
       const name = String(t.cNome ?? "").trim();
       if (!code || code === "0" || !name) continue;
       tables.push({ table_code: code, table_name: name, active: String(t.cAtiva ?? "S").toUpperCase() !== "N" });
     }
-    if (page >= Math.max(1, Number(payload.nTotPaginas ?? page))) break;
   }
   return tables;
 }
