@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { RubiToolDefinition } from "../lib/rubi-execution/catalog";
-import { generateProviderTurn, resolveFreeLlmProvider } from "../lib/rubi-execution/providers";
+import { generateProviderTurn } from "../lib/rubi-execution/providers";
+import { providerFromProcess } from "../lib/rubi-execution/engine";
 
 const TOOL: RubiToolDefinition = {
   name: "listar_lancamentos_sem_classificacao",
@@ -20,14 +21,10 @@ const TOOL: RubiToolDefinition = {
   status: "implementada"
 };
 
-test("provedor é escolha explícita: Gemini nunca entra só porque a chave existe", () => {
-  assert.equal(resolveFreeLlmProvider({ GEMINI_API_KEY: "k" }), null);
-  const groq = resolveFreeLlmProvider({ GEMINI_API_KEY: "k", GROQ_API_KEY: "g" });
-  assert.equal(groq?.provider, "groq");
-  assert.equal(groq?.supportsTools, true);
-  const explicit = resolveFreeLlmProvider({ RUBI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "k", GROQ_API_KEY: "g" });
-  assert.equal(explicit?.provider, "gemini");
-  assert.equal(resolveFreeLlmProvider({ RUBI_LLM_PROVIDER: "groq" }), null);
+test("sem fallback de chave global: env nunca resolve provedor de tenant", () => {
+  assert.equal(providerFromProcess({ GEMINI_API_KEY: "k" }), null);
+  assert.equal(providerFromProcess({ GROQ_API_KEY: "g", RUBI_LLM_PROVIDER: "groq" }), null);
+  assert.equal(providerFromProcess({}), null);
 });
 
 test("Groq recebe tools no formato OpenAI e devolve tool_calls parseadas", async () => {

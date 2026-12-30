@@ -14,7 +14,6 @@ import {
 import { modulesFromLicenses, toolsVisibleForContext, workspaceForTools, type LicenseRow } from "@/lib/rubi-execution/access";
 import { runRubiTurn, type RubiAuditRecord } from "@/lib/rubi-execution/engine";
 import { evaluateOrgExecution, parseExecutionEnvironment, resolveExecutionEnv, RUBI_CLIENT_AUDIT_EVENTS } from "@/lib/rubi-execution/policy";
-import { resolveFreeLlmProvider } from "@/lib/rubi-execution/providers";
 import { createRubiPort, readRubiGrant, type RubiUserDb } from "@/lib/rubi-execution/supabase-port";
 import { resolveOrgAgentProvider, resolveOrgJevCredential } from "@/lib/agent-api-credentials-store";
 
@@ -116,7 +115,7 @@ async function loadVerifiedContext(
 
 function executionStatus(
   grant: Awaited<ReturnType<typeof readRubiGrant>>,
-  provider: ReturnType<typeof resolveFreeLlmProvider>,
+  provider: { supportsTools: boolean } | null,
   environment?: "production" | "qa" | "sandbox" | null
 ) {
   const env = resolveExecutionEnv(process.env);
@@ -198,7 +197,10 @@ export async function POST(request: Request) {
       reply: selectedFallback.reply,
       suggestedSection: selectedFallback.suggestedSection,
       activeSkills: publicSkills(skills),
-      aiConfigured: resolveFreeLlmProvider(process.env) !== null,
+      // Sem fallback de chave global: configurada é a credencial do tenant.
+      aiConfigured: verified?.organizationId
+        ? (await resolveOrgAgentProvider(verified.organizationId)) !== null
+        : false,
       executionEnabled: false,
       executionReason: "dados_financeiros_locais",
       toolTrace: [],

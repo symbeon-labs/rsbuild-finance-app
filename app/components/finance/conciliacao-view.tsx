@@ -41,7 +41,13 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
     onAssistantMatchContextChange
   } = props;
   const ctx = useConciliacao(props);
-  const [dismissedTransfers, setDismissedTransfers] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("rsbuild-dismissed-transfers") ?? "[]"); } catch { return []; } });
+  // Transferências descartadas escopadas por organização (lote 5): rejeitar
+  // um par num workspace não esconde par de outro no mesmo navegador.
+  const dismissedTransfersKey = `rsbuild-dismissed-transfers:${props.organizationId ?? ""}`;
+  const [dismissedTransfers, setDismissedTransfers] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(dismissedTransfersKey) ?? "[]"); } catch { return []; } });
+  useEffect(() => {
+    try { setDismissedTransfers(JSON.parse(localStorage.getItem(dismissedTransfersKey) ?? "[]")); } catch { setDismissedTransfers([]); }
+  }, [dismissedTransfersKey]);
   const [transferFeedback, setTransferFeedback] = useState("");
   const decideTransfer = async (transfer: any, decision: "confirm" | "reject") => {
     const label = decision === "confirm" ? "Confirmar como transferência interna? Os dois movimentos saem da fila de conciliação." : "Rejeitar este par? Ele volta para a fila normal de conciliação.";
@@ -49,7 +55,7 @@ export function ConciliacaoView(props: ConciliacaoViewProps) {
     const res = await fetch(`/api/reconciliation/internal-transfers?organizationId=${encodeURIComponent(props.organizationId ?? "")}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ outgoingId: transfer.outgoing.id, incomingId: transfer.incoming.id, decision }) });
     if (!res.ok) { setTransferFeedback("Não foi possível registrar a decisão. Tente de novo."); return; }
     const next = [...dismissedTransfers, transfer.id]; setDismissedTransfers(next);
-    localStorage.setItem("rsbuild-dismissed-transfers", JSON.stringify(next));
+    localStorage.setItem(dismissedTransfersKey, JSON.stringify(next));
     if (decision === "confirm") onRecordsUpdated(bankRecords.map(r => [transfer.outgoing.id, transfer.incoming.id].includes(r.id) ? { ...r, status: "ignorado" as any, category: "Transferência interna" } : r));
     setTransferFeedback(decision === "confirm" ? "Transferência interna confirmada e registrada." : "Par rejeitado e registrado.");
   };

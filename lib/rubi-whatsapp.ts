@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { canonicalBankFolder } from "./document-bank-folder";
+import { canonicalKnownBankFolder } from "./document-bank-folder";
 import { statementCompetence } from "./document-month-folder";
 import { decodeImportText, parseOfx } from "./finance";
 
@@ -192,8 +192,9 @@ export function inspectOfx(bytes: Uint8Array, filename: string, mappedBanks: str
   const isOfx = /<OFX[\s>]/i.test(text);
   const bankName = parsed.metadata?.bankName ?? "";
   const bankCode = parsed.metadata?.bankId ?? "";
-  const folder = canonicalBankFolder(`${bankName} ${bankCode}`.trim() || filename);
-  const mapped = mappedBanks.includes(folder);
+  // Banco só do conteúdo do OFX — nome do arquivo nunca decide pasta.
+  const folder = canonicalKnownBankFolder(`${bankName} ${bankCode}`.trim());
+  const mapped = folder !== null && mappedBanks.includes(folder);
   return {
     isOfx,
     movementCount: parsed.records.length,

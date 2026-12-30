@@ -143,13 +143,15 @@ import {
 } from "../lib/omie/capture-filters";
 import { fetchOpenOmieTitles } from "../lib/omie/title-sync";
 
-test("filtros de captura: 100% dos campos necessários mapeados ou lacuna declarada", () => {
+test("filtros de captura: cobertura real mapeados/necessários, lacuna não conta", () => {
   const coverage = captureCoverage();
-  assert.equal(coverage.declaredCoveragePercent, 100);
+  // Lote 5: somar mapeados+lacunas era tautológico (sempre 100%).
+  assert.equal(coverage.mappedPercent, Math.round((coverage.mappedFields / coverage.neededFields) * 100));
+  assert.ok(coverage.mappedPercent < 100, "há lacunas, cobertura real abaixo de 100");
   assert.ok(coverage.mappedFields > 0);
   assert.ok(coverage.gapFields > 0, "lacunas existem e são declaradas");
   for (const layer of coverage.layers) {
-    assert.equal(layer.declaredCoveragePercent, 100, layer.id);
+    assert.equal(layer.mappedPercent, Math.round((layer.mappedFields / layer.neededFields) * 100), layer.id);
     for (const gap of layer.gaps) assert.ok(gap.gapNote, `${layer.id}:${gap.field}`);
   }
   // Consultas auxiliares declaradas: categorias, contas, contrapartes.

@@ -4,7 +4,7 @@ import { findRubiTool } from "./tool-registry";
 import { fingerprintParts, hashPayload, sha256 } from "./fingerprint";
 import { canConfirmRubiWrite, canProposeRubiWrite, evaluateOrgExecution, type RubiExecutionEnv, type RubiOrgGrant } from "./policy";
 import type { RubiExecutionPort, StoredProposal } from "./port";
-import { generateProviderTurn, resolveFreeLlmProvider, type ConversationTurn, type ProviderSpec, type ToolCall } from "./providers";
+import { generateProviderTurn, type ConversationTurn, type ProviderSpec, type ToolCall } from "./providers";
 import { redactValue } from "./redact";
 import { runRegisteredTool } from "./run-tool";
 import { parseToolInput } from "./schema";
@@ -515,8 +515,13 @@ async function emit(
   await input.audit(eventOf(input.session, eventType, tool, params, result));
 }
 
-export function providerFromProcess(env: Record<string, string | undefined>): ProviderSpec | null {
-  return resolveFreeLlmProvider(env);
+/**
+ * Lote 5: chave global de env nunca resolve provedor de tenant. Mantido
+ * como função para compatibilidade, sempre fail-closed (null); o provedor
+ * vem só do cofre da organização (resolveOrgAgentProvider).
+ */
+export function providerFromProcess(_env: Record<string, string | undefined>): ProviderSpec | null {
+  return null;
 }
 
 export function safeAuditParams(params: unknown): unknown {

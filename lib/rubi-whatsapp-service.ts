@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getAdminClient } from "./supabase/admin";
-import { canonicalBankFolder } from "./document-bank-folder";
+import { canonicalKnownBankFolder } from "./document-bank-folder";
 import type { WhatsAppConfig, WhatsAppIdentityStatus, WhatsAppScope } from "./rubi-whatsapp";
 import type { WhatsAppPorts } from "./rubi-whatsapp-core";
 import { reconciledCounts } from "./reconciled-counter-server";
@@ -94,7 +94,7 @@ export function createWhatsAppPorts(config: WhatsAppConfig): WhatsAppPorts | nul
         .eq("organization_id", organizationId).eq("is_active", true).limit(200);
       const folders = new Set<string>();
       for (const row of data ?? []) {
-        const folder = canonicalBankFolder(`${row.institution ?? ""} ${row.bank_code ?? ""}`.trim());
+        const folder = canonicalKnownBankFolder(`${row.institution ?? ""} ${row.bank_code ?? ""}`.trim());
         if (folder) folders.add(folder);
       }
       return [...folders];
