@@ -162,3 +162,36 @@ test("fechamento: pastas mês → banco e OFX já importado sem Processar", () =
   const route = readFileSync("app/api/data-intake/route.ts", "utf8");
   assert.match(route, /bank_folder, bank_account_id, bank_mapping_status/);
 });
+
+test("fechamento: OFX sem banco/conta mapeada não processa (botão e servidor)", () => {
+  // Retidos parciais duplicados do QA: sem lote, sem banco/conta mapeada.
+  const retained = {
+    ...doc("r1", "Safra PJ - Extrato de Movimentação (3).ofx", "sha-retido-safra", null),
+    bank_account_id: null, bank_mapping_status: "unmapped" as const,
+  };
+  const retainedItau = {
+    ...doc("r2", "ITAU Extrato_7421_996567_17-11-2026.ofx", "sha-retido-itau", null),
+    bank_account_id: null, bank_mapping_status: null,
+  };
+  const mapped = {
+    ...doc("m1", "safra.ofx", "sha-mapeado", "Safra"),
+    bank_account_id: "conta-1", bank_mapping_status: "mapped" as const,
+  };
+  const [november] = groupCycleDocuments([retained, retainedItau, mapped], []);
+  const entries = november.banks.flatMap((b) => b.entries);
+  assert.equal(entries.find((e) => e.document.id === "r1")?.unmappedAccount, true);
+  assert.equal(entries.find((e) => e.document.id === "r2")?.unmappedAccount, true);
+  assert.equal(entries.find((e) => e.document.id === "m1")?.unmappedAccount, false);
+
+  const view = readFileSync("app/components/finance/ciclo-mensal-view.tsx", "utf8");
+  assert.match(view, /entry\.alreadyImported \|\| entry\.unmappedAccount/);
+  assert.match(view, /"Cadastre a conta"/);
+  assert.match(view, /cadastre a conta deste banco no workspace para processar/);
+  assert.match(view, /purpose=process/);
+
+  const download = readFileSync(
+    "app/api/data-intake/[documentId]/download/route.ts", "utf8");
+  assert.match(download, /purpose"\) === "process"/);
+  assert.match(download, /bank_account_unmapped/);
+  assert.match(download, /status: 422/);
+});

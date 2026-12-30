@@ -12,6 +12,10 @@ export async function GET(
 ) {
   const { documentId } = await params;
   const organizationId = new URL(request.url).searchParams.get("organizationId") ?? "";
+  // purpose=process: a tela do Fechamento pede o arquivo para processar.
+  // Download comum (Baixar) segue livre; processar OFX sem banco/conta
+  // mapeada é recusado aqui, não só no botão desabilitado.
+  const forProcessing = new URL(request.url).searchParams.get("purpose") === "process";
   if (!UUID.test(documentId)) return NextResponse.json({ error: "invalid_document" }, { status: 400 });
 
   const guard = await requireOrgContext(request, organizationId, ["owner", "admin", "operator", "viewer"], "finance");
@@ -19,12 +23,30 @@ export async function GET(
 
   const { data: document, error } = await guard.ctx.supabase
     .from("organization_documents")
-    .select("id, storage_bucket, storage_path")
+    .select("id, storage_bucket, storage_path, financial_document_role, bank_folder, bank_account_id, bank_mapping_status, file_sha256")
     .eq("id", documentId)
     .eq("organization_id", organizationId)
     .maybeSingle();
 
   if (error || !document) return NextResponse.json({ error: "document_not_found" }, { status: 404 });
+
+  if (forProcessing && document.financial_document_role === "bank_statement" &&
+      (document.bank_mapping_status === "unmapped" ||
+       (!document.bank_folder && !document.bank_account_id))) {
+    // Hash já importado como lote tem conta de destino provada; sem lote,
+    // sem banco/conta mapeada o processamento criaria movimentos órfãos.
+    const { data: batch } = document.file_sha256
+      ? await guard.ctx.supabase.from("import_batches").select("id")
+          .eq("organization_id", organizationId)
+          .eq("file_sha256", document.file_sha256).maybeSingle()
+      : { data: null };
+    if (!batch) {
+      return NextResponse.json({
+        error: "bank_account_unmapped",
+        message: "Banco não mapeado: cadastre a conta deste banco no workspace para processar o OFX."
+      }, { status: 422 });
+    }
+  }
 
   const admin = createAdminClient();
   const { data, error: signedUrlError } = await admin.storage

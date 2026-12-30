@@ -24,6 +24,8 @@ type CycleDocument = {
   uploaded_at: string;
   file_sha256?: string | null;
   bank_folder?: string | null;
+  bank_account_id?: string | null;
+  bank_mapping_status?: "mapped" | "unmapped" | null;
 };
 
 type ProcessHandler = (file: File, role: FinancialDocumentRole) => Promise<void> | void;
@@ -239,13 +241,24 @@ export function CicloMensalView({
 
   async function processDocument(document: CycleDocument) {
     if (!document.financial_document_role || processingId) return;
+    // OFX sem banco/conta mapeada não processa (o servidor recusa igual):
+    // cadastre a conta do banco antes, senão o lote nasce sem destino.
+    if (document.financial_document_role === "bank_statement" &&
+        (document.bank_mapping_status === "unmapped" ||
+         (!document.bank_folder && !document.bank_account_id))) {
+      setError("Banco não mapeado: cadastre a conta deste banco no workspace para processar o OFX.");
+      return;
+    }
     setProcessingId(document.id);
     setError("");
     try {
       let file = localFiles[document.id];
       if (!file) {
-        const response = await fetch(`/api/data-intake/${encodeURIComponent(document.id)}/download?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
-        if (!response.ok) throw new Error("Não foi possível recuperar o documento original.");
+        const response = await fetch(`/api/data-intake/${encodeURIComponent(document.id)}/download?organizationId=${encodeURIComponent(organizationId)}&purpose=process`, { cache: "no-store" });
+        if (!response.ok) {
+          const payload = await response.json().catch(() => ({}));
+          throw new Error(payload.message || "Não foi possível recuperar o documento original.");
+        }
         const blob = await response.blob();
         file = new File([blob], document.original_filename, { type: document.media_type });
       }
@@ -379,7 +392,7 @@ export function CicloMensalView({
                       <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
                         {bankFolder.entries.map(entry => {
                           const document = entry.document;
-                          const archived = entry.alreadyImported ||
+                          const archived = entry.alreadyImported || entry.unmappedAccount ||
                             document.financial_document_role === "supporting_document";
                           return (
                             <article key={document.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", border: "1px solid var(--border)", borderRadius: 8, padding: 12 }}>
@@ -393,15 +406,20 @@ export function CicloMensalView({
                                     ? ` · já importado (${entry.importedMovements ?? 0} movimento(s) na base) — arquivado, sem reprocessar`
                                     : ""}
                                   {entry.duplicates ? ` · ${entry.duplicates} cópia(s) idêntica(s) recolhida(s)` : ""}
+                                  {entry.unmappedAccount
+                                    ? " · banco não mapeado — cadastre a conta deste banco no workspace para processar"
+                                    : ""}
                                 </span>
                               </div>
                               {canWrite && <button type="button" className={archived ? "secondary-button" : "primary-button"}
                                 disabled={processingId === document.id || archived}
                                 title={entry.alreadyImported
                                   ? "Extrato já importado e arquivado na pasta do banco: processar de novo duplicaria movimentos"
-                                  : archived ? "Documento de apoio: arquivado, sem etapa de processamento" : "Abrir etapa de validação"}
+                                  : entry.unmappedAccount
+                                    ? "Banco não mapeado: cadastre a conta deste banco no workspace para processar o OFX"
+                                    : archived ? "Documento de apoio: arquivado, sem etapa de processamento" : "Abrir etapa de validação"}
                                 onClick={() => void processDocument(document)}>
-                                {processingId === document.id ? "Abrindo..." : entry.alreadyImported ? "Já importado" : archived ? "Arquivado" : "Processar"}
+                                {processingId === document.id ? "Abrindo..." : entry.alreadyImported ? "Já importado" : entry.unmappedAccount ? "Cadastre a conta" : archived ? "Arquivado" : "Processar"}
                               </button>}
                             </article>
                           );
