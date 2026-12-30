@@ -484,6 +484,75 @@ button { cursor: pointer; }
   .primary-button:hover:not(:disabled), .secondary-button:hover:not(:disabled) { transform: none; }
 }
 
+/* Botão de sincronização enchendo de líquido: o nível oscila enquanto a
+   resposta real não chega — progresso indeterminado, nunca % fingido.
+   Sucesso completa em verde; erro nomeado em âmbar. Texto sempre legível. */
+.sync-liquid-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.sync-liquid-btn .sync-liquid-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(181, 88, 60, 0.28) 0%, rgba(181, 88, 60, 0.45) 100%);
+  transition: height 0.6s ease, background 0.4s ease;
+}
+.sync-liquid-btn .sync-liquid-fill::before {
+  content: "";
+  position: absolute;
+  left: -25%;
+  right: -25%;
+  top: -7px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(181, 88, 60, 0.35);
+}
+.sync-liquid-btn > *:not(.sync-liquid-fill) { position: relative; z-index: 1; }
+.sync-liquid-btn[data-sync-state="syncing"] .sync-liquid-fill {
+  animation: syncLiquidLevel 2.6s ease-in-out infinite;
+}
+.sync-liquid-btn[data-sync-state="syncing"] .sync-liquid-fill::before {
+  animation: syncLiquidWave 1.8s ease-in-out infinite alternate;
+}
+.sync-liquid-btn[data-sync-state="success"] .sync-liquid-fill {
+  height: 100%;
+  background: linear-gradient(180deg, rgba(46, 125, 82, 0.22) 0%, rgba(46, 125, 82, 0.38) 100%);
+}
+.sync-liquid-btn[data-sync-state="success"] .sync-liquid-fill::before { background: rgba(46, 125, 82, 0.3); }
+.sync-liquid-btn[data-sync-state="error"] .sync-liquid-fill {
+  height: 32%;
+  background: linear-gradient(180deg, rgba(180, 120, 30, 0.22) 0%, rgba(180, 120, 30, 0.38) 100%);
+}
+.sync-liquid-btn[data-sync-state="error"] .sync-liquid-fill::before { background: rgba(180, 120, 30, 0.3); }
+.sync-liquid-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-action);
+}
+@keyframes syncLiquidLevel {
+  0% { height: 16%; }
+  35% { height: 68%; }
+  60% { height: 42%; }
+  100% { height: 78%; }
+}
+@keyframes syncLiquidWave {
+  from { transform: translateX(-3%) translateY(1px); }
+  to { transform: translateX(3%) translateY(-1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sync-liquid-btn[data-sync-state="syncing"] .sync-liquid-fill {
+    animation: none;
+    height: 55%;
+  }
+  .sync-liquid-btn[data-sync-state="syncing"] .sync-liquid-fill::before { animation: none; }
+  .sync-liquid-btn .sync-liquid-fill { transition: none; }
+}
+
 /* Passos do fluxo (Entradas → Conciliar): chip-botão reconhecível, nunca texto solto.
    Estado não depende só de cor: número/check, rótulo de estado e borda mudam juntos. */
 .flow-steps {

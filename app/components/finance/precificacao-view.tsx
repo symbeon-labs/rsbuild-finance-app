@@ -203,8 +203,9 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
         </div>
         <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
           <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{data?.snapshot ? "REGISTRO LOCAL" : "SEM REGISTRO"}</span>
-          <button type="button" className="primary-action" disabled={!organizationId || syncing || Object.values(itemSync).some((item) => item.status === "syncing")} onClick={syncProducts} style={{ minHeight: 44 }}>
-            {syncing ? "Sincronizando produtos…" : "Sincronizar produtos do Omie"}
+          <button type="button" className="primary-action sync-liquid-btn" data-sync-state={syncing ? "syncing" : "idle"} aria-busy={syncing} disabled={!organizationId || syncing || Object.values(itemSync).some((item) => item.status === "syncing")} onClick={syncProducts} style={{ minHeight: 44 }}>
+            <span className="sync-liquid-fill" aria-hidden="true" />
+            <span>{syncing ? "Sincronizando produtos…" : "Sincronizar produtos do Omie"}</span>
           </button>
           {syncMessage && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)", maxWidth: 360, textAlign: "right" }}>{syncMessage}</p>}
         </div>
@@ -300,12 +301,13 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null && effectivePrice > 0 ? `${(((effectivePrice - p.costCmcMinor) / effectivePrice) * 100).toFixed(1).replace(".", ",")}%` : "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.costCmcMinor == null ? "sem custo" : effectivePrice <= p.costCmcMinor ? "abaixo do custo" : ((effectivePrice - p.costCmcMinor) / effectivePrice) * 100 < 20 ? "margem baixa" : "ok"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>
-                        <button type="button" style={{ minHeight: 44, minWidth: 44, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }}
+                        <button type="button" className="sync-liquid-btn" data-sync-state={itemSync[p.omieCode]?.status ?? "idle"} aria-busy={itemSync[p.omieCode]?.status === "syncing"} style={{ minHeight: 44, minWidth: 44, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }}
                           disabled={!organizationId || syncing || itemSync[p.omieCode]?.status === "syncing"}
                           onClick={() => void syncItem(p)}
                           aria-label={`Sincronizar item ${p.description} (${p.omieCode}) com o Omie, somente leitura`}>
+                          <span className="sync-liquid-fill" aria-hidden="true" />
                           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
-                          {itemSync[p.omieCode]?.status === "syncing" ? "Sincronizando…" : "Sincronizar"}
+                          <span>{itemSync[p.omieCode]?.status === "syncing" ? "Sincronizando…" : "Sincronizar"}</span>
                         </button>
                         {itemSync[p.omieCode] && itemSync[p.omieCode].status !== "syncing" && (
                           <p role={itemSync[p.omieCode].status === "error" ? "alert" : "status"} style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--muted)", whiteSpace: "normal", maxWidth: 260 }}>{itemSync[p.omieCode].message}</p>
