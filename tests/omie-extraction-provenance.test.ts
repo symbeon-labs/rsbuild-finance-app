@@ -32,6 +32,7 @@ function row(overrides: Partial<SyncedTitleRow> = {}): SyncedTitleRow {
     notes: "",
     counterparty_code: 7,
     counterparty_name: "Fornecedor",
+    counterparty_legal_name: "Fornecedor Comercio Ltda",
     counterparty_doc: null,
     installment: null,
     registration_date: null,
@@ -140,4 +141,10 @@ test("fallback remove só a coluna ausente: sem proveniência, campos novos grav
   });
   assert.ok(returnAttempts[0].includes("registration_date"));
   assert.ok(!returnAttempts[0].includes("source_extraction_id"));
+  // Sem a migration da razão social, só ela sai do upsert.
+  const legalAttempts = upsertFallbackAttempts({
+    code: "PGRST204",
+    message: "Could not find the 'counterparty_legal_name' column of 'payable_titles' in the schema cache",
+  });
+  assert.deepEqual(legalAttempts[0], ["counterparty_legal_name"]);
 });

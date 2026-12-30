@@ -28,7 +28,10 @@ export type SyncedTitleRow = {
   status: string;
   notes: string;
   counterparty_code: number | null;
+  /** Nome de exibição: nome fantasia; razão social só como fallback. */
   counterparty_name: string;
+  /** Razão social preservada para casar/buscar pelos dois nomes (JX 2026-12-29). */
+  counterparty_legal_name: string | null;
   counterparty_doc: string | null;
   installment: string | null;
   /** Campos da planilha oficial de devolução (contrato §6). Null honesto
@@ -54,6 +57,8 @@ export type OmieTitleBalance = {
 
 export type OmieEnrichment = {
   counterpartyNames: Map<number, string>;
+  /** Razão social por código, ao lado do nome fantasia de exibição. */
+  counterpartyLegalNames?: Map<number, string>;
   counterpartyDocs: Map<number, string>;
   categoryNames: Map<string, string>;
   accountNames: Map<number, string>;
@@ -198,6 +203,8 @@ export function mapOmieTitle(
     ].filter(Boolean).join(" · ").slice(0, 500),
     counterparty_code: code,
     counterparty_name: name.slice(0, 200),
+    counterparty_legal_name:
+      (code ? enrichment?.counterpartyLegalNames?.get(code) : undefined)?.slice(0, 200) || null,
     counterparty_doc: (code ? enrichment?.counterpartyDocs?.get(code) : undefined) || null,
     installment: text(raw.numero_parcela) || null,
     // Data de Registro é campo próprio (data_registro na listagem,
@@ -330,6 +337,7 @@ export async function fetchOmieEnrichment(
   }
   return {
     counterpartyNames: new Map(),
+    counterpartyLegalNames: new Map(),
     counterpartyDocs: new Map(),
     categoryNames,
     accountNames,
@@ -348,7 +356,8 @@ async function fetchCounterpartiesByCode(
   enrichment.counterpartyLookupAttempted = attempted;
   const missing = [...new Set(codes)].filter(
     (code) => code > 0 && !attempted.has(code) &&
-      (!enrichment.counterpartyNames.has(code) || !enrichment.counterpartyDocs.has(code))
+      (!enrichment.counterpartyNames.has(code) || !enrichment.counterpartyDocs.has(code) ||
+        !(enrichment.counterpartyLegalNames?.has(code)))
   );
   for (let i = 0; i < missing.length; i += COUNTERPARTY_BATCH_SIZE) {
     const batch = missing.slice(i, i + COUNTERPARTY_BATCH_SIZE);
@@ -380,10 +389,16 @@ async function fetchCounterpartiesByCode(
     for (const row of records) {
       const code = Math.trunc(num(row.codigo_cliente_omie));
       if (!code) continue;
-      // Conciliação identifica a empresa pelo nome fantasia, que é como a
-      // operação a reconhece; razão social só entra quando não há fantasia.
-      const name = text(row.nome_fantasia) || text(row.razao_social);
+      // Conciliação exibe o nome fantasia, que é como a operação reconhece
+      // a empresa; a razão social fica guardada ao lado para o motor e a
+      // busca casarem pelos dois nomes (decisão de JX em 2026-12-29).
+      const legalName = text(row.razao_social);
+      const name = text(row.nome_fantasia) || legalName;
       if (name) enrichment.counterpartyNames.set(code, name);
+      if (legalName) {
+        enrichment.counterpartyLegalNames ??= new Map();
+        enrichment.counterpartyLegalNames.set(code, legalName);
+      }
       const doc = text(row.cnpj_cpf) || text(row.documento_exterior);
       if (doc) enrichment.counterpartyDocs.set(code, doc);
     }
@@ -511,6 +526,7 @@ export type ExistingSyncedTitle = {
   paid_amount_minor: number | null;
   balance_minor: number | null;
   counterparty_name: string | null;
+  counterparty_legal_name?: string | null;
   counterparty_doc: string | null;
   category?: string | null;
   bank_account?: string | null;
@@ -542,6 +558,9 @@ export function preserveLocalTitleState(
     }
     if (!next.counterparty_doc && current.counterparty_doc) {
       next.counterparty_doc = current.counterparty_doc;
+    }
+    if (!next.counterparty_legal_name && current.counterparty_legal_name) {
+      next.counterparty_legal_name = current.counterparty_legal_name;
     }
     // Enriquecimento que falhou nesta rodada não apaga nome já resolvido:
     // categoria/conta nomeadas nunca regridem para código cru.
@@ -575,6 +594,7 @@ export async function fetchOpenOmieTitles(
 ): Promise<FetchOpenTitlesResult> {
   const enrichment: OmieEnrichment = {
     counterpartyNames,
+    counterpartyLegalNames: enrichmentInput?.counterpartyLegalNames ?? new Map(),
     counterpartyDocs: enrichmentInput?.counterpartyDocs ?? new Map(),
     categoryNames: enrichmentInput?.categoryNames ?? new Map(),
     accountNames: enrichmentInput?.accountNames ?? new Map(),
@@ -584,6 +604,7 @@ export async function fetchOpenOmieTitles(
   // Mantém as referências compartilhadas entre pagar e receber quando o
   // chamador passa o mesmo objeto de enriquecimento.
   if (enrichmentInput) {
+    enrichmentInput.counterpartyLegalNames = enrichment.counterpartyLegalNames;
     enrichmentInput.counterpartyDocs = enrichment.counterpartyDocs;
     enrichmentInput.counterpartyLookupAttempted = enrichment.counterpartyLookupAttempted;
     enrichmentInput.titleBalances = enrichment.titleBalances;
@@ -878,6 +899,7 @@ export async function fetchSettledOmieTitles(
   // (diagnóstico operacional 2026-12-21: 100% dos liquidados sem nome).
   const fullEnrichment: OmieEnrichment = {
     counterpartyNames,
+    counterpartyLegalNames: enrichment?.counterpartyLegalNames ?? new Map(),
     counterpartyDocs: enrichment?.counterpartyDocs ?? new Map(),
     categoryNames: enrichment?.categoryNames ?? new Map(),
     accountNames: enrichment?.accountNames ?? new Map(),
@@ -885,6 +907,7 @@ export async function fetchSettledOmieTitles(
     titleBalances: enrichment?.titleBalances ?? new Map(),
   };
   if (enrichment) {
+    enrichment.counterpartyLegalNames = fullEnrichment.counterpartyLegalNames;
     enrichment.counterpartyDocs = fullEnrichment.counterpartyDocs;
     enrichment.counterpartyLookupAttempted = fullEnrichment.counterpartyLookupAttempted;
   }
