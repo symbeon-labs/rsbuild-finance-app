@@ -108,7 +108,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
     if (!organizationId || itemSync[product.omieCode]?.status === "syncing") return;
     setItemSync((current) => ({ ...current, [product.omieCode]: { status: "syncing", message: "Sincronizando item…" } }));
     try {
-      const response = await fetch("/api/omie/products/sync-item", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, omieCode: product.omieCode }) });
+      const response = await fetch("/api/omie/products/sync-item", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, omieCode: product.omieCode, tableCode: priceTable || undefined }) });
       const body = await response.json().catch(() => null) as {
         detail?: string; error?: string; message?: string; status?: string;
         after?: { description: string; unitPriceMinor: number; unit: string | null; ncm: string | null; ean: string | null; familyCode: string | null; familyName: string | null; costCmcMinor: number | null; lastPurchaseMinor: number | null; tablePrices: Array<{ tableCode: string; priceMinor: number }> };

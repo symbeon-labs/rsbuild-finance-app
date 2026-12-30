@@ -1,13 +1,14 @@
 /**
- * POST /api/omie/products/sync-item { organizationId, omieCode }
+ * POST /api/omie/products/sync-item { organizationId, omieCode, tableCode? }
  *
  * Sync de item único da Precificação (pedido JX 2026-12-29): sincroniza
  * apenas o produto escolhido com o Omie, somente leitura — 1 chamada de
- * produto (ConsultarProduto) + 1 de custo (ListarPosEstoque filtrado) +
- * 1 por tabela de preço ativa conhecida do snapshot local
- * (ListarTabelaItens filtrado). Método por item ainda não provado:
- * cada camada só grava se o código retornado casar com o pedido;
- * camada não confirmada preserva o dado local e é nomeada na resposta.
+ * produto (ConsultarProduto, que já traz tabelas_preco da tabela
+ * selecionada na tela) + 1 de custo (ListarPosEstoque com
+ * lista_produtos). Correção 2026-12-30: nCodProd solto retornava
+ * omie_error e 7 tabelas gastavam 9 chamadas; agora são 2, com erro
+ * sanitizado por camada e cooldown por item. Camada não confirmada
+ * preserva o dado local e é nomeada na resposta.
  *
  * Contrato replicado do sync-titles: guard owner/admin/operator, gate
  * Omie, credenciais do workspace, fila única (processo + integration_runs
@@ -29,9 +30,9 @@ import {
 import {
   candidateNumericCode,
   fetchOmieProductCostSingle,
-  fetchOmieProductPriceSingle,
   fetchOmieProductSingle,
   marginSignal,
+  sanitizeOmieErrorDetail,
   type SinglePriceResult,
   type SinglePriceTableRef,
 } from "@/lib/omie/product-single-sync";
@@ -44,9 +45,8 @@ import {
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Teto de tabelas consultadas por item: protege o consumo Omie se o
- * snapshot conhecer tabelas demais; excedente é nomeado, nunca silencioso. */
-const MAX_TABLES_PER_ITEM = 25;
+/** Cooldown por item: repetição imediata não gasta chamada Omie. */
+const ITEM_COOLDOWN_MS = 60_000;
 
 function jsonError(status: number, error: string, detail: string, extra: Record<string, unknown> = {}) {
   return NextResponse.json(
@@ -136,6 +136,7 @@ async function handleSyncItemPost(request: Request) {
   const body = await request.json().catch(() => null);
   const organizationId = String(body?.organizationId ?? "");
   const omieCode = String(body?.omieCode ?? "").trim().slice(0, 120);
+  const selectedTableCode = String(body?.tableCode ?? "").trim().slice(0, 60);
   if (!omieCode) {
     return jsonError(400, "omie_code_required", "Informe o código do item para sincronizar.");
   }
@@ -253,8 +254,31 @@ async function handleSyncItemPost(request: Request) {
     priceMinor: Number(row.price_minor),
   }));
   const knownTables = [...tablesByCode.values()].sort((a, b) => a.table_name.localeCompare(b.table_name, "pt-BR"));
-  const tablesToQuery = knownTables.slice(0, MAX_TABLES_PER_ITEM);
-  const tablesSkippedByLimit = knownTables.slice(MAX_TABLES_PER_ITEM);
+  const selectedTable = selectedTableCode ? tablesByCode.get(selectedTableCode) ?? null : null;
+  if (selectedTableCode && !selectedTable) {
+    return jsonError(400, "price_table_not_in_local_registry", "A tabela selecionada não está ativa no registro local; nada foi consultado no Omie.");
+  }
+
+  // Cooldown por item: sync do mesmo item há menos de 60s não gasta
+  // chamada Omie nova; a tela nomeia quando pode repetir.
+  const { data: recentItemEvents } = await admin
+    .from("audit_events")
+    .select("event_type, occurred_at, metadata")
+    .eq("organization_id", organizationId)
+    .in("event_type", ["integration.omie_product_item_synced", "integration.omie_sync_failed"])
+    .order("occurred_at", { ascending: false })
+    .limit(20);
+  const lastItemSync = (recentItemEvents ?? []).find((event) => {
+    const metadata = (event.metadata && typeof event.metadata === "object" ? event.metadata : {}) as Record<string, unknown>;
+    return metadata.mode === "product-item" && metadata.omieCode === omieCode;
+  });
+  if (lastItemSync) {
+    const elapsed = syncStartedAt.getTime() - new Date(String(lastItemSync.occurred_at)).getTime();
+    if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < ITEM_COOLDOWN_MS) {
+      const retryAt = new Date(syncStartedAt.getTime() + (ITEM_COOLDOWN_MS - elapsed));
+      return jsonError(429, "omie_product_item_cooldown", `Item sincronizado há pouco. Aguarde até ${retryAt.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", second: "2-digit" })} para sincronizar de novo; nenhuma chamada foi enviada ao Omie.`);
+    }
+  }
 
   // Fila única também entre instâncias: run Omie ainda "running"
   // (últimos 10min) segura qualquer novo sync deste workspace.
@@ -294,7 +318,7 @@ async function handleSyncItemPost(request: Request) {
       extraction_type: "product_item_single",
       omie_code: omieCode,
       snapshot_id: snapshotId,
-      tables_known: knownTables.length,
+      selected_table_code: selectedTable?.table_code ?? null,
       requested_by: guard.ctx.userId,
     },
   }).select("id").single();
@@ -322,10 +346,10 @@ async function handleSyncItemPost(request: Request) {
     return !error;
   };
   const startedAudited = await audit("integration.omie_product_item_sync_started", {
-    operation: "ConsultarProduto+ListarPosEstoque+ListarTabelaItens",
+    operation: "ConsultarProduto+ListarPosEstoque",
     omieCode,
     snapshotId,
-    tablesKnown: knownTables.length,
+    selectedTableCode: selectedTable?.table_code ?? null,
   });
   if (!startedAudited) {
     await finishRun("failed", { failure_code: "omie_call_audit_unavailable" });
@@ -365,12 +389,13 @@ async function handleSyncItemPost(request: Request) {
       status: "not_confirmed";
       reason: string;
       code?: string;
+      detail?: string;
       returnedCode?: string | null;
     };
     const layerError = (error: unknown): LayerNotConfirmed => {
       const code = error instanceof OmieClientError ? error.code : "unknown";
       if (code === "omie_rate_limited") rateLimited = true;
-      return { status: "not_confirmed", reason: "omie_error", code };
+      return { status: "not_confirmed", reason: "omie_error", code, detail: sanitizeOmieErrorDetail(error) };
     };
 
     let cost: Awaited<ReturnType<typeof fetchOmieProductCostSingle>> | LayerNotConfirmed;
@@ -388,24 +413,35 @@ async function handleSyncItemPost(request: Request) {
       }
     }
 
+    // Tabela selecionada: preço vem de tabelas_preco do ConsultarProduto,
+    // sem chamada extra. Sem tabela selecionada, nenhuma tabela é
+    // alterada — e isso é nomeado, não silencioso.
     const priceResults: Array<SinglePriceResult | (LayerNotConfirmed & { table_code: string; table_name: string })> = [];
-    for (const table of tablesToQuery) {
-      if (rateLimited) {
-        priceResults.push({ status: "not_confirmed", table_code: table.table_code, table_name: table.table_name, reason: "omie_error", code: "omie_rate_limited" });
-        continue;
+    if (selectedTable) {
+      const fromProduct = product.tablePrices.find((entry) => entry.table_code === selectedTable.table_code);
+      if (fromProduct) {
+        priceResults.push({
+          status: "synced",
+          table_code: selectedTable.table_code,
+          table_name: selectedTable.table_name,
+          table_active: selectedTable.table_active,
+          omie_code: omieCode,
+          price_minor: fromProduct.price_minor,
+          original_minor: null,
+          manual: false,
+        });
+      } else {
+        priceResults.push({
+          status: "not_confirmed",
+          table_code: selectedTable.table_code,
+          table_name: selectedTable.table_name,
+          reason: "price_absent",
+          detail: product.tablePrices.length
+            ? `ConsultarProduto trouxe ${product.tablePrices.length} tabela(s), sem a selecionada.`
+            : "ConsultarProduto não trouxe tabelas_preco para o item.",
+          returnedCode: null,
+        });
       }
-      if (numericCode == null) {
-        priceResults.push({ status: "not_confirmed", table_code: table.table_code, table_name: table.table_name, reason: "no_numeric_code", returnedCode: null });
-        continue;
-      }
-      try {
-        priceResults.push(await fetchOmieProductPriceSingle(credentials, { omieCode, numericCode, table }));
-      } catch (error) {
-        priceResults.push({ ...layerError(error), table_code: table.table_code, table_name: table.table_name });
-      }
-    }
-    for (const table of tablesSkippedByLimit) {
-      priceResults.push({ status: "not_confirmed", table_code: table.table_code, table_name: table.table_name, reason: "table_limit", returnedCode: null });
     }
 
     // Persistência idempotente: linha do item no snapshot mais recente.
@@ -492,7 +528,7 @@ async function handleSyncItemPost(request: Request) {
       status: result.status === "synced" && !pricesPersisted ? "not_confirmed" : result.status,
       ...(result.status === "synced"
         ? { priceMinor: result.price_minor, ...(pricesPersisted ? {} : { reason: "persist_failed" }) }
-        : { reason: result.reason, returnedCode: "returnedCode" in result ? result.returnedCode : null }),
+        : { reason: result.reason, returnedCode: "returnedCode" in result ? result.returnedCode : null, ...("code" in result && result.code ? { code: result.code } : {}), ...("detail" in result && result.detail ? { detail: result.detail } : {}) }),
     }));
     const partial =
       cost.status !== "synced" ||
@@ -502,7 +538,7 @@ async function handleSyncItemPost(request: Request) {
       product: { status: "synced", returnedCode: product.returnedCode },
       cost: cost.status === "synced"
         ? { status: "synced", costCmcMinor: cost.cost_cmc_minor, lastPurchaseMinor: cost.last_purchase_minor }
-        : { status: "not_confirmed", reason: cost.reason, returnedCode: "returnedCode" in cost ? cost.returnedCode : null },
+        : { status: "not_confirmed", reason: cost.reason, returnedCode: "returnedCode" in cost ? cost.returnedCode : null, ...("code" in cost && cost.code ? { code: cost.code } : {}), ...("detail" in cost && cost.detail ? { detail: cost.detail } : {}) },
       tables: tablesLayer,
     };
     const omieCalls = omieCallAccountingSnapshot();
@@ -510,11 +546,16 @@ async function handleSyncItemPost(request: Request) {
       ...(cost.status !== "synced" ? ["custo"] : []),
       ...tablesLayer.filter((table) => table.status !== "synced").map((table) => `tabela ${table.tableName}`),
     ];
+    const updatedNames = [
+      "produto",
+      ...(cost.status === "synced" ? ["custo"] : []),
+      ...tablesLayer.filter((table) => table.status === "synced").map((table) => `tabela ${table.tableName}`),
+    ];
     const message = rateLimited
-      ? `Item atualizado parcialmente: a Omie limitou o consumo (${notConfirmedNames.join(", ")} não confirmado).`
+      ? `Item atualizado parcialmente (${updatedNames.join(", ")}): a Omie limitou o consumo (${notConfirmedNames.join(", ")} não confirmado).`
       : partial
-        ? `Item atualizado; não confirmado no Omie: ${notConfirmedNames.join(", ")} (dado local preservado).`
-        : "Item sincronizado com o Omie, somente leitura.";
+        ? `Item atualizado (${updatedNames.join(", ")}); não confirmado no Omie: ${notConfirmedNames.join(", ")} (dado local preservado).`
+        : `Item sincronizado com o Omie (${updatedNames.join(", ")}), somente leitura.`;
 
     await finishRun(partial ? "partial" : "succeeded", {
       status,
