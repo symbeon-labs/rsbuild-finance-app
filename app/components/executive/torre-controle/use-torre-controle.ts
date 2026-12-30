@@ -244,7 +244,7 @@ export function useTorreControle({
         status: "Dados insuficientes",
         statusTone: "neutral",
         summary:
-          "Ainda não há dados operacionais suficientes para calcular o índice de governança. Importe extratos bancários e títulos financeiros para habilitar a análise consolidada.",
+          "Ainda não há dados operacionais suficientes para a leitura de governança. Importe extratos bancários e títulos financeiros para habilitar a análise consolidada.",
         recommendations: [
           {
             priority: "Alta",
@@ -257,13 +257,13 @@ export function useTorreControle({
       };
     }
 
-    let healthStatus = "Faixa experimental elevada";
+    let healthStatus = "Leitura consolidada";
     let statusTone = "positive";
     if (healthScore < 50) {
-      healthStatus = "Faixa experimental baixa";
+      healthStatus = "Atenção à cobertura";
       statusTone = "negative";
     } else if (healthScore < 75) {
-      healthStatus = "Faixa experimental intermediária";
+      healthStatus = "Leitura parcial";
       statusTone = "neutral";
     }
 
@@ -279,7 +279,7 @@ export function useTorreControle({
       return {
         status: healthStatus,
         statusTone,
-        summary: `Painel de governança Hub Açaí: índice calculado de ${healthScore}%. No comercial, foram consolidadas ${hubAcaiMetrics.totalBoxes} caixas (${revenueFormatted}), com o sabor '${topFlavor}' liderando ${topFlavorShare}% da esteira de pedidos. O caminhão HR opera a ${hubAcaiMetrics.hrOccupancy}% da capacidade. No financeiro, há ${riskAmountFormatted} associados a ${documentaryReviewCount} registro(s) para revisão humana.`,
+        summary: `Hub Açaí: ${hubAcaiMetrics.totalBoxes} caixas consolidadas (${revenueFormatted}), sabor '${topFlavor}' liderando ${topFlavorShare}% dos pedidos e HR em ${hubAcaiMetrics.hrOccupancy}% da capacidade. Há ${riskAmountFormatted} associados a ${documentaryReviewCount} registro(s) para revisão humana; nenhuma decisão é executada automaticamente.`,
         recommendations: [
           {
             priority: "Alta",
@@ -305,13 +305,10 @@ export function useTorreControle({
       };
     }
 
-    const totalIncomingFormatted = formatCurrency(totals.incoming);
-    const balanceFormatted = formatCurrency(totals.balance);
-
     return {
       status: healthStatus,
       statusTone,
-      summary: `Painel de governança · ${companyName}: índice calculado em ${healthScore}%. Os registros financeiros disponíveis totalizam ${totalIncomingFormatted} em entradas e saldo líquido de ${balanceFormatted}. Existem ${readySettlements} correspondências candidatas para revisão humana; nenhuma baixa ou sincronização com ERP é executada automaticamente.`,
+      summary: `${companyName}: contas e fila do dia estão acima; a governança aqui é a decisão — ${readySettlements} correspondência(s) candidata(s) aguardam revisão humana e nenhuma baixa ou sincronização com ERP é executada automaticamente.`,
       recommendations: [
         {
           priority: "Alta",
@@ -321,7 +318,7 @@ export function useTorreControle({
         {
           priority: "Média",
           action: "Governança de Caixa",
-          detail: `Saldo operacional mantido em ${balanceFormatted} distribuído entre as contas homologadas, com ${payableTitles.length} título(s) a pagar em aberto.`
+          detail: `${payableTitles.length} título(s) a pagar em aberto seguem na fila acima; decidir pela conta identificada, sem saldo inventado.`
         },
         {
           priority: "Estratégica",
@@ -375,7 +372,7 @@ export function useTorreControle({
       `*RELATÓRIO EXECUTIVO · RSBUILD OS*\n` +
       `Workspace: ${companyName}\n` +
       `Data: ${new Date().toLocaleDateString("pt-BR")}\n` +
-      `Score Operacional: ${healthScore === null ? "Não calculado — dados insuficientes" : `${healthScore}%`}\n` +
+      `Indicador experimental (pesos provisórios, não é KPI oficial): ${healthScore === null ? "não calculado — dados insuficientes" : `${healthScore}%`}\n` +
       contextLines +
       `\n*Síntese do painel:*\n${rsGuardiaoDiagnosis.summary}\n\n` +
       `_Documento gerado a partir dos dados disponíveis no workspace; não representa aprovação ou sincronização externa._`;

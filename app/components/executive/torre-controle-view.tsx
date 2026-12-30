@@ -14,6 +14,7 @@ import { TorreDreTab } from "./torre-controle/tab-dre";
 import { TorreRubi } from "./torre-controle/rubi-torre";
 import { TorreMovimentacoesPorConta } from "./torre-controle/movimentacoes-por-conta";
 import { TorreAcaoImediata } from "./torre-controle/acao-imediata";
+import { TorreSinteseGovernanca } from "./torre-controle/sintese-governanca";
 import { MonthlyInterestPanel } from "@/app/components/finance/conciliacao/monthly-interest-panel";
 import type { TorreSubTab } from "./torre-controle/types";
 
@@ -34,10 +35,11 @@ export function TorreControleView(props: TorreControleViewProps) {
       <TorreHeader ctx={ctx} hasSprintZone={hasSprintZone} onNavigateToTab={onNavigateToTab} />
 
       {/* Primeiro dado da Torre (JX, 29/12/2026): movimentação por conta
-          logo após cabeçalho/trilha; depois estado/KPIs, Juros por mês e
-          abas. Rubi discreta, sem ocupar o topo executivo. */}
+          logo após cabeçalho/trilha; depois Ação imediata, Síntese de
+          Governança, estado/KPIs/Rubi, Juros por mês e abas. Rubi discreta, sem ocupar o topo executivo. */}
       <TorreMovimentacoesPorConta ctx={ctx} />
       <TorreAcaoImediata ctx={ctx} />
+      <TorreSinteseGovernanca ctx={ctx} />
       <TorreRubi ctx={ctx} />
 
       {/* Juros por mês: casa executiva na Torre, mesma agregação da mesa
