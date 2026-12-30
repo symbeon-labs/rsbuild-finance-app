@@ -50,6 +50,11 @@ test("limpar filtro de conta remove ?account= da URL", () => {
   const view = readFileSync("app/components/finance/movimentacoes-view.tsx", "utf8");
   const hook = readFileSync("app/workspaces/operational/use-operational-workspace.ts", "utf8");
   assert.match(view, /onClearAccount\?\.\(\)/);
+  // Regressão prova #466: o botão "Limpar filtros" também remove da URL,
+  // não só o chip da conta — senão recarregar refiltra pela conta.
+  const clearFilters = view.match(/function clearFilters\(\) \{([\s\S]*?)\n  \}/)?.[1] ?? "";
+  assert.match(clearFilters, /onClearAccount\?\.\(\)/);
+  assert.match(clearFilters, /setAccountId\(undefined\)/);
   assert.match(hook, /function clearAccountFilter\(\) \{\s*router\.replace\(`\/\?organizationId=/);
   assert.doesNotMatch(hook.match(/function clearAccountFilter\(\) \{[^}]+\}/)?.[0] ?? "", /account=/);
 });
