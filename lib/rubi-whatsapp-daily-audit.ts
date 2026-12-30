@@ -1,7 +1,7 @@
 import "server-only";
 import { getAdminClient } from "./supabase/admin";
 import { createWhatsAppPorts } from "./rubi-whatsapp-service";
-import { ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE } from "./reconciled-counter";
+import { reconciledCounts } from "./reconciled-counter-server";
 import { dailyAuditAnomalies, formatDailyAuditSummary, isDailyAuditDue, whatsappConfigFromEnv, type DailyAuditFacts } from "./rubi-whatsapp";
 
 /**
@@ -56,7 +56,7 @@ export async function runDailyAudits(now: Date = new Date()): Promise<DailyAudit
     };
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
     const [questions, refusals, archived, duplicated, proposalsPending, proposalsOld,
-      decisions, pendingMovements, reconciledStatus, aggregates] = await Promise.all([
+      decisions, counts] = await Promise.all([
       count("rubi_whatsapp_messages", (q) => q.gte("created_at", since).eq("status", "answered")),
       count("rubi_whatsapp_messages", (q) => q.gte("created_at", since).like("status", "refused%")),
       count("rubi_whatsapp_messages", (q) => q.gte("created_at", since).eq("status", "archived")),
@@ -64,11 +64,11 @@ export async function runDailyAudits(now: Date = new Date()): Promise<DailyAudit
       count("agent_action_proposals", (q) => q.eq("status", "pending")),
       count("agent_action_proposals", (q) => q.eq("status", "pending").lt("requested_at", sevenDaysAgo)),
       count("reconciliation_decisions", (q) => q.gte("created_at", since)),
-      count("financial_records", (q) => q.eq("status", "pendente")),
-      count("financial_records", (q) => q.eq("status", "conciliado")),
-      count("financial_records", (q) => q.eq("status", "ignorado").like("category", ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE))
+      // Contador único (lote 4): decisão ∪ status ∪ agregado.
+      reconciledCounts(admin as never, organizationId)
     ]);
-    const reconciledMovements = reconciledStatus + aggregates;
+    const pendingMovements = counts.pending;
+    const reconciledMovements = counts.reconciled;
     const facts: DailyAuditFacts = {
       dateLabel: dayKey, whatsappQuestions: questions, whatsappRefusals: refusals,
       filesArchived: archived, filesDuplicated: duplicated,

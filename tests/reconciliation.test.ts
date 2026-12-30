@@ -111,10 +111,12 @@ test("ENG-MS-02: matching exato e documental identifica títulos e ignora saída
   const matches = matchTitlesWithRecords(sampleTitles, sampleRecords);
   assert.equal(matches.length, 4);
 
-  // tit-001 match documental pelo Nosso Número
+  // tit-001 identificado pelo Nosso Número, valor exato: exato pronto
+  // na régua única (documental é evidência, não confiança paralela).
   const m1 = matches.find((m) => m.title.id === "tit-001");
   assert.ok(m1);
-  assert.equal(m1.confidence, "documental");
+  assert.equal(m1.confidence, "exato");
+  assert.ok(m1.notes.some((n) => n.includes("Nosso Número")));
   assert.equal(m1.statementRecord?.id, "rec-1");
   assert.equal(m1.suggestedStatus, "pronto_para_baixa");
 
@@ -123,7 +125,7 @@ test("ENG-MS-02: matching exato e documental identifica títulos e ignora saída
   assert.ok(m2);
   assert.equal(m2.statementRecord?.id, "rec-2");
   assert.equal(m2.amountDifference, 50.0);
-  assert.ok(m2.notes[0].includes("NF-4581"));
+  assert.ok(m2.notes.some((n) => n.includes("NF-4581")));
 
   // tit-003 match exato por valor, contraparte e janela de data
   const m3 = matches.find((m) => m.title.id === "tit-003");

@@ -24,19 +24,21 @@ test("Central e mesa: mesmo motor, mesmos números", () => {
   assert.equal(central.suggestedCount, 1);
 });
 
-test("personalização por empresa ajusta a régua sem quebrar", () => {
-  // Janela menor: título vencendo 10 dias depois sai da sugestão.
+test("régua única: config local não redefine janela/tolerância (lote 4)", () => {
+  // Janela é a da fachada em toda superfície: config do navegador não
+  // encolhe nem alarga contra Rubi/servidor.
   const far = [title({ dueDate: "2026-11-20" })];
   assert.equal(buildTitleCandidates([record()] as any, far as any).size, 1);
-  assert.equal(buildTitleCandidates([record()] as any, far as any, [], { windowDays: 3 }).size, 0);
-  // Empresa que não confere histórico: baixado fora.
+  assert.equal(buildTitleCandidates([record()] as any, far as any, [], { windowDays: 3 }).size, 1);
+  assert.equal(buildTitleCandidates([record()] as any, far as any, [], { windowDays: 60 }).size, 1);
+  // Recorte de histórico segue personalizável: baixado fora.
   const settled = [title({ status: "baixado" })];
   assert.equal(buildTitleCandidates([record()] as any, settled as any).size, 1);
   assert.equal(buildTitleCandidates([record()] as any, settled as any, [], { includeSettledTitles: false }).size, 0);
-  // Tolerância zero: aproximado fora, exato fica.
+  // Tolerância é a da fachada: config zero não muda o aproximado.
   const approx = [title({ amount: 103 })];
   assert.equal(buildTitleCandidates([record()] as any, approx as any).size, 1);
-  assert.equal(buildTitleCandidates([record()] as any, approx as any, [], { approxTolerancePercent: 0, approxToleranceFloor: 0 }).size, 0);
+  assert.equal(buildTitleCandidates([record()] as any, approx as any, [], { approxTolerancePercent: 0, approxToleranceFloor: 0 }).size, 1);
 });
 
 test("config inválida cai no default seguro", () => {
@@ -48,7 +50,7 @@ test("config inválida cai no default seguro", () => {
   }
   assert.equal(resolveTenantReconciliationConfig({ windowDays: "abc" }).windowDays, DEFAULT_TENANT_RECONCILIATION_CONFIG.windowDays);
   assert.deepEqual(tenantConfigFromJson("{quebrado"), resolveTenantReconciliationConfig(undefined));
-  assert.equal(tenantConfigFromJson('{"windowDays":7}').windowDays, 7);
+  assert.equal(tenantConfigFromJson('{"windowDays":7}').windowDays, DEFAULT_TENANT_RECONCILIATION_CONFIG.windowDays);
   // Fluxo não quebra com config lixo:
   assert.equal(suggestionSummary([record()] as any, [title()] as any, [], [], "lixo" as any).readyCount, 1);
 });

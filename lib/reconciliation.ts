@@ -1,7 +1,5 @@
 import { FinancialRecord, formatCurrency, formatDate } from "./finance";
-import { suggestBankTitleMatches } from "./bank-title-reconciliation";
-import { isEligibleForTitleMatch, isExactAmount, RECONCILIATION_RULE, withinWindow } from "./reconciliation-rule";
-import { titleComparisonAmount } from "./match-memory";
+import { buildTitleCandidates } from "./reconciliation-candidates";
 
 export type ReceivableTitle = {
   id: string;
@@ -118,135 +116,79 @@ export function matchTitlesWithRecords(
   statementRecords: FinancialRecord[],
   _options: { maxDaysTolerance?: number; interestDiscountTolerance?: number } = {}
 ): ReconciliationMatch[] {
-  // P0: agregado (resumo SafraPay, tarifa, lote...) nunca casa título a
-  // título neste motor — nem documental, nem exato, nem provável.
-  const eligibleRecords = statementRecords.filter((r) => isEligibleForTitleMatch(r.description));
-  // Entradas para contas a receber; saídas para contas a pagar
-  const incomingRecords = eligibleRecords.filter((r) => r.direction === "entrada");
-  const outgoingRecords = eligibleRecords.filter((r) => r.direction === "saída");
-  const matchedRecordIds = new Set<string>();
-  const results: ReconciliationMatch[] = [];
-
-  for (const title of titles) {
-    const candidatePool = title.category === "payable" ? outgoingRecords : incomingRecords;
-    if (title.status === "baixado") {
-      results.push({
-        title,
-        confidence: "documental",
-        amountDifference: 0,
-        suggestedStatus: "pronto_para_baixa",
-        notes: [title.settlementDate ? `Liquidado no ERP em ${formatDate(title.settlementDate)}` : "Título já liquidado no ERP"]
-      });
-      continue;
-    }
-
-    let bestMatch: FinancialRecord | null = null;
-    let bestConfidence: MatchConfidence = "sem_correspondencia";
-    let notes: string[] = [];
-
-    // 1. Prioridade 1: Match por Nosso Número ou Número da NF-e explícito no memo/descrição
-    const cleanDoc = cleanString(title.documentNumber).replace(/^0+/, "");
-    const cleanOurNumber = title.ourNumber ? cleanString(title.ourNumber).replace(/^0+/, "") : null;
-    const cleanCustomer = cleanString(title.customerName);
-    const customerTokens = cleanCustomer
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length >= 4 && !(RECONCILIATION_RULE.ignoredIdentityTokens as readonly string[]).includes(w) && w !== "varejista");
-
-    for (const record of candidatePool) {
-      if (matchedRecordIds.has(record.id)) continue;
-
-      const descClean = cleanString(record.description);
-      const descriptionTokens = new Set(descClean.split(/[^a-z0-9]+/).filter(Boolean));
-      const isDocMatch = cleanDoc.length >= 3 && descClean.includes(cleanDoc);
-      const isOurNumberMatch = cleanOurNumber && cleanOurNumber.length >= 4 && descClean.includes(cleanOurNumber);
-      const matchedCustomerTokens = customerTokens.filter((token) => descriptionTokens.has(token));
-      const isCustomerMatch = matchedCustomerTokens.length >= 2 || matchedCustomerTokens.some((token) => token.length >= 8);
-
-      if (isOurNumberMatch || isDocMatch) {
-        bestMatch = record;
-        bestConfidence = "documental";
-        notes.push(isOurNumberMatch ? "Identificado pelo Nosso Número do boleto" : `Identificado pelo nº do documento NF-e ${title.documentNumber}`);
-        break;
+  // Régua única (lote 4): Baixas e Torre não têm motor próprio — o
+  // "pronto_para_baixa" daqui é a MESMA disposição exata da mesa/Central
+  // (buildTitleCandidates: entrada pendente elegível, janela/tolerância/
+  // contraparte da fachada, conta divergente fora, título reservado uma
+  // vez, agregado nunca). Antes este motor marcava título liquidado
+  // como pronto sem movimento e casava documental fora da janela.
+  const candidatesByBankId = buildTitleCandidates(statementRecords, titles);
+  const recordById = new Map(statementRecords.map((r) => [r.id, r]));
+  // Inversão título -> melhor movimento candidato. Pronto exige o
+  // candidato exato ÚNICO daquele movimento (ambíguo é revisão).
+  const bestByTitle = new Map<string, {
+    record: FinancialRecord; confidence: string; notes: string[]; uniqueExact: boolean;
+  }>();
+  for (const [recordId, candidates] of candidatesByBankId) {
+    const record = recordById.get(recordId);
+    if (!record) continue;
+    for (const candidate of candidates) {
+      const entry = {
+        record, confidence: candidate.confidence, notes: candidate.notes,
+        uniqueExact: candidates.length === 1 && candidate.confidence === "exato",
+      };
+      const current = bestByTitle.get(candidate.title.id);
+      const rank = (e: typeof entry) => (e.uniqueExact ? 0 : e.confidence === "exato" ? 1 : 2);
+      if (!current || rank(entry) < rank(current) ||
+        (rank(entry) === rank(current) &&
+          Math.abs(entry.record.amount - candidate.title.amount) <
+            Math.abs(current.record.amount - candidate.title.amount))) {
+        bestByTitle.set(candidate.title.id, entry);
       }
-
-      if (isCustomerMatch && isExactAmount(record.amount, titleComparisonAmount(title)) && withinWindow(record.date, title.dueDate)) {
-        bestMatch = record;
-        bestConfidence = "exato";
-        notes.push("Correspondência exata de valor e nome/razão social");
-        break;
-      }
-    }
-
-
-    if (bestMatch) {
-      matchedRecordIds.add(bestMatch.id);
-      const diff = Math.round((bestMatch.amount - title.amount) * 100) / 100;
-      // Documental identifica, mas só vira pronto com valor exato contra o
-      // saldo comparável e dentro da janela — juros/desconto é divergente.
-      const suggestedStatus = isExactAmount(bestMatch.amount, titleComparisonAmount(title)) && withinWindow(bestMatch.date, title.dueDate)
-        ? "pronto_para_baixa"
-        : "divergente";
-
-      results.push({
-        title,
-        statementRecord: bestMatch,
-        confidence: bestConfidence,
-        amountDifference: diff,
-        suggestedStatus,
-        notes
-      });
-    } else {
-      results.push({
-        title,
-        confidence: "sem_correspondencia",
-        amountDifference: 0,
-        suggestedStatus: "nao_identificado",
-        notes: ["Nenhuma entrada bancária compatível localizada no extrato importado"]
-      });
     }
   }
 
-  // Segunda passada: motor de sugestões banco↔título para os títulos que a
-  // regra documental não casou, incluindo provável por valor+data único.
-  const unmatched = results.filter(r => r.confidence === "sem_correspondencia");
-  if (unmatched.length) {
-    const suggestions = suggestBankTitleMatches(
-      unmatched.map(r => ({
-        id: r.title.id,
-        direction: r.title.category === "payable" ? "payable" as const : "receivable" as const,
-        counterparty: r.title.customerName,
-        counterpartyLegalName: r.title.customerLegalName,
-        documentNumber: r.title.documentNumber,
-        dueDate: r.title.dueDate,
-        amountMinor: Math.round(r.title.amount * 100),
-        remainingMinor: Math.round((r.title.balance ?? r.title.amount) * 100),
-      })),
-      eligibleRecords
-        .filter(r => !matchedRecordIds.has(r.id))
-        .map(r => ({
-          id: r.id, transactionDate: r.date, description: r.description,
-          amountMinor: Math.round(r.amount * 100), direction: r.direction,
-          sourceRecordId: r.sourceRecordId ?? null,
-          availableMinor: Math.round(r.amount * 100),
-        })),
-      { allowValueDateProbable: true }
-    );
-    const recordById = new Map(statementRecords.map(r => [r.id, r]));
-    const suggestionByTitle = new Map(suggestions.map(s => [s.titleId, s]));
-    for (const result of results) {
-      const suggestion = suggestionByTitle.get(result.title.id);
-      if (!suggestion) continue;
-      const record = recordById.get(suggestion.movementIds[0]);
-      if (!record) continue;
-      result.statementRecord = record;
-      result.confidence = suggestion.status === "exact" ? "exato" : "aproximado";
-      result.amountDifference = Math.round((record.amount - result.title.amount) * 100) / 100;
-      result.suggestedStatus = suggestion.status === "exact" ? "pronto_para_baixa" : "divergente";
-      result.notes = suggestion.reasons;
+  return titles.map((title) => {
+    const best = bestByTitle.get(title.id);
+    if (title.status === "baixado" || title.status === "cancelado") {
+      // Liquidado é conferir (sem nova baixa), cancelado nunca baixa:
+      // nenhum dos dois é "pronto_para_baixa" em superfície alguma.
+      return {
+        title,
+        statementRecord: best?.record,
+        confidence: best?.uniqueExact ? "exato" as const : "sem_correspondencia" as const,
+        amountDifference: best ? Math.round((best.record.amount - title.amount) * 100) / 100 : 0,
+        suggestedStatus: "nao_identificado" as const,
+        notes: [title.status === "cancelado"
+          ? "Título cancelado no ERP — não baixar"
+          : best?.uniqueExact
+            ? `Exato · conferir: já liquidado no ERP${title.settlementDate ? ` em ${formatDate(title.settlementDate)}` : ""}, sem nova baixa`
+            : title.settlementDate
+              ? `Liquidado no ERP em ${formatDate(title.settlementDate)}`
+              : "Título já liquidado no ERP"],
+      };
     }
-  }
-
-  return results;
+    if (!best) {
+      return {
+        title,
+        confidence: "sem_correspondencia" as const,
+        amountDifference: 0,
+        suggestedStatus: "nao_identificado" as const,
+        notes: ["Nenhuma movimentação pendente compatível na régua única (valor, janela, contraparte e conta)"],
+      };
+    }
+    const amountDifference = Math.round((best.record.amount - title.amount) * 100) / 100;
+    if (best.uniqueExact) {
+      return {
+        title, statementRecord: best.record, confidence: "exato" as const,
+        amountDifference, suggestedStatus: "pronto_para_baixa" as const, notes: best.notes,
+      };
+    }
+    return {
+      title, statementRecord: best.record, confidence: "aproximado" as const,
+      amountDifference, suggestedStatus: "divergente" as const, notes: best.notes,
+    };
+  });
 }
 
 /**

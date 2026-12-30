@@ -1,4 +1,4 @@
-import { isAggregateMovement } from "./reconciliation-rule";
+import { accountCompatibility, isAggregateMovement, isPendingMovement } from "./reconciliation-rule";
 import { classifyMovementNature } from "./movement-nature";
 import { isExactMatch, titleComparisonAmount } from "./match-memory";
 import type { FinancialRecord } from "./finance";
@@ -22,6 +22,7 @@ export type BatchMatchCandidate = {
   title: ReceivableTitle;
   confidence: string;
   amountDifference: number;
+  notes?: string[];
 };
 
 export type BatchMatchItem = {
@@ -45,9 +46,12 @@ export type BatchMatchPlan = {
 };
 
 function classify(record: FinancialRecord, candidates: BatchMatchCandidate[]): BatchMatchKind | null {
+  if (!isPendingMovement(record)) return null;
   if (candidates.length !== 1) return null;
   const [candidate] = candidates;
   if (candidate.title.status === "cancelado") return null;
+  // Conta divergente real nunca é pronto no lote (mesma trava da fachada).
+  if (accountCompatibility(candidate.title.bankAccount, record) === "divergente") return null;
   const exact = candidate.confidence === "exato"
     && isExactMatch(record.amount, titleComparisonAmount(candidate.title));
   if (exact) return candidate.title.status === "baixado" ? "conferir" : "baixar";
@@ -259,6 +263,10 @@ export function buildBatchPreparer(
     else if (candidates.length > 1) reason = "Mais de um título candidato — escolher o vínculo.";
     else if (candidates[0].title.status === "cancelado") reason = "Título cancelado no Omie — não baixar.";
     else if ([...conferir.exceptions, ...baixar.exceptions].some((e) => e.recordId === record.id))
+      reason = "Título já está no lote por outro movimento — possível duplicado.";
+    else if (accountCompatibility(candidates[0].title.bankAccount, record) === "divergente")
+      reason = `Conta divergente: título prevê ${candidates[0].title.bankAccount}, movimento em outra conta — revisar.`;
+    else if (candidates[0].notes?.some((n) => n.includes("já está pronto por outro movimento")))
       reason = "Título já está no lote por outro movimento — possível duplicado.";
     else if (candidates[0].title.status === "baixado") reason = "Título liquidado com valor divergente — conferir a diferença.";
     else reason = "Parcial/divergência de valor ou contraparte — decidir item a item.";

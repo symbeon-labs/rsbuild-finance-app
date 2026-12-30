@@ -22,7 +22,7 @@ import {
 import type { RubiOrgGrant } from "./policy";
 import type { RubiExecutionPort, StoredProposal, WritePreview } from "./port";
 import { RUBI_AGENT_SLUG } from "./catalog";
-import { ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE } from "../reconciled-counter";
+import { reconciledCounts } from "../reconciled-counter-server";
 
 interface QueryError { message?: string; code?: string }
 interface QueryResult<T> { data: T | null; error: QueryError | null; count?: number | null }
@@ -227,24 +227,10 @@ async function ofxDuplicates(db: RubiUserDb, organizationId: string, month: stri
 
 async function reconciliationStatus(db: RubiUserDb, organizationId: string, month: string) {
   const { start, end } = monthBounds(month);
-  const scoped = (status: string) => countRows(db, "financial_records", (query) =>
-    query.eq("organization_id", organizationId).eq("status", status).gte("transaction_date", start).lt("transaction_date", end));
-  // Fonte única (lib/reconciled-counter): agregado reconhecido conta como
-  // conciliado, não como ignorado. Decisão ativa já sincroniza o status.
-  const [pending, reconciledStatus, ignoredTotal, aggregates] = await Promise.all([
-    scoped("pendente"),
-    scoped("conciliado"),
-    scoped("ignorado"),
-    countRows(db, "financial_records", (query) =>
-      query.eq("organization_id", organizationId).eq("status", "ignorado")
-        .like("category", ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE)
-        .gte("transaction_date", start).lt("transaction_date", end))
-  ]);
-  return {
-    pending,
-    reconciled: reconciledStatus + aggregates,
-    ignored: Math.max(0, ignoredTotal - aggregates)
-  };
+  // Contador único (lote 4): decisão ativa ∪ status ∪ agregado
+  // reconhecido, mesma união da mesa, no recorte do mês.
+  const counts = await reconciledCounts(db as never, organizationId, { start, end });
+  return { pending: counts.pending, reconciled: counts.reconciled, ignored: counts.ignored };
 }
 
 async function loadPagedRows(
@@ -284,7 +270,7 @@ async function reconciliationAudit(db: RubiUserDb, organizationId: string, month
     loadPagedRows("leitura_titulos", (cursor) => {
       let query = db
         .from("payable_titles")
-        .select("id, supplier_name, document_number, due_date, amount_minor, paid_amount_minor, balance_minor, status")
+        .select("id, supplier_name, document_number, due_date, amount_minor, paid_amount_minor, balance_minor, status, bank_account")
         .eq("organization_id", organizationId)
         .in("status", ["open", "partially_paid"])
         .order("id", { ascending: true })
@@ -294,7 +280,7 @@ async function reconciliationAudit(db: RubiUserDb, organizationId: string, month
     loadPagedRows("leitura_titulos", (cursor) => {
       let query = db
         .from("receivable_titles")
-        .select("id, customer_name, document_number, due_date, amount_minor, paid_amount_minor, balance_minor, status, category")
+        .select("id, customer_name, document_number, due_date, amount_minor, paid_amount_minor, balance_minor, status, category, bank_account")
         .eq("organization_id", organizationId)
         .is("legacy_migrated_at", null)
         .neq("category", "payable")
@@ -372,7 +358,8 @@ async function reconciliationAudit(db: RubiUserDb, organizationId: string, month
       amountMinor,
       direction,
       sourceRecordId: stringOrNull(row.source_record_id),
-      availableMinor
+      availableMinor,
+      bankCode: meta?.bankCode ?? null
     });
     records.push({
       ...toFinancialRecord(row),
@@ -393,7 +380,8 @@ async function reconciliationAudit(db: RubiUserDb, organizationId: string, month
       documentNumber: stringOrNull(row.document_number),
       dueDate: String(row.due_date ?? ""),
       amountMinor,
-      remainingMinor
+      remainingMinor,
+      bankAccount: stringOrNull(row.bank_account)
     };
   };
 

@@ -1,10 +1,12 @@
-import { isEligibleForTitleMatch, RECONCILIATION_RULE } from "./reconciliation-rule";
+import { accountCompatibility, counterpartySignal, isEligibleForTitleMatch, RECONCILIATION_RULE } from "./reconciliation-rule";
 
 export type BankDirection = "entrada" | "saída";
 export type BankMovement = {
   id: string; transactionDate: string; description: string;
   amountMinor: number; direction: BankDirection; sourceRecordId: string | null;
   availableMinor: number;
+  /** Banco do extrato, quando identificado (trava de conta da fachada). */
+  bankCode?: string | null; bankName?: string | null; accountLabel?: string | null;
 };
 export type FinancialTitle = {
   id: string; direction: "receivable" | "payable"; counterparty: string;
@@ -12,6 +14,9 @@ export type FinancialTitle = {
   counterpartyLegalName?: string | null;
   documentNumber: string | null; dueDate: string; amountMinor: number;
   remainingMinor: number;
+  ourNumber?: string | null; counterpartyDoc?: string | null;
+  /** Conta prevista no título (texto Omie), quando real. */
+  bankAccount?: string | null;
 };
 export type BankTitleSuggestion = {
   titleId: string; direction: "receivable" | "payable";
@@ -73,8 +78,17 @@ export function suggestBankTitleMatches(
       .sort((a, b) => b.score - a.score);
     if (!ranked.length) continue;
 
+    // Exato = mesma definição da mesa (lote 4): valor integral, janela da
+    // fachada, sinal de contraparte da fachada e conta não divergente.
+    // Similaridade sozinha ranqueia revisão, não cria pronto.
     const exact = ranked.filter(item => item.movement.availableMinor === title.remainingMinor &&
-      daysBetween(title.dueDate, item.movement.transactionDate) <= RECONCILIATION_RULE.windowDays && item.score >= 0.52);
+      daysBetween(title.dueDate, item.movement.transactionDate) <= RECONCILIATION_RULE.windowDays &&
+      counterpartySignal(item.movement.description, {
+        documentNumber: title.documentNumber, ourNumber: title.ourNumber,
+        names: [title.counterparty, title.counterpartyLegalName],
+        counterpartyDoc: title.counterpartyDoc,
+      }) !== null &&
+      accountCompatibility(title.bankAccount, item.movement) !== "divergente");
     if (exact.length === 1) {
       const item = exact[0];
       suggestions.push({ titleId: title.id, direction: title.direction, status: "exact",
@@ -119,13 +133,20 @@ export function suggestBankTitleMatches(
         remainingAfterMinor: title.remainingMinor - partial.movement.availableMinor,
         reasons: ["Movimentação cobre apenas parte do saldo", "A confirmação deve preservar o saldo remanescente"] });
       available.delete(partial.movement.id);
-    } else if (ranked[0].score < 0.45) {
+    } else if (ranked[0].score < 0.45 ||
+      (ranked[0].movement.availableMinor === title.remainingMinor &&
+        accountCompatibility(title.bankAccount, ranked[0].movement) === "divergente")) {
+      const accountDivergent = accountCompatibility(title.bankAccount, ranked[0].movement) === "divergente";
       suggestions.push({ titleId: title.id, direction: title.direction, status: "probable",
         confidence: ranked[0].score, movementIds: [ranked[0].movement.id],
         matchedMinor: Math.min(title.remainingMinor, ranked[0].movement.availableMinor),
         remainingAfterMinor: Math.max(0, title.remainingMinor - ranked[0].movement.availableMinor),
-        reasons: ["Correspondência aproximada por contraparte, valor e data; requer conferência"] });
-      // Probable suggestions do not reserve the movement.
+        reasons: [accountDivergent
+          ? `Conta divergente: título prevê ${title.bankAccount}, movimento em outra conta — revisar`
+          : "Correspondência aproximada por contraparte, valor e data; requer conferência"] });
+      // Unicidade na disposição: provável também reserva o movimento —
+      // o mesmo movimento não é sugerido para dois títulos.
+      available.delete(ranked[0].movement.id);
     }
   }
   if (options.allowValueDateProbable) {
