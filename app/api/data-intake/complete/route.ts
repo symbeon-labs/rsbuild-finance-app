@@ -13,6 +13,10 @@ import {
   parseFinancialCompetence,
   type FinancialDocumentRole
 } from "@/lib/data-intake-validation";
+import { decodeImportText, parseOfx } from "@/lib/finance";
+import { resolveImportSourceIdentity } from "@/lib/bank-identification";
+import { canonicalKnownBankFolder } from "@/lib/document-bank-folder";
+import { statementCompetence } from "@/lib/document-month-folder";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,6 +61,11 @@ export async function POST(request: Request) {
   }
   const mediaType = getDataIntakeMediaType(fileName);
   if (!mediaType) return NextResponse.json({ error: "unsupported_file_type" }, { status: 415 });
+  // Documentos/extrato bancário é só OFX (regra JX): PDF/NF/contrato não
+  // entra como bank_statement nem chamando a API direto.
+  if (financialDocumentRole === "bank_statement" && !fileName.toLowerCase().endsWith(".ofx")) {
+    return NextResponse.json({ error: "bank_statement_must_be_ofx" }, { status: 415 });
+  }
 
   const expectedPath = `${organizationId}/documents/${storagePath.split("/")[2]}/${safeStorageName(fileName)}`;
   if (storagePath !== expectedPath) return NextResponse.json({ error: "invalid_storage_path" }, { status: 400 });
@@ -121,6 +130,54 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "unsupported_or_invalid_file", message: validationError }, { status: 415 });
   }
 
+  // Banco da pasta resolvido no servidor pelo CONTEÚDO do OFX contra as
+  // contas mapeadas da organização — nome do arquivo e declaração do
+  // cliente nunca decidem. Sem conta mapeada do banco: recusa sinalizada,
+  // nenhuma pasta/conta inventada (lote 5).
+  let bankFolder: string | null = null;
+  let bankAccountId: string | null = null;
+  let bankMappingStatus: "mapped" | "unmapped" | null = null;
+  let resolvedCompetence = financialCompetence;
+  if (financialDocumentRole === "bank_statement") {
+    let parsed: ReturnType<typeof parseOfx> | null = null;
+    try { parsed = parseOfx(decodeImportText(bytes), fileName); } catch { parsed = null; }
+    const identity = resolveImportSourceIdentity(parsed?.metadata, fileName);
+    const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "").replace(/^0+/, "");
+    const { data: accounts } = await admin
+      .from("financial_accounts")
+      .select("id, institution, bank_code, branch_id, external_reference, is_active")
+      .eq("organization_id", organizationId)
+      .eq("is_active", true);
+    const bankAccounts = (accounts ?? []).filter((account: any) =>
+      (identity.institutionCode && digits(account.bank_code) === digits(identity.institutionCode)) ||
+      (canonicalKnownBankFolder(account.institution) !== null &&
+        canonicalKnownBankFolder(account.institution) === canonicalKnownBankFolder(identity.institutionName)));
+    if (!parsed?.records.length || bankAccounts.length === 0) {
+      await admin.storage.from(BUCKET).remove([storagePath]);
+      await admin.from("organization_document_upload_intents").delete().eq("storage_path", storagePath);
+      return NextResponse.json({
+        error: "bank_account_unmapped",
+        message: `Banco ${identity.institutionName} sem conta mapeada neste workspace. Cadastre a conta antes de arquivar o OFX — nenhuma pasta foi inventada.`
+      }, { status: 422 });
+    }
+    const byNumber = identity.accountNumber
+      ? bankAccounts.filter((account: any) => {
+          const registered = digits(account.external_reference);
+          const source = digits(identity.accountNumber);
+          return registered && source && (registered === source || source.endsWith(registered) || registered.endsWith(source));
+        })
+      : [];
+    const chosen = byNumber.length === 1 ? byNumber[0] : bankAccounts.length === 1 ? bankAccounts[0] : null;
+    bankAccountId = chosen?.id ?? null;
+    bankFolder = canonicalKnownBankFolder(chosen?.institution ?? bankAccounts[0].institution) ??
+      canonicalKnownBankFolder(identity.institutionName) ??
+      canonicalKnownBankFolder(identity.institutionCode);
+    bankMappingStatus = "mapped";
+    // Competência pelos movimentos do extrato, não pela declaração.
+    const competence = statementCompetence(parsed.records.map((r) => r.date));
+    if (competence) resolvedCompetence = `${competence}-01`;
+  }
+
   const fileSha256 = createHash("sha256").update(bytes).digest("hex");
   const { data: duplicate, error: duplicateError } = await admin
     .from("organization_documents")
@@ -154,11 +211,14 @@ export async function POST(request: Request) {
       file_size_bytes: storedFile.size,
       file_sha256: fileSha256,
       description: description || null,
-      financial_competence: financialCompetence,
+      financial_competence: resolvedCompetence,
       financial_document_role: financialDocumentRole,
+      bank_folder: bankFolder,
+      bank_account_id: bankAccountId,
+      bank_mapping_status: bankMappingStatus,
       uploaded_by: guard.ctx.userId
     })
-    .select("id, document_type, status, original_filename, media_type, file_size_bytes, file_sha256, description, financial_competence, financial_document_role, uploaded_by, uploaded_at")
+    .select("id, document_type, status, original_filename, media_type, file_size_bytes, file_sha256, description, financial_competence, financial_document_role, bank_folder, bank_account_id, bank_mapping_status, uploaded_by, uploaded_at")
     .single();
 
   if (insertError || !document) {

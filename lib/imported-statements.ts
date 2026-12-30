@@ -1,4 +1,4 @@
-import { canonicalBankFolder } from "./document-bank-folder";
+import { canonicalKnownBankFolder } from "./document-bank-folder";
 
 // Extratos já importados como movimentos, refletidos nas pastas de
 // Documentos a partir da base: lote de importação + conta (banco persistido
@@ -6,6 +6,12 @@ import { canonicalBankFolder } from "./document-bank-folder";
 // arquivo). Arquivo original só existe se o hash do lote estiver arquivado
 // em organization_documents; sem ele, o extrato aparece como importado sem
 // arquivo original — nunca um arquivo inventado, nunca contagem dupla.
+//
+// Lote 5 (auditoria 2026-12-28): competência é por movimento — lote que
+// atravessa meses aparece em cada mês com os movimentos daquele mês, não
+// inteiro num mês só. Conta ausente ou instituição não catalogada não vira
+// pasta fantasma ("Outros"/texto livre): bankFolder null + estado
+// "unmapped" sinalizado para cadastro da conta.
 
 export type StatementMovement = {
   import_batch_id: string | null;
@@ -28,11 +34,15 @@ export type StatementBatch = {
 
 export type ImportedStatement = {
   batchId: string;
-  accountName: string;
+  accountId: string | null;
+  accountName: string | null;
   institution: string;
   bankCode: string;
-  bankFolder: string;
+  /** Pasta do banco persistido; null = não mapeado (sinalizar, não inventar). */
+  bankFolder: string | null;
+  bankMappingStatus: "mapped" | "unmapped";
   fileName: string | null;
+  fileSha256: string | null;
   hasOriginalFile: boolean;
   movements: number;
   periodStart: string;
@@ -52,27 +62,27 @@ export function buildImportedStatements(input: {
   const groups = new Map<string, {
     batchId: string;
     accountId: string | null;
+    competence: string;
     movements: number;
     periodStart: string;
     periodEnd: string;
-    months: Record<string, number>;
   }>();
   for (const m of input.movements) {
     if (!m.import_batch_id) continue;
-    const key = `${m.import_batch_id}:${m.account_id ?? ""}`;
+    const competence = String(m.transaction_date).slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(competence)) continue;
+    const key = `${m.import_batch_id}:${m.account_id ?? ""}:${competence}`;
     const cur = groups.get(key) ?? {
       batchId: m.import_batch_id,
       accountId: m.account_id,
+      competence,
       movements: 0,
       periodStart: m.transaction_date,
-      periodEnd: m.transaction_date,
-      months: {} as Record<string, number>
+      periodEnd: m.transaction_date
     };
     cur.movements += 1;
     if (m.transaction_date < cur.periodStart) cur.periodStart = m.transaction_date;
     if (m.transaction_date > cur.periodEnd) cur.periodEnd = m.transaction_date;
-    const month = String(m.transaction_date).slice(0, 7);
-    cur.months[month] = (cur.months[month] ?? 0) + 1;
     groups.set(key, cur);
   }
   return [...groups.values()]
@@ -81,23 +91,30 @@ export function buildImportedStatements(input: {
       const batch = batchById.get(g.batchId);
       const institution = account?.institution ?? "";
       const bankCode = account?.bank_code ?? "";
-      const competence =
-        Object.entries(g.months).sort((x, y) => y[1] - x[1])[0]?.[0] ??
-        String(g.periodStart).slice(0, 7);
+      // Banco da origem persistida (conta mapeada), nunca do nome do arquivo
+      // nem do nome livre da conta. Sem banco conhecido: não mapeado.
+      const bankFolder = account
+        ? canonicalKnownBankFolder(institution) ?? canonicalKnownBankFolder(bankCode)
+        : null;
       return {
         batchId: g.batchId,
-        accountName: account?.name ?? "Conta bancária",
+        accountId: g.accountId,
+        accountName: account?.name ?? null,
         institution,
         bankCode,
-        // Banco da origem persistida (conta), não do nome do arquivo.
-        bankFolder: canonicalBankFolder(institution || bankCode || account?.name || ""),
+        bankFolder,
+        bankMappingStatus: bankFolder ? "mapped" as const : "unmapped" as const,
         fileName: batch?.original_filename ?? null,
+        fileSha256: batch?.file_sha256 ?? null,
         hasOriginalFile: Boolean(batch?.file_sha256 && archived.has(batch.file_sha256)),
         movements: g.movements,
         periodStart: g.periodStart,
         periodEnd: g.periodEnd,
-        competence
+        competence: g.competence
       };
     })
-    .sort((a, b) => a.competence.localeCompare(b.competence) || a.accountName.localeCompare(b.accountName));
+    .sort((a, b) =>
+      a.competence.localeCompare(b.competence) ||
+      (a.bankFolder ?? "").localeCompare(b.bankFolder ?? "") ||
+      (a.accountName ?? "").localeCompare(b.accountName ?? ""));
 }

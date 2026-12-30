@@ -8,7 +8,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { maskKey } from "@/lib/erp-credentials";
 import { decryptOrganizationSecret, encryptOrganizationSecret } from "@/lib/erp-tenant-keyring";
-import { resolveFreeLlmProvider, type FreeProviderId, type ProviderSpec } from "@/lib/rubi-execution/providers";
+import type { FreeProviderId, ProviderSpec } from "@/lib/rubi-execution/providers";
 import { JEV_AGENT_SLUG } from "@/lib/rubi-execution/jev-decisor";
 
 /** Jev é decisor, não LLM de conversa: credencial própria, slug próprio. */
@@ -32,13 +32,16 @@ const SUPPORTS_TOOLS: Record<FreeProviderId, boolean> = {
   openrouter: false
 };
 
-/** Resolve o provedor da organização pelo cofre; env global só como transição. */
+/**
+ * Resolve o provedor da organização SOMENTE pelo cofre dela (lote 5):
+ * sem credencial verificada do tenant, null — nunca chave global de env,
+ * que faria um tenant usar a chave de outro. Fail-closed. */
 export async function resolveOrgAgentProvider(
   organizationId: string,
   agentSlug = "rubi"
 ): Promise<ProviderSpec | null> {
-  if (organizationId) {
-    try {
+  if (!organizationId) return null;
+  try {
       const admin = createAdminClient();
       const { data, error } = await admin
         .from("organization_agent_api_credentials")
@@ -64,9 +67,8 @@ export async function resolveOrgAgentProvider(
         error: err instanceof Error ? err.message : "unknown"
       }));
       return null;
-    }
   }
-  return resolveFreeLlmProvider(process.env);
+  return null;
 }
 
 export async function listAgentApiCredentialSummaries(): Promise<AgentApiCredentialSummary[]> {

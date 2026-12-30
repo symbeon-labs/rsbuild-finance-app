@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DataIntakeDocumentType, FinancialDocumentRole } from "@/lib/data-intake-validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { guardStatementImport, inspectStatement, routeStatementToFolder } from "@/lib/import-guard";
-import { canonicalBankFolder, documentBankFolder } from "@/lib/document-bank-folder";
+import { canonicalKnownBankFolder, UNMAPPED_BANK_LABEL } from "@/lib/document-bank-folder";
 import { ensureMonthFolder, visibleDocumentMonths } from "@/lib/document-month-folder";
 import { decodeImportText } from "@/lib/finance";
 
@@ -21,6 +21,10 @@ type DocumentItem = {
   financial_competence: string | null;
   financial_document_role: FinancialDocumentRole | null;
   uploaded_at: string;
+  /** Banco da pasta persistido no servidor (lote 5); leitura nunca re-deriva do nome do arquivo. */
+  bank_folder?: string | null;
+  bank_account_id?: string | null;
+  bank_mapping_status?: "mapped" | "unmapped" | null;
 };
 
 const TYPES: Array<[DataIntakeDocumentType, string]> = [
@@ -53,64 +57,79 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-type ImportedStatement = { batchId: string; accountName: string; institution: string; bankCode: string; bankFolder: string; fileName: string | null; hasOriginalFile: boolean; movements: number; periodStart: string; periodEnd: string; competence: string };
+type ImportedStatement = { batchId: string; accountId: string | null; accountName: string | null; institution: string; bankCode: string; bankFolder: string | null; bankMappingStatus: "mapped" | "unmapped"; fileName: string | null; fileSha256: string | null; hasOriginalFile: boolean; movements: number; periodStart: string; periodEnd: string; competence: string };
 
 export function DataIntakePanel({ organizationId, canWrite }: { organizationId: string; canWrite: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const routeMonthRef = useRef<string | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [importedStatements, setImportedStatements] = useState<ImportedStatement[]>([]);
-  const [documentType, setDocumentType] = useState<DataIntakeDocumentType>("financial_support");
+  // Documentos = só OFX bancário (regra JX, lote 5): tipo/role fixos.
+  const documentType: DataIntakeDocumentType = "financial_support";
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reviewingId, setReviewingId] = useState("");
-  const [folder, setFolder] = useState<string>("2026-11");
+  const [folder, setFolder] = useState<string>(() => new Date().toISOString().slice(0, 7));
   const [newFolder, setNewFolder] = useState("");
   const [extraFolders, setExtraFolders] = useState<string[]>([]);
   const [openBank, setOpenBank] = useState<string>("");
-  const [deletedFolders, setDeletedFolders] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("rsbuild-deleted-folders") ?? "[]"); } catch { return []; } });
-  const [folderNames, setFolderNames] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem("rsbuild-folder-names") ?? "{}"); } catch { return {}; } });
+  // localStorage escopado por organização (lote 5): pasta apagada/renomeada
+  // num workspace não esconde nem renomeia no outro, mesmo navegador.
+  const deletedFoldersKey = `rsbuild-deleted-folders:${organizationId}`;
+  const folderNamesKey = `rsbuild-folder-names:${organizationId}`;
+  const [deletedFolders, setDeletedFolders] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(deletedFoldersKey) ?? "[]"); } catch { return []; } });
+  const [folderNames, setFolderNames] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem(folderNamesKey) ?? "{}"); } catch { return {}; } });
   const [mappedBanks, setMappedBanks] = useState<string[]>([]);
   const renameFolder = (key: string, current: string) => {
     const name = window.prompt("Novo nome da pasta:", current)?.trim();
     if (!name) return;
     const next = { ...folderNames, [key]: name };
-    setFolderNames(next); localStorage.setItem("rsbuild-folder-names", JSON.stringify(next));
+    setFolderNames(next); localStorage.setItem(folderNamesKey, JSON.stringify(next));
   };
   const deleteMonthFolder = (month: string) => {
     if (!window.confirm("Apagar esta pasta do mês? Os arquivos arquivados não são excluídos.")) return;
     const next = Array.from(new Set([...deletedFolders, month]));
-    setDeletedFolders(next); localStorage.setItem("rsbuild-deleted-folders", JSON.stringify(next));
+    setDeletedFolders(next); localStorage.setItem(deletedFoldersKey, JSON.stringify(next));
     setExtraFolders(f => f.filter(m => m !== month));
-    if (folder === month) setFolder("2026-11");
+    if (folder === month) setFolder(new Date().toISOString().slice(0, 7));
   };
-  const bankOf = (name: string) => documentBankFolder(name, mappedBanks);
-  // Banco do extrato vem da conta persistida (bankFolder da API), nunca do nome do arquivo.
-  const statementBank = (st: ImportedStatement) => st.bankFolder || documentBankFolder(`${st.institution} ${st.bankCode} ${st.accountName}`, mappedBanks);
+  // Banco do documento vem do persistido (bank_folder) ou do extrato
+  // importado com o mesmo hash (conta mapeada). Nome do arquivo nunca
+  // decide pasta na leitura; sem vínculo, null = não mapeado sinalizado.
+  const bankOf = (doc: DocumentItem): string | null =>
+    canonicalKnownBankFolder(doc.bank_folder) ??
+    importedStatements.find(st => st.fileSha256 && st.fileSha256 === doc.file_sha256)?.bankFolder ??
+    null;
+  const statementBank = (st: ImportedStatement) => st.bankFolder;
   // Com arquivo original arquivado, o documento já conta na pasta: o extrato
   // refletido só entra na contagem quando o arquivo não existe (sem duplicar).
   const statementsIn = (bank: string, month: string) => importedStatements.filter(st => !st.hasOriginalFile && st.competence === month && statementBank(st) === bank);
-  const docsIn = (bank: string, month: string) => documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === month && bankOf(d.original_filename) === bank);
+  const docsIn = (bank: string, month: string) => documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === month && bankOf(d) === bank);
   // Extrato de mês ainda sem pasta: a pasta do mês nasce ao arquivar e o
   // arquivo cai na pasta do banco dentro dela. Mês apagado antes volta.
   const ensureFolder = (month: string) => {
     const next = ensureMonthFolder({ extraFolders, deletedFolders }, month);
     setExtraFolders(next.extraFolders);
     setDeletedFolders(next.deletedFolders);
-    try { localStorage.setItem("rsbuild-deleted-folders", JSON.stringify(next.deletedFolders)); } catch {}
+    try { localStorage.setItem(deletedFoldersKey, JSON.stringify(next.deletedFolders)); } catch {}
     setFolder(month);
     return next.created;
   };
   const BANK_FOLDERS = Array.from(new Set([
     ...mappedBanks,
-    // Extrato já importado sempre aparece na pasta do seu banco, mesmo se a
-    // conta ainda não entrou no mapeamento de pastas do workspace.
-    ...importedStatements.map(st => statementBank(st)),
-    ...(documents.some(d => bankOf(d.original_filename) === "Outros documentos") ? ["Outros documentos"] : [])
-  ]));
+    // Extrato já importado sempre aparece na pasta do seu banco mapeado.
+    // Não mapeado NÃO vira pasta ("Outros" fantasma): vai para a lista
+    // sinalizada abaixo, com ação de cadastro da conta.
+    ...importedStatements.map(st => statementBank(st)).filter((b): b is string => Boolean(b)),
+    ...documents.map(d => bankOf(d)).filter((b): b is string => Boolean(b))
+  ])).sort();
+  const unmappedIn = (month: string) => ({
+    docs: documents.filter(d => (d.financial_competence ?? d.uploaded_at).slice(0, 7) === month && bankOf(d) === null),
+    statements: importedStatements.filter(st => !st.hasOriginalFile && st.competence === month && statementBank(st) === null)
+  });
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -118,13 +137,26 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       const response = await fetch(`/api/data-intake?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || payload.error || "Não foi possível carregar os documentos.");
-      setDocuments(Array.isArray(payload.documents) ? payload.documents : []);
+      const docs: DocumentItem[] = Array.isArray(payload.documents) ? payload.documents : [];
+      // Banco persistido do documento (colunas do lote 5). Se a leitura
+      // falhar, o vínculo por hash com o extrato importado ainda resolve.
+      try {
+        const supabase = createSupabaseBrowserClient();
+        const { data: bankRows } = await supabase
+          .from("organization_documents")
+          .select("id, bank_folder, bank_account_id, bank_mapping_status")
+          .eq("organization_id", organizationId);
+        const byId = new Map((bankRows ?? []).map((row: any) => [row.id, row]));
+        for (const doc of docs) Object.assign(doc, byId.get(doc.id) ?? {});
+      } catch { /* mantém vínculo por hash */ }
+      setDocuments(docs);
       setImportedStatements(Array.isArray(payload.importedStatements) ? payload.importedStatements : []);
       try {
         const accountsResponse = await fetch(`/api/financial-accounts?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
         const accountsPayload = await accountsResponse.json();
         const banks = Array.from(new Set((Array.isArray(accountsPayload.accounts) ? accountsPayload.accounts : [])
-          .map((account: { institution?: string; name?: string; bank_code?: string }) => canonicalBankFolder(account.institution?.trim() || account.bank_code?.trim() || account.name?.trim() || ""))
+          .map((account: { institution?: string; bank_code?: string }) =>
+            canonicalKnownBankFolder(account.institution) ?? canonicalKnownBankFolder(account.bank_code))
           .filter(Boolean))).sort() as string[];
         setMappedBanks(banks);
       } catch { setMappedBanks([]); }
@@ -173,7 +205,12 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
     routeMonthRef.current = null;
     let createdMonthFolder = false;
     let routedBank = "";
-    if (/\.(ofx|csv)$/i.test(file.name)) {
+    if (!/\.ofx$/i.test(file.name)) {
+      setError("Documentos guarda só OFX bancário. NF, contrato, PDF e planilha não entram nesta pasta.");
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+    {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const sha = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -205,7 +242,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           documentType,
           description,
           financialCompetence: `${routeMonthRef.current ?? folder}-01`,
-          financialDocumentRole: file.name.toLowerCase().endsWith(".ofx") ? "bank_statement" : "supporting_document"
+          financialDocumentRole: "bank_statement"
         })
       });
       const intent = await intentResponse.json();
@@ -239,7 +276,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           documentType,
           description,
           financialCompetence: `${routeMonthRef.current ?? folder}-01`,
-          financialDocumentRole: file.name.toLowerCase().endsWith(".ofx") ? "bank_statement" : "supporting_document"
+          financialDocumentRole: "bank_statement"
         })
       });
       const payload = await completeResponse.json();
@@ -250,6 +287,8 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           upload_intent_mismatch: "Os dados do envio foram alterados. Inicie um novo envio.",
           document_already_finalized: "Este envio já foi finalizado. Atualize a lista de documentos.",
           unsupported_or_invalid_file: payload.message || "Formato ou conteúdo de arquivo inválido.",
+          bank_account_unmapped: payload.message || "Banco sem conta mapeada neste workspace. Cadastre a conta antes de arquivar o OFX.",
+          bank_statement_must_be_ofx: "Extrato bancário é só OFX.",
           document_registration_failed: "O arquivo foi enviado, mas não foi possível registrar seus metadados.",
           document_audit_failed: "Não foi possível concluir o registro de auditoria do documento."
         };
@@ -275,36 +314,30 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
       <div className="panel-heading">
         <div>
           <span className="dre-section-kicker">RECEBIMENTO E ARQUIVO DE DOCUMENTOS</span>
-          <h2>Central de documentos</h2>
-          <p>Receba e organize documentos da organização em um repositório privado, com registro de origem e integridade.</p>
+          <h2>Documentos · extratos OFX</h2>
+          <p>Só OFX bancário, arquivado em mês › banco mapeado. Arquivo original privado, com origem e integridade registradas.</p>
         </div>
         <span className="subtle-tag">Armazenamento privado</span>
       </div>
 
       {canWrite && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10, alignItems: "end", padding: 14, border: "1px solid var(--border)", borderRadius: 10 }}>
-          <label style={{ display: "grid", gap: 5, fontSize: 12 }}>
-            Tipo de documento
-            <select value={documentType} onChange={event => setDocumentType(event.target.value as DataIntakeDocumentType)}>
-              {TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
           <label style={{ display: "grid", gap: 5, fontSize: 12, gridColumn: "span 2" }}>
             Observação (opcional)
-            <input value={description} onChange={event => setDescription(event.target.value)} maxLength={1000} placeholder="Ex.: NF referente ao pedido 1042" />
+            <input value={description} onChange={event => setDescription(event.target.value)} maxLength={1000} placeholder="Ex.: extrato de novembro" />
           </label>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <input
               ref={inputRef}
               type="file"
-              accept=".ofx,.pdf,.xlsx,.xls,.docx,.csv,.json,.xml,.txt,.png,.jpg,.jpeg,.webp,application/pdf"
+              accept=".ofx"
               style={{ display: "none" }}
               onChange={event => void upload(event.target.files?.[0])}
             />
             <button type="button" className="primary-button" disabled={uploading} onClick={() => inputRef.current?.click()}>
-              {uploading ? "Enviando…" : "＋ Enviar documento"}
+              {uploading ? "Enviando…" : "＋ Enviar OFX"}
             </button>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>PDF, Office, CSV, JSON, XML, TXT e imagens · até 20 MB</span>
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>Somente OFX bancário · até 20 MB</span>
           </div>
         </div>
       )}
@@ -337,7 +370,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
         );
       })()}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <strong style={{ fontSize: 12 }}>Pasta {new Date(`${folder}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })} · OFX e documentos do mês</strong>
+        <strong style={{ fontSize: 12 }}>Pasta {new Date(`${folder}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })} · extratos OFX do mês</strong>
         <button type="button" className="secondary-button" onClick={() => void refresh()} disabled={loading}>{loading ? "Atualizando…" : "Atualizar"}</button>
       </div>
 
@@ -354,7 +387,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           <div style={{ padding: 24, textAlign: "center", border: "1px dashed var(--border)", borderRadius: 9, color: "var(--muted)", fontSize: 12 }}>
             {mappedBanks.length === 0
               ? "Nenhum banco mapeado neste workspace ainda. Cadastre as contas da organização para as pastas dos bancos aparecerem aqui."
-              : "Nenhum documento nesta pasta ainda. As pastas dos bancos mapeados já estão prontas: envie o OFX do mês ou documentos do dia."}
+              : "Nenhum extrato nesta pasta ainda. As pastas dos bancos mapeados já estão prontas: envie o OFX do mês."}
           </div>
         ) : !openBank && <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>Abra a pasta do banco para ver os arquivos do mês.</p>}
         {openBank && docsIn(openBank, folder).length + statementsIn(openBank, folder).length === 0 && (
@@ -364,7 +397,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
           {openBank && statementsIn(openBank, folder).map(st => (
             <article key={st.batchId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: 11, border: "1px solid var(--border)", borderRadius: 8 }}>
               <div style={{ minWidth: 0 }}>
-                <strong style={{ display: "block", fontSize: 12 }}>Extrato importado · {st.accountName} · sem arquivo original arquivado</strong>
+                <strong style={{ display: "block", fontSize: 12 }}>Extrato importado · {st.accountName ?? st.bankFolder} · sem arquivo original arquivado</strong>
                 <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10 }}>
                   {st.fileName ? `${st.fileName} · ` : ""}{st.movements} movimentações · {new Date(`${st.periodStart}T12:00:00`).toLocaleDateString("pt-BR")} a {new Date(`${st.periodEnd}T12:00:00`).toLocaleDateString("pt-BR")} · já na base, sem duplicar
                 </span>
@@ -372,7 +405,7 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
               <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 600, color: "var(--rsbuild-terracotta)" }}>Na conciliação</span>
             </article>
           ))}
-          {documents.filter(d => openBank && bankOf(d.original_filename) === openBank && (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder)
+          {documents.filter(d => openBank && bankOf(d) === openBank && (d.financial_competence ?? d.uploaded_at).slice(0, 7) === folder)
             .sort((a, b) => Number(b.original_filename.toLowerCase().endsWith(".ofx")) - Number(a.original_filename.toLowerCase().endsWith(".ofx")) || b.uploaded_at.localeCompare(a.uploaded_at))
             .map(document => (
             <article key={document.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: 11, border: "1px solid var(--border)", borderRadius: 8 }}>
@@ -420,6 +453,27 @@ export function DataIntakePanel({ organizationId, canWrite }: { organizationId: 
             </article>
           ))}
         </div>
+        {(() => {
+          const unmapped = unmappedIn(folder);
+          const total = unmapped.docs.length + unmapped.statements.length;
+          if (!total) return null;
+          return (
+            <div role="alert" style={{ display: "grid", gap: 7, padding: 12, border: "1px solid var(--border)", borderRadius: 8 }}>
+              <strong style={{ fontSize: 12 }}>⚠ {UNMAPPED_BANK_LABEL} · {total} item(ns) neste mês</strong>
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                Sem conta mapeada vinculada — nenhuma pasta foi inventada. Cadastre a conta do banco neste workspace e reimporte o OFX para arquivar na pasta certa.
+              </span>
+              {unmapped.statements.map(st => (
+                <span key={`${st.batchId}-${st.competence}`} style={{ fontSize: 12 }}>
+                  Extrato importado sem conta mapeada · {st.fileName ?? st.batchId} · {st.movements} movimentações
+                </span>
+              ))}
+              {unmapped.docs.map(doc => (
+                <span key={doc.id} style={{ fontSize: 12 }}>{doc.original_filename} · sem banco mapeado vinculado</span>
+              ))}
+            </div>
+          );
+        })()}
         </>
       )}
       <p style={{ margin: 0, color: "var(--muted)", fontSize: 10 }}>

@@ -29,18 +29,23 @@ function novemberMovements() {
   );
 }
 
-test("pastas de novembro refletem os 8 extratos importados: Itaú 4, Safra 3, Bradesco 1", () => {
+test("pastas de novembro refletem os extratos importados: Itaú 4, Safra 3, Bradesco 1 (competência por movimento)", () => {
   const statements = buildImportedStatements({
     movements: novemberMovements(),
     accounts: ACCOUNTS,
     batches: ACCOUNTS.map((_, i) => ({ id: `batch-${i + 1}`, original_filename: `extrato-${i + 1}.ofx`, file_sha256: `sha-${i + 1}` })),
     archivedFileSha256: []
   });
-  assert.equal(statements.length, 8);
+  // Competência por movimento (lote 5): o movimento Bradesco de 01/12 não
+  // fica preso em novembro — lote multi-mês aparece em cada mês.
+  assert.equal(statements.length, 9);
   assert.equal(statements.reduce((sum, st) => sum + st.movements, 0), 2469);
+  const bradescoDec = statements.find((st) => st.bankFolder === "Bradesco" && st.competence === "2026-12");
+  assert.equal(bradescoDec?.movements, 1);
   const byBank = new Map<string, number>();
   for (const st of statements.filter((s) => s.competence === "2026-11")) {
-    byBank.set(st.bankFolder, (byBank.get(st.bankFolder) ?? 0) + 1);
+    const folder = st.bankFolder ?? "null";
+    byBank.set(folder, (byBank.get(folder) ?? 0) + 1);
   }
   assert.deepEqual(Object.fromEntries(byBank), { "Itaú": 4, Safra: 3, Bradesco: 1 });
   assert.ok(statements.every((st) => !st.hasOriginalFile));
@@ -54,7 +59,7 @@ test("arquivo original arquivado (hash do lote) não duplica a contagem", () => 
     archivedFileSha256: ["sha-5", "sha-6", "sha-7"]
   });
   assert.equal(statements.filter((st) => st.hasOriginalFile).length, 3);
-  assert.equal(statements.filter((st) => !st.hasOriginalFile).length, 5);
+  assert.equal(statements.filter((st) => !st.hasOriginalFile).length, 6);
 });
 
 test("banco vem da conta persistida, nunca do nome do arquivo", () => {
