@@ -11,11 +11,12 @@
  * Títulos omie_api que saíram da lista de abertos são fechados localmente
  * apenas quando a leitura veio completa.
  *
- * Proveniência (sucessora da PR #274): a sincronização de títulos abertos
- * abre um integration_runs antes de chamar o Omie (falha fechada se não
- * conseguir), grava integration_records por título normalizado e vincula
- * o título via source_extraction_id. Modos history/movements/products
- * mantêm a auditoria própria e ficam fora desta trilha por ora.
+ * Proveniência + fila única (lote 3): todo modo reivindica o lock no
+ * banco (integration_runs "running" único por organização) antes de
+ * chamar o Omie — falha fechada sem lock, concorrente recusado nomeado.
+ * Títulos gravam integration_records e vinculam via source_extraction_id.
+ * Paginação incompleta ou título recusado pelo mapper é falha nomeada:
+ * sem evento de sucesso e sem avançar o watermark.
  */
 import "server-only";
 import { NextResponse } from "next/server";
@@ -24,6 +25,8 @@ import { requireOmieGate } from "@/lib/api/omie-gate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveStoredOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { recordAuditEvent } from "@/lib/api/audit";
+import { readAllRows } from "@/lib/api/read-all";
+import { claimOmieSyncLock, finishOmieSyncLock, type OmieLockMode } from "@/lib/api/omie-sync-lock";
 import { OmieClientError } from "@/lib/omie/read-only-policy";
 import {
   omieCallAccountingSnapshot,
@@ -39,6 +42,7 @@ import {
   fetchOmiePriceTables,
   fetchOmiePriceTableItemsPage,
   preserveLocalTitleState,
+  omiePaginationIncomplete,
   type OmieTitleSide,
   type OmieTitleSyncWindow,
   type SyncedTitleRow,
@@ -90,12 +94,21 @@ async function lastSuccessfulSync(
     .eq("organization_id", organizationId)
     .eq("event_type", "integration.omie_titles_synced")
     .order("occurred_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error || !data?.occurred_at) return null;
-  const occurredAt = new Date(String(data.occurred_at));
-  const metadata = (data.metadata && typeof data.metadata === "object"
-    ? data.metadata
+    .limit(20);
+  if (error || !data?.length) return null;
+  // Watermark só nasce de sucesso completo: evento parcial/incompleto
+  // (legado ou futuro) nunca avança a janela do incremental.
+  const completeEvent = data.find((event) => {
+    const meta = (event.metadata && typeof event.metadata === "object"
+      ? event.metadata
+      : {}) as Record<string, unknown>;
+    return meta.paginationComplete !== false &&
+      !(typeof meta.rejectedByMapper === "number" && meta.rejectedByMapper > 0);
+  });
+  if (!completeEvent?.occurred_at) return null;
+  const occurredAt = new Date(String(completeEvent.occurred_at));
+  const metadata = (completeEvent.metadata && typeof completeEvent.metadata === "object"
+    ? completeEvent.metadata
     : {}) as Record<string, unknown>;
   const watermark = typeof metadata.watermarkAt === "string"
     ? new Date(metadata.watermarkAt)
@@ -157,25 +170,29 @@ async function upsertSide(
   const table = side === "payable" ? "payable_titles" : "receivable_titles";
   const nameColumn = side === "payable" ? "supplier_name" : "customer_name";
   const docColumn = side === "payable" ? "supplier_document" : "customer_doc";
-  const existingRows: Array<Record<string, unknown>> = [];
-  // counterparty_legal_name pode ainda não existir (migration pendente):
-  // a leitura cai para o select sem ela em vez de quebrar o sync.
-  let selectLegalName = true;
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await admin
+  // Leitura local completa pelo helper único: sem corte silencioso de
+  // 1.000 do PostgREST. counterparty_legal_name pode ainda não existir
+  // (migration pendente): cai para o select sem ela em vez de quebrar.
+  const readExisting = (legalName: boolean) => readAllRows<Record<string, unknown>>((from, to) =>
+    admin
       .from(table)
-      .select(`deduplication_key, paid_amount_minor, balance_minor, category, bank_account, ${nameColumn}, ${docColumn}${selectLegalName ? ", counterparty_legal_name" : ""}`)
+      .select(`deduplication_key, paid_amount_minor, balance_minor, category, bank_account, ${nameColumn}, ${docColumn}${legalName ? ", counterparty_legal_name" : ""}`)
       .eq("organization_id", organizationId)
       .eq("source_system", "omie_api")
-      .range(from, from + 999);
-    if (error && selectLegalName && /counterparty_legal_name/.test(error.message ?? "")) {
-      selectLegalName = false;
-      from -= 1000;
-      continue;
+      .order("deduplication_key", { ascending: true })
+      .range(from, to) as PromiseLike<{ data: Array<Record<string, unknown>> | null; error: unknown }>
+  );
+  let existingRows: Array<Record<string, unknown>>;
+  try {
+    existingRows = (await readExisting(true)).rows;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? "");
+    if (!/counterparty_legal_name/.test(message)) throw new Error(`sync_existing_read_failed:${side}`);
+    try {
+      existingRows = (await readExisting(false)).rows;
+    } catch {
+      throw new Error(`sync_existing_read_failed:${side}`);
     }
-    if (error) throw new Error(`sync_existing_read_failed:${side}`);
-    existingRows.push(...((data ?? []) as unknown as Array<Record<string, unknown>>));
-    if (!data || data.length < 1000) break;
   }
   const preservedRows = preserveLocalTitleState(
     side,
@@ -257,18 +274,20 @@ async function upsertSide(
   let closed = 0;
   if (complete) {
     const seen = new Set(rows.map((r) => r.deduplication_key));
-    const existing: Array<{ id: string; deduplication_key: string }> = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await admin
-        .from(table)
-        .select("id, deduplication_key")
-        .eq("organization_id", organizationId)
-        .eq("source_system", "omie_api")
-        .in("status", side === "payable" ? ["open", "partially_paid"] : ["pendente", "parcial"])
-        .range(from, from + 999);
-      if (error) throw new Error(`sync_stale_read_failed:${side}`);
-      existing.push(...((data ?? []) as Array<{ id: string; deduplication_key: string }>));
-      if (!data || data.length < 1000) break;
+    let existing: Array<{ id: string; deduplication_key: string }>;
+    try {
+      existing = (await readAllRows<{ id: string; deduplication_key: string }>((from, to) =>
+        admin
+          .from(table)
+          .select("id, deduplication_key")
+          .eq("organization_id", organizationId)
+          .eq("source_system", "omie_api")
+          .in("status", side === "payable" ? ["open", "partially_paid"] : ["pendente", "parcial"])
+          .order("id", { ascending: true })
+          .range(from, to) as PromiseLike<{ data: Array<{ id: string; deduplication_key: string }> | null; error: unknown }>
+      )).rows;
+    } catch {
+      throw new Error(`sync_stale_read_failed:${side}`);
     }
     const staleIds = existing
       .filter((row) => !seen.has(String(row.deduplication_key)))
@@ -313,25 +332,17 @@ async function handleSyncPost(request: Request) {
 
   const syncStartedAt = new Date();
   const admin = createAdminClient();
-  // Fila única também entre instâncias: run de títulos ainda "running"
-  // (últimos 10min) segura qualquer novo sync deste workspace.
-  const { data: runningRun } = await admin
-    .from("integration_runs")
-    .select("id, started_at")
-    .eq("organization_id", organizationId)
-    .eq("target_system", "omie")
-    .eq("status", "running")
-    .gte("started_at", new Date(syncStartedAt.getTime() - 10 * 60_000).toISOString())
-    .limit(1)
-    .maybeSingle();
-  if (runningRun) {
-    return jsonError(
-      409,
-      "omie_sync_in_progress",
-      "Já há uma sincronização Omie em andamento neste workspace. Aguarde ela concluir; o registro local segue válido para conciliar."
-    );
-  }
   let extractionId: string | null = null;
+  let lockRunId: string | null = null;
+  const finishLock = async (
+    status: "succeeded" | "partial" | "failed",
+    summary: Record<string, unknown> = {}
+  ) => {
+    if (!lockRunId) return;
+    const runId = lockRunId;
+    lockRunId = null;
+    await finishOmieSyncLock(admin, { organizationId, runId, status, summary });
+  };
   try {
     const lastSync = await lastSuccessfulSync(admin, organizationId);
     // Histórico em blocos: cada bloco grava auditoria e o cooldown mataria
@@ -363,6 +374,42 @@ async function handleSyncPost(request: Request) {
         "Sincronização completa feita há pouco. O registro local já está atualizado; use Sincronizar alterações para trazer só o que mudou."
       );
     }
+    // Valida entradas antes de reivindicar o lock: recusa de payload não
+    // segura a fila nem chama o Omie.
+    if (body?.mode === "history") {
+      const periodCheck = {
+        de: String(body?.from ?? "01/11/2026"),
+        ate: String(body?.to ?? "31/12/2026"),
+      };
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(periodCheck.de) || !/^\d{2}\/\d{2}\/\d{4}$/.test(periodCheck.ate)) {
+        return jsonError(400, "invalid_period", "Período do histórico deve ser dd/mm/aaaa.");
+      }
+    }
+    if (body?.mode === "products-costs" && typeof body?.snapshotId !== "string") {
+      return jsonError(400, "snapshot_required", "Sincronize os produtos antes do custo.");
+    }
+    if (body?.mode === "products-prices" &&
+        (typeof body?.snapshotId !== "string" || !String(body?.tableCode ?? "").trim() || !String(body?.tableName ?? "").trim())) {
+      return jsonError(400, "price_table_required", "Sincronize os produtos e informe a tabela de preço.");
+    }
+    // Fila única no banco cobrindo TODOS os modos desta rota: claim
+    // atômico antes da primeira chamada ao Omie; concorrente (outra
+    // instância inclusive) recebe 409 nomeado, sem dobrar consumo.
+    const lockMode: OmieLockMode = (
+      ["history", "movements", "products", "products-costs", "products-price-tables", "products-prices", "full"].includes(body?.mode)
+        ? body.mode
+        : "incremental"
+    ) as OmieLockMode;
+    const claim = await claimOmieSyncLock(admin, {
+      organizationId,
+      mode: lockMode,
+      actorId: guard.ctx.userId,
+      adapterVersion: OMIE_PROVENANCE_ADAPTER_VERSION,
+      summary: { extraction_type: lockMode === "incremental" || lockMode === "full" ? "open_titles" : lockMode, requested_by: guard.ctx.userId },
+    });
+    if (!claim.ok) return jsonError(claim.status, claim.error, claim.detail);
+    lockRunId = claim.runId;
+    extractionId = claim.runId;
     if (body?.mode === "history") {
       const period = {
         de: String(body?.from ?? "01/11/2026"),
@@ -377,9 +424,13 @@ async function handleSyncPost(request: Request) {
       // timeout sem JSON. O cliente pede em blocos lado x mês; sem "side",
       // mantém o comportamento antigo de sincronizar os dois lados.
       const side = body?.side === "payable" || body?.side === "receivable" ? body.side : null;
-      const empty = { rows: [], reportedTotal: 0, complete: true, settlementCoverage: null };
+      const empty = { rows: [], reportedTotal: 0, complete: true, rejectedByMapper: 0, settlementCoverage: null };
       const payables = side === "receivable" ? empty : await fetchSettledOmieTitles(credentials, organizationId, "payable", period, enrichment.counterpartyNames, undefined, enrichment);
       const receivables = side === "payable" ? empty : await fetchSettledOmieTitles(credentials, organizationId, "receivable", period, enrichment.counterpartyNames, undefined, enrichment);
+      const historyRejected = payables.rejectedByMapper + receivables.rejectedByMapper;
+      if (historyRejected > 0 || !payables.complete || !receivables.complete) {
+        throw omiePaginationIncomplete(`histórico liquidado: ${historyRejected} título(s) recusado(s) pelo mapper`);
+      }
       const payableResult = side === "receivable" ? { synced: 0, closed: 0 } : await upsertSide(admin, organizationId, "payable", payables.rows, false);
       const receivableResult = side === "payable" ? { synced: 0, closed: 0 } : await upsertSide(admin, organizationId, "receivable", receivables.rows, false);
       await recordAuditEvent({
@@ -393,6 +444,7 @@ async function handleSyncPost(request: Request) {
           captureSignals: captureSignals([...payables.rows, ...receivables.rows]),
           captureCoverage: captureCoverage(), settlementCoverage: { payables: payables.settlementCoverage, receivables: receivables.settlementCoverage } },
       });
+      await finishLock("succeeded", { extraction_type: "settled_history", period, side });
       return NextResponse.json(
         {
           ok: true,
@@ -420,6 +472,7 @@ async function handleSyncPost(request: Request) {
         if (error) throw new Error(`sync_movements_insert_${error.code}`);
       }
       await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_movements_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { omieCalls: omieCallAccountingSnapshot(), from, to, count: movements.length } });
+      await finishLock("succeeded", { extraction_type: "movements", count: movements.length });
       return NextResponse.json({ ok: true, mode: "movements", count: movements.length, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (body?.mode === "products") {
@@ -439,10 +492,14 @@ async function handleSyncPost(request: Request) {
         const { error } = await admin.from("erp_products").insert(result.rows.map((m) => ({ organization_id: organizationId, snapshot_id: snapshotId, ...m })));
         if (error) throw new Error(`sync_products_insert_${error.code}`);
       }
-      const done = page >= result.totalPages || result.rows.length === 0;
+      if (result.rows.length === 0 && page < result.totalPages) {
+        throw omiePaginationIncomplete(`produtos Omie: página ${page} vazia de ${result.totalPages}`);
+      }
+      const done = page >= result.totalPages;
       if (done) {
         await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_products_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { omieCalls: omieCallAccountingSnapshot(), count: result.totalRecords, pages: result.totalPages, snapshotId } });
       }
+      await finishLock("succeeded", { extraction_type: "products", page, totalPages: result.totalPages, done });
       return NextResponse.json({ ok: true, mode: "products", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (body?.mode === "products-costs") {
@@ -458,8 +515,12 @@ async function handleSyncPost(request: Request) {
         if (error) throw new Error(`sync_product_costs_update_${error.code ?? "unknown"}`);
         if (data?.length) { updated += data.length; if (row.cost_cmc_minor || row.last_purchase_minor) withCost += data.length; }
       }
-      const done = page >= result.totalPages || result.rows.length === 0;
+      if (result.rows.length === 0 && page < result.totalPages) {
+        throw omiePaginationIncomplete(`custo de produtos Omie: página ${page} vazia de ${result.totalPages}`);
+      }
+      const done = page >= result.totalPages;
       if (done) await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_product_costs_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { omieCalls: omieCallAccountingSnapshot(), snapshotId, totalRecords: result.totalRecords, pages: result.totalPages } });
+      await finishLock("succeeded", { extraction_type: "products-costs", page, totalPages: result.totalPages, done });
       return NextResponse.json({ ok: true, mode: "products-costs", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, updated, withCost, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (body?.mode === "products-price-tables") {
@@ -476,6 +537,7 @@ async function handleSyncPost(request: Request) {
         metadata: { operation: "ListarTabelasPreco", actorEmail: guard.ctx.userEmail },
       });
       if (auditStartError) {
+        await finishLock("failed", { failure_code: "omie_call_audit_unavailable" });
         return jsonError(503, "omie_call_audit_unavailable", "Não foi possível gravar a auditoria da consulta. Nenhuma consulta foi enviada ao Omie.");
       }
       const tables = await fetchOmiePriceTables(credentials);
@@ -495,8 +557,10 @@ async function handleSyncPost(request: Request) {
         },
       });
       if (auditOutcomeError) {
+        await finishLock("failed", { failure_code: "omie_call_audit_unavailable" });
         return jsonError(503, "omie_call_audit_unavailable", "A consulta respondeu, mas a auditoria do desfecho falhou; as tabelas não foram entregues.");
       }
+      await finishLock("succeeded", { extraction_type: "products-price-tables", count: tables.length });
       return NextResponse.json({ ok: true, mode: "products-price-tables", tables: tables.map((t) => ({ code: t.table_code, name: t.table_name, active: t.active })), syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (body?.mode === "products-prices") {
@@ -511,8 +575,12 @@ async function handleSyncPost(request: Request) {
           .upsert(result.rows.map((m) => ({ organization_id: organizationId, snapshot_id: snapshotId, ...m })), { onConflict: "organization_id,snapshot_id,table_code,omie_code" });
         if (error) throw new Error(`sync_product_prices_insert_${error.code ?? "unknown"}`);
       }
-      const done = page >= result.totalPages || result.rows.length === 0;
+      if (result.rows.length === 0 && page < result.totalPages) {
+        throw omiePaginationIncomplete(`preços da tabela ${tableName}: página ${page} vazia de ${result.totalPages}`);
+      }
+      const done = page >= result.totalPages;
       if (done) await recordAuditEvent({ organizationId, actorId: guard.ctx.userId, actorEmail: guard.ctx.userEmail, eventType: "integration.omie_product_prices_synced", entityType: "organization_erp_credentials", entityId: `${organizationId}:omie`, metadata: { omieCalls: omieCallAccountingSnapshot(), snapshotId, tableCode, tableName, totalRecords: result.totalRecords, pages: result.totalPages } });
+      await finishLock("succeeded", { extraction_type: "products-prices", page, totalPages: result.totalPages, done, tableCode });
       return NextResponse.json({ ok: true, mode: "products-prices", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, tableCode, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     const requestedFull = body?.mode === "full";
@@ -524,30 +592,26 @@ async function handleSyncPost(request: Request) {
         }
       : null;
     const mode = window ? "incremental" : "full";
-    // Trilha de proveniência aberta antes de qualquer chamada ao Omie:
-    // sem run durável, a extração não acontece (falha fechada).
-    const { data: run, error: runError } = await admin.from("integration_runs").insert({
-      organization_id: organizationId,
-      target_system: "omie",
-      adapter_version: OMIE_PROVENANCE_ADAPTER_VERSION,
-      mode: "read_only",
-      status: "running",
-      started_at: syncStartedAt.toISOString(),
-      created_by: guard.ctx.userId,
-      summary: { extraction_type: "open_titles", sync_mode: mode, window, requested_by: guard.ctx.userId },
-    }).select("id").single();
-    if (runError || !run?.id) {
-      return jsonError(503, "omie_extraction_audit_unavailable", "Não foi possível iniciar a extração com trilha de auditoria. Nenhuma consulta foi enviada ao Omie.");
-    }
-    extractionId = String(run.id);
+    // O run do lock no banco é a trilha de proveniência dos títulos:
+    // reivindicado antes de qualquer chamada ao Omie (falha fechada).
     const enrichment = await fetchOmieEnrichment(credentials);
     const payables = await fetchOpenOmieTitles(credentials, organizationId, "payable", enrichment.counterpartyNames, undefined, enrichment, window);
     const receivables = await fetchOpenOmieTitles(credentials, organizationId, "receivable", enrichment.counterpartyNames, undefined, enrichment, window);
     const payableResult = await upsertSide(admin, organizationId, "payable", payables.rows, payables.complete, extractionId);
     const receivableResult = await upsertSide(admin, organizationId, "receivable", receivables.rows, receivables.complete, extractionId);
 
+    const rejectedByMapper = payables.rejectedByMapper + receivables.rejectedByMapper;
+    const paginationComplete = payables.paginationComplete && receivables.paginationComplete;
+    if (!paginationComplete || rejectedByMapper > 0) {
+      // Incompleto é falha nomeada: sem evento de sucesso, sem watermark
+      // novo. O que entrou é idempotente; corrigir no Omie e resincronizar
+      // retoma da mesma janela.
+      throw omiePaginationIncomplete(
+        `${rejectedByMapper} título(s) recusado(s) pelo mapper (sem id, vencimento ou valor)`
+      );
+    }
     const complete = payables.complete && receivables.complete;
-    const extractionStatus = provenanceRunStatus(complete);
+    const extractionStatus = provenanceRunStatus(paginationComplete);
     const summary = {
       extraction_type: "open_titles",
       sync_mode: mode,
@@ -557,16 +621,12 @@ async function handleSyncPost(request: Request) {
       receivables: { ...receivableResult, reportedTotal: receivables.reportedTotal, pagesFetched: receivables.pagesFetched, complete: receivables.complete },
       records_received: payables.reportedTotal + receivables.reportedTotal,
       records_normalized: payables.rows.length + receivables.rows.length,
-      records_rejected_by_mapper: Math.max(0, payables.reportedTotal - payables.rows.length) + Math.max(0, receivables.reportedTotal - receivables.rows.length),
+      records_rejected_by_mapper: rejectedByMapper,
+      pagination_complete: paginationComplete,
       source_extraction_linked: payableResult.sourceExtractionLinked && receivableResult.sourceExtractionLinked,
       legal_name_linked: payableResult.legalNameLinked && receivableResult.legalNameLinked,
     };
-    const { error: finishError } = await admin.from("integration_runs").update({
-      status: extractionStatus,
-      finished_at: new Date().toISOString(),
-      summary,
-    }).eq("id", extractionId).eq("organization_id", organizationId);
-    if (finishError) throw new Error("sync_run_finalize_failed");
+    await finishLock(extractionStatus, summary);
 
     await recordAuditEvent({
       organizationId,
@@ -587,6 +647,8 @@ async function handleSyncPost(request: Request) {
         captureSignals: captureSignals([...payables.rows, ...receivables.rows]),
         captureCoverage: captureCoverage(),
         complete,
+        paginationComplete,
+        rejectedByMapper,
       },
     });
 
@@ -607,19 +669,12 @@ async function handleSyncPost(request: Request) {
     );
   } catch (error) {
     const code = error instanceof OmieClientError ? error.code : "unknown";
-    if (extractionId) {
-      // Fecha o run como failed (best effort): título já gravado não é
-      // desfeito, mas a trilha não fica presa em running.
-      await admin.from("integration_runs").update({
-        status: "failed",
-        finished_at: new Date().toISOString(),
-        summary: {
-          extraction_type: "open_titles",
-          failure_code: code,
-          failure_detail: error instanceof Error ? error.message.slice(0, 300) : "unknown",
-        },
-      }).eq("id", extractionId).eq("organization_id", organizationId);
-    }
+    // Fecha o lock como failed: título já gravado não é desfeito, mas a
+    // fila não fica presa e nenhum sucesso/watermark é gravado.
+    await finishLock("failed", {
+      failure_code: code,
+      failure_detail: error instanceof Error ? error.message.slice(0, 300) : "unknown",
+    });
     await recordAuditEvent({
       organizationId,
       actorId: guard.ctx.userId,
@@ -640,28 +695,10 @@ async function handleSyncPost(request: Request) {
 }
 
 /**
- * Fila única por organização: uma sincronização Omie por vez no processo,
- * com contabilidade de chamadas do início ao fim. Pedido concorrente
- * recebe 409 honesto em vez de dobrar o consumo na API.
+ * Fila única por organização no banco (claim_omie_sync_run + índice
+ * único parcial), com contabilidade de chamadas do início ao fim.
+ * Pedido concorrente recebe 409 nomeado em vez de dobrar o consumo.
  */
-const syncInFlight = new Map<string, Promise<Response>>();
-
 export async function POST(request: Request) {
-  const peek = await request.clone().json().catch(() => null);
-  const organizationId = String(peek?.organizationId ?? "");
-  if (organizationId && syncInFlight.has(organizationId)) {
-    return jsonError(
-      409,
-      "omie_sync_in_progress",
-      "Já há uma sincronização Omie em andamento neste workspace. Aguarde ela concluir; o registro local segue válido para conciliar."
-    );
-  }
-  const run = runWithOmieCallAccounting(() => handleSyncPost(request));
-  if (organizationId) {
-    syncInFlight.set(organizationId, run);
-    run.finally(() => {
-      if (syncInFlight.get(organizationId) === run) syncInFlight.delete(organizationId);
-    }).catch(() => undefined);
-  }
-  return run;
+  return runWithOmieCallAccounting(() => handleSyncPost(request));
 }

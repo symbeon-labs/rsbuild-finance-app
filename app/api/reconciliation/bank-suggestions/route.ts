@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { suggestBankTitleMatches, type BankMovement, type FinancialTitle } from "@/lib/bank-title-reconciliation";
 import { availableMinorFor, buildUsedMinorByMovement } from "@/lib/available-minor";
+import { readAllRows } from "@/lib/api/read-all";
 export const dynamic = "force-dynamic";
-const PAGE_SIZE=1000;
-async function readAll(queryFactory:()=>any){const rows:any[]=[];for(let offset=0;;offset+=PAGE_SIZE){const {data,error}=await queryFactory().range(offset,offset+PAGE_SIZE-1);if(error)return{data:null as any[]|null,error};const page=data??[];rows.push(...page);if(page.length<PAGE_SIZE)return{data:rows,error:null};}}
+async function readAll(queryFactory:(from:number,to:number)=>any){try{const result=await readAllRows((from,to)=>queryFactory(from,to));return{data:result.rows as any[],error:null};}catch(error){return{data:null as any[]|null,error:error as any};}}
 export async function GET(request:Request){
  const organizationId=new URL(request.url).searchParams.get("organizationId")??"";
  const guard=await requireOrgContext(request,organizationId,["owner","admin","operator","viewer"],["finance","reconciliation"]);if(!guard.ok)return guard.response;
@@ -12,16 +12,16 @@ export async function GET(request:Request){
  // Razão social entra no casamento quando a migration já foi aplicada;
  // sem a coluna, relê só com o nome fantasia de exibição.
  const readTitles=async(table:string,nameColumn:string,statuses:string[])=>{
-  const build=(legal:boolean)=>readAll(()=>{let q=supabase.from(table).select(`id,${nameColumn},${legal?"counterparty_legal_name,":""}document_number,due_date,amount_minor,paid_amount_minor,balance_minor,status${table==="receivable_titles"?",category":""}`).eq("organization_id",organizationId);if(table==="receivable_titles")q=q.is("legacy_migrated_at",null).neq("category","payable");return q.in("status",statuses).order("due_date",{ascending:true});});
+  const build=(legal:boolean)=>readAll((from,to)=>{let q=supabase.from(table).select(`id,${nameColumn},${legal?"counterparty_legal_name,":""}document_number,due_date,amount_minor,paid_amount_minor,balance_minor,status${table==="receivable_titles"?",category":""}`).eq("organization_id",organizationId);if(table==="receivable_titles")q=q.is("legacy_migrated_at",null).neq("category","payable");return q.in("status",statuses).order("due_date",{ascending:true}).order("id",{ascending:true}).range(from,to);});
   const first=await build(true);
   return first.error&&/counterparty_legal_name/.test(first.error.message??"")?build(false):first;
  };
  const [mr,pr,rr,ar,sr]=await Promise.all([
-  readAll(()=>supabase.from("financial_records").select("id,transaction_date,description,amount_minor,direction,source_record_id,status").eq("organization_id",organizationId).eq("status","pendente").order("transaction_date",{ascending:true})),
+  readAll((from,to)=>supabase.from("financial_records").select("id,transaction_date,description,amount_minor,direction,source_record_id,status").eq("organization_id",organizationId).eq("status","pendente").order("transaction_date",{ascending:true}).order("id",{ascending:true}).range(from,to)),
   readTitles("payable_titles","supplier_name",["open","partially_paid"]),
   readTitles("receivable_titles","customer_name",["pendente","parcial"]),
-  readAll(()=>supabase.from("payable_payment_allocations").select("financial_record_id,amount_minor,status").eq("organization_id",organizationId).eq("status","confirmed")),
-  readAll(()=>supabase.from("settlements").select("financial_record_id,source_record_id,amount_minor,status").eq("organization_id",organizationId).in("status",["confirmada","exportada"]))
+  readAll((from,to)=>supabase.from("payable_payment_allocations").select("id,financial_record_id,amount_minor,status").eq("organization_id",organizationId).eq("status","confirmed").order("id",{ascending:true}).range(from,to)),
+  readAll((from,to)=>supabase.from("settlements").select("id,financial_record_id,source_record_id,amount_minor,status").eq("organization_id",organizationId).in("status",["confirmada","exportada"]).order("id",{ascending:true}).range(from,to))
  ]);
  const failed=[mr,pr,rr,ar,sr].find(x=>x.error);if(failed){console.error(JSON.stringify({event:"bank_title_suggestions_read_failed",organizationId,code:failed.error?.code??"unknown"}));return NextResponse.json({error:"reconciliation_unavailable"},{status:502});}
  const used=buildUsedMinorByMovement((ar.data??[]).map((a:any)=>({financialRecordId:a.financial_record_id,amountMinor:Number(a.amount_minor)})),(sr.data??[]).map((s:any)=>({financialRecordId:s.financial_record_id,sourceRecordId:s.source_record_id,amountMinor:Number(s.amount_minor)})));

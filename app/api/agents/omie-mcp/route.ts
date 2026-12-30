@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { decryptOrganizationSecret, encryptOrganizationSecret } from "@/lib/erp-tenant-keyring";
+import { claimOmieSyncLock, finishOmieSyncLock } from "@/lib/api/omie-sync-lock";
+import { OMIE_PROVENANCE_ADAPTER_VERSION } from "@/lib/omie/extraction-provenance";
 import {
   bindOmieMcpExecution,
   buildAuthorizeUrl,
@@ -172,12 +174,30 @@ export async function POST(request: Request) {
           { status: 403, headers: NO_STORE }
         );
       }
-      const result = await callOmieMcpTool({
-        accessToken,
-        toolName: bound.toolName,
-        arguments: bound.arguments
+      // Fila única Omie no banco também para o MCP: consulta MCP não
+      // corre em paralelo com sincronização do mesmo workspace.
+      const claim = await claimOmieSyncLock(admin, {
+        organizationId,
+        mode: "omie_mcp_query",
+        actorId: access.user.id,
+        adapterVersion: OMIE_PROVENANCE_ADAPTER_VERSION,
+        summary: { operation: operation.slice(0, 120) }
       });
-      return NextResponse.json({ result }, { headers: NO_STORE });
+      if (!claim.ok) {
+        return NextResponse.json({ error: claim.error, detail: claim.detail }, { status: claim.status, headers: NO_STORE });
+      }
+      try {
+        const result = await callOmieMcpTool({
+          accessToken,
+          toolName: bound.toolName,
+          arguments: bound.arguments
+        });
+        await finishOmieSyncLock(admin, { organizationId, runId: claim.runId, status: "succeeded", summary: { operation: operation.slice(0, 120) } });
+        return NextResponse.json({ result }, { headers: NO_STORE });
+      } catch (error) {
+        await finishOmieSyncLock(admin, { organizationId, runId: claim.runId, status: "failed", summary: { operation: operation.slice(0, 120) } });
+        throw error;
+      }
     } catch {
       return NextResponse.json({ error: "omie_mcp_query_failed" }, { status: 502, headers: NO_STORE });
     }
