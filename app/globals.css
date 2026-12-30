@@ -515,7 +515,7 @@ button { cursor: pointer; }
 }
 .sync-liquid-btn > *:not(.sync-liquid-fill) { position: relative; z-index: 1; }
 .sync-liquid-btn[data-sync-state="syncing"] .sync-liquid-fill {
-  animation: syncLiquidLevel 2.6s ease-in-out infinite;
+  animation: syncLiquidLevel 1.4s ease-in-out infinite alternate;
 }
 .sync-liquid-btn[data-sync-state="syncing"] .sync-liquid-fill::before {
   animation: syncLiquidWave 1.8s ease-in-out infinite alternate;
@@ -535,10 +535,8 @@ button { cursor: pointer; }
   box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-action);
 }
 @keyframes syncLiquidLevel {
-  0% { height: 16%; }
-  35% { height: 68%; }
-  60% { height: 42%; }
-  100% { height: 78%; }
+  from { height: 14%; }
+  to { height: 74%; }
 }
 @keyframes syncLiquidWave {
   from { transform: translateX(-3%) translateY(1px); }

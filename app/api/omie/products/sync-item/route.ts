@@ -28,8 +28,8 @@ import {
   runWithOmieCallAccounting,
 } from "@/lib/omie/read-only-client";
 import {
-  candidateNumericCode,
   fetchOmieProductCostSingle,
+  fetchOmieProductPriceSingle,
   fetchOmieProductSingle,
   marginSignal,
   sanitizeOmieErrorDetail,
@@ -380,7 +380,6 @@ async function handleSyncItemPost(request: Request) {
         before: itemView(before, beforeTablePrices),
       });
     }
-    const numericCode = candidateNumericCode(omieCode, product.numericCode);
 
     // 2) Custo e 3) tabelas: camada que falha ou não casa é nomeada e
     // preserva o local; rate limit interrompe as chamadas seguintes.
@@ -399,18 +398,13 @@ async function handleSyncItemPost(request: Request) {
     };
 
     let cost: Awaited<ReturnType<typeof fetchOmieProductCostSingle>> | LayerNotConfirmed;
-    if (numericCode == null) {
-      cost = { status: "not_confirmed", reason: "no_numeric_code", returnedCode: null };
-    } else {
-      try {
-        cost = await fetchOmieProductCostSingle(credentials, {
-          omieCode,
-          numericCode,
-          positionDate: omieDate(syncStartedAt),
-        });
-      } catch (error) {
-        cost = layerError(error);
-      }
+    try {
+      cost = await fetchOmieProductCostSingle(credentials, {
+        omieCode,
+        positionDate: omieDate(syncStartedAt),
+      });
+    } catch (error) {
+      cost = layerError(error);
     }
 
     // Tabela selecionada: preço vem de tabelas_preco do ConsultarProduto,
@@ -430,17 +424,27 @@ async function handleSyncItemPost(request: Request) {
           original_minor: null,
           manual: false,
         });
-      } else {
+      } else if (rateLimited) {
         priceResults.push({
           status: "not_confirmed",
           table_code: selectedTable.table_code,
           table_name: selectedTable.table_name,
-          reason: "price_absent",
-          detail: product.tablePrices.length
-            ? `ConsultarProduto trouxe ${product.tablePrices.length} tabela(s), sem a selecionada.`
-            : "ConsultarProduto não trouxe tabelas_preco para o item.",
+          reason: "omie_error",
+          detail: "Omie limitou o consumo antes de confirmar a tabela selecionada.",
           returnedCode: null,
         });
+      } else {
+        // ConsultarProduto sem tabelas_preco (QA 2026-12-30): fallback
+        // somente leitura na tabela selecionada, procurando o item.
+        try {
+          priceResults.push(await fetchOmieProductPriceSingle(credentials, selectedTable, omieCode));
+        } catch (error) {
+          priceResults.push({
+            ...layerError(error),
+            table_code: selectedTable.table_code,
+            table_name: selectedTable.table_name,
+          });
+        }
       }
     }
 

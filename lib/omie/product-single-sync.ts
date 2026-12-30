@@ -6,7 +6,7 @@
  * - Produto: ConsultarProduto (geral/produtos) com codigo=omieCode. O
  *   código retornado (codigo/codigo_produto) precisa casar com o pedido;
  *   sem casamento, nada é gravado e a lacuna é nomeada.
- * - Custo: ListarPosEstoque com lista_produtos=[{nCodProd,cCodigo}]
+ * - Custo: ListarPosEstoque com lista_produtos=[{cCodigo}] — só uma tag: preencher nCodProd+cCodigo juntos retornou SOAP-ENV:Client-103 no QA em 2026-12-30
  *   (filtro documentado pela Omie; nCodProd solto no topo retornou
  *   omie_error no QA em 2026-12-30). Só grava se cCodigo == omieCode.
  * - Tabela selecionada: preço vem de tabelas_preco do próprio
@@ -118,8 +118,14 @@ export function parseConsultarProduto(payload: unknown, omieCode: string): Parse
     fields.family_name = n || null;
   }
   const tablePrices: Array<{ table_code: string; table_name: string; price_minor: number }> = [];
-  if (Array.isArray(item.tabelas_preco)) {
-    for (const entry of item.tabelas_preco as Array<Record<string, unknown>>) {
+  const rootRecord = asRecord(payload);
+  const rawTables = Array.isArray(item.tabelas_preco)
+    ? item.tabelas_preco
+    : Array.isArray(rootRecord?.tabelas_preco)
+      ? rootRecord.tabelas_preco
+      : [];
+  if (rawTables.length) {
+    for (const entry of rawTables as Array<Record<string, unknown>>) {
       const code = codeString(entry?.nCodTabPreco);
       const price = Number(entry?.nValorTabPreco ?? 0);
       if (!code || code === "0" || !Number.isFinite(price) || price <= 0) continue;
@@ -286,7 +292,7 @@ export async function fetchOmieProductSingle(
 
 export async function fetchOmieProductCostSingle(
   credentials: OmieEnvCredentials,
-  input: { omieCode: string; numericCode: number; positionDate: string },
+  input: { omieCode: string; positionDate: string },
   deps: SingleSyncDeps = {}
 ): Promise<SingleCostResult> {
   const payload = await executeOmieCall<Record<string, unknown>>({
@@ -299,7 +305,7 @@ export async function fetchOmieProductCostSingle(
       dDataPosicao: input.positionDate,
       cExibeTodos: "S",
       codigo_local_estoque: 0,
-      lista_produtos: [{ nCodProd: input.numericCode, cCodigo: input.omieCode.trim() }],
+      lista_produtos: [{ cCodigo: input.omieCode.trim() }],
     }],
     fetchImpl: deps.fetchImpl,
     sleep: deps.sleep,
@@ -307,6 +313,56 @@ export async function fetchOmieProductCostSingle(
   return parseSingleProductCost(payload, input.omieCode);
 }
 
+
+
+/**
+ * Fallback da tabela selecionada quando ConsultarProduto não traz
+ * tabelas_preco (provado no QA 2026-12-30, CHOC009): ListarTabelaItens
+ * só da tabela selecionada, página de 100, procurando cCodigoProduto do
+ * item. Primeira página tenta filtro cCodigoProduto candidato; se o
+ * Omie ignorar, as páginas seguintes vão sem filtro até achar ou acabar
+ * a tabela (teto de páginas nomeado). Nunca outra tabela, nunca escrita.
+ */
+export async function fetchOmieProductPriceSingle(
+  credentials: OmieEnvCredentials,
+  table: SinglePriceTableRef,
+  omieCode: string,
+  deps: SingleSyncDeps = {}
+): Promise<SinglePriceResult> {
+  const maxPages = 30;
+  for (let page = 1; page <= maxPages; page += 1) {
+    const payload = await executeOmieCall<Record<string, unknown>>({
+      credentials,
+      path: OMIE_READ_ENDPOINTS.priceTableItems.path,
+      call: OMIE_READ_ENDPOINTS.priceTableItems.call,
+      param: [{
+        nPagina: page,
+        nRegPorPagina: 100,
+        nCodTabPreco: Number(table.table_code),
+        ...(page === 1 ? { cCodigoProduto: omieCode.trim() } : {}),
+      }],
+      fetchImpl: deps.fetchImpl,
+      sleep: deps.sleep,
+    });
+    const result = parseSingleProductPrice(payload, table, omieCode);
+    if (result.status === "synced" || result.reason === "price_absent") return result;
+    const holder = asRecord(asRecord(payload)?.listaTabelaPreco);
+    const totalPages = Number(holder?.nTotPaginas ?? holder?.total_de_paginas ?? 0);
+    if (result.reason === "empty_response") return result;
+    if (totalPages > 0 && page >= totalPages) return result;
+    if (totalPages === 0 && page >= 1) {
+      const items = Array.isArray(holder?.itensTabela) ? holder.itensTabela : [];
+      if (items.length < 100) return result;
+    }
+  }
+  return {
+    status: "not_confirmed",
+    table_code: table.table_code,
+    table_name: table.table_name,
+    reason: "filter_ignored",
+    returnedCode: null,
+  };
+}
 
 /** Detalhe de erro Omie sanitizado para auditoria/tela: sem credencial,
  * sem token, truncado. O diagnóstico de 2026-12-30 ficou cego porque só
