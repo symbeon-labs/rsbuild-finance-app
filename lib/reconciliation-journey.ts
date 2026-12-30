@@ -1,4 +1,5 @@
 import { isExactMatch, matchMemory, titleComparisonAmount } from "./match-memory";
+import { accountCompatibility, isAggregateMovement, isPendingMovement } from "./reconciliation-rule";
 import type { FinancialRecord } from "./finance";
 import type { ReceivableTitle } from "./reconciliation";
 
@@ -12,14 +13,27 @@ import type { ReceivableTitle } from "./reconciliation";
  */
 export type MatchSituation = "exact" | "partial" | "none";
 
+/**
+ * Situação do chip/filtro = disposição única (lote 4). "Exato" é o
+ * pronto do card/lista/lote: movimento pendente elegível, candidato
+ * ÚNICO com confiança exata (a fachada já rebaixou duplicado de título
+ * e conta divergente para revisão), valor exato contra o saldo
+ * comparável. Antes qualquer candidato de valor exato — aberto,
+ * ambíguo ou duplicado — contava no chip (401) sem ser pronto (392).
+ */
 export function classifyMatchSituation(
-  record: Pick<FinancialRecord, "amount">,
-  candidates: ReadonlyArray<{ title: ReceivableTitle }> | undefined
+  record: Pick<FinancialRecord, "amount"> & Partial<Pick<FinancialRecord, "description" | "status" | "bankCode" | "bankName" | "accountLabel">>,
+  candidates: ReadonlyArray<{ title: ReceivableTitle; confidence?: string }> | undefined
 ): MatchSituation {
   if (!candidates?.length) return "none";
-  return candidates.some((c) => isExactMatch(record.amount, titleComparisonAmount(c.title)))
-    ? "exact"
-    : "partial";
+  if (!isPendingMovement(record)) return "partial";
+  if (record.description && isAggregateMovement(record.description)) return "partial";
+  if (candidates.length !== 1) return "partial";
+  const [candidate] = candidates;
+  if (candidate.title.status === "cancelado") return "partial";
+  if (candidate.confidence !== undefined && candidate.confidence !== "exato") return "partial";
+  if (accountCompatibility(candidate.title.bankAccount, record) === "divergente") return "partial";
+  return isExactMatch(record.amount, titleComparisonAmount(candidate.title)) ? "exact" : "partial";
 }
 
 export function filterDeskBySituationAndBank(

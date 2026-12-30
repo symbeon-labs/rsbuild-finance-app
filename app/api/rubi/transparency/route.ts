@@ -11,6 +11,7 @@ import {
 import { RUBI_ROUTINE_EVENT, routineCheckDue, type RubiRoutineFacts } from "@/lib/rubi-routines";
 import { buildGovernanceSummary } from "@/lib/rubi-governance";
 import { whatsappConfigStatus } from "@/lib/rubi-whatsapp-config";
+import { reconciledCounts } from "@/lib/reconciled-counter-server";
 
 export const dynamic = "force-dynamic";
 
@@ -75,9 +76,13 @@ export async function GET(request: Request) {
         if (error) throw error;
         return total ?? 0;
       };
+      // Contador único (lote 4): decisão ativa ∪ status ∪ agregado —
+      // antes a transparência contava só status e perdia agregados e
+      // decisões sem status sincronizado.
+      const counts = await reconciledCounts(admin as never, organizationId);
       const facts: RubiRoutineFacts = {
-        pendingMovements: await count("financial_records", (q) => q.eq("status", "pendente")),
-        reconciledMovements: await count("financial_records", (q) => q.eq("status", "conciliado")),
+        pendingMovements: counts.pending,
+        reconciledMovements: counts.reconciled,
         pendingProposals: await count("agent_action_proposals", (q) => q.eq("status", "pending")),
         documentsToReview: await count("organization_documents", (q) => q.neq("status", "accepted"))
       };
