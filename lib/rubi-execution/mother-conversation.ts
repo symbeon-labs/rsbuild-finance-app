@@ -10,6 +10,30 @@ import { deterministicGovernanceAction } from "./jev-governance";
 
 const FORBIDDEN = /\b(groq|jev|gemini|openrouter|llm|gpt|modelo|provedor|api[_ -]?key|token)\b|https?:\/\/|@|R\$|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i;
 
+/**
+ * Números do texto redigido conferidos deterministicamente contra os fatos
+ * (lote 5): todo número em algarismos precisa existir nos fatos — número
+ * puro alterado/inventado reprova a redação inteira e volta o fallback.
+ * Formatos aceitos: inteiro, milhar com ponto, decimal com vírgula, %.
+ */
+export function conversationNumbersMatchFacts(text: string, facts: unknown): boolean {
+  const allowed = new Set<number>();
+  const collect = (value: unknown) => {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      allowed.add(value);
+      allowed.add(Math.round(value));
+      if (value > 0 && value < 1) allowed.add(Math.round(value * 100));
+    } else if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === "object") Object.values(value).forEach(collect);
+  };
+  collect(facts);
+  const found = text.match(/\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?/g) ?? [];
+  return found.every((token) => {
+    const parsed = Number(token.replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(parsed) && allowed.has(parsed);
+  });
+}
+
 export function sanitizeConversationSummary(text: string | null | undefined): string | null {
   if (!text) return null;
   const clean = text.replace(/\s+/g, " ").trim();
@@ -54,7 +78,7 @@ export async function redactMotherProposalSummary(input: {
       maxOutputTokens: 220
     });
     const clean = sanitizeConversationSummary(turn?.text);
-    if (!clean) return fallback;
+    if (!clean || !conversationNumbersMatchFacts(clean, facts)) return fallback;
     return { summary: clean, redactedByConversation: true };
   } catch {
     return fallback;

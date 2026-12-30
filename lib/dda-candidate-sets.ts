@@ -1,4 +1,5 @@
 import { titleComparisonAmount } from "./match-memory";
+import { RECONCILIATION_RULE } from "./reconciliation-rule";
 import type { ReceivableTitle } from "./reconciliation";
 
 /**
@@ -21,7 +22,7 @@ import type { ReceivableTitle } from "./reconciliation";
 
 export const DDA_SET_LIMITS = {
   /** Janela de vencimento/baixa ao redor da data do movimento. */
-  windowDays: 14,
+  windowDays: RECONCILIATION_RULE.windowDays,
   /** Teto de títulos candidatos avaliados (mais próximos da data). */
   maxPool: 60,
   /** Teto de títulos por conjunto. */

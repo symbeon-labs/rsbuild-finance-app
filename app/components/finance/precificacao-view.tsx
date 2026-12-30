@@ -50,6 +50,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
   const [family, setFamily] = useState("");
   const [priceTable, setPriceTable] = useState("");
   const [exporting, setExporting] = useState<"xlsx" | "csv" | null>(null);
+  const [itemSync, setItemSync] = useState<Record<string, { status: "syncing" | "success" | "error"; message: string }>>({});
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const requestRef = useRef(0);
 
@@ -102,6 +103,35 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
     } catch (error) {
       setExportMessage(error instanceof Error ? error.message : "Não foi possível exportar os produtos.");
     } finally { setExporting(null); }
+  }
+  async function syncItem(product: Product) {
+    if (!organizationId || itemSync[product.omieCode]?.status === "syncing") return;
+    setItemSync((current) => ({ ...current, [product.omieCode]: { status: "syncing", message: "Sincronizando item…" } }));
+    try {
+      const response = await fetch("/api/omie/products/sync-item", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, omieCode: product.omieCode }) });
+      const body = await response.json().catch(() => null) as {
+        detail?: string; error?: string; message?: string; status?: string;
+        after?: { description: string; unitPriceMinor: number; unit: string | null; ncm: string | null; ean: string | null; familyCode: string | null; familyName: string | null; costCmcMinor: number | null; lastPurchaseMinor: number | null; tablePrices: Array<{ tableCode: string; priceMinor: number }> };
+      } | null;
+      // 429 parcial: o item gravou o que confirmou antes do limite; a
+      // linha atualiza e a mensagem nomeia o que ficou pendente.
+      if (!body?.after) throw new Error(body?.detail || body?.error || `Não foi possível sincronizar o item (HTTP ${response.status}).`);
+      const after = body.after;
+      setData((current) => current ? {
+        ...current,
+        products: current.products.map((row) => row.omieCode !== product.omieCode ? row : {
+          ...row,
+          description: after.description, unitPriceMinor: after.unitPriceMinor, unit: after.unit,
+          ncm: after.ncm, ean: after.ean, familyCode: after.familyCode, familyName: after.familyName,
+          costCmcMinor: after.costCmcMinor, lastPurchaseMinor: after.lastPurchaseMinor,
+          hasCost: after.costCmcMinor != null || after.lastPurchaseMinor != null,
+          tablePriceMinor: priceTable ? (after.tablePrices.find((t) => t.tableCode === priceTable)?.priceMinor ?? row.tablePriceMinor ?? null) : row.tablePriceMinor,
+        }),
+      } : current);
+      setItemSync((current) => ({ ...current, [product.omieCode]: { status: response.ok ? "success" : "error", message: body.message || "Item sincronizado." } }));
+    } catch (error) {
+      setItemSync((current) => ({ ...current, [product.omieCode]: { status: "error", message: error instanceof Error ? error.message : "Não foi possível sincronizar o item." } }));
+    }
   }
   async function syncProducts() {
     if (!organizationId) return;
@@ -173,7 +203,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
         </div>
         <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
           <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{data?.snapshot ? "REGISTRO LOCAL" : "SEM REGISTRO"}</span>
-          <button type="button" className="primary-action" disabled={!organizationId || syncing} onClick={syncProducts} style={{ minHeight: 44 }}>
+          <button type="button" className="primary-action" disabled={!organizationId || syncing || Object.values(itemSync).some((item) => item.status === "syncing")} onClick={syncProducts} style={{ minHeight: 44 }}>
             {syncing ? "Sincronizando produtos…" : "Sincronizar produtos do Omie"}
           </button>
           {syncMessage && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)", maxWidth: 360, textAlign: "right" }}>{syncMessage}</p>}
@@ -252,7 +282,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           <>
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead><tr>{["Código", "Descrição", "Família", "Un.", "NCM", "EAN", priceTable ? "Preço da tabela" : "Preço Omie", "Custo CMC", "Últ. compra", "Margem", "Sinal"].map((h) => (
+                <thead><tr>{["Código", "Descrição", "Família", "Un.", "NCM", "EAN", priceTable ? "Preço da tabela" : "Preço Omie", "Custo CMC", "Últ. compra", "Margem", "Sinal", "Ação"].map((h) => (
                   <th key={h} scope="col" style={{ textAlign: ["Preço Omie","Preço da tabela","Custo CMC","Últ. compra","Margem"].includes(h) ? "right" : "left", padding: "8px 10px", borderBottom: "1px solid var(--line)", color: "var(--muted)", whiteSpace: "nowrap" }}>{h}</th>))}
                 </tr></thead>
                 <tbody>
@@ -269,6 +299,18 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.lastPurchaseMinor != null ? brl(p.lastPurchaseMinor) : "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null && effectivePrice > 0 ? `${(((effectivePrice - p.costCmcMinor) / effectivePrice) * 100).toFixed(1).replace(".", ",")}%` : "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.costCmcMinor == null ? "sem custo" : effectivePrice <= p.costCmcMinor ? "abaixo do custo" : ((effectivePrice - p.costCmcMinor) / effectivePrice) * 100 < 20 ? "margem baixa" : "ok"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>
+                        <button type="button" style={{ minHeight: 44, minWidth: 44, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }}
+                          disabled={!organizationId || syncing || itemSync[p.omieCode]?.status === "syncing"}
+                          onClick={() => void syncItem(p)}
+                          aria-label={`Sincronizar item ${p.description} (${p.omieCode}) com o Omie, somente leitura`}>
+                          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
+                          {itemSync[p.omieCode]?.status === "syncing" ? "Sincronizando…" : "Sincronizar"}
+                        </button>
+                        {itemSync[p.omieCode] && itemSync[p.omieCode].status !== "syncing" && (
+                          <p role={itemSync[p.omieCode].status === "error" ? "alert" : "status"} style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--muted)", whiteSpace: "normal", maxWidth: 260 }}>{itemSync[p.omieCode].message}</p>
+                        )}
+                      </td>
                     </tr>
                   ); })}
                 </tbody>

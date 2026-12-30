@@ -463,7 +463,40 @@ async function handleSyncPost(request: Request) {
       return NextResponse.json({ ok: true, mode: "products-costs", page, totalPages: result.totalPages, totalRecords: result.totalRecords, count: result.rows.length, updated, withCost, snapshotId, done, syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (body?.mode === "products-price-tables") {
+      // Dentro da fila do sync, mas sem persistir: a consulta só sai com
+      // trilha fail-closed antes e desfecho auditado com contabilidade
+      // (antes chamava e não auditava — porta lateral do lote 2).
+      const { error: auditStartError } = await admin.from("audit_events").insert({
+        organization_id: organizationId,
+        actor_id: guard.ctx.userId,
+        event_type: "integration.omie_price_tables_started",
+        entity_type: "organization_erp_credentials",
+        entity_id: `${organizationId}:omie`,
+        actor_kind: "user",
+        metadata: { operation: "ListarTabelasPreco", actorEmail: guard.ctx.userEmail },
+      });
+      if (auditStartError) {
+        return jsonError(503, "omie_call_audit_unavailable", "Não foi possível gravar a auditoria da consulta. Nenhuma consulta foi enviada ao Omie.");
+      }
       const tables = await fetchOmiePriceTables(credentials);
+      const { error: auditOutcomeError } = await admin.from("audit_events").insert({
+        organization_id: organizationId,
+        actor_id: guard.ctx.userId,
+        event_type: "integration.omie_price_tables_listed",
+        entity_type: "organization_erp_credentials",
+        entity_id: `${organizationId}:omie`,
+        actor_kind: "user",
+        metadata: {
+          operation: "ListarTabelasPreco",
+          omieCalls: omieCallAccountingSnapshot(),
+          count: tables.length,
+          tables: tables.map((t) => ({ code: t.table_code, name: t.table_name, active: t.active })),
+          actorEmail: guard.ctx.userEmail,
+        },
+      });
+      if (auditOutcomeError) {
+        return jsonError(503, "omie_call_audit_unavailable", "A consulta respondeu, mas a auditoria do desfecho falhou; as tabelas não foram entregues.");
+      }
       return NextResponse.json({ ok: true, mode: "products-price-tables", tables: tables.map((t) => ({ code: t.table_code, name: t.table_name, active: t.active })), syncedAt: syncStartedAt.toISOString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (body?.mode === "products-prices") {

@@ -13,6 +13,10 @@ import { encryptOrganizationSecret } from "@/lib/erp-tenant-keyring";
 import { getOrgOmieSummary, resolveOrgOmieCredentials } from "@/lib/erp-credentials-store";
 import { listReceivableTitles, OmieClientError } from "@/lib/omie-client";
 import { isOmieApiSyncEnabledForSlug } from "@/lib/workspace-module-access";
+import {
+  OMIE_CREDENTIAL_VALIDATION_EXCEPTION,
+  runAuditedOmieExceptionCall,
+} from "@/lib/api/omie-call-audit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -92,16 +96,30 @@ export async function PUT(request: Request) {
   let status: "configured" | "verified" = "configured";
   let lastVerifiedAt: string | null = null;
   if (shouldTest) {
-    try {
-      await listReceivableTitles({ appKey, appSecret }, { nPagina: 1, nRegPorPagina: 1 });
-      status = "verified";
-      lastVerifiedAt = new Date().toISOString();
-    } catch (err) {
-      const detail = err instanceof OmieClientError ? err.message : "Falha ao validar credenciais na API Omie.";
-      const errorCode = err instanceof OmieClientError ? err.code : "UNKNOWN";
+    // Exceção declarada e auditada: a credencial ainda não está salva,
+    // então não existe sincronização que a valide. Fila/cooldown/
+    // auditoria fail-closed em runAuditedOmieExceptionCall; 1 registro,
+    // somente leitura, nada persiste desta consulta.
+    const validation = await runAuditedOmieExceptionCall({
+      organizationId,
+      actorId: access.user.id,
+      actorEmail: access.user.email ?? "",
+      exception: OMIE_CREDENTIAL_VALIDATION_EXCEPTION,
+      operation: "ListarContasReceber",
+      call: () => listReceivableTitles({ appKey, appSecret }, { nPagina: 1, nRegPorPagina: 1 }),
+    });
+    if (!validation.ok) {
+      const err = validation.cause;
+      const detail = err instanceof OmieClientError ? err.message : validation.detail;
+      const errorCode = err instanceof OmieClientError ? err.code : validation.error;
       console.error(JSON.stringify({ event: "rsbuild_omie_verification_failed", organizationId, errorCode }));
-      return NextResponse.json({ error: "omie_verification_failed", detail, errorCode }, { status: 422 });
+      return NextResponse.json(
+        { error: validation.error, detail, errorCode },
+        { status: validation.status }
+      );
     }
+    status = "verified";
+    lastVerifiedAt = new Date().toISOString();
   }
 
   let encryptedSecret: string;
@@ -169,6 +187,14 @@ export async function POST(request: Request) {
     });
   }
 
+  {
+    const adminGate = createAdminClient();
+    const { data: org } = await adminGate.from("organizations").select("slug").eq("id", organizationId).maybeSingle();
+    if (!isOmieApiSyncEnabledForSlug(org?.slug)) {
+      return NextResponse.json({ error: "omie_not_homologated", detail: "Integração Omie ainda não homologada para este ambiente." }, { status: 403 });
+    }
+  }
+
   const credentials = await resolveOrgOmieCredentials(organizationId);
   if (!credentials) {
     return NextResponse.json({
@@ -179,8 +205,24 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   const now = new Date().toISOString();
+  // Mesma exceção declarada/auditada da validação (fila/cooldown/trilha).
+  const validation = await runAuditedOmieExceptionCall({
+    organizationId,
+    actorId: access.user.id,
+    actorEmail: access.user.email ?? "",
+    exception: OMIE_CREDENTIAL_VALIDATION_EXCEPTION,
+    operation: "ListarContasReceber",
+    call: () => listReceivableTitles(credentials, { nPagina: 1, nRegPorPagina: 1 }),
+  });
+  if (!validation.ok && validation.error !== "omie_verification_failed") {
+    return NextResponse.json(
+      { error: validation.error, detail: validation.detail },
+      { status: validation.status }
+    );
+  }
   try {
-    const res = await listReceivableTitles(credentials, { nPagina: 1, nRegPorPagina: 1 });
+    if (!validation.ok) throw validation.cause ?? new Error(validation.detail);
+    const res = validation.value;
     await admin.from("organization_erp_credentials").update({
       status: "verified", last_verified_at: now, last_error: null, updated_at: now,
     }).eq("organization_id", organizationId).eq("provider", "omie");

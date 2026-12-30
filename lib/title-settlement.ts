@@ -1,6 +1,7 @@
 import type { FinancialRecord } from "./finance";
 import type { ReceivableTitle, ReconciliationMatch } from "./reconciliation";
-import { isEligibleForTitleMatch, isExactAmount } from "./reconciliation-rule";
+import { accountCompatibility, isEligibleForTitleMatch, isExactAmount, isPendingMovement } from "./reconciliation-rule";
+import { titleComparisonAmount } from "./match-memory";
 import { explainInterest } from "./settlement-composition";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -19,14 +20,25 @@ export function canConfirmBankLinkedSettlement(role?: string | null): boolean {
  * para baixa, excluindo títulos já liquidados no ERP.
  */
 export function getReadyToSettleMatches(matches: ReconciliationMatch[]): ReconciliationMatch[] {
-  return matches.filter(
-    (m) =>
-      m.suggestedStatus === "pronto_para_baixa" &&
-      m.title.status !== "baixado" &&
-      m.title.status !== "cancelado" &&
-      // P0 defesa em profundidade: agregado nunca está pronto para baixar.
-      (!m.statementRecord || isEligibleForTitleMatch(m.statementRecord.description))
-  );
+  // Mesma disposição da fachada (lote 4), defesa em profundidade:
+  // pronto exige movimento pendente elegível vinculado, valor exato
+  // contra o saldo comparável, conta não divergente e unicidade
+  // título↔movimento. Liquidado/cancelado/agregado nunca prontos.
+  const seenTitles = new Set<string>();
+  const seenRecords = new Set<string>();
+  return matches.filter((m) => {
+    if (m.suggestedStatus !== "pronto_para_baixa") return false;
+    if (m.title.status === "baixado" || m.title.status === "cancelado") return false;
+    const record = m.statementRecord;
+    if (!record || !isPendingMovement(record)) return false;
+    if (!isEligibleForTitleMatch(record.description)) return false;
+    if (!isExactAmount(record.amount, titleComparisonAmount(m.title))) return false;
+    if (accountCompatibility(m.title.bankAccount, record) === "divergente") return false;
+    if (seenTitles.has(m.title.id) || seenRecords.has(record.id)) return false;
+    seenTitles.add(m.title.id);
+    seenRecords.add(record.id);
+    return true;
+  });
 }
 
 /**

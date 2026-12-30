@@ -46,6 +46,8 @@ test("Baixas, Torre de Controle, Omie card and API route display padlock and enf
     path.join(ROOT, "app", "api", "omie", "titles", "route.ts"),
     "utf8"
   );
-  assert.ok(routeSource.includes("isOmieApiSyncEnabledForSlug"));
-  assert.ok(routeSource.includes("omie_api_sync_in_development"));
+  // Lote 2: rota não chama mais o Omie direto fora da fila/auditoria;
+  // lê só o registro local permanente.
+  assert.ok(routeSource.includes("local_registry"));
+  assert.ok(!routeSource.includes("listAllReceivableTitles"));
 });

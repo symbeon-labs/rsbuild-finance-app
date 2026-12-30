@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { FinancialRecord, formatCurrency } from "@/lib/finance";
 import { formatDatePtBr } from "@/lib/date-format";
 import { DataTable } from "@/app/components/ui/data-table";
+import { categoryLabel } from "@/lib/category-label";
 
 /** Returns badge CSS modifier for a financial direction value */
 export function directionBadgeClass(direction: string): string {
@@ -158,7 +159,7 @@ export function RecordTable({ records, compact = false, rangeLabel }: { records:
               </div>
             )
           },
-          { id: "category", header: "Categoria", sortValue: (record) => record.category?.trim() || "Sem categoria", cell: (record) => record.category?.trim() || "Sem categoria" },
+          { id: "category", header: "Categoria", sortValue: (record) => categoryLabel(record.category), cell: (record) => categoryLabel(record.category) },
           {
             id: "origin",
             header: "Origem / instituição",

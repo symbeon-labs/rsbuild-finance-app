@@ -5,12 +5,15 @@
  * com quais parâmetros, quais campos do registro permanente cada um
  * alimenta e de qual campo da Omie cada um vem. Campo necessário ao
  * fluxo/planilha sem origem mapeada é lacuna declarada aqui — nunca
- * buraco silencioso. Cobertura = campos necessários com origem mapeada
- * ÷ campos necessários; a meta é 100% mapeado-ou-lacuna-declarada, e o
- * relatório por camada é verificável no QA antes de promover.
+ * buraco silencioso. Cobertura real = campos necessários com origem
+ * mapeada ÷ campos necessários (lote 5: lacuna declarada NÃO conta como
+ * cobertura — somar mapeados+lacunas era tautológico, sempre 100%). Lacuna
+ * continua listada com motivo, e o relatório por camada é verificável no
+ * QA antes de promover.
  */
 import { OMIE_READ_ENDPOINTS } from "./read-only-policy";
 import { isRawOmieCode, type SyncedTitleRow } from "./title-sync";
+import { isCounterpartyPlaceholder, isInventedCategory } from "./title-quality";
 
 export type CaptureFieldStatus = "mapped" | "gap";
 
@@ -131,18 +134,18 @@ export type CaptureCoverage = {
     label: string;
     neededFields: number;
     mappedFields: number;
-    /** 100 = todo campo necessário tem origem mapeada ou lacuna declarada. */
-    declaredCoveragePercent: number;
+    /** Cobertura real: mapeados ÷ necessários. Lacuna não conta. */
     mappedPercent: number;
     gaps: Array<{ field: string; label: string; gapNote?: string }>;
   }>;
   neededFields: number;
   mappedFields: number;
   gapFields: number;
-  declaredCoveragePercent: number;
+  /** Cobertura real total: mapeados ÷ necessários. */
+  mappedPercent: number;
 };
 
-/** Cobertura declarativa: nenhum campo necessário sem origem ou lacuna. */
+/** Cobertura real (mapeados/necessários) + lacunas declaradas à parte. */
 export function captureCoverage(layers: CaptureLayer[] = OMIE_CAPTURE_LAYERS): CaptureCoverage {
   const report = layers.map((layer) => {
     const needed = layer.fields.length;
@@ -155,7 +158,6 @@ export function captureCoverage(layers: CaptureLayer[] = OMIE_CAPTURE_LAYERS): C
       label: layer.label,
       neededFields: needed,
       mappedFields: mapped,
-      declaredCoveragePercent: needed ? Math.round(((mapped + gaps.length) / needed) * 100) : 100,
       mappedPercent: needed ? Math.round((mapped / needed) * 100) : 100,
       gaps,
     };
@@ -168,8 +170,8 @@ export function captureCoverage(layers: CaptureLayer[] = OMIE_CAPTURE_LAYERS): C
     neededFields,
     mappedFields,
     gapFields,
-    declaredCoveragePercent: neededFields
-      ? Math.round(((mappedFields + gapFields) / neededFields) * 100)
+    mappedPercent: neededFields
+      ? Math.round((mappedFields / neededFields) * 100)
       : 100,
   };
 }
@@ -207,13 +209,13 @@ export function captureSignals(rows: SyncedTitleRow[]): CaptureSignal[] {
   });
   return [
     signal("counterparty_name", "Contraparte nomeada",
-      count((row) => row.counterparty_name !== "Omie" && !/^Omie \d+$/.test(row.counterparty_name)),
+      count((row) => !!row.counterparty_name && !isCounterpartyPlaceholder(row.counterparty_name) && !isRawOmieCode(row.counterparty_name)),
       (filled) => filled < total,
       "Contraparte sem nome resolvido — obrigatório da planilha falha nessas linhas."),
     signal("category", "Categoria nomeada",
-      count((row) => !isRawOmieCode(row.category)),
+      count((row) => !!row.category && !isRawOmieCode(row.category) && !isInventedCategory(row.category)),
       (filled) => filled < total,
-      "Categoria crua (código sem nome) — consulta auxiliar de categorias não resolveu."),
+      "Categoria ausente/crua/inventada pelo lado — consulta auxiliar de categorias não resolveu; persiste null sinalizado."),
     signal("bank_account", "Conta corrente nomeada",
       count((row) => !!row.bank_account && !isRawOmieCode(row.bank_account)),
       (filled) => filled < total,
@@ -227,4 +229,59 @@ export function captureSignals(rows: SyncedTitleRow[]): CaptureSignal[] {
       () => false,
       ""),
   ];
+}
+
+export type EnrichmentGate = {
+  total: number;
+  /** Percentuais medidos sobre as linhas sincronizadas (0-100, 1 casa). */
+  counterpartyNamePercent: number;
+  categoryPercent: number;
+  bankAccountPercent: number;
+  registrationDatePercent: number;
+  thresholds: { counterpartyName: number; category: number; bankAccount: number };
+  /** Gate do contrato de extração: nome ≥99%, categoria/conta nomeadas 100%
+   *  quando o código existe na origem. Abaixo disso, não promover sem
+   *  decisão nomeada — placeholder/código cru não é estado final. */
+  passed: boolean;
+  failures: string[];
+};
+
+const pct = (filled: number, total: number) =>
+  total ? Math.round((filled / total) * 1000) / 10 : 100;
+
+export function enrichmentGate(rows: SyncedTitleRow[]): EnrichmentGate {
+  const total = rows.length;
+  const nameFilled = rows.filter((row) =>
+    !!row.counterparty_name && !isCounterpartyPlaceholder(row.counterparty_name) &&
+    !isRawOmieCode(row.counterparty_name)).length;
+  // Categoria/conta só são exigidas quando a origem traz o código; sem
+  // código, null sinalizado não reprova o gate (não há o que resolver).
+  const categoryNeeded = rows.filter((row) => !!row.category_code);
+  const categoryFilled = categoryNeeded.filter((row) =>
+    !!row.category && !isRawOmieCode(row.category) && !isInventedCategory(row.category)).length;
+  const accountNeeded = rows.filter((row) => row.bank_account_code != null);
+  const accountFilled = accountNeeded.filter((row) =>
+    !!row.bank_account && !isRawOmieCode(row.bank_account)).length;
+  const thresholds = { counterpartyName: 99, category: 100, bankAccount: 100 };
+  const gate: EnrichmentGate = {
+    total,
+    counterpartyNamePercent: pct(nameFilled, total),
+    categoryPercent: pct(categoryFilled, categoryNeeded.length),
+    bankAccountPercent: pct(accountFilled, accountNeeded.length),
+    registrationDatePercent: pct(rows.filter((row) => !!row.registration_date).length, total),
+    thresholds,
+    passed: true,
+    failures: []
+  };
+  if (gate.counterpartyNamePercent < thresholds.counterpartyName) {
+    gate.failures.push(`counterparty_name ${gate.counterpartyNamePercent}% < ${thresholds.counterpartyName}%`);
+  }
+  if (gate.categoryPercent < thresholds.category) {
+    gate.failures.push(`category ${gate.categoryPercent}% < ${thresholds.category}%`);
+  }
+  if (gate.bankAccountPercent < thresholds.bankAccount) {
+    gate.failures.push(`bank_account ${gate.bankAccountPercent}% < ${thresholds.bankAccount}%`);
+  }
+  gate.passed = gate.failures.length === 0;
+  return gate;
 }

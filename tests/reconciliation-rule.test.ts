@@ -123,9 +123,13 @@ test("documental com juros identifica mas não vira pronto; exato documental vir
     amount: 3250.5, direction: "entrada", status: "pendente",
   };
   const [divergent] = matchTitlesWithRecords([title], [withInterest]);
-  assert.equal(divergent.confidence, "documental");
+  // Régua única: documental com juros é aproximado/divergente com a
+  // identificação nomeada; documental exato é exato pronto.
+  assert.equal(divergent.confidence, "aproximado");
   assert.equal(divergent.suggestedStatus, "divergente");
+  assert.ok(divergent.notes.some((n: string) => n.includes("NF-4581")));
   const [exact] = matchTitlesWithRecords([title], [{ ...withInterest, amount: 3200.5 }]);
+  assert.equal(exact.confidence, "exato");
   assert.equal(exact.suggestedStatus, "pronto_para_baixa");
 });
 

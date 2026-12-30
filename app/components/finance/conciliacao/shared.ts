@@ -21,6 +21,9 @@ export interface ReconciliationDecisionHistoryItem {
   counterpartLabel: string | null;
   justification: string | null;
   actorId: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
+  actorLabel?: string;
   createdAt: string;
   sequence: string;
   erpMovement: OmieRecord | null;

@@ -49,3 +49,30 @@ export function documentBankFolder(fileName: string, mappedBanks: string[]): str
   const bank = canonicalBankFolder(fileName);
   return mappedBanks.includes(bank) ? bank : "Outros documentos";
 }
+
+/**
+ * Pasta só quando o texto identifica um banco conhecido (nome ou código).
+ * Texto livre ("Conta principal", nome do arquivo, instituição não
+ * catalogada) devolve null: quem chama sinaliza "banco não mapeado" em vez
+ * de inventar pasta fantasma a partir do texto.
+ */
+export function canonicalKnownBankFolder(text: string | null | undefined): string | null {
+  const raw = (text ?? "").trim();
+  if (!raw) return null;
+  const n = norm(raw).replace(/[^A-Z0-9]+/g, " ");
+  let best: { index: number; folder: string } | null = null;
+  for (const [pattern, folder] of NAME_PATTERNS) {
+    const match = pattern.exec(n);
+    if (match && (!best || match.index < best.index)) best = { index: match.index, folder };
+  }
+  if (best) return best.folder;
+  for (const token of n.split(/[^A-Z0-9]+/).filter(Boolean)) {
+    if (!/^\d+$/.test(token)) continue;
+    const folder = CODE_FOLDERS[token.replace(/^0+/, "") || "0"];
+    if (folder) return folder;
+  }
+  return null;
+}
+
+/** Rótulo do estado sinalizado — não é pasta, é pendência de mapeamento. */
+export const UNMAPPED_BANK_LABEL = "Banco não mapeado";

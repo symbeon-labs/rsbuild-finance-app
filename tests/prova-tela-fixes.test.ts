@@ -18,7 +18,7 @@ test("Torre: leitura parcial nunca vira undefined nem NaN", () => {
 });
 
 test("ação imediata não contradiz pendentes da fonte única", () => {
-  const tab = readFileSync("app/components/executive/torre-controle/tab-estrategia.tsx", "utf8");
+  const tab = readFileSync("app/components/executive/torre-controle/acao-imediata.tsx", "utf8");
   assert.match(tab, /pendente\(s\) para revisar/);
   assert.match(tab, /título\(s\) em aberto no registro/);
   assert.match(tab, /pendingReview > 0/);
@@ -36,9 +36,10 @@ test("filtro: texto da seleção distingue recorte e fora do recorte", () => {
 test("caixa de categoria alcança registros sem categoria", () => {
   const view = readFileSync("app/components/finance/movimentacoes-view.tsx", "utf8");
   assert.match(view, /__sem_categoria__/);
-  assert.match(view, /Sem categoria \(\{uncategorizedCount\}\)/);
+  assert.match(view, /UNCATEGORIZED_LABEL/);
+  assert.match(view, /countUncategorized\(records\)/);
   const common = readFileSync("app/components/finance/common.tsx", "utf8");
-  assert.match(common, /record\.category\?\.trim\(\) \|\| "Sem categoria"/);
+  assert.match(common, /categoryLabel\(record\.category\)/);
 });
 
 test("transparência deduplica proposta auditoria+linha e repetição seguida", () => {

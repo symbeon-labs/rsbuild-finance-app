@@ -19,7 +19,7 @@ import { candidateInterest, compositionLabel, explainInterest } from "@/lib/sett
 
 const SITUATION_CHIPS = [
   { id: "all", label: "Todas", icon: "matching" },
-  { id: "exact", label: "Exato", icon: "check" },
+  { id: "exact", label: "Exatos prontos", icon: "check" },
   { id: "partial", label: "Parcial", icon: "warning" },
   { id: "none", label: "Sem sugestão", icon: "search" }
 ] as const;
@@ -139,7 +139,9 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     dateFromFilter, dateToFilter, amountMinFilter, amountMaxFilter].filter(Boolean).length;
   const currentStep = batchResult ? 6 : executableCount ? 3 : 1;
   const journeySteps: { label: string; state: string; icon: IconName }[] = [
-    { label: "Entradas", state: `${counters.period} mov. · ${omieRecords.length + titles.length} títulos`, icon: "import" },
+    // Títulos e lançamentos ERP são universos distintos: rótulos
+    // separados, nunca soma rotulada "títulos" (8.705 × 6.705, lote 4).
+    { label: "Entradas", state: `${counters.period} mov. · ${titles.length} títulos · ${omieRecords.length} lançamentos ERP`, icon: "import" },
     { label: "Filtro", state: `${counters.filtered} de ${counters.pending}`, icon: "search" },
     { label: "Seleção", state: batchSelectedIds.length ? `${counters.selectedInScope} no recorte` : "opcional", icon: "check" },
     { label: "Preparador", state: `${executableCount} executáveis`, icon: "matching" },

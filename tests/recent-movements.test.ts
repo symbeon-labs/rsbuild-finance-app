@@ -49,9 +49,9 @@ test("direção, categoria e busca sem acento combinam", () => {
   assert.equal(hasActiveRecentFilters(DEFAULT_RECENT_FILTERS), false);
 });
 
-test("categorias reais ordenadas, vazia vira Sem categoria", () => {
-  assert.deepEqual(recentCategories(records), ["Compras", "Sem categoria", "Vendas"]);
-  const cut = filterRecentMovements(records, { ...DEFAULT_RECENT_FILTERS, category: "Sem categoria" }, ref);
+test("categorias reais ordenadas, vazia vira Não classificado (fonte única)", () => {
+  assert.deepEqual(recentCategories(records), ["Compras", "Não classificado", "Vendas"]);
+  const cut = filterRecentMovements(records, { ...DEFAULT_RECENT_FILTERS, category: "Não classificado" }, ref);
   assert.deepEqual(cut.rows.map((r) => r.id), ["3"]);
 });
 

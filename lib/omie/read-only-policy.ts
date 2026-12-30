@@ -51,6 +51,9 @@ export const OMIE_READ_ENDPOINTS = {
   categories: { path: "geral/categorias", call: "ListarCategorias" },
   movements: { path: "financas/mf", call: "ListarMovimentos" },
   products: { path: "geral/produtos", call: "ListarProdutos" },
+  /** Consulta de um produto (sync de item único da Precificação). Leitura;
+   * o código retornado é verificado contra o pedido antes de gravar. */
+  productSingle: { path: "geral/produtos", call: "ConsultarProduto" },
   stockPosition: { path: "estoque/consulta", call: "ListarPosEstoque" },
   priceTables: { path: "produtos/tabelaprecos", call: "ListarTabelasPreco" },
   priceTableItems: { path: "produtos/tabelaprecos", call: "ListarTabelaItens" },
@@ -69,6 +72,7 @@ export const OMIE_READ_ONLY_ALLOWLIST = [
   OMIE_READ_ENDPOINTS.categories,
   OMIE_READ_ENDPOINTS.movements,
   OMIE_READ_ENDPOINTS.products,
+  OMIE_READ_ENDPOINTS.productSingle,
   OMIE_READ_ENDPOINTS.stockPosition,
   OMIE_READ_ENDPOINTS.priceTables,
   OMIE_READ_ENDPOINTS.priceTableItems,

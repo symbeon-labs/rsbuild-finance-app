@@ -1,10 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getAdminClient } from "./supabase/admin";
-import { canonicalBankFolder } from "./document-bank-folder";
+import { canonicalKnownBankFolder } from "./document-bank-folder";
 import type { WhatsAppConfig, WhatsAppIdentityStatus, WhatsAppScope } from "./rubi-whatsapp";
 import type { WhatsAppPorts } from "./rubi-whatsapp-core";
-import { ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE } from "./reconciled-counter";
+import { reconciledCounts } from "./reconciled-counter-server";
 
 export { processWhatsAppMessage } from "./rubi-whatsapp-core";
 export type { WhatsAppIdentity, WhatsAppPorts, ArchiveOutcome, ProcessOutcome } from "./rubi-whatsapp-core";
@@ -50,21 +50,13 @@ export function createWhatsAppPorts(config: WhatsAppConfig): WhatsAppPorts | nul
           .eq("organization_id", organizationId).eq(column, value);
         return total ?? 0;
       };
-      const aggregateCount = async () => {
-        const { count: total } = await admin.from("financial_records")
-          .select("id", { count: "exact", head: true })
-          .eq("organization_id", organizationId).eq("status", "ignorado")
-          .like("category", ACKNOWLEDGED_AGGREGATE_CATEGORY_LIKE);
-        return total ?? 0;
-      };
-      const [pendingMovements, reconciledStatus, aggregates, pendingProposals] = await Promise.all([
-        count("financial_records", "status", "pendente"),
-        count("financial_records", "status", "conciliado"),
-        aggregateCount(),
+      // Contador único (lote 4): decisão ativa ∪ status ∪ agregado,
+      // mesma união da mesa — sem universo paralelo na Rubi.
+      const [counts, pendingProposals] = await Promise.all([
+        reconciledCounts(admin as never, organizationId),
         count("agent_action_proposals", "status", "pending")
       ]);
-      // Fonte única: agregado reconhecido conta como conciliado.
-      return { pendingMovements, reconciledMovements: reconciledStatus + aggregates, pendingProposals };
+      return { pendingMovements: counts.pending, reconciledMovements: counts.reconciled, pendingProposals };
     },
     async lookupTitle(organizationId, documentNumber) {
       const digits = documentNumber.replace(/\D/g, "");
@@ -102,7 +94,7 @@ export function createWhatsAppPorts(config: WhatsAppConfig): WhatsAppPorts | nul
         .eq("organization_id", organizationId).eq("is_active", true).limit(200);
       const folders = new Set<string>();
       for (const row of data ?? []) {
-        const folder = canonicalBankFolder(`${row.institution ?? ""} ${row.bank_code ?? ""}`.trim());
+        const folder = canonicalKnownBankFolder(`${row.institution ?? ""} ${row.bank_code ?? ""}`.trim());
         if (folder) folders.add(folder);
       }
       return [...folders];

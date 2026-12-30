@@ -1,5 +1,5 @@
 import type { Direction, FinancialRecord, OmieRecord } from "./finance";
-import { isEligibleForTitleMatch, isExactAmount, RECONCILIATION_RULE } from "./reconciliation-rule";
+import { isEligibleForTitleMatch, isExactAmount, isPendingMovement, RECONCILIATION_RULE } from "./reconciliation-rule";
 
 export type OmieCandidate = {
   omieRecord: OmieRecord;
@@ -63,10 +63,11 @@ export function suggestOmieCandidates(
   omieRecords: OmieRecord[],
   options: SuggestOmieCandidatesOptions = {}
 ): OmieCandidate[] {
-  const maxDays = options.maxDaysTolerance ?? RECONCILIATION_RULE.windowDays;
+  // Janela única da fachada (lote 4): opção não redefine a régua.
+  const maxDays = RECONCILIATION_RULE.windowDays;
   const limit = options.limit ?? RECONCILIATION_RULE.candidateLimit;
-  // P0: agregado sai da fila de casamento; trilha própria.
-  if (!isEligibleForTitleMatch(bankRecord.description)) return [];
+  // Entrada única: pendente + elegível; agregado na trilha própria.
+  if (!isPendingMovement(bankRecord) || !isEligibleForTitleMatch(bankRecord.description)) return [];
   const bankTokens = meaningfulTokens(bankRecord.description);
   const bankText = normalize(bankRecord.description);
 

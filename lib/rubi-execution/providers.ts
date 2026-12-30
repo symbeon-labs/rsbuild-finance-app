@@ -46,37 +46,11 @@ export function consultJevDecisor(_request: JevDecisionRequest): { ok: false; re
   return { ok: false, reason: "jev_not_configured", model: JEV_DECISOR.model, contract: JEV_DECISOR.contract };
 }
 
-const PROVIDER_ENV: Record<FreeProviderId, { key: string; model: string; defaultModel: string; supportsTools: boolean }> = {
-  groq: { key: "GROQ_API_KEY", model: "GROQ_MODEL", defaultModel: "openai/gpt-oss-120b", supportsTools: true },
-  gemini: { key: "GEMINI_API_KEY", model: "GEMINI_MODEL", defaultModel: "gemini-2.5-flash", supportsTools: true },
-  openrouter: { key: "OPENROUTER_API_KEY", model: "OPENROUTER_MODEL", defaultModel: "meta-llama/llama-3.3-70b-instruct:free", supportsTools: false }
-};
-
 /**
- * O provedor é escolha explícita (RUBI_LLM_PROVIDER), nunca efeito colateral
- * de uma chave presente no ambiente: dado financeiro não pode ir para um
- * free tier que treina com prompts só porque a chave existia. Sem seleção
- * explícita, a ordem segura é Groq → OpenRouter; Gemini só entra se for
- * escolhido de propósito.
+ * Lote 5: não existe provedor resolvido de chave global de env. A Rubi de
+ * cada tenant usa só a credencial verificada do cofre da organização
+ * (lib/agent-api-credentials-store); sem ela, fail-closed.
  */
-export function resolveFreeLlmProvider(env: Record<string, string | undefined>): ProviderSpec | null {
-  const selected = env.RUBI_LLM_PROVIDER?.trim().toLowerCase();
-  const order: FreeProviderId[] = selected === "groq" || selected === "gemini" || selected === "openrouter"
-    ? [selected]
-    : ["groq", "openrouter"];
-  for (const provider of order) {
-    const spec = PROVIDER_ENV[provider];
-    const apiKey = env[spec.key]?.trim();
-    if (!apiKey) continue;
-    return {
-      provider,
-      apiKey,
-      model: env[spec.model]?.trim() || spec.defaultModel,
-      supportsTools: spec.supportsTools
-    };
-  }
-  return null;
-}
 
 export async function generateProviderTurn(input: {
   spec: ProviderSpec;

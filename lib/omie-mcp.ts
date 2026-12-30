@@ -16,17 +16,87 @@ export const OMIE_MCP_URL = "https://api.omie.com.br/mcp";
 export const OMIE_MCP_CAPABILITY = "omie_mcp_read";
 export const OMIE_MCP_DAILY_LIMIT = 100;
 
-/** Operações de leitura permitidas nesta fatia (allowlist fechada). */
-const READ_PREFIXES = ["Listar", "Consultar", "Pesquisar", "Obter", "Buscar"] as const;
-const WRITE_HINTS = [
-  "Incluir", "Alterar", "Excluir", "Lancar", "Cancelar", "Baixar", "Emitir",
-  "Atualizar", "Cadastrar", "Remover", "Aprovar", "Rejeitar", "Enviar"
+/**
+ * Operações de leitura permitidas: allowlist FECHADA, nome exato — nunca
+ * prefixo livre ("ListarQualquerCoisa" não entra). Mesmas operações de
+ * leitura validadas para a API REST, sem o legado ListarResumo.
+ */
+export const OMIE_MCP_READ_OPERATIONS = [
+  "ListarEmpresas",
+  "ListarContasCorrentes",
+  "ListarContasReceber",
+  "ListarContasPagar",
+  "ListarClientes",
+  "ListarCategorias",
+  "ListarMovimentos",
+  "ListarProdutos",
+  "ListarPosEstoque",
+  "ListarTabelasPreco",
+  "ListarTabelaItens",
 ] as const;
 
+const READ_OPERATIONS = new Set<string>(OMIE_MCP_READ_OPERATIONS);
+
+/** Tool MCP única, fixa do servidor: o cliente nunca escolhe a tool. */
+export const OMIE_MCP_TOOL_NAME = "execute_operation";
+
 export function isReadOnlyOmieOperation(operation: string): boolean {
-  const name = operation.trim();
-  if (!name || WRITE_HINTS.some((hint) => name.startsWith(hint))) return false;
-  return READ_PREFIXES.some((prefix) => name.startsWith(prefix));
+  return READ_OPERATIONS.has(operation.trim());
+}
+
+const OPERATION_KEYS = new Set(["operation", "toolname", "tool_name", "call"]);
+const TOP_LEVEL_OPERATION_KEYS = new Set(["method", "name", "action"]);
+const CREDENTIAL_KEYS = /^(app_key|app_secret|access_token|refresh_token|authorization|password|secret|token)$/i;
+
+/**
+ * Amarra validação = execução: a operação validada é a única que pode
+ * sair, na tool fixa do servidor. toolName/arguments do cliente que
+ * tentem executar outra operação (bypass valida-uma-executa-outra) são
+ * recusados; chaves de operação são removidas e substituídas pela
+ * operação validada, credenciais nunca atravessam nos argumentos.
+ */
+export function bindOmieMcpExecution(input: {
+  operation: string;
+  toolName?: unknown;
+  arguments?: unknown;
+}): { toolName: string; arguments: Record<string, unknown> } | null {
+  const operation = input.operation.trim();
+  if (!isReadOnlyOmieOperation(operation)) return null;
+  if (
+    input.toolName !== undefined &&
+    input.toolName !== null &&
+    String(input.toolName) !== OMIE_MCP_TOOL_NAME
+  ) {
+    return null;
+  }
+  const raw =
+    input.arguments && typeof input.arguments === "object" && !Array.isArray(input.arguments)
+      ? (input.arguments as Record<string, unknown>)
+      : {};
+  let mismatch = false;
+  const sanitize = (value: unknown, depth = 0): unknown => {
+    if (Array.isArray(value)) return value.map((item) => sanitize(item, depth + 1));
+    if (value && typeof value === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+        const normalized = key.toLowerCase();
+        if (CREDENTIAL_KEYS.test(key)) continue;
+        if (OPERATION_KEYS.has(normalized) || (depth === 0 && TOP_LEVEL_OPERATION_KEYS.has(normalized))) {
+          if (typeof item === "string" && item.trim() !== operation) mismatch = true;
+          continue;
+        }
+        out[key] = sanitize(item, depth + 1);
+      }
+      return out;
+    }
+    return value;
+  };
+  const sanitized = sanitize(raw) as Record<string, unknown>;
+  if (mismatch) return null;
+  return {
+    toolName: OMIE_MCP_TOOL_NAME,
+    arguments: { ...sanitized, operation },
+  };
 }
 
 export interface OmieMcpConfig {
@@ -93,6 +163,8 @@ export function decideOmieMcpCall(input: {
   config: OmieMcpConfig | null;
   connected: boolean;
   operation: string;
+  toolName?: unknown;
+  arguments?: unknown;
   callsToday: number;
   dailyLimit?: number;
   hasCapability: boolean;
@@ -102,6 +174,8 @@ export function decideOmieMcpCall(input: {
   if (input.environment !== "qa") return { allowed: false, refusal: "environment_refused" };
   if (!input.hasCapability) return { allowed: false, refusal: "capability_missing" };
   if (!isReadOnlyOmieOperation(input.operation)) return { allowed: false, refusal: "write_refused" };
+  // Valida-uma-executa-outra é recusa, não execução da validada.
+  if (!bindOmieMcpExecution(input)) return { allowed: false, refusal: "write_refused" };
   if (!input.connected) return { allowed: false, refusal: "not_connected" };
   if (input.callsToday >= (input.dailyLimit ?? OMIE_MCP_DAILY_LIMIT)) {
     return { allowed: false, refusal: "daily_limit" };
@@ -137,6 +211,16 @@ export async function callOmieMcpTool(input: {
   arguments: Record<string, unknown>;
   fetchImpl?: typeof fetch;
 }): Promise<unknown> {
+  // Defesa em profundidade: mesmo chamado direto, só executa a operação
+  // validada, na tool fixa — qualquer desvio morre antes do fetch.
+  const bound = bindOmieMcpExecution({
+    operation: String(
+      (input.arguments as Record<string, unknown> | undefined)?.operation ?? ""
+    ),
+    toolName: input.toolName,
+    arguments: input.arguments,
+  });
+  if (!bound) throw new Error("omie_mcp_execution_refused");
   const fetchImpl = input.fetchImpl ?? fetch;
   const response = await fetchImpl(OMIE_MCP_URL, {
     method: "POST",
@@ -150,7 +234,7 @@ export async function callOmieMcpTool(input: {
       jsonrpc: "2.0",
       id: randomBytes(8).toString("hex"),
       method: "tools/call",
-      params: { name: input.toolName, arguments: input.arguments }
+      params: { name: bound.toolName, arguments: bound.arguments }
     })
   });
   if (!response.ok) throw new Error(`omie_mcp_http_${response.status}`);

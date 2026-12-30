@@ -222,7 +222,7 @@ export function useConciliacao(props: ConciliacaoViewProps) {
           matchedWith: decision.erpMovementId ?? undefined,
           matchType: "manual",
           matchDate: decision.createdAt,
-          matchAuthor: decision.actorId ?? "sistema",
+          matchAuthor: decision.actorLabel ?? "ator não identificado",
           matchJustification: reason,
           status: "conciliado"
         },

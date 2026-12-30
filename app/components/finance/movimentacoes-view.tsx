@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDialogBehavior } from "@/app/components/ui/dialog";
 import { DateField } from "@/app/components/ui/date-field";
 import { FinancialRecord } from "@/lib/finance";
@@ -12,20 +12,29 @@ import { ErpExportSettings } from "./erp-export-settings";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
 import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
+import { categoryLabel, countUncategorized, isUncategorizedCategory, UNCATEGORIZED_LABEL } from "@/lib/category-label";
 
 interface MovimentacoesViewProps {
   records: FinancialRecord[];
   onOpenImport: () => void;
   onExportOmie: () => void;
   organizationId?: string;
+  /** Conta vinda da Torre (?account=): abre Lançamentos já filtrado nela. */
+  initialAccountId?: string;
+  /** Limpar também remove ?account= da URL, senão recarregar refiltra. */
+  onClearAccount?: () => void;
 }
 
 export function MovimentacoesView({
   records,
   onOpenImport,
   onExportOmie,
-  organizationId = ""
+  organizationId = "",
+  initialAccountId,
+  onClearAccount
 }: MovimentacoesViewProps) {
+  const [accountId, setAccountId] = useState<string | undefined>(initialAccountId);
+  useEffect(() => { setAccountId(initialAccountId); }, [initialAccountId]);
   const [query, setQuery] = useState("");
   const [direction, setDirection] = useState("all");
   const [category, setCategory] = useState("all");
@@ -59,10 +68,10 @@ export function MovimentacoesView({
   useDialogBehavior(showErpSettings, () => setShowErpSettings(false), erpDialogRef);
 
   const categories = useMemo(
-    () => [...new Set(records.map((record) => record.category?.trim()).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, "pt-BR")),
+    () => [...new Set(records.map((record) => categoryLabel(record.category)).filter((label) => label !== UNCATEGORIZED_LABEL))].sort((a, b) => a.localeCompare(b, "pt-BR")),
     [records]
   );
-  const uncategorizedCount = useMemo(() => records.filter((record) => !record.category?.trim()).length, [records]);
+  const uncategorizedCount = useMemo(() => countUncategorized(records), [records]);
   const institutions = useMemo(
     () => [...new Set(records.map((record) => record.bankName || record.source).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
     [records]
@@ -84,9 +93,10 @@ export function MovimentacoesView({
         record.importBatchId ?? ""
       ].join(" ").toLocaleLowerCase("pt-BR");
       return (
+        (!accountId || record.accountId === accountId) &&
         (!q || searchable.includes(q)) &&
         (direction === "all" || record.direction === direction) &&
-        (category === "all" || (category === "__sem_categoria__" ? !record.category?.trim() : record.category?.trim() === category)) &&
+        (category === "all" || (category === "__sem_categoria__" ? isUncategorizedCategory(record.category) : categoryLabel(record.category) === category)) &&
         (institution === "all" || (record.bankName || record.source) === institution) &&
         (status === "all" || record.status === status) &&
         (selectedDay === "all" || record.date === selectedDay) &&
@@ -94,9 +104,12 @@ export function MovimentacoesView({
         (!dateTo || record.date <= dateTo)
       );
     });
-  }, [records, query, direction, category, institution, status, dateFrom, dateTo, selectedDay]);
+  }, [records, accountId, query, direction, category, institution, status, dateFrom, dateTo, selectedDay]);
 
   function clearFilters() {
+    // Igual ao chip da conta: sem remover ?account= da URL, recarregar refiltra.
+    if (accountId || initialAccountId) onClearAccount?.();
+    setAccountId(undefined);
     setQuery("");
     setDirection("all");
     setCategory("all");
@@ -124,7 +137,7 @@ export function MovimentacoesView({
   }
 
   const hasActiveFilters = Boolean(
-    query || direction !== "all" || category !== "all" || institution !== "all" ||
+    accountId || query || direction !== "all" || category !== "all" || institution !== "all" ||
     status !== "all" || dateFrom || dateTo || selectedDay !== "all"
   );
 
@@ -182,6 +195,12 @@ export function MovimentacoesView({
             aria-label="Buscar movimentações"
           />
           <span className="movements-count" aria-live="polite">{filteredRecords.length} de {records.length} registro(s)</span>
+          {accountId && (
+            <span className="subtle-tag">
+              Conta: {records.find((record) => record.accountId === accountId)?.accountLabel || records.find((record) => record.accountId === accountId)?.bankName || "selecionada"}
+              {" "}<button type="button" className="text-button" onClick={() => { setAccountId(undefined); onClearAccount?.(); }}>limpar</button>
+            </span>
+          )}
         </div>
 
         {records.length > 0 && (
@@ -248,7 +267,7 @@ export function MovimentacoesView({
               Categoria
               <select value={category} onChange={(event) => setCategory(event.target.value)}>
                 <option value="all">Todas</option>
-                {uncategorizedCount > 0 && <option value="__sem_categoria__">Sem categoria ({uncategorizedCount})</option>}
+                {uncategorizedCount > 0 && <option value="__sem_categoria__">{UNCATEGORIZED_LABEL} ({uncategorizedCount})</option>}
                 {categories.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
             </label>
