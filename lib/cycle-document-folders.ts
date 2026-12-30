@@ -18,6 +18,8 @@ export type CycleFolderDocument = {
   uploaded_at: string;
   file_sha256?: string | null;
   bank_folder?: string | null;
+  bank_account_id?: string | null;
+  bank_mapping_status?: "mapped" | "unmapped" | null;
 };
 
 export type CycleImportedStatement = {
@@ -36,6 +38,12 @@ export type CycleFolderEntry<T extends CycleFolderDocument> = {
   /** Movimentos já na base vindos deste arquivo; null = ainda não importado. */
   importedMovements: number | null;
   alreadyImported: boolean;
+  /**
+   * OFX sem banco/conta mapeada (ex.: parcial retido, duplicado do já
+   * importado): não processa — processar criaria lote sem conta de destino.
+   * Só libera depois de cadastrar a conta do banco no workspace.
+   */
+  unmappedAccount: boolean;
   /** Cópias com o mesmo hash no mês, recolhidas nesta linha. */
   duplicates: number;
 };
@@ -97,6 +105,8 @@ export function groupCycleDocuments<T extends CycleFolderDocument>(
       accountName: statement?.accountName ?? null,
       importedMovements: statement ? statement.movements : null,
       alreadyImported: Boolean(statement),
+      unmappedAccount: isStatement && !statement &&
+        (document.bank_mapping_status === "unmapped" || (bank === null && !document.bank_account_id)),
       duplicates: 0,
     };
     if (sha) seenSha.set(`${month}:${sha}`, entry);
