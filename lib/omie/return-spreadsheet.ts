@@ -25,7 +25,7 @@ export type ReturnDecisionItem = {
   side: ReturnSide;
   /** "baixa" = decisão que baixa de verdade; "conferencia" = exato já
    * liquidado no Omie, fora da planilha por definição. */
-  kind: "baixa" | "conferencia";
+  kind: "baixa" | "conferencia" | "pendente_baixa";
   counterpartyName: string | null;
   counterpartyDoc: string | null;
   category: string | null;
@@ -50,7 +50,59 @@ export type ReturnDecisionItem = {
   integrationCode: string | null;
   /** false = baixa sem título Omie encontrado no registro local. */
   titleLinked?: boolean;
+  /** Origem do título no registro local; retorno só de omie_api. */
+  titleSourceSystem?: string | null;
+  /** Status local do título (paid/baixado/open/pendente/parcial/...). */
+  titleStatus?: string | null;
+  /** Status do título NO OMIE na última sincronização (notes "Omie: X"),
+   *  normalizado: aberto | parcial | liquidado | cancelado | desconhecido.
+   *  A baixa local muda o status local, não o do Omie — é este que decide
+   *  se a linha de retorno duplicaria uma baixa já feita na Omie. */
+  titleOmieStatus?: OmieTitleStatus;
+  /** Baixa já exportada em geração anterior (marca por decisão). */
+  alreadyExported?: boolean;
 };
+
+export type OmieTitleStatus =
+  | "aberto" | "parcial" | "liquidado" | "cancelado" | "desconhecido";
+
+/** Status Omie gravado pela sincronização em notes ("Omie: A VENCER · ..."). */
+export function omieTitleStatusFromNotes(notes: string | null | undefined): OmieTitleStatus {
+  const head = (notes ?? "").split("·")[0].trim().toUpperCase();
+  if (head.startsWith("FECHADO NA SINCRONIZA")) return "liquidado";
+  if (!head.startsWith("OMIE:")) return "desconhecido";
+  const status = head.slice("OMIE:".length).trim();
+  if (status.includes("PARCIAL")) return "parcial";
+  if (status.includes("CANCEL")) return "cancelado";
+  if (["PAGO", "RECEBIDO", "LIQUIDADO", "BAIXADO"].some(
+    (settled) => status === settled || status.startsWith(`${settled} `))) return "liquidado";
+  if (["A VENCER", "ATRASADO", "VENCE HOJE", "EM ABERTO", "ABERTO"].includes(status)) return "aberto";
+  return "desconhecido";
+}
+
+/**
+ * Motivo pelo qual uma baixa registrada NÃO pode virar linha de retorno,
+ * ou null quando elegível: só baixa executada em título aberto/parcial
+ * NO OMIE, origem omie_api. Conferência nunca entra aqui (kind próprio).
+ */
+export function returnIneligibilityReason(item: ReturnDecisionItem): string | null {
+  if (item.titleLinked === false) {
+    return "Baixa sem título Omie vinculado no registro local — sincronize os títulos/histórico e confira o vínculo da baixa antes de gerar.";
+  }
+  if (item.titleSourceSystem !== undefined && item.titleSourceSystem !== "omie_api") {
+    return "Título fora da origem Omie (manual/importado) — retorno Omie só nasce de baixa em título omie_api; confira a origem antes de gerar.";
+  }
+  if (item.titleOmieStatus === "liquidado") {
+    return "Título já liquidado no Omie — gerar a linha duplicaria a baixa na importação. Se a baixa foi desta conciliação e já importada, nada a gerar; se não, confira na Omie.";
+  }
+  if (item.titleOmieStatus === "cancelado") {
+    return "Título cancelado no Omie — baixa não pode voltar como linha de retorno; confira o cancelamento na Omie.";
+  }
+  if (item.titleOmieStatus === "desconhecido") {
+    return "Status do título no Omie desconhecido no registro local — ressincronize os títulos antes de gerar, para não duplicar baixa.";
+  }
+  return null;
+}
 
 export type ReturnException = {
   decisionKey: string;
@@ -80,6 +132,8 @@ export type ReturnPreview = {
     exceptions: ReturnException[];
     warnings: ReturnWarning[];
     excludedConferences: number;
+    /** Baixas já exportadas em geração anterior, fora desta planilha. */
+    excludedAlreadyExported: number;
   }>;
   duplicatesRemoved: number;
 };
@@ -138,14 +192,19 @@ export type ClassifiedReturn = {
   valid: ReturnDecisionItem[];
   exceptions: ReturnException[];
   excludedConferences: ReturnDecisionItem[];
+  excludedAlreadyExported: ReturnDecisionItem[];
   duplicatesRemoved: number;
 };
 
-export function classifyReturnItems(items: ReturnDecisionItem[]): ClassifiedReturn {
+export function classifyReturnItems(
+  items: ReturnDecisionItem[],
+  options: { includeAlreadyExported?: boolean } = {}
+): ClassifiedReturn {
   const seen = new Set<string>();
   const valid: ReturnDecisionItem[] = [];
   const exceptions: ReturnException[] = [];
   const excludedConferences: ReturnDecisionItem[] = [];
+  const excludedAlreadyExported: ReturnDecisionItem[] = [];
   let duplicatesRemoved = 0;
   for (const item of items) {
     if (seen.has(item.decisionKey)) {
@@ -157,6 +216,36 @@ export function classifyReturnItems(items: ReturnDecisionItem[]): ClassifiedRetu
       excludedConferences.push(item);
       continue;
     }
+    if (item.kind === "pendente_baixa") {
+      // Decisão sem baixa em título aberto/parcial não é conferência:
+      // é baixa pendente de execução. Nunca vira linha nem some como
+      // conferência — exceção nomeada com a próxima ação.
+      exceptions.push({
+        decisionKey: item.decisionKey,
+        side: item.side,
+        documentNumber: item.documentNumber,
+        counterpartyName: item.counterpartyName,
+        missing: [],
+        reason: "Decisão registrada sem baixa executada e título ainda aberto/parcial — execute a baixa na Conciliação; retorno só nasce de baixa executada.",
+      });
+      continue;
+    }
+    const ineligible = returnIneligibilityReason(item);
+    if (ineligible) {
+      exceptions.push({
+        decisionKey: item.decisionKey,
+        side: item.side,
+        documentNumber: item.documentNumber,
+        counterpartyName: item.counterpartyName,
+        missing: [],
+        reason: ineligible,
+      });
+      continue;
+    }
+    if (item.alreadyExported && !options.includeAlreadyExported) {
+      excludedAlreadyExported.push(item);
+      continue;
+    }
     const missing = missingRequired(item);
     if (missing.length) {
       exceptions.push({
@@ -165,19 +254,20 @@ export function classifyReturnItems(items: ReturnDecisionItem[]): ClassifiedRetu
         documentNumber: item.documentNumber,
         counterpartyName: item.counterpartyName,
         missing,
-        reason: item.titleLinked === false
-          ? "Baixa sem título Omie vinculado no registro local — sincronize os títulos/histórico e confira o vínculo da baixa antes de gerar."
-          : `Título vinculado, mas sem ${missing.join(", ")} no registro — sincronize o histórico Omie; se persistir, ajuste o cadastro na Omie.`,
+        reason: `Título vinculado, mas sem ${missing.join(", ")} no registro — sincronize o histórico Omie; se persistir, ajuste o cadastro na Omie.`,
       });
     } else {
       valid.push(item);
     }
   }
-  return { valid, exceptions, excludedConferences, duplicatesRemoved };
+  return { valid, exceptions, excludedConferences, excludedAlreadyExported, duplicatesRemoved };
 }
 
-export function buildReturnPreview(items: ReturnDecisionItem[]): ReturnPreview {
-  const classified = classifyReturnItems(items);
+export function buildReturnPreview(
+  items: ReturnDecisionItem[],
+  options: { includeAlreadyExported?: boolean } = {}
+): ReturnPreview {
+  const classified = classifyReturnItems(items, options);
   const sides = {} as ReturnPreview["sides"];
   for (const side of ["payable", "receivable"] as const) {
     const rows = classified.valid.filter((item) => item.side === side);
@@ -198,6 +288,8 @@ export function buildReturnPreview(items: ReturnDecisionItem[]): ReturnPreview {
           reason: "Valor da Conta difere do valor baixado sem juros/multa/desconto registrados — confira se é desconto, tarifa da administradora ou baixa parcial antes de importar na Omie.",
         })),
       excludedConferences: classified.excludedConferences.filter(
+        (item) => item.side === side).length,
+      excludedAlreadyExported: classified.excludedAlreadyExported.filter(
         (item) => item.side === side).length,
     };
   }

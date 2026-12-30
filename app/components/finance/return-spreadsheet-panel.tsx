@@ -22,6 +22,7 @@ type SidePreview = {
     reason: string;
   }>;
   excludedConferences: number;
+  excludedAlreadyExported?: number;
 };
 type Preview = {
   sides: { payable: SidePreview; receivable: SidePreview };
@@ -162,6 +163,9 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
         </strong>
         <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
           {data.excludedConferences} conferência(s) de título já liquidado fora da planilha
+          {data.excludedAlreadyExported
+            ? ` · ${data.excludedAlreadyExported} baixa(s) já exportada(s) fora desta geração`
+            : ""}
           {data.exceptions.length
             ? ` · ${data.exceptions.length} exceção(ões) sem obrigatório`
             : " · obrigatórios completos"}
@@ -185,7 +189,7 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
           type="button"
           className="secondary-button"
           style={{ minHeight: 44, justifySelf: "start" }}
-          disabled={!data.rows || busy !== null}
+          disabled={(!data.rows && !data.excludedAlreadyExported) || busy !== null}
           onClick={() => void call("download", side)}
         >
           {busy === side ? "Gerando…" : `Baixar ${label} (.xlsx)`}

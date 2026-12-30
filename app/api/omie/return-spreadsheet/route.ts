@@ -16,6 +16,7 @@ import {
   buildReturnPreview,
   classifyReturnItems,
   fillReturnTemplate,
+  omieTitleStatusFromNotes,
   type ReturnDecisionItem,
   type ReturnSide,
 } from "@/lib/omie/return-spreadsheet";
@@ -88,6 +89,9 @@ function titleFields(title: Row | undefined, side: ReturnSide) {
     installmentNumber: num(t.installment_number),
     installmentCount: num(t.installment_count),
     integrationCode: text(t.source_reference),
+    titleSourceSystem: text(t.source_system),
+    titleStatus: text(t.status),
+    titleOmieStatus: omieTitleStatusFromNotes(text(t.notes)),
     omieObservation: text(t.omie_observation),
     interestMinor: num(t.settlement_interest_minor),
     fineMinor: num(t.settlement_fine_minor),
@@ -97,7 +101,8 @@ function titleFields(title: Row | undefined, side: ReturnSide) {
 
 async function loadItems(
   admin: ReturnType<typeof createAdminClient>,
-  organizationId: string
+  organizationId: string,
+  exportedKeys: Set<string>
 ): Promise<ReturnDecisionItem[]> {
   const [settlements, allocations, decisions] = await Promise.all([
     readAll((from, to) => admin.from("settlements").select("*")
@@ -138,6 +143,7 @@ async function loadItems(
       observation: text(settlement.observation) ?? fields.omieObservation,
       documentType: null,
       titleLinked: Boolean(title),
+      alreadyExported: exportedKeys.has(`settlement:${settlement.id}`),
     });
   }
   for (const allocation of allocations) {
@@ -154,10 +160,14 @@ async function loadItems(
       observation: text(allocation.observation) ?? fields.omieObservation,
       documentType: null,
       titleLinked: Boolean(title),
+      alreadyExported: exportedKeys.has(`allocation:${allocation.id}`),
     });
   }
-  // Decisão sem baixa registrada = conferência (exato já liquidado no
-  // Omie): entra na prévia como excluída, nunca como linha de baixa.
+  // Decisão sem baixa registrada só é conferência quando o título está
+  // de fato liquidado (status real); título aberto/parcial é baixa
+  // pendente de execução — exceção nomeada, nunca linha nem conferência
+  // silenciosa. Conferência com baixa do mesmo movimento já entrou como
+  // baixa acima e não se repete aqui.
   const settledRecordIds = new Set([
     ...settlements.map((row) => String(row.financial_record_id ?? "")),
     ...allocations.map((row) => String(row.financial_record_id ?? "")),
@@ -170,10 +180,11 @@ async function loadItems(
       : receivableById.get(String(decision.receivable_title_id));
     if (!title) continue;
     const fields = titleFields(title, side);
+    const settledTitle = fields.titleStatus === "paid" || fields.titleStatus === "baixado";
     items.push({
       decisionKey: `decision:${decision.id}`,
       side,
-      kind: "conferencia",
+      kind: settledTitle ? "conferencia" : "pendente_baixa",
       ...fields,
       settlementDate: null,
       settlementAmountMinor: null,
@@ -199,9 +210,25 @@ export async function POST(request: Request) {
   const confirmRegenerate = body?.confirmRegenerate === true;
   const admin = createAdminClient();
 
+  // Marca já-exportado por decisão (anti-dupla geração): leitura falhou
+  // = não gera. Fail-closed — sem a marca, baixa antiga reentraria.
+  let exportedKeys: Set<string>;
+  try {
+    const claimed = await readAll((from, to) => admin
+      .from("organization_exported_decisions").select("decision_key")
+      .eq("organization_id", organizationId)
+      .order("decision_key").range(from, to));
+    exportedKeys = new Set(claimed.map((row) => String(row.decision_key)));
+  } catch (error) {
+    return NextResponse.json(
+      { error: "return_spreadsheet_export_mark_unavailable",
+        detail: "Marca de baixas já exportadas indisponível — geração bloqueada para não duplicar baixa no Omie. Tente de novo; persistindo, confira a migration do lote 1." },
+      { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+
   let items: ReturnDecisionItem[];
   try {
-    items = await loadItems(admin, organizationId);
+    items = await loadItems(admin, organizationId, exportedKeys);
   } catch (error) {
     return NextResponse.json(
       { error: "return_spreadsheet_load_failed",
@@ -209,8 +236,8 @@ export async function POST(request: Request) {
       { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 
-  const preview = buildReturnPreview(items);
-  const classifiedAll = classifyReturnItems(items);
+  const preview = buildReturnPreview(items, { includeAlreadyExported: confirmRegenerate });
+  const classifiedAll = classifyReturnItems(items, { includeAlreadyExported: confirmRegenerate });
   const sideRows = classifiedAll.valid.filter((item) => item.side === side);
 
   // Modelo da empresa (opcional) ou Omie padrão embutido.
@@ -256,11 +283,17 @@ export async function POST(request: Request) {
   // Trava de reimportação: mesmo lote + mesmo modelo já gerado antes.
   const fingerprint = exportFingerprint(
     side, templateKey, sideRows.map((row) => row.decisionKey));
-  const { data: priorGeneration } = await admin
+  const { data: priorGeneration, error: priorError } = await admin
     .from("organization_export_generations")
     .select("id, rows, created_at")
     .eq("organization_id", organizationId).eq("fingerprint", fingerprint)
     .maybeSingle();
+  if (priorError) {
+    return NextResponse.json(
+      { error: "return_spreadsheet_generation_registry_unavailable",
+        detail: "Registro de gerações indisponível — geração bloqueada para não duplicar baixa no Omie." },
+      { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
   const alreadyGenerated = priorGeneration
     ? { rows: Number(priorGeneration.rows), at: String(priorGeneration.created_at) }
     : null;
@@ -279,6 +312,15 @@ export async function POST(request: Request) {
   }
 
   const rows = sideRows;
+  const excludedExported = classifiedAll.excludedAlreadyExported
+    .filter((item) => item.side === side).length;
+  if (!rows.length && excludedExported > 0 && !confirmRegenerate) {
+    return NextResponse.json(
+      { error: "export_already_generated",
+        detail: `${excludedExported} baixa(s) deste lado já foram exportadas em geração anterior e ficaram fora desta planilha. Importar de novo no ERP duplica — confirme explicitamente para regerar incluindo as já exportadas.`,
+        preview },
+      { status: 409, headers: { "Cache-Control": "no-store" } });
+  }
   if (!rows.length) {
     return NextResponse.json(
       { error: "no_valid_rows",
@@ -299,13 +341,28 @@ export async function POST(request: Request) {
       { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 
-  // Registra a geração (trava de reimportação); tabela ausente não
-  // derruba a exportação Omie padrão, só perde a trava até a migration.
-  await admin.from("organization_export_generations").upsert({
-    organization_id: organizationId, side, template_key: templateKey,
-    fingerprint, decision_keys: rows.map((row) => row.decisionKey),
-    rows: rows.length, created_by: guard.ctx.userId,
-  }, { onConflict: "organization_id,fingerprint" });
+  // Registra a geração e reivindica cada decisão numa transação só,
+  // ANTES de entregar o arquivo. Falha aqui = arquivo não sai
+  // (fail-closed): sem marca, a próxima geração reemitiria estas baixas.
+  const { error: claimError } = await admin.rpc("claim_omie_return_generation", {
+    p_actor_id: guard.ctx.userId,
+    p_organization_id: organizationId,
+    p_side: side,
+    p_template_key: templateKey,
+    p_fingerprint: fingerprint,
+    p_decision_keys: rows.map((row) => row.decisionKey),
+    p_allow_regenerate: confirmRegenerate,
+  });
+  if (claimError) {
+    const conflict = claimError.code === "23505";
+    return NextResponse.json(
+      { error: conflict ? "export_already_generated" : "return_spreadsheet_generation_registry_unavailable",
+        detail: conflict
+          ? "Alguma baixa deste lote já foi exportada em outra geração — nada foi gerado. Atualize a prévia: baixas já exportadas ficam fora; regerar exige confirmação explícita."
+          : "Não foi possível registrar a geração — arquivo não entregue para não duplicar baixa no Omie. Tente de novo.",
+        preview },
+      { status: conflict ? 409 : 503, headers: { "Cache-Control": "no-store" } });
+  }
 
   await recordAuditEvent({
     organizationId,

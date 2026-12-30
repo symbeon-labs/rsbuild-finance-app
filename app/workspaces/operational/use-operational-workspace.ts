@@ -20,15 +20,12 @@ import {
   ReceivableTitle,
   ReconciliationMatch,
   matchTitlesWithRecords,
-  buildSettlementItems,
-  generateOmieBatchSettlementCsv,
   extractSpreadsheetPreview,
   type SpreadsheetSheetPreview
 } from "@/lib/reconciliation";
 import { reconciliationIndicators } from "@/lib/reconciliation-indicators";
 import { matchMemory } from "@/lib/match-memory";
 import { suggestionSummary, tenantConfigFromJson, tenantConfigStorageKey } from "@/lib/reconciliation-candidates";
-import { generateSettlementErpCsv } from "@/lib/settlement-export";
 import { processReverseImport, type ReverseImportResult } from "@/lib/reverse-import";
 import {
   DeliveryProof,
@@ -681,13 +678,14 @@ export function useOperationalWorkspace({
     counterpartLabel?: string,
     justification?: string,
     erpMovementId?: string,
-    evidenceType: "movement" | "payable_title" | "receivable_title" = "movement"
+    evidenceType: "movement" | "payable_title" | "receivable_title" = "movement",
+    evidenceTitleIds?: string[]
   ) {
     return withCriticalOperation("Decisão de conciliação", async () => {
     const response = await fetch(`/api/reconciliation-decisions?organizationId=${encodeURIComponent(organizationId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decisions: [{ financialRecordId: recordId, decisionType, erpMovementId: decisionType === "unmatch" ? undefined : erpMovementId, erpEvidenceType: decisionType === "unmatch" ? undefined : evidenceType, counterpartLabel, justification }] })
+      body: JSON.stringify({ decisions: [{ financialRecordId: recordId, decisionType, erpMovementId: decisionType === "unmatch" ? undefined : erpMovementId, erpEvidenceType: decisionType === "unmatch" ? undefined : evidenceType, evidenceTitleIds: decisionType === "unmatch" ? undefined : evidenceTitleIds, counterpartLabel, justification }] })
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.reason || payload.error || "A decisão não foi persistida. Atualize a tela antes de continuar.");
@@ -831,54 +829,13 @@ export function useOperationalWorkspace({
     }
   }
 
-  async function handleExportBatchSettlement(customMatches?: ReconciliationMatch[]) {
-    if (!canApproveBatchSettlement(membershipRole)) {
-      setNotice("Ação bloqueada: somente Owner ou Admin pode gerar o lote oficial de baixas.");
-      return;
-    }
-    const target = customMatches && customMatches.length ? customMatches : matchStats.ready;
-    if (!target.length) {
-      setNotice("Não há títulos com correspondência bancária pronta para baixa.");
-      return;
-    }
-
-    try {
-      const settlements = buildSettlementItems(target);
-      if (!settlements.length) {
-        setNotice("Nenhum item válido foi encontrado para exportação.");
-        return;
-      }
-      const dateStr = new Date().toISOString().slice(0, 10);
-      const response = await fetch(`/api/erp-export-config?organizationId=${encodeURIComponent(organizationId)}`, { cache: "no-store" });
-      if (!response.ok) throw new Error("Não foi possível carregar a configuração de exportação ERP.");
-      const payload = await response.json();
-      const erpFormat = payload?.config?.erp_format as "omie" | "bling" | "tiny" | "contaazul" | "generic" | undefined;
-
-      const csvContent = erpFormat && erpFormat !== "omie"
-        ? generateSettlementErpCsv(settlements as any, {
-            erpFormat,
-            organizationId,
-            organizationName: organizationName || "Organização"
-          })
-        : generateOmieBatchSettlementCsv(settlements);
-      const filename = erpFormat && erpFormat !== "omie"
-        ? `lote_baixas_${erpFormat}_${dateStr}.csv`
-        : `lote_baixas_omie_${dateStr}.csv`;
-      if (!csvContent.trim()) throw new Error("A exportação não gerou conteúdo. Nenhum arquivo foi baixado.");
-
-      const blob = new Blob(["\uFEFF", csvContent], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setNotice(`Arquivo CSV gerado para conferência e eventual importação manual no ERP (${settlements.length} itens). Nenhum título foi baixado pelo RSBUILD OS.`);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Falha ao gerar o arquivo de exportação.");
-    }
+  async function handleExportBatchSettlement() {
+    // CSV legado de prontos aposentado (lote 1 auditoria 2026-12-28):
+    // exportava matches ainda não executados, sem marca de exportado —
+    // importar o CSV e baixar na mesa duplicava a baixa no Omie.
+    // Retorno nasce só de baixa executada, na planilha oficial do
+    // Fechamento (Exportar formato Omie), com marca por decisão.
+    setNotice("CSV de prontos aposentado: execute a baixa primeiro e gere o retorno em Fechamento → Exportar formato Omie (só baixas executadas, sem reemitir as já exportadas).");
   }
 
   // Voltar à Central relê registros e títulos: contador nunca fica com a foto
