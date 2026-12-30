@@ -19,23 +19,23 @@ type ProductsPage = {
 const brl = (minor: number) => (minor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtDate = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 const FLOW = [
-  { step: "1", title: "Custo", description: "Produto, impostos, frete e despesas que compõem o preço." },
-  { step: "2", title: "Margem", description: "Margem alvo por produto, cliente ou canal de venda." },
-  { step: "3", title: "Preço sugerido", description: "Preço calculado com a margem protegida, pronto para revisar." },
-  { step: "4", title: "Aprovação", description: "Mudança aprovada por alçada e registrada em auditoria." },
+  { step: "1", title: "Registro local", description: "Produtos, tabelas de preço e custos do Omie, somente leitura. A tela lê o registro; o Omie só é chamado na sincronização." },
+  { step: "2", title: "Custo", description: "CMC e última compra lado a lado. Sem custo, sinalizado — margem nunca inventada." },
+  { step: "3", title: "Margem", description: "Preço contra o CMC, com sinal: abaixo do custo, margem baixa ou ok. Cenários por base de custo ainda não entregues." },
+  { step: "4", title: "Conferir alterações", description: "Sincronize o catálogo ou um item, ou rode o teste seco: detecta preço/custo alterado no Omie sem alertar nem alterar nada." },
 ];
 
 const INTEGRATIONS = [
-  { title: "Entradas · Omie", description: "Produtos, custos e títulos que alimentam o cálculo." },
-  { title: "Caixa", description: "Preço aprovado vira expectativa de entrada e margem realizada." },
-  { title: "Conciliar", description: "O que foi vendido pelo preço novo confere com o extrato." },
-  { title: "Governança", description: "Aprovação por alçada e trilha de quem mudou cada preço." },
+  { title: "Entradas · Omie", description: "Fonte única, somente leitura: produto, tabela, CMC e última compra entram no registro local." },
+  { title: "Caixa", description: "Ainda não conectado: preço não vira expectativa de entrada nesta entrega." },
+  { title: "Conciliar", description: "Ainda não conectado: venda pelo preço novo não confere com o extrato por aqui." },
+  { title: "Governança", description: "Preço só muda com aprovação registrada — fluxo de aprovação ainda não entregue; nada escreve no Omie." },
 ];
 
 const ROADMAP = [
-  { phase: "Agora", text: "Produtos e preços do Omie lidos do registro local, paginados e buscáveis nesta tela." },
-  { phase: "Acoplamento", text: "Fonte de custo entra neste bloco; até lá, custo e margem ficam sinalizados como sem fonte." },
-  { phase: "Integração", text: "Custo e preço passam a conversar com Omie, Caixa e Conciliar no mesmo fluxo." },
+  { phase: "Agora", text: "Registro local buscável e exportável no recorte, custo CMC/última compra, margem sinalizada, sync de catálogo e de item, detecção de alteração em teste seco." },
+  { phase: "Próximo", text: "Aprovação registrada de mudança de preço e cenários de margem por base de custo — propostos, não entregues." },
+  { phase: "Depois", text: "Automação de detecção com alerta e ligação com Caixa e Conciliar — dependem de decisão, sem promessa de data." },
 ];
 
 export function PrecificacaoView({ organizationId }: { organizationId?: string }) {
@@ -255,9 +255,13 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
             Precificação
           </h1>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 14, lineHeight: 1.55 }}>
-            Preço com margem protegida: do custo ao preço de venda, com aprovação registrada.
-            Produtos e preços vêm do Omie para o registro local da plataforma, somente leitura — divergência preço x custo/margem é sinalizada aqui, sem escrever no Omie.
+            Preço contra custo, com sinal claro: produtos e preços vêm do Omie para o registro
+            local, somente leitura. Divergência preço × custo/margem é sinalizada aqui — preço
+            só muda com aprovação registrada, e nada escreve no Omie.
           </p>
+          <a href="#precificacao-como-funciona" style={{ justifySelf: "start", minHeight: 44, display: "inline-flex", alignItems: "center", padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>
+            Como funciona ↓
+          </a>
         </div>
         <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
           <span className="status-pill" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{data?.snapshot ? "REGISTRO LOCAL" : "SEM REGISTRO"}</span>
@@ -399,7 +403,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
         ) : null}
       </section>
 
-      <section aria-label="Como o módulo funciona" style={{ display: "grid", gap: 12 }}>
+      <section id="precificacao-como-funciona" aria-label="Como o módulo funciona" style={{ display: "grid", gap: 12, scrollMarginTop: 24 }}>
         <h2 style={{ margin: 0, color: "var(--ink)", fontSize: 18 }}>Como funciona</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
           {FLOW.map((item) => (
@@ -457,8 +461,8 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           ))}
         </div>
         <p style={{ margin: 0, color: "var(--muted)", fontSize: 13, lineHeight: 1.55 }}>
-          Fica em Finanças porque preço decide margem e caixa. A Governança participa na aprovação
-          e na auditoria, sem virar o lugar do trabalho diário.
+          Fica em Finanças porque preço decide margem e caixa. A Governança entra quando a
+          aprovação registrada existir, sem virar o lugar do trabalho diário.
         </p>
       </section>
     </div>
