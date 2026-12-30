@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { consumeRateLimit } from "@/lib/api/rate-limit";
+import { canManageOrganizationInvitations } from "@/lib/platform-authorization";
+import type { MemberRole } from "@/lib/permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,8 +35,19 @@ export async function GET(request: Request) {
       .from("organization_memberships").select("role")
       .eq("organization_id", organizationId).eq("user_id", user.id).maybeSingle();
     const { data: platformAdminData } = await session.rpc("is_platform_administrator");
-    if (membershipError || (!["owner", "admin"].includes(membership?.role ?? "") && platformAdminData !== true)) {
-      return NextResponse.json({ error: "organization_admin_required" }, { status: 403 });
+    const { data: targetOrg } = await admin
+      .from("organizations").select("slug").eq("id", organizationId).maybeSingle();
+    const canManage = !membershipError && canManageOrganizationInvitations({
+      organizationSlug: targetOrg?.slug ?? "",
+      organizationRole: (membership?.role ?? null) as MemberRole | null,
+      platformAdministrator: platformAdminData === true
+    });
+    if (!canManage) {
+      return NextResponse.json({
+        error: targetOrg?.slug === "rsbuild"
+          ? "rsbuild_invitation_platform_admin_required"
+          : "organization_admin_required"
+      }, { status: 403 });
     }
     query = query.eq("organization_id", organizationId);
   } else {
@@ -80,23 +93,30 @@ export async function POST(request: Request) {
       .eq("organization_id", organizationId).eq("user_id", user.id).maybeSingle();
     const { data: platformAdminData } = await session.rpc("is_platform_administrator");
     const isPlatformAdmin = platformAdminData === true;
-    const isOrgAdmin = Boolean(!membershipError && membership && ["owner", "admin"].includes(membership.role));
-    if (!isOrgAdmin && !isPlatformAdmin) {
+    const admin = createAdminClient();
+    const { data: targetOrg, error: orgError } = await admin
+      .from("organizations").select("id, slug").eq("id", organizationId).maybeSingle();
+    if (orgError || !targetOrg) return NextResponse.json({ error: "organization_not_found" }, { status: 404 });
+    const canManage = !membershipError && canManageOrganizationInvitations({
+      organizationSlug: targetOrg.slug,
+      organizationRole: (membership?.role ?? null) as MemberRole | null,
+      platformAdministrator: isPlatformAdmin
+    });
+    if (!canManage) {
       await recordAuditEvent({
         organizationId, actorId: user.id, actorEmail: user.email ?? null,
         eventType: "access.denied", entityType: "organization", entityId: organizationId,
         metadata: { reason: "insufficient_role", path: "/api/organization-invitations", method: "POST" }
       });
-      return NextResponse.json({ error: "organization_admin_required" }, { status: 403 });
+      return NextResponse.json({
+        error: targetOrg.slug === "rsbuild"
+          ? "rsbuild_invitation_platform_admin_required"
+          : "organization_admin_required"
+      }, { status: 403 });
     }
     if (role === "admin" && membership?.role !== "owner" && !isPlatformAdmin) {
       return NextResponse.json({ error: "only_owner_can_invite_admin" }, { status: 403 });
     }
-
-    const admin = createAdminClient();
-    const { data: targetOrg, error: orgError } = await admin
-      .from("organizations").select("id").eq("id", organizationId).maybeSingle();
-    if (orgError || !targetOrg) return NextResponse.json({ error: "organization_not_found" }, { status: 404 });
 
     let existingAuthUser: { id: string } | null = null;
     for (let page = 1; page <= 20 && !existingAuthUser; page++) {
@@ -139,13 +159,16 @@ export async function POST(request: Request) {
     const invitationRecord = {
       organization_id: organizationId, email, role, invited_by: user.id,
       invited_user_id: invitedUserId, status: delivery === "email" ? "sent" : "pending",
-      expires_at: expiresAt, accepted_at: null, accepted_by: null, revoked_at: null
+      expires_at: expiresAt, accepted_at: null, accepted_by: null, revoked_at: null, revoked_by: null
     };
     const write = existingInvite
       ? await admin.from("organization_invitations").update(invitationRecord).eq("id", existingInvite.id).select("id").single()
       : await admin.from("organization_invitations").insert(invitationRecord).select("id").single();
 
     if (write.error || !write.data) {
+      if (/rsbuild_invitation_platform_admin_required/i.test(write.error?.message ?? "")) {
+        return NextResponse.json({ error: "rsbuild_invitation_platform_admin_required" }, { status: 403 });
+      }
       return NextResponse.json({ error: "invitation_record_failed" }, { status: 502 });
     }
 
@@ -222,7 +245,7 @@ export async function DELETE(request: Request) {
   const admin = createAdminClient();
   const { data: invitation, error: lookupError } = await admin
     .from("organization_invitations")
-    .select("id, organization_id, status, email")
+    .select("id, organization_id, status, email, organizations(slug)")
     .eq("id", body.invitationId)
     .maybeSingle();
   if (lookupError) return NextResponse.json({ error: "invitation_lookup_failed" }, { status: 502 });
@@ -232,17 +255,32 @@ export async function DELETE(request: Request) {
     .from("organization_memberships").select("role")
     .eq("organization_id", invitation.organization_id).eq("user_id", user.id).maybeSingle();
   const { data: platformAdminData } = await session.rpc("is_platform_administrator");
-  if (membershipError || (!["owner", "admin"].includes(membership?.role ?? "") && platformAdminData !== true)) {
-    return NextResponse.json({ error: "organization_admin_required" }, { status: 403 });
+  const invitationOrg = invitation.organizations as unknown as { slug?: string } | null;
+  const canManage = !membershipError && canManageOrganizationInvitations({
+    organizationSlug: invitationOrg?.slug ?? "",
+    organizationRole: (membership?.role ?? null) as MemberRole | null,
+    platformAdministrator: platformAdminData === true
+  });
+  if (!canManage) {
+    return NextResponse.json({
+      error: invitationOrg?.slug === "rsbuild"
+        ? "rsbuild_invitation_platform_admin_required"
+        : "organization_admin_required"
+    }, { status: 403 });
   }
   if (!ACTIVE.includes(invitation.status as typeof ACTIVE[number])) {
     return NextResponse.json({ error: "invitation_not_pending" }, { status: 409 });
   }
 
   const { data: revoked, error: revokeError } = await admin.from("organization_invitations")
-    .update({ status: "revoked", revoked_at: new Date().toISOString() })
+    .update({ status: "revoked", revoked_at: new Date().toISOString(), revoked_by: user.id })
     .eq("id", body.invitationId).in("status", [...ACTIVE]).select("id").maybeSingle();
-  if (revokeError) return NextResponse.json({ error: "invitation_revoke_failed" }, { status: 502 });
+  if (revokeError) {
+    if (/rsbuild_invitation_platform_admin_required/i.test(revokeError.message ?? "")) {
+      return NextResponse.json({ error: "rsbuild_invitation_platform_admin_required" }, { status: 403 });
+    }
+    return NextResponse.json({ error: "invitation_revoke_failed" }, { status: 502 });
+  }
   if (!revoked) return NextResponse.json({ error: "invitation_not_pending" }, { status: 409 });
 
   await recordAuditEvent({
