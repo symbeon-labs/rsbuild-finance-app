@@ -155,9 +155,10 @@ export function BaixasView({
         const q = searchQuery.toLowerCase().trim();
         const doc = String(t.documentNumber ?? "").toLocaleLowerCase("pt-BR");
         const cust = String(t.customerName ?? "").toLocaleLowerCase("pt-BR");
+        const legal = String(t.customerLegalName ?? "").toLocaleLowerCase("pt-BR");
         const ourNum = (t.ourNumber || "").toLowerCase();
         const bank = (t.bankAccount || "").toLowerCase();
-        if (!doc.includes(q) && !cust.includes(q) && !ourNum.includes(q) && !bank.includes(q)) {
+        if (!doc.includes(q) && !cust.includes(q) && !legal.includes(q) && !ourNum.includes(q) && !bank.includes(q)) {
           return false;
         }
       }
