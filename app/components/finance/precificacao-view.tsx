@@ -128,7 +128,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           tablePriceMinor: priceTable ? (after.tablePrices.find((t) => t.tableCode === priceTable)?.priceMinor ?? row.tablePriceMinor ?? null) : row.tablePriceMinor,
         }),
       } : current);
-      setItemSync((current) => ({ ...current, [product.omieCode]: { status: response.ok ? "success" : "error", message: body.message || "Item sincronizado." } }));
+      setItemSync((current) => ({ ...current, [product.omieCode]: { status: response.ok && body.status !== "partial" ? "success" : "error", message: body.message || "Item sincronizado." } }));
     } catch (error) {
       setItemSync((current) => ({ ...current, [product.omieCode]: { status: "error", message: error instanceof Error ? error.message : "Não foi possível sincronizar o item." } }));
     }

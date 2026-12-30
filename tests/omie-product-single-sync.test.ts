@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   candidateNumericCode,
   fetchOmieProductCostSingle,
+  fetchOmieProductPriceSingle,
   fetchOmieProductSingle,
   sanitizeOmieErrorDetail,
   marginSignal,
@@ -201,7 +202,7 @@ test("fetchers chamam só o item: codigo e lista_produtos documentado", async ()
   if (product.ok) assert.deepEqual(product.tablePrices, [{ table_code: "3", table_name: "Atacado", price_minor: 1200 }]);
   const cost = await fetchOmieProductCostSingle(
     CREDENTIALS,
-    { omieCode: "ABC-1", numericCode: 98765, positionDate: "29/12/2026" },
+    { omieCode: "ABC-1", positionDate: "29/12/2026" },
     { fetchImpl }
   );
   assert.equal(cost.status, "synced");
@@ -210,7 +211,7 @@ test("fetchers chamam só o item: codigo e lista_produtos documentado", async ()
   // ListarTabelaItens (sem filtro de produto) não é chamado por item.
   assert.deepEqual(calls.map((c) => c.call), ["ConsultarProduto", "ListarPosEstoque"]);
   assert.deepEqual(calls[0].param, [{ codigo: "ABC-1" }]);
-  assert.deepEqual(calls[1].param[0].lista_produtos, [{ nCodProd: 98765, cCodigo: "ABC-1" }]);
+  assert.deepEqual(calls[1].param[0].lista_produtos, [{ cCodigo: "ABC-1" }]); // só uma tag: nCodProd+cCodigo = Client-103 no QA
   assert.equal(calls[1].param[0].nCodProd, undefined);
   assert.equal(calls[1].param[0].nRegPorPagina, 1);
   assert.equal(calls[1].param[0].nPagina, 1);
@@ -236,7 +237,7 @@ test("rota e tela do item mantêm o contrato (guard, fila, auditoria, ação por
   assert.match(route, /selectedTableCode/);
   assert.match(route, /ITEM_COOLDOWN_MS/);
   assert.match(route, /sanitizeOmieErrorDetail/);
-  assert.doesNotMatch(route, /fetchOmieProductPriceSingle/);
+  assert.match(route, /fetchOmieProductPriceSingle/);
   // Nunca cria snapshot novo nem escreve no Omie.
   assert.doesNotMatch(route, /from\("erp_snapshots"\)\s*\.insert/);
   assert.doesNotMatch(route, /AlterarProduto|IncluirProduto/);
@@ -246,4 +247,38 @@ test("rota e tela do item mantêm o contrato (guard, fila, auditoria, ação por
   assert.match(view, /Sincronizar item \$\{p\.description\}/);
   assert.match(view, /minHeight: 44, minWidth: 44/);
   assert.match(view, /tableCode: priceTable \|\| undefined/);
+});
+
+test("tabelas_preco na raiz da resposta também confirma a tabela", () => {
+  const parsed = parseConsultarProduto(
+    { produto_servico_cadastro: { codigo: "ABC-1", valor_unitario: 10 }, tabelas_preco: [{ nCodTabPreco: 3, cNomeTabPreco: "Atacado", nValorTabPreco: 12 }] },
+    "ABC-1"
+  );
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.tablePrices, [{ table_code: "3", table_name: "Atacado", price_minor: 1200 }]);
+});
+
+test("fallback de tabela procura o item só na tabela selecionada", async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const fetchImpl = async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { param: Array<Record<string, unknown>> };
+    calls.push(body.param[0]);
+    const page = Number(body.param[0].nPagina);
+    const items = page === 1
+      ? [{ cCodigoProduto: "OUTRO", nValorTabela: 1 }]
+      : [{ cCodigoProduto: "ABC-1", nValorTabela: 12.5 }];
+    return jsonResponse({ listaTabelaPreco: { nTotPaginas: 2, itensTabela: items } });
+  };
+  const result = await fetchOmieProductPriceSingle(
+    CREDENTIALS,
+    { table_code: "3", table_name: "Atacado", table_active: true },
+    "ABC-1",
+    { fetchImpl }
+  );
+  assert.equal(result.status, "synced");
+  if (result.status === "synced") assert.equal(result.price_minor, 1250);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].cCodigoProduto, "ABC-1");
+  assert.equal(calls[1].cCodigoProduto, undefined);
+  assert.ok(calls.every((c) => c.nCodTabPreco === 3));
 });
