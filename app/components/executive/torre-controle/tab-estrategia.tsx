@@ -8,26 +8,15 @@ import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
   const {
     isHubAcai,
-    healthScore,
-    scoreCompositionText,
-    rsGuardiaoDiagnosis,
     flavorsBreakdown,
     hubAcaiMetrics,
     deliveryMetrics,
     documentaryReviewCount,
     incompleteEvidenceCount,
-    records,
-    totals,
     readySettlements,
     proofs,
-    onNavigateToTab,
-    morningCockpit,
-    liquidityClassification,
-    opsStats
+    liquidityClassification
   } = ctx;
-  const pendingReview = Number.isFinite(opsStats?.pendingReviewCount) ? Math.max(0, Math.round(opsStats!.pendingReviewCount)) : 0;
-  const titlesOpen = Number.isFinite(opsStats?.titlesOpenCount) ? Math.max(0, Math.round(opsStats!.titlesOpenCount)) : 0;
-  const attention = Number.isFinite(opsStats?.attentionCount) ? Math.max(0, Math.round(opsStats!.attentionCount)) : 0;
 
   return (
     <>
@@ -88,147 +77,6 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
 
       </section>
       )}
-
-      {/* Síntese de Governança com ações rápidas */}
-      <section
-        className="panel torre-governance-summary"
-        style={{
-          borderLeft: "4px solid var(--rsbuild-terracotta)",
-          marginBottom: "24px",
-          background: "var(--surface)"
-        }}
-      >
-        <div className="panel-heading torre-governance-heading">
-          <div>
-            <div className="torre-governance-title-row">
-              <span className="torre-governance-spark" aria-hidden="true">✦</span>
-              <h2>Síntese de Governança</h2>
-            </div>
-            
-          </div>
-          <span
-            className="status-pill torre-governance-status"
-            style={{
-              background:
-                healthScore !== null && healthScore >= 75
-                  ? "var(--green-soft)"
-                  : healthScore !== null && healthScore < 50
-                  ? "var(--red-soft)"
-                  : "var(--rsbuild-terracotta-soft)",
-              color:
-                healthScore !== null && healthScore >= 75
-                  ? "var(--green)"
-                  : healthScore !== null && healthScore < 50
-                  ? "var(--red)"
-                  : "var(--rsbuild-terracotta)",
-              fontWeight: 700
-            }}
-          >
-            {rsGuardiaoDiagnosis.status.toUpperCase()}
-          </span>
-        </div>
-
-        <div
-          className="torre-governance-narrative"
-        >
-          <span className="torre-governance-narrative-label">LEITURA DO CENÁRIO</span>
-          <p>{rsGuardiaoDiagnosis.summary}</p>
-        </div>
-
-        <div className="torre-action-grid">
-          <button
-            type="button"
-            className="torre-action-tile torre-action-tile--terracotta"
-            onClick={() => onNavigateToTab("conciliacao")}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <span className="torre-action-tile-icon" aria-hidden="true"><RsbuildIcon name="reconciliation" size={18} /></span>
-              <div>
-                <strong style={{ display: "block", fontSize: "13px" }}>Ir para Conciliação</strong>
-                <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-                  Conferência multibanco de extratos
-                </span>
-              </div>
-            </div>
-            <span className="torre-action-tile-arrow" aria-hidden="true">→</span>
-          </button>
-
-          <button
-            type="button"
-            className="torre-action-tile torre-action-tile--green"
-            onClick={() => onNavigateToTab("baixas")}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <span className="torre-action-tile-icon" aria-hidden="true"><RsbuildIcon name="approval" size={18} /></span>
-              <div>
-                <strong style={{ display: "block", fontSize: "13px" }}>Revisar Baixas &amp; Títulos</strong>
-                <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-                  {readySettlements} título(s) candidato(s)
-                </span>
-              </div>
-            </div>
-            <span className="torre-action-tile-arrow" aria-hidden="true">→</span>
-          </button>
-
-          <button
-            type="button"
-            className="torre-action-tile torre-action-tile--blue"
-            onClick={() => onNavigateToTab("canhotos")}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <span className="torre-action-tile-icon" aria-hidden="true"><RsbuildIcon name="delivery" size={18} /></span>
-              <div>
-                <strong style={{ display: "block", fontSize: "13px" }}>Protocolo de Canhotos</strong>
-                <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-                  {documentaryReviewCount} evidência(s) registrada(s)
-                </span>
-              </div>
-            </div>
-            <span className="torre-action-tile-arrow" aria-hidden="true">→</span>
-          </button>
-        </div>
-
-        <div className="torre-recommendations-heading">
-          <h3>Próximas decisões</h3>
-        </div>
-
-        <div className="torre-recommendations-grid">
-          {rsGuardiaoDiagnosis.recommendations.map((rec, i) => (
-            <div
-              key={i}
-              className="torre-recommendation-card"
-            >
-              <div className="torre-recommendation-card-head">
-                <strong>{rec.action}</strong>
-                <span
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    padding: "2px 7px",
-                    borderRadius: "4px",
-                    background:
-                      rec.priority === "Alta"
-                        ? "var(--red-soft)"
-                        : rec.priority === "Média"
-                        ? "var(--rsbuild-terracotta-soft)"
-                        : "var(--surface-raised)",
-                    color:
-                      rec.priority === "Alta"
-                        ? "var(--red)"
-                        : rec.priority === "Média"
-                        ? "var(--rsbuild-terracotta)"
-                        : "var(--ink)",
-                    border: "1px solid var(--line)"
-                  }}
-                >
-                  Prioridade {rec.priority}
-                </span>
-              </div>
-              <p>{rec.detail}</p>
-            </div>
-          ))}
-        </div>
-      </section>
 
           {/* Termômetro de Liquidez Real de Caixa (Requisitos Gestão Raquel / MDS) */}
           <section className="torre-liquidity-panel" aria-label="Termômetro de Liquidez Real">
