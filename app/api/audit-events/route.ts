@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { getAdminClient } from "@/lib/supabase/admin";
+import { resolveActors } from "@/lib/api/actor-names";
 import {
   isHiddenPlatformTeamSessionEvent,
   isRsbuildOrganizationSlug
@@ -147,19 +148,9 @@ export async function GET(request: Request) {
 
   // Ator nomeado: pessoa pelo cadastro, agente pelo registro. Sem nome,
   // a tela diz o processo ou que o evento antigo não registrou ator.
-  const actorNames = new Map<string, { name: string | null; email: string | null }>();
+  const actorNames = await resolveActors(admin, organizationId, page.map((r: any) => r.actor_id));
   const agentNames = new Map<string, string>();
   if (admin) {
-    const actorIds = [...new Set(page.map((r: any) => r.actor_id).filter(Boolean))].slice(0, 50);
-    await Promise.all(actorIds.map(async (id: string) => {
-      try {
-        const { data } = await admin.auth.admin.getUserById(id);
-        actorNames.set(id, {
-          name: data.user?.user_metadata?.full_name || data.user?.user_metadata?.name || null,
-          email: data.user?.email ?? null,
-        });
-      } catch { /* evento antigo sem cadastro legível */ }
-    }));
     const agentIds = [...new Set(page.map((r: any) => r.agent_id).filter(Boolean))];
     if (agentIds.length) {
       const { data: agents } = await admin.from("agents").select("id, display_name").in("id", agentIds);
@@ -172,6 +163,8 @@ export async function GET(request: Request) {
     actorKind: row.actor_kind ?? null,
     actorName: row.actor_id ? actorNames.get(row.actor_id)?.name ?? null : null,
     actorEmail: row.metadata?.actorEmail ?? (row.actor_id ? actorNames.get(row.actor_id)?.email ?? null : null),
+    actorRole: row.actor_id ? actorNames.get(row.actor_id)?.role ?? null : null,
+    actorLabel: row.actor_id ? actorNames.get(row.actor_id)?.label ?? "ator não identificado" : null,
     agentId: row.agent_id ?? null,
     agentName: row.agent_id ? agentNames.get(row.agent_id) ?? null : null,
     correlationId: row.correlation_id ?? null,
