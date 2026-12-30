@@ -5,8 +5,8 @@ import test from "node:test";
 import {
   candidateNumericCode,
   fetchOmieProductCostSingle,
-  fetchOmieProductPriceSingle,
   fetchOmieProductSingle,
+  sanitizeOmieErrorDetail,
   marginSignal,
   parseConsultarProduto,
   parseSingleProductCost,
@@ -50,6 +50,11 @@ test("parser do produto casa o código e mapeia os mesmos campos da lista", () =
       ean: "7890000000001",
       codigo_familia: 12,
       descricao_familia: "Congelados",
+      tabelas_preco: [
+        { nCodTabPreco: 3, cNomeTabPreco: "Atacado", nValorTabPreco: 99.9 },
+        { nCodTabPreco: 0, cNomeTabPreco: "Inválida", nValorTabPreco: 10 },
+        { nCodTabPreco: 4, cNomeTabPreco: "Zero", nValorTabPreco: 0 },
+      ],
     },
     "ABC-1"
   );
@@ -65,6 +70,7 @@ test("parser do produto casa o código e mapeia os mesmos campos da lista", () =
     family_code: "12",
     family_name: "Congelados",
   });
+  assert.deepEqual(parsed.tablePrices, [{ table_code: "3", table_name: "Atacado", price_minor: 9990 }]);
 });
 
 test("parser do produto aceita cadastro aninhado e código só em codigo_produto", () => {
@@ -179,43 +185,41 @@ test("margem/sinal recalculados com a régua da tela", () => {
   assert.deepEqual(marginSignal(10000, 5000), { marginPercent: 50, signal: "ok" });
 });
 
-test("fetchers chamam só o item: codigo, nCodProd e página tamanho 1", async () => {
+test("fetchers chamam só o item: codigo e lista_produtos documentado", async () => {
   const calls: Array<{ url: string; call: string; param: Array<Record<string, unknown>> }> = [];
   const fetchImpl = async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as { call: string; param: Array<Record<string, unknown>> };
     calls.push({ url, call: body.call, param: body.param });
     if (body.call === "ConsultarProduto") {
-      return jsonResponse({ codigo: "ABC-1", codigo_produto: 98765, descricao: "Item", valor_unitario: 10 });
+      return jsonResponse({ codigo: "ABC-1", codigo_produto: 98765, descricao: "Item", valor_unitario: 10, tabelas_preco: [{ nCodTabPreco: 3, cNomeTabPreco: "Atacado", nValorTabPreco: 12 }] });
     }
-    if (body.call === "ListarPosEstoque") {
-      return jsonResponse({ produtos: [{ cCodigo: "ABC-1", nCMC: 5, nPrecoUltComp: 4, nSaldo: 1 }] });
-    }
-    return jsonResponse({ listaTabelaPreco: { itensTabela: [{ cCodigoProduto: "ABC-1", nValorTabela: 12 }] } });
+    return jsonResponse({ produtos: [{ cCodigo: "ABC-1", nCMC: 5, nPrecoUltComp: 4, nSaldo: 1 }] });
   };
 
   const product = await fetchOmieProductSingle(CREDENTIALS, "ABC-1", { fetchImpl });
   assert.equal(product.ok, true);
+  if (product.ok) assert.deepEqual(product.tablePrices, [{ table_code: "3", table_name: "Atacado", price_minor: 1200 }]);
   const cost = await fetchOmieProductCostSingle(
     CREDENTIALS,
     { omieCode: "ABC-1", numericCode: 98765, positionDate: "29/12/2026" },
     { fetchImpl }
   );
   assert.equal(cost.status, "synced");
-  const price = await fetchOmieProductPriceSingle(
-    CREDENTIALS,
-    { omieCode: "ABC-1", numericCode: 98765, table: { table_code: "3", table_name: "Atacado", table_active: true } },
-    { fetchImpl }
-  );
-  assert.equal(price.status, "synced");
 
-  assert.deepEqual(calls.map((c) => c.call), ["ConsultarProduto", "ListarPosEstoque", "ListarTabelaItens"]);
+  // 2 chamadas no total: tabela selecionada vem do ConsultarProduto,
+  // ListarTabelaItens (sem filtro de produto) não é chamado por item.
+  assert.deepEqual(calls.map((c) => c.call), ["ConsultarProduto", "ListarPosEstoque"]);
   assert.deepEqual(calls[0].param, [{ codigo: "ABC-1" }]);
-  assert.equal(calls[1].param[0].nCodProd, 98765);
+  assert.deepEqual(calls[1].param[0].lista_produtos, [{ nCodProd: 98765, cCodigo: "ABC-1" }]);
+  assert.equal(calls[1].param[0].nCodProd, undefined);
   assert.equal(calls[1].param[0].nRegPorPagina, 1);
   assert.equal(calls[1].param[0].nPagina, 1);
-  assert.equal(calls[2].param[0].nCodTabPreco, 3);
-  assert.equal(calls[2].param[0].nCodProd, 98765);
-  assert.equal(calls[2].param[0].nRegPorPagina, 1);
+});
+
+test("erro Omie sanitizado: detalhe útil sem credencial", () => {
+  const detail = sanitizeOmieErrorDetail(new Error("SOAP fault: tag nCodProd inválida app_secret=super-secret-value token: abc123"));
+  assert.match(detail, /nCodProd inválida/);
+  assert.doesNotMatch(detail, /super-secret-value|abc123/);
 });
 
 test("rota e tela do item mantêm o contrato (guard, fila, auditoria, ação por linha)", () => {
@@ -229,6 +233,10 @@ test("rota e tela do item mantêm o contrato (guard, fila, auditoria, ação por
   assert.match(route, /omieSyncBackoffUntil/);
   assert.match(route, /status", "running"/);
   assert.match(route, /omieCalls/);
+  assert.match(route, /selectedTableCode/);
+  assert.match(route, /ITEM_COOLDOWN_MS/);
+  assert.match(route, /sanitizeOmieErrorDetail/);
+  assert.doesNotMatch(route, /fetchOmieProductPriceSingle/);
   // Nunca cria snapshot novo nem escreve no Omie.
   assert.doesNotMatch(route, /from\("erp_snapshots"\)\s*\.insert/);
   assert.doesNotMatch(route, /AlterarProduto|IncluirProduto/);
@@ -237,4 +245,5 @@ test("rota e tela do item mantêm o contrato (guard, fila, auditoria, ação por
   assert.match(view, /\/api\/omie\/products\/sync-item/);
   assert.match(view, /Sincronizar item \$\{p\.description\}/);
   assert.match(view, /minHeight: 44, minWidth: 44/);
+  assert.match(view, /tableCode: priceTable \|\| undefined/);
 });

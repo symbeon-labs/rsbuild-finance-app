@@ -6,16 +6,17 @@
  * - Produto: ConsultarProduto (geral/produtos) com codigo=omieCode. O
  *   código retornado (codigo/codigo_produto) precisa casar com o pedido;
  *   sem casamento, nada é gravado e a lacuna é nomeada.
- * - Custo: ListarPosEstoque com filtro candidato nCodProd (numérico),
- *   página 1 tamanho 1. Só grava se o item retornado tiver
- *   cCodigo == omieCode; filtro ignorado (outro produto) não grava custo.
- * - Tabelas: por tabela ativa conhecida do snapshot local,
- *   ListarTabelaItens com nCodTabPreco + filtro candidato nCodProd,
- *   página 1 tamanho 1. Só grava se cCodigoProduto == omieCode.
+ * - Custo: ListarPosEstoque com lista_produtos=[{nCodProd,cCodigo}]
+ *   (filtro documentado pela Omie; nCodProd solto no topo retornou
+ *   omie_error no QA em 2026-12-30). Só grava se cCodigo == omieCode.
+ * - Tabela selecionada: preço vem de tabelas_preco do próprio
+ *   ConsultarProduto (nCodTabPreco/cNomeTabPreco/nValorTabPreco).
+ *   ListarTabelaItens não tem filtro de produto — chamá-lo por item
+ *   paginaria a tabela inteira e estouraria o consumo.
  *
  * Nunca varredura do catálogo, nunca escrita no Omie. Consumo por item:
- * 1 (produto) + 1 (custo, quando há código numérico) + nº de tabelas
- * ativas conhecidas. Camada não confirmada preserva o dado local.
+ * 1 (produto, já traz a tabela) + 1 (custo). Camada não confirmada
+ * preserva o dado local e é nomeada com o erro sanitizado.
  */
 import { executeOmieCall, type OmieFetch } from "./read-only-client";
 import {
@@ -47,6 +48,8 @@ export type ParsedSingleProduct =
       /** codigo_produto numérico da resposta, para filtrar custo/tabelas. */
       numericCode: number | null;
       returnedCode: string;
+      /** Preços por tabela vindos de tabelas_preco do ConsultarProduto. */
+      tablePrices: Array<{ table_code: string; table_name: string; price_minor: number }>;
     }
   | { ok: false; reason: "code_mismatch" | "code_absent" | "empty_response"; returnedCode: string | null };
 
@@ -114,11 +117,25 @@ export function parseConsultarProduto(payload: unknown, omieCode: string): Parse
     const n = String(item.descricao_familia ?? item.nomeFamilia ?? "").trim();
     fields.family_name = n || null;
   }
+  const tablePrices: Array<{ table_code: string; table_name: string; price_minor: number }> = [];
+  if (Array.isArray(item.tabelas_preco)) {
+    for (const entry of item.tabelas_preco as Array<Record<string, unknown>>) {
+      const code = codeString(entry?.nCodTabPreco);
+      const price = Number(entry?.nValorTabPreco ?? 0);
+      if (!code || code === "0" || !Number.isFinite(price) || price <= 0) continue;
+      tablePrices.push({
+        table_code: code,
+        table_name: codeString(entry?.cNomeTabPreco),
+        price_minor: Math.round(price * 100),
+      });
+    }
+  }
   return {
     ok: true,
     fields,
     numericCode: numericCodeOf(item.codigo_produto) ?? numericCodeOf(item.codigo),
     returnedCode,
+    tablePrices,
   };
 }
 
@@ -282,7 +299,7 @@ export async function fetchOmieProductCostSingle(
       dDataPosicao: input.positionDate,
       cExibeTodos: "S",
       codigo_local_estoque: 0,
-      nCodProd: input.numericCode,
+      lista_produtos: [{ nCodProd: input.numericCode, cCodigo: input.omieCode.trim() }],
     }],
     fetchImpl: deps.fetchImpl,
     sleep: deps.sleep,
@@ -290,23 +307,16 @@ export async function fetchOmieProductCostSingle(
   return parseSingleProductCost(payload, input.omieCode);
 }
 
-export async function fetchOmieProductPriceSingle(
-  credentials: OmieEnvCredentials,
-  input: { omieCode: string; numericCode: number; table: SinglePriceTableRef },
-  deps: SingleSyncDeps = {}
-): Promise<SinglePriceResult> {
-  const payload = await executeOmieCall<Record<string, unknown>>({
-    credentials,
-    path: OMIE_READ_ENDPOINTS.priceTableItems.path,
-    call: OMIE_READ_ENDPOINTS.priceTableItems.call,
-    param: [{
-      nPagina: 1,
-      nRegPorPagina: 1,
-      nCodTabPreco: Number(input.table.table_code),
-      nCodProd: input.numericCode,
-    }],
-    fetchImpl: deps.fetchImpl,
-    sleep: deps.sleep,
-  });
-  return parseSingleProductPrice(payload, input.table, input.omieCode);
+
+/** Detalhe de erro Omie sanitizado para auditoria/tela: sem credencial,
+ * sem token, truncado. O diagnóstico de 2026-12-30 ficou cego porque só
+ * o código omie_error era gravado. */
+export function sanitizeOmieErrorDetail(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  return raw
+    .replace(/(app[_-]?key|app[_-]?secret|authorization|token|secret|password)(\s*[:=]\s*)[^\s,;"]+/gi, "$1$2[removido]")
+    .replace(/\b[0-9a-f]{32,}\b/gi, "[removido]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
 }
