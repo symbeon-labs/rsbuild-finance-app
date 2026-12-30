@@ -4,10 +4,11 @@ import test from "node:test";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
-test("ordem da Torre: contas → ação → síntese → KPI/Rubi → Juros → abas", () => {
+test("ordem da Torre: contas → liquidez → ação → síntese → KPI/Rubi → Juros → abas", () => {
   const view = read("app/components/executive/torre-controle-view.tsx");
   const order = [
     "<TorreMovimentacoesPorConta",
+    "<TorreLiquidezCompacta",
     "<TorreAcaoImediata",
     "<TorreSinteseGovernanca",
     "<TorreRubi",

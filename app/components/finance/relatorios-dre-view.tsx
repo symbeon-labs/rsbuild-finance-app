@@ -11,11 +11,11 @@ import { categoryLabel, countUncategorized } from "@/lib/category-label";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { RsbuildIcon } from "@/app/components/rsbuild-icons";
 
-interface Props { records: FinancialRecord[]; organizationId: string; isLoading?: boolean; periodLabel?: string }
+interface Props { records: FinancialRecord[]; organizationId: string; isLoading?: boolean; periodLabel?: string; embedded?: boolean }
 type Totals = { incoming: number; outgoing: number; result: number; count: number };
 const monthName = (key: string) => { const [y,m] = key.split("-"); return new Date(Number(y), Number(m)-1, 1).toLocaleDateString("pt-BR", {month:"long",year:"numeric"}); };
 
-export function RelatoriosDreView({records,organizationId,isLoading=false,periodLabel="Período selecionado"}:Props) {
+export function RelatoriosDreView({records,organizationId,isLoading=false,periodLabel="Período selecionado",embedded=false}:Props) {
  const [year,setYear]=useState("all");
  const [showCriteria,setShowCriteria]=useState(false);
  const [exportNotice,setExportNotice]=useState("");
@@ -45,21 +45,21 @@ export function RelatoriosDreView({records,organizationId,isLoading=false,period
   }
  };
  return <>
- <div className="page-heading dre-page-heading"><div><div className="eyebrow">DESEMPENHO FINANCEIRO</div><h1>Resultado de Caixa</h1><p>Entradas, saídas e evolução líquida do período.</p></div><ExportMenu target="dre" onExport={onExportFormat} disabled={!dreEngine.classifications.length} organizationId={organizationId}/></div>
+ {!embedded&&<div className="page-heading dre-page-heading"><div><div className="eyebrow">DESEMPENHO FINANCEIRO</div><h1>Resultado de Caixa</h1><p>Entradas, saídas e evolução líquida do período.</p></div><ExportMenu target="dre" onExport={onExportFormat} disabled={!dreEngine.classifications.length} organizationId={organizationId}/></div>}
  {recordPartition.invalidCount>0&&<div className="quality-footnote dre-quality-note" role="alert"><RsbuildIcon name="alert" size={16} aria-hidden="true"/> {recordPartition.invalidCount} registro(s) inválido(s) fora dos cálculos.</div>}
  <div className="dre-toolbar">
   <span className="dre-scope-chip"><RsbuildIcon name="finance" size={15} aria-hidden="true"/> Base de caixa <span className="dre-dot" aria-hidden="true"/> {periodLabel}</span>
   <button type="button" className="text-button dre-criteria-toggle" onClick={()=>setShowCriteria(v=>!v)} aria-expanded={showCriteria} aria-controls="dre-criteria-note">{showCriteria?"Ocultar critérios":"? Critérios"}</button>
-  <label className="dre-period-control">Exercício<select className="filter-select" value={year} onChange={e=>setYear(e.target.value)} aria-label="Exercício do relatório"><option value="all">Todo o período</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label>
+  {embedded&&<ExportMenu target="dre" onExport={onExportFormat} disabled={!dreEngine.classifications.length} organizationId={organizationId}/>}<label className="dre-period-control">Exercício<select className="filter-select" value={year} onChange={e=>setYear(e.target.value)} aria-label="Exercício do relatório"><option value="all">Todo o período</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label>
  </div>
  {showCriteria&&<p id="dre-criteria-note" className="dre-method-note">Consolida pela data bancária — não substitui a DRE contábil por competência nem a apuração fiscal. Transferências, empréstimos, aportes e estornos exigem identificação própria.</p>}
  {isLoading?<section className="panel"><div className="table-empty" role="status">Carregando movimentações…</div></section>:!rows.length?<section className="panel"><div className="table-empty"><strong>Sem movimentações no período.</strong><p>Importe extratos em Finanças para ver o resultado.</p></div></section>:<>
- <section className="dre-kpi-grid" aria-label="Indicadores financeiros">
+ {!embedded&&<section className="dre-kpi-grid" aria-label="Indicadores financeiros">
   <article className="dre-kpi dre-kpi--income"><span className="dre-kpi-label"><RsbuildIcon name="analytics" size={15} aria-hidden="true"/> Entradas</span><strong>{formatCurrency(totals.incoming)}</strong><small>{rows.filter(r=>r.direction==="entrada").length} lançamentos</small></article>
   <article className="dre-kpi dre-kpi--expense"><span className="dre-kpi-label"><RsbuildIcon name="finance" size={15} aria-hidden="true"/> Saídas</span><strong>{formatCurrency(totals.outgoing)}</strong><small>{rows.filter(r=>r.direction==="saída").length} lançamentos</small></article>
   <article className={`dre-kpi ${totals.result>=0?"dre-kpi--result-positive":"dre-kpi--result-negative"}`}><span className="dre-kpi-label"><RsbuildIcon name="reconciliation" size={15} aria-hidden="true"/> Resultado líquido</span><strong>{formatCurrency(totals.result)}</strong><small>Entradas menos saídas</small></article>
   <article className="dre-kpi dre-kpi--volume"><span className="dre-kpi-label"><RsbuildIcon name="document" size={15} aria-hidden="true"/> Movimentações</span><strong>{totals.count.toLocaleString("pt-BR")}</strong><small>{countUncategorized(rows)} não classificado(s)</small></article>
- </section>
+ </section>}
  <section className="panel dre-panel"><div className="panel-heading"><div><h2>Composição por categoria</h2></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th scope="col">Natureza</th><th scope="col">Categoria</th><th scope="col" className="dre-num">Registros</th><th scope="col" className="dre-num">Total</th></tr></thead><tbody>{categories.map(c=><tr key={c.direction+c.category}><td><span className={`dre-nature dre-nature--${c.direction==="entrada"?"income":"expense"}`}>{c.direction==="entrada"?"Entrada":"Saída"}</span></td><td>{c.category}</td><td className="dre-num">{c.count}</td><td className="dre-num">{formatCurrency(c.amount)}</td></tr>)}</tbody></table></div></section>
  <section className="panel dre-panel"><div className="panel-heading"><div><h2>Evolução mensal</h2></div><span className="dre-legend"><i className="dre-legend-income" aria-hidden="true"/> Entradas <i className="dre-legend-expense" aria-hidden="true"/> Saídas</span></div>
   <CashFlowChart label="Comparação mensal entre entradas e saídas" points={months.map(([m,v])=>({label:m,incoming:v.incoming,outgoing:v.outgoing}))} />

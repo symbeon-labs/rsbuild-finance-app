@@ -11,6 +11,7 @@ export function TorreDreTab({ ctx }: { ctx: TorreContext }) {
       records={records}
       organizationId={organizationId}
       isLoading={false}
+      embedded
     />
   );
 }

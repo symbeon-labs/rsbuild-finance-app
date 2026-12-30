@@ -13,14 +13,12 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
     deliveryMetrics,
     documentaryReviewCount,
     incompleteEvidenceCount,
-    readySettlements,
-    proofs,
-    liquidityClassification
+    proofs
   } = ctx;
 
   return (
     <>
-      {(isHubAcai || readySettlements > 0) && (
+      {isHubAcai && (
       <section className="torre-overview-section" aria-label="Indicadores disponíveis">
       <div className="torre-section-heading"><div><h2>Indicadores</h2></div><p>Conforme a cobertura das fontes.</p></div>
       <div className="metric-grid torre-metric-grid">
@@ -60,76 +58,11 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               icon={<RsbuildIcon name="guardian" size={18} aria-hidden="true" />}
             />
           </>
-        ) : (
-          <>
-            {readySettlements > 0 && (
-            <Metric
-              label="Correspondências bancárias"
-              value={`${readySettlements} títulos`}
-              tone="positive"
-              detail="Candidatas à revisão; sem envio ao ERP"
-              icon={<RsbuildIcon name="approval" size={18} aria-hidden="true" />}
-            />
-            )}
-          </>
-        )}
+        ) : null}
       </div>
 
       </section>
       )}
-
-          {/* Termômetro de Liquidez Real de Caixa (Requisitos Gestão Raquel / MDS) */}
-          <section className="torre-liquidity-panel" aria-label="Termômetro de Liquidez Real">
-            <div className="torre-liquidity-header">
-              <div>
-                <h2>Liquidez do caixa</h2>
-                <p>Livre, reserva e vinculado (BNB).</p>
-              </div>
-            </div>
-
-            {/* 3 caixas informativas com regras de liquidez da Raquel */}
-            <div className="torre-liquidity-grid">
-              <div className="torre-liquidity-box torre-liquidity-box--free">
-                <div className="torre-liquidity-box-header">
-                  <span className="torre-liquidity-box-label">
-                    <span className="torre-liquidity-box-indicator" aria-hidden="true" />
-                    Caixa Livre (Giro Operacional)
-                  </span>
-                  <span className="subtle-tag" style={{ fontSize: "12px" }}>{liquidityClassification.freePercentage}%</span>
-                </div>
-                <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.operationalFree)}</div>
-                <div className="torre-liquidity-box-sub">Giro diário (Itaú, Inter, Caixinha, Safra).</div>
-              </div>
-
-              <div className="torre-liquidity-box torre-liquidity-box--reserve">
-                <div className="torre-liquidity-box-header">
-                  <span className="torre-liquidity-box-label">
-                    <span className="torre-liquidity-box-indicator" aria-hidden="true" />
-                    Reserva Estratégica (XP)
-                  </span>
-                  <span className="subtle-tag" style={{ fontSize: "12px" }}>{liquidityClassification.reservePercentage}%</span>
-                </div>
-                <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.strategicReserve)}</div>
-                <div className="torre-liquidity-box-sub">Contingências e folha.</div>
-              </div>
-
-              <div className="torre-liquidity-box torre-liquidity-box--locked">
-                <div className="torre-liquidity-box-header">
-                  <span className="torre-liquidity-box-label">
-                    <span className="torre-liquidity-box-indicator" aria-hidden="true" />
-                    Contas Vinculadas (BNB)
-                  </span>
-                  <span className="subtle-tag" style={{ fontSize: "12px" }}>{liquidityClassification.lockedPercentage}%</span>
-                </div>
-                <div className="torre-liquidity-box-val">{formatCurrency(liquidityClassification.lockedFinancing)}</div>
-                <div className="torre-liquidity-box-sub">Financiamentos L2P e RRT — fora do giro.</div>
-                <div className="torre-liquidity-badge-locked">
-                  <RsbuildIcon name="guardian" size={14} aria-hidden="true" /> Vinculado por contrato
-                </div>
-              </div>
-            </div>
-          </section>
-
 
       {/* Movimentações por conta subiu para o topo da Torre (JX, 29/12/2026); aqui ficam demanda Hub e metadados. */}
       <div className="dashboard-grid" style={{ marginBottom: "24px" }}>
@@ -188,6 +121,9 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
             <span className="subtle-tag">SEFAZ / CANHOTOS</span>
           </div>
 
+          {deliveryMetrics.totalInvoices === 0 ? (
+            <p style={{ color: "var(--muted)", fontSize: 13, margin: "12px 0 0" }}>Sem evidências de entrega neste workspace — nada para revisar aqui.</p>
+          ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
@@ -229,6 +165,7 @@ export function TorreEstrategiaTab({ ctx }: { ctx: TorreContext }) {
               </span>
             </div>
           </div>
+          )}
         </section>
       </div>
     </>
