@@ -107,6 +107,8 @@ export function MovimentacoesView({
   }, [records, accountId, query, direction, category, institution, status, dateFrom, dateTo, selectedDay]);
 
   function clearFilters() {
+    // Igual ao chip da conta: sem remover ?account= da URL, recarregar refiltra.
+    if (accountId || initialAccountId) onClearAccount?.();
     setAccountId(undefined);
     setQuery("");
     setDirection("all");
