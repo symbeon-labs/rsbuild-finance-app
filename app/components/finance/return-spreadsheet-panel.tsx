@@ -44,7 +44,10 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
   const [preview, setPreview] = useState<Preview | null>(null);
   const [templates, setTemplates] = useState<ExportTemplate[]>([]);
   const [templatesNote, setTemplatesNote] = useState<string | null>(null);
-  const [selectedTemplate, setSelectedTemplate] = useState<string>("");
+  // Modelo escolhido por lado: o de Pagar nunca vaza para a planilha de
+  // Receber (e vice-versa); vazio = modelo ativo do workspace daquele lado.
+  const [selectedTemplates, setSelectedTemplates] = useState<Record<"payable" | "receivable", string>>({ payable: "", receivable: "" });
+  const [generatedNote, setGeneratedNote] = useState<string | null>(null);
   const [uploadSide, setUploadSide] = useState<"payable" | "receivable">("receivable");
   const [detectedNote, setDetectedNote] = useState<string | null>(null);
 
@@ -82,7 +85,7 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
         `${cols.filter((c: { field: string | null }) => c.field).length} mapeada(s): ` +
         cols.map((c: { header: string; field: string | null }) =>
           `${c.header} → ${c.field ?? "não preencher"}`).join(" · "));
-      setSelectedTemplate(payload.template.id);
+      setSelectedTemplates(current => ({ ...current, [uploadSide]: payload.template.id }));
       await loadTemplates();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao registrar o modelo.");
@@ -91,17 +94,50 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  async function saveDownload(response: Response, side?: "payable" | "receivable") {
+    const blob = await response.blob();
+    const disposition = response.headers.get("content-disposition") ?? "";
+    const filename = /filename="([^"]+)"/.exec(disposition)?.[1]
+      ?? `omie_planilha_${side}.xlsx`;
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setGeneratedNote(
+      `Arquivo ${side === "payable" ? "Contas a Pagar" : "Contas a Receber"} gerado (${filename}). ` +
+      "As baixas incluídas foram marcadas como exportadas e saem da próxima prévia — importar o mesmo arquivo de novo no Omie duplicaria a baixa.");
+    // Prévia atualizada na hora: linha exportada não fica clicável de novo.
+    const refresh = await fetch("/api/omie/return-spreadsheet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ organizationId, mode: "preview" }),
+    });
+    const payload = await refresh.json().catch(() => ({}));
+    if (refresh.ok && payload.preview) setPreview(payload.preview as Preview);
+  }
+
+  // Prévia ao abrir: pagar e receber separados, contagens visíveis sem clique.
+  useEffect(() => {
+    if (organizationId) void call("preview");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organizationId]);
+
   async function call(mode: "preview" | "download", side?: "payable" | "receivable") {
     if (!organizationId) return;
     setBusy(mode === "preview" ? "preview" : side ?? "download");
     setError(null);
+    if (mode === "download") setGeneratedNote(null);
     try {
       const response = await fetch("/api/omie/return-spreadsheet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           organizationId, mode, side,
-          templateId: selectedTemplate || undefined,
+          templateId: side ? selectedTemplates[side] || undefined : undefined,
         }),
       });
       if (mode === "preview") {
@@ -118,33 +154,16 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
           const retry = await fetch("/api/omie/return-spreadsheet", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ organizationId, mode, side,
-              templateId: selectedTemplate || undefined,
+              templateId: side ? selectedTemplates[side] || undefined : undefined,
               confirmRegenerate: true }),
           });
           if (!retry.ok) throw new Error("Não foi possível gerar novamente.");
-          const blob = await retry.blob();
-          const url = URL.createObjectURL(blob);
-          const anchor = document.createElement("a");
-          anchor.href = url; anchor.download = `planilha_${side}.xlsx`;
-          document.body.appendChild(anchor); anchor.click();
-          document.body.removeChild(anchor);
-          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          await saveDownload(retry, side);
           return;
         }
         throw new Error(payload.detail || "Nenhuma linha válida para gerar.");
       }
-      const blob = await response.blob();
-      const disposition = response.headers.get("content-disposition") ?? "";
-      const filename = /filename="([^"]+)"/.exec(disposition)?.[1]
-        ?? `omie_planilha_${side}.xlsx`;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await saveDownload(response, side);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao gerar a planilha.");
     } finally {
@@ -156,9 +175,9 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
     const data = preview?.sides[side];
     if (!data) return null;
     return (
-      <div style={{ display: "grid", gap: 6 }}>
+      <div style={{ display: "grid", gap: 6, border: "1px solid var(--border)", borderRadius: 10, padding: 12, alignContent: "start" }}>
         <strong style={{ fontSize: 13.5 }}>
-          {label}: {data.rows} linha(s) · títulos {formatCurrency(data.totalAmountMinor / 100)}
+          {label} — planilha separada: {data.rows} linha(s) · títulos {formatCurrency(data.totalAmountMinor / 100)}
           {" · "}baixado no banco {formatCurrency(data.totalSettlementMinor / 100)}
         </strong>
         <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
@@ -204,7 +223,7 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
         <div>
           <h2>Fechamento · Exportar formato Omie</h2>
           <p style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>
-            Planilha oficial ou modelo da empresa, preenchida das baixas registradas, sem digitação. Gerar o arquivo não importa nada no Omie — a importação é conferida por você no ERP.
+            Duas planilhas separadas — Contas a Pagar e Contas a Receber — preenchidas só das baixas executadas em título aberto no Omie, cada uma no modelo ativo do seu lado. Conferência de título já liquidado não vira linha e baixa já exportada não reentra. Gerar o arquivo não importa nada no Omie — a importação é conferida por você no ERP.
           </p>
         </div>
         <button
@@ -214,26 +233,30 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
           disabled={!organizationId || busy !== null}
           onClick={() => void call("preview")}
         >
-          {busy === "preview" ? "Conferindo…" : "Exportar formato Omie"}
+          {busy === "preview" ? "Conferindo…" : "Conferir baixas: separar Pagar e Receber"}
         </button>
       </div>
       <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
-        <label style={{ fontSize: 13 }}>
-          Modelo de exportação{" "}
-          <select
-            value={selectedTemplate}
-            onChange={(event) => setSelectedTemplate(event.target.value)}
-            style={{ minHeight: 44, maxWidth: "100%" }}
-            aria-label="Modelo de exportação"
-          >
-            <option value="">Modelo ativo do workspace (automático)</option>
-            {templates.filter((t) => t.is_active).map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} v{t.version} · {t.side === "payable" ? "Pagar" : "Receber"}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          {(["receivable", "payable"] as const).map((side) => (
+            <label key={side} style={{ fontSize: 13, display: "grid", gap: 4 }}>
+              {side === "payable" ? "Modelo Contas a Pagar" : "Modelo Contas a Receber"}
+              <select
+                value={selectedTemplates[side]}
+                onChange={(event) => setSelectedTemplates(current => ({ ...current, [side]: event.target.value }))}
+                style={{ minHeight: 44, maxWidth: "100%" }}
+                aria-label={side === "payable" ? "Modelo Contas a Pagar" : "Modelo Contas a Receber"}
+              >
+                <option value="">Modelo ativo do workspace (automático)</option>
+                {templates.filter((t) => t.is_active && t.side === side).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} v{t.version}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <select
             value={uploadSide}
@@ -269,9 +292,10 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
         )}
         {detectedNote && <span role="status" style={{ fontSize: 12.5 }}>{detectedNote}</span>}
       </div>
+      {generatedNote && <p role="status" style={{ fontSize: 12.5 }}>{generatedNote}</p>}
       {error && <p role="alert" style={{ fontSize: 13 }}>{error}</p>}
       {preview && (
-        <div style={{ display: "grid", gap: 16, marginTop: 12 }}>
+        <div style={{ display: "grid", gap: 16, marginTop: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))" }}>
           {sideBlock("receivable", "Contas a Receber")}
           {sideBlock("payable", "Contas a Pagar")}
         </div>

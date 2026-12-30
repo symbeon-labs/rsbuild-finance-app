@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     documents = await readAll((from, to) =>
       supabase
         .from("organization_documents")
-        .select("id, origin_module, document_type, status, original_filename, media_type, file_size_bytes, file_sha256, description, financial_competence, financial_document_role, uploaded_by, uploaded_at")
+        .select("id, origin_module, document_type, status, original_filename, media_type, file_size_bytes, file_sha256, description, financial_competence, financial_document_role, bank_folder, bank_account_id, bank_mapping_status, uploaded_by, uploaded_at")
         .eq("organization_id", organizationId)
         .order("uploaded_at", { ascending: false })
         .order("id", { ascending: true })

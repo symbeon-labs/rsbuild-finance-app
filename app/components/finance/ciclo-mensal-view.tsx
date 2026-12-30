@@ -5,6 +5,7 @@ import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
 import { ReturnSpreadsheetPanel } from "./return-spreadsheet-panel";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { FinancialDocumentRole } from "@/lib/data-intake-validation";
+import { groupCycleDocuments, type CycleImportedStatement } from "@/lib/cycle-document-folders";
 
 type CycleFile = {
   file: File;
@@ -21,6 +22,8 @@ type CycleDocument = {
   financial_competence: string | null;
   financial_document_role: FinancialDocumentRole | null;
   uploaded_at: string;
+  file_sha256?: string | null;
+  bank_folder?: string | null;
 };
 
 type ProcessHandler = (file: File, role: FinancialDocumentRole) => Promise<void> | void;
@@ -94,6 +97,7 @@ export function CicloMensalView({
 }) {
   const [selectedFiles, setSelectedFiles] = useState<CycleFile[]>([]);
   const [documents, setDocuments] = useState<CycleDocument[]>([]);
+  const [importedStatements, setImportedStatements] = useState<CycleImportedStatement[]>([]);
   const [localFiles, setLocalFiles] = useState<Record<string, File>>({});
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -115,6 +119,7 @@ export function CicloMensalView({
       if (!response.ok) throw new Error(payload.message || payload.error || "Não foi possível carregar os documentos.");
       setDocuments((Array.isArray(payload.documents) ? payload.documents : [])
         .filter((doc: CycleDocument) => Boolean(doc.financial_competence && doc.financial_document_role)));
+      setImportedStatements(Array.isArray(payload.importedStatements) ? payload.importedStatements : []);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Falha ao carregar os documentos do fechamento.");
@@ -129,6 +134,11 @@ export function CicloMensalView({
     if (!competenceFilter) return documents;
     return documents.filter(doc => doc.financial_competence?.startsWith(competenceFilter));
   }, [documents, competenceFilter]);
+
+  // Mesmo padrão de pastas da importação de extratos: mês → banco mapeado.
+  const monthFolders = useMemo(
+    () => groupCycleDocuments(visibleDocuments, importedStatements),
+    [visibleDocuments, importedStatements]);
 
   const addFiles = useCallback((files: FileList | File[]) => {
     const next = Array.from(files).map(file => ({
@@ -336,7 +346,7 @@ export function CicloMensalView({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end", gap: 10, flexWrap: "wrap" }}>
           <div>
             <strong>Documentos registrados</strong>
-            <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: 11 }}>O upload não cria lançamentos. Use Processar para abrir a etapa de validação apropriada.</p>
+            <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: 11 }}>Organizados em pastas mês → banco, como na importação de extratos. O upload não cria lançamentos; OFX já importado fica arquivado e não processa de novo.</p>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <label style={{ display: "grid", gap: 3, fontSize: 10 }}>Competência
@@ -346,25 +356,61 @@ export function CicloMensalView({
           </div>
         </div>
 
-        {loading ? <p style={{ color: "var(--muted)", fontSize: 12 }}>Carregando documentos...</p> : visibleDocuments.length === 0 ? (
+        {loading ? <p style={{ color: "var(--muted)", fontSize: 12 }}>Carregando documentos...</p> : monthFolders.length === 0 ? (
           <div style={{ padding: 20, textAlign: "center", border: "1px dashed var(--border)", borderRadius: 8, color: "var(--muted)", fontSize: 12 }}>
             Nenhum documento registrado para esta competência.
           </div>
         ) : (
-          <div style={{ display: "grid", gap: 8 }}>
-            {visibleDocuments.map(document => (
-              <article key={document.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", border: "1px solid var(--border)", borderRadius: 8, padding: 12 }}>
-                <div style={{ minWidth: 0 }}>
-                  <strong style={{ display: "block", fontSize: 12, overflowWrap: "anywhere" }}>{document.original_filename}</strong>
-                  <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10 }}>
-                    {document.financial_document_role ? ROLE_LABELS[document.financial_document_role] : "Documento"} · {formatCompetence(document.financial_competence?.slice(0, 7) ?? "")} · {CYCLE_STATUS_LABELS[document.status] ?? document.status}
-                  </span>
+          <div style={{ display: "grid", gap: 10 }}>
+            {monthFolders.map((monthFolder, monthIndex) => (
+              <details key={monthFolder.month} open={monthIndex === 0}
+                style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "10px 12px" }}>
+                <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 700, minHeight: 32 }}>
+                  📁 {formatCompetence(monthFolder.month)} · {monthFolder.total} documento(s)
+                </summary>
+                <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+                  {monthFolder.banks.map(bankFolder => (
+                    <details key={bankFolder.bank} open
+                      style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px" }}>
+                      <summary style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 600, minHeight: 28 }}>
+                        📁 {bankFolder.bank} · {bankFolder.entries.length}
+                        {!bankFolder.mapped && " — cadastre a conta do banco para rotear o OFX"}
+                      </summary>
+                      <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+                        {bankFolder.entries.map(entry => {
+                          const document = entry.document;
+                          const archived = entry.alreadyImported ||
+                            document.financial_document_role === "supporting_document";
+                          return (
+                            <article key={document.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", border: "1px solid var(--border)", borderRadius: 8, padding: 12 }}>
+                              <div style={{ minWidth: 0 }}>
+                                <strong style={{ display: "block", fontSize: 12, overflowWrap: "anywhere" }}>{document.original_filename}</strong>
+                                <span style={{ display: "block", marginTop: 4, color: "var(--muted)", fontSize: 10 }}>
+                                  {document.financial_document_role ? ROLE_LABELS[document.financial_document_role] : "Documento"}
+                                  {entry.accountName ? ` · conta ${entry.accountName}` : ""}
+                                  {" · "}{CYCLE_STATUS_LABELS[document.status] ?? document.status}
+                                  {entry.alreadyImported
+                                    ? ` · já importado (${entry.importedMovements ?? 0} movimento(s) na base) — arquivado, sem reprocessar`
+                                    : ""}
+                                  {entry.duplicates ? ` · ${entry.duplicates} cópia(s) idêntica(s) recolhida(s)` : ""}
+                                </span>
+                              </div>
+                              {canWrite && <button type="button" className={archived ? "secondary-button" : "primary-button"}
+                                disabled={processingId === document.id || archived}
+                                title={entry.alreadyImported
+                                  ? "Extrato já importado e arquivado na pasta do banco: processar de novo duplicaria movimentos"
+                                  : archived ? "Documento de apoio: arquivado, sem etapa de processamento" : "Abrir etapa de validação"}
+                                onClick={() => void processDocument(document)}>
+                                {processingId === document.id ? "Abrindo..." : entry.alreadyImported ? "Já importado" : archived ? "Arquivado" : "Processar"}
+                              </button>}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  ))}
                 </div>
-                {canWrite && <button type="button" className="primary-button" disabled={processingId === document.id || document.financial_document_role === "supporting_document"} title={document.financial_document_role === "supporting_document" ? "Documento de apoio: arquivado, sem etapa de processamento" : "Abrir etapa de validação"}
-                  onClick={() => void processDocument(document)}>
-                  {processingId === document.id ? "Abrindo..." : document.financial_document_role === "supporting_document" ? "Arquivado" : "Processar"}
-                </button>}
-              </article>
+              </details>
             ))}
           </div>
         )}
