@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { approvalTier, marginScenarios, marginSignalLabel } from "@/lib/pricing/price-approval";
 
 /**
  * Precificação em Finanças: lê os produtos Omie do registro local
@@ -16,25 +17,35 @@ type ProductsPage = {
   families?: Array<{ name: string; code: string | null; count: number }>; withFamily?: number; withoutFamily?: number; family?: string;
   priceTables?: Array<{ code: string; name: string; active: boolean; count: number }>; priceTable?: string;
 };
+type Proposal = {
+  id: string; omieCode: string; description: string; tableCode: string | null; tableName: string | null;
+  currentPriceMinor: number; proposedPriceMinor: number; variationPct: number | null;
+  costCmcMinor: number | null; lastPurchaseMinor: number | null;
+  scenarios: Array<{ basis: string; label: string; costMinor: number | null; marginPct: number | null; signal: string }>;
+  requiredRole: string; tierReasons: string[]; reason: string; status: string;
+  proposedAt: string; decidedAt: string | null; executedAt: string | null;
+};
+const PROPOSAL_STATUS: Record<string, string> = { pending: "aguardando decisão", approved: "aprovada — aplicar no Omie", rejected: "recusada", cancelled: "cancelada", executed: "executada no Omie" };
 const brl = (minor: number) => (minor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtDate = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 const FLOW = [
   { step: "1", title: "Registro local", description: "Produtos, tabelas de preço e custos do Omie, somente leitura. A tela lê o registro; o Omie só é chamado na sincronização." },
   { step: "2", title: "Custo", description: "CMC e última compra lado a lado. Sem custo, sinalizado — margem nunca inventada." },
-  { step: "3", title: "Margem", description: "Preço contra o CMC, com sinal: abaixo do custo, margem baixa ou ok. Cenários por base de custo ainda não entregues." },
-  { step: "4", title: "Conferir alterações", description: "Sincronize o catálogo ou um item, ou rode o teste seco: detecta preço/custo alterado no Omie sem alertar nem alterar nada." },
+  { step: "3", title: "Margem", description: "Cenários por base de custo: CMC, última compra e base conservadora (maior custo). Sem base, margem não é inventada; o sinal segue a base conservadora." },
+  { step: "4", title: "Propor e aprovar", description: "Proposta de preço com motivo entra na fila; decisão por alçada (admin, ou owner quando margem/variação/sem custo exige), quem propõe não aprova. Aprovado fica registrado — aplicar no Omie é manual, nada escreve lá." },
+  { step: "5", title: "Conferir alterações", description: "Sincronize o catálogo ou um item, ou rode o teste seco: detecta preço/custo alterado no Omie sem alertar nem alterar nada." },
 ];
 
 const INTEGRATIONS = [
   { title: "Entradas · Omie", description: "Fonte única, somente leitura: produto, tabela, CMC e última compra entram no registro local." },
   { title: "Caixa", description: "Ainda não conectado: preço não vira expectativa de entrada nesta entrega." },
   { title: "Conciliar", description: "Ainda não conectado: venda pelo preço novo não confere com o extrato por aqui." },
-  { title: "Governança", description: "Preço só muda com aprovação registrada — fluxo de aprovação ainda não entregue; nada escreve no Omie." },
+  { title: "Governança", description: "Preço só muda com aprovação registrada: proposta, alçada e auditoria nesta tela; execução manual no Omie, nada escreve lá." },
 ];
 
 const ROADMAP = [
-  { phase: "Agora", text: "Registro local buscável e exportável no recorte, custo CMC/última compra, margem sinalizada, sync de catálogo e de item, detecção de alteração em teste seco." },
-  { phase: "Próximo", text: "Aprovação registrada de mudança de preço e cenários de margem por base de custo — propostos, não entregues." },
+  { phase: "Agora", text: "Registro local buscável e exportável no recorte, custo CMC/última compra, cenários de margem por base, proposta com aprovação registrada por alçada, sync de catálogo e de item, detecção de alteração em teste seco." },
+  { phase: "Próximo", text: "Alerta de alteração detectada (Lote B) — depende dos números do teste seco e de decisão de frequência/limiar." },
   { phase: "Depois", text: "Automação de detecção com alerta e ligação com Caixa e Conciliar — dependem de decisão, sem promessa de data." },
 ];
 
@@ -55,6 +66,11 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
   const [dryDiffing, setDryDiffing] = useState(false);
   const [dryDiffMessage, setDryDiffMessage] = useState<string | null>(null);
   const [dryDiffReport, setDryDiffReport] = useState<string[] | null>(null);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [proposalsError, setProposalsError] = useState<string | null>(null);
+  const [proposalDraft, setProposalDraft] = useState<{ product: Product; price: string; reason: string } | null>(null);
+  const [proposalBusy, setProposalBusy] = useState<string | null>(null);
+  const [proposalMessage, setProposalMessage] = useState<string | null>(null);
   const requestRef = useRef(0);
 
   useEffect(() => { const t = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [query]);
@@ -79,6 +95,57 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
   }, [organizationId]);
 
   useEffect(() => { void load(page, debouncedQuery, family, priceTable); }, [load, page, debouncedQuery, family, priceTable]);
+
+  const loadProposals = useCallback(async () => {
+    if (!organizationId) { setProposals([]); return; }
+    try {
+      const response = await fetch(`/api/pricing/proposals?organizationId=${organizationId}`, { cache: "no-store" });
+      const body = await response.json().catch(() => null) as { proposals?: Proposal[]; detail?: string; error?: string } | null;
+      if (!response.ok || !body) throw new Error(body?.detail || body?.error || `Não foi possível ler as propostas (HTTP ${response.status}).`);
+      setProposals(body.proposals ?? []); setProposalsError(null);
+    } catch (error) {
+      setProposalsError(error instanceof Error ? error.message : "Não foi possível ler as propostas de preço.");
+    }
+  }, [organizationId]);
+  useEffect(() => { void loadProposals(); }, [loadProposals]);
+
+  async function submitProposal() {
+    if (!organizationId || !proposalDraft || proposalBusy) return;
+    const proposedPriceMinor = Math.round(Number(proposalDraft.price.replace(",", ".")) * 100);
+    setProposalBusy("create"); setProposalMessage(null);
+    try {
+      const response = await fetch("/api/pricing/proposals", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, omieCode: proposalDraft.product.omieCode, tableCode: priceTable || undefined, proposedPriceMinor, reason: proposalDraft.reason }),
+      });
+      const body = await response.json().catch(() => null) as { detail?: string; error?: string } | null;
+      if (!response.ok) throw new Error(body?.detail || body?.error || `Não foi possível registrar a proposta (HTTP ${response.status}).`);
+      setProposalDraft(null);
+      setProposalMessage("Proposta registrada e aguardando decisão por alçada. Preço não mudou.");
+      await loadProposals();
+    } catch (error) {
+      setProposalMessage(error instanceof Error ? error.message : "Não foi possível registrar a proposta.");
+    } finally { setProposalBusy(null); }
+  }
+
+  async function decideProposal(proposal: Proposal, action: "approve" | "reject" | "cancel" | "execute") {
+    if (!organizationId || proposalBusy) return;
+    setProposalBusy(proposal.id); setProposalMessage(null);
+    try {
+      const response = await fetch(`/api/pricing/proposals/${proposal.id}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, action }),
+      });
+      const body = await response.json().catch(() => null) as { detail?: string; error?: string } | null;
+      if (!response.ok) throw new Error(body?.detail || body?.error || `Não foi possível registrar a decisão (HTTP ${response.status}).`);
+      setProposalMessage(action === "approve" ? "Aprovação registrada. Aplique o preço no Omie e marque como executada — o sistema não escreve no Omie."
+        : action === "execute" ? "Execução marcada: preço aplicado no Omie registrado."
+        : action === "reject" ? "Proposta recusada e registrada." : "Proposta cancelada e registrada.");
+      await loadProposals();
+    } catch (error) {
+      setProposalMessage(error instanceof Error ? error.message : "Não foi possível registrar a decisão.");
+    } finally { setProposalBusy(null); }
+  }
 
   async function exportProducts(format: "xlsx" | "csv") {
     if (!organizationId || exporting) return;
@@ -355,8 +422,8 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           <>
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead><tr>{["Código", "Descrição", "Família", "Un.", "NCM", "EAN", priceTable ? "Preço da tabela" : "Preço Omie", "Custo CMC", "Últ. compra", "Margem", "Sinal", "Ação"].map((h) => (
-                  <th key={h} scope="col" style={{ textAlign: ["Preço Omie","Preço da tabela","Custo CMC","Últ. compra","Margem"].includes(h) ? "right" : "left", padding: "8px 10px", borderBottom: "1px solid var(--line)", color: "var(--muted)", whiteSpace: "nowrap" }}>{h}</th>))}
+                <thead><tr>{["Código", "Descrição", "Família", "Un.", "NCM", "EAN", priceTable ? "Preço da tabela" : "Preço Omie", "Custo CMC", "Últ. compra", "Margem CMC", "Margem últ. compra", "Sinal", "Ação"].map((h) => (
+                  <th key={h} scope="col" style={{ textAlign: ["Preço Omie","Preço da tabela","Custo CMC","Últ. compra","Margem CMC","Margem últ. compra"].includes(h) ? "right" : "left", padding: "8px 10px", borderBottom: "1px solid var(--line)", color: "var(--muted)", whiteSpace: "nowrap" }}>{h}</th>))}
                 </tr></thead>
                 <tbody>
                   {data.products.map((p) => { const effectivePrice = p.tablePriceMinor ?? p.unitPriceMinor; return (
@@ -370,8 +437,10 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{brl(effectivePrice)}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null ? brl(p.costCmcMinor) : "sem custo"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.lastPurchaseMinor != null ? brl(p.lastPurchaseMinor) : "—"}</td>
-                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{p.costCmcMinor != null && effectivePrice > 0 ? `${(((effectivePrice - p.costCmcMinor) / effectivePrice) * 100).toFixed(1).replace(".", ",")}%` : "—"}</td>
-                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.costCmcMinor == null ? "sem custo" : effectivePrice <= p.costCmcMinor ? "abaixo do custo" : ((effectivePrice - p.costCmcMinor) / effectivePrice) * 100 < 20 ? "margem baixa" : "ok"}</td>
+                      {marginScenarios(effectivePrice, p).slice(0, 2).map((scenario) => (
+                        <td key={scenario.basis} style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" }}>{scenario.marginPct != null ? `${scenario.marginPct.toFixed(1).replace(".", ",")}%` : "sem base"}</td>
+                      ))}
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{marginSignalLabel(effectivePrice, p)}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>
                         <button type="button" className="sync-liquid-btn" data-sync-state={itemSync[p.omieCode]?.status ?? "idle"} aria-busy={itemSync[p.omieCode]?.status === "syncing"} style={{ minHeight: 44, minWidth: 44, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }}
                           disabled={!organizationId || syncing || itemSync[p.omieCode]?.status === "syncing"}
@@ -380,6 +449,12 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
                           <span className="sync-liquid-fill" aria-hidden="true" />
                           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
                           <span>{itemSync[p.omieCode]?.status === "syncing" ? "Sincronizando…" : "Sincronizar"}</span>
+                        </button>
+                        <button type="button" style={{ minHeight: 44, marginLeft: 8, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }}
+                          disabled={!organizationId}
+                          onClick={() => { setProposalDraft({ product: p, price: (effectivePrice / 100).toFixed(2).replace(".", ","), reason: "" }); setProposalMessage(null); }}
+                          aria-label={`Propor novo preço para ${p.description} (${p.omieCode})`}>
+                          Propor preço
                         </button>
                         {itemSync[p.omieCode] && itemSync[p.omieCode].status !== "syncing" && (
                           <p role={itemSync[p.omieCode].status === "error" ? "alert" : "status"} style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--muted)", whiteSpace: "normal", maxWidth: 260 }}>{itemSync[p.omieCode].message}</p>
@@ -401,6 +476,104 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
             </div>
           </>
         ) : null}
+      </section>
+
+      {proposalDraft && (() => {
+        const draftProduct = proposalDraft.product;
+        const currentMinor = priceTable ? (draftProduct.tablePriceMinor ?? draftProduct.unitPriceMinor) : draftProduct.unitPriceMinor;
+        const proposedMinor = Math.round(Number(proposalDraft.price.replace(",", ".")) * 100) || 0;
+        const tier = approvalTier(currentMinor, proposedMinor, draftProduct);
+        return (
+          <section aria-label="Propor novo preço" className="panel" style={{ display: "grid", gap: 12 }}>
+            <h2 style={{ margin: 0, color: "var(--ink)", fontSize: 18 }}>Propor preço — {draftProduct.description} ({draftProduct.omieCode}){priceTable ? ` · tabela ${(data?.priceTables ?? []).find((t) => t.code === priceTable)?.name ?? priceTable}` : " · preço de cadastro"}</h2>
+            <p style={{ margin: 0, color: "var(--muted)", fontSize: 13, lineHeight: 1.55 }}>
+              Atual {brl(currentMinor)}. A proposta não muda preço: entra na fila, decisão por alçada
+              {" "}<strong style={{ color: "var(--ink)" }}>{tier.requiredRole}</strong>
+              {tier.reasons.length ? ` (${tier.reasons.join("; ")})` : ""}. Quem propõe não aprova.
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
+                Novo preço (R$)
+                <input inputMode="decimal" value={proposalDraft.price} aria-label="Novo preço proposto em reais"
+                  onChange={(e) => setProposalDraft({ ...proposalDraft, price: e.target.value })}
+                  style={{ minHeight: 44, minWidth: 160, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)", flex: "1 1 280px" }}>
+                Motivo (fica no registro)
+                <input value={proposalDraft.reason} aria-label="Motivo da mudança de preço" placeholder="Ex.: última compra subiu; repassar custo"
+                  onChange={(e) => setProposalDraft({ ...proposalDraft, reason: e.target.value })}
+                  style={{ minHeight: 44, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }} />
+              </label>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
+              {marginScenarios(proposedMinor, draftProduct).map((scenario) => (
+                <section key={scenario.basis} className="panel" style={{ display: "grid", gap: 4 }}>
+                  <h3 style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{scenario.label}</h3>
+                  <p style={{ margin: 0, fontSize: 14 }}>
+                    {scenario.costMinor != null ? `${brl(scenario.costMinor)} · margem ${scenario.marginPct != null ? `${scenario.marginPct.toFixed(1).replace(".", ",")}%` : "—"} · ${scenario.signal}` : "sem base — margem não calculada"}
+                  </p>
+                </section>
+              ))}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={proposalBusy != null || proposedMinor <= 0 || proposedMinor === currentMinor || !proposalDraft.reason.trim()} onClick={() => void submitProposal()}>
+                {proposalBusy === "create" ? "Registrando…" : "Registrar proposta"}
+              </button>
+              <button type="button" style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }} disabled={proposalBusy != null} onClick={() => setProposalDraft(null)}>
+                Cancelar
+              </button>
+            </div>
+          </section>
+        );
+      })()}
+
+      <section aria-label="Propostas de preço e decisão por alçada" className="panel" style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "grid", gap: 4 }}>
+          <h2 style={{ margin: 0, color: "var(--ink)", fontSize: 18 }}>Propostas de preço</h2>
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: 13, lineHeight: 1.55 }}>
+            Fila de decisão por alçada com registro de auditoria. Aprovada não é executada:
+            aplicar no Omie é manual e marcado aqui depois — o sistema não escreve no Omie.
+          </p>
+        </div>
+        {proposalMessage && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{proposalMessage}</p>}
+        {proposalsError ? (
+          <p role="alert" style={{ margin: 0, fontSize: 13 }}>{proposalsError}</p>
+        ) : proposals.length === 0 ? (
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>Nenhuma proposta registrada. Use “Propor preço” numa linha da tabela.</p>
+        ) : (
+          <div style={{ display: "grid", gap: 10 }}>
+            {proposals.map((proposal) => (
+              <article key={proposal.id} className="panel" style={{ display: "grid", gap: 6 }}>
+                <p style={{ margin: 0, fontSize: 14 }}>
+                  <strong>{proposal.description}</strong> ({proposal.omieCode}){proposal.tableName ? ` · ${proposal.tableName}` : " · cadastro"}
+                  {" — "}{brl(proposal.currentPriceMinor)} → <strong>{brl(proposal.proposedPriceMinor)}</strong>
+                  {proposal.variationPct != null ? ` (${proposal.variationPct > 0 ? "+" : ""}${proposal.variationPct.toFixed(1).replace(".", ",")}%)` : ""}
+                  {" · "}<span className="status-pill" style={{ fontSize: 12 }}>{PROPOSAL_STATUS[proposal.status] ?? proposal.status}</span>
+                </p>
+                <p style={{ margin: 0, color: "var(--muted)", fontSize: 13, lineHeight: 1.55 }}>
+                  Alçada {proposal.requiredRole}{proposal.tierReasons.length ? ` — ${proposal.tierReasons.join("; ")}` : ""} · motivo: {proposal.reason} · proposta em {fmtDate(proposal.proposedAt)}
+                  {proposal.decidedAt ? ` · decisão em ${fmtDate(proposal.decidedAt)}` : ""}
+                  {proposal.executedAt ? ` · executada em ${fmtDate(proposal.executedAt)}` : ""}
+                </p>
+                <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
+                  {proposal.scenarios.map((scenario) => `${scenario.label}: ${scenario.marginPct != null ? `${scenario.marginPct.toFixed(1).replace(".", ",")}%` : "sem base"}`).join(" · ")}
+                </p>
+                {(proposal.status === "pending" || proposal.status === "approved") && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {proposal.status === "pending" && (<>
+                      <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={proposalBusy != null} onClick={() => void decideProposal(proposal, "approve")} aria-label={`Aprovar proposta de ${proposal.description}`}>Aprovar ({proposal.requiredRole})</button>
+                      <button type="button" style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }} disabled={proposalBusy != null} onClick={() => void decideProposal(proposal, "reject")} aria-label={`Recusar proposta de ${proposal.description}`}>Recusar</button>
+                      <button type="button" style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 13, cursor: "pointer" }} disabled={proposalBusy != null} onClick={() => void decideProposal(proposal, "cancel")} aria-label={`Cancelar proposta de ${proposal.description}`}>Cancelar proposta</button>
+                    </>)}
+                    {proposal.status === "approved" && (
+                      <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={proposalBusy != null} onClick={() => void decideProposal(proposal, "execute")} aria-label={`Marcar preço de ${proposal.description} como aplicado no Omie`}>Já apliquei no Omie — marcar executada</button>
+                    )}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       <section id="precificacao-como-funciona" aria-label="Como o módulo funciona" style={{ display: "grid", gap: 12, scrollMarginTop: 24 }}>
@@ -461,8 +634,8 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           ))}
         </div>
         <p style={{ margin: 0, color: "var(--muted)", fontSize: 13, lineHeight: 1.55 }}>
-          Fica em Finanças porque preço decide margem e caixa. A Governança entra quando a
-          aprovação registrada existir, sem virar o lugar do trabalho diário.
+          Fica em Finanças porque preço decide margem e caixa. A Governança aprova por alçada na fila abaixo,
+          sem virar o lugar do trabalho diário.
         </p>
       </section>
     </div>
