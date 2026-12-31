@@ -180,6 +180,27 @@ export const ORGANIZATION_PRESETS: OrganizationPreset[] = [
     brandColor: "#E56A2F",
     brandColorHover: "#C95420",
     brandColorSoft: "#FFF1E9"
+  },
+  {
+    // Só o QA: produção Nutrir segue casca segurada, sem preset, até o
+    // provisionamento pós-contrato/DPA. Verde provisório, sem banner inventado.
+    id: "nutrir_qa",
+    name: "Nutrir+ QA",
+    tagline: "Financeiro · Ciclo 1 — Homologação",
+    logoUrl: "",
+    badge: "🧪 QA",
+    defaultModule: "reconciliation",
+    enabledModules: {
+      finance: true,
+      reconciliation: true,
+      logistics: false,
+      audit: true
+    },
+    hasExecutiveTower: true,
+    description: "Ambiente de homologação isolado do Nutrir+ Ciclo 1. Sem dado real, conector ou credencial até contrato e DPA.",
+    brandColor: "#1F7A4D",
+    brandColorHover: "#19663F",
+    brandColorSoft: "#EAF5EE"
   }
 ];
 

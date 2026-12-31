@@ -24,6 +24,15 @@ const IDENTITIES: Record<string, Omit<WorkspaceIdentity, "environmentBadge">> = 
     brandColor: "#B5583C",
     brandSoft: "#F9F3F1",
     tagline: "Central de controle e governança"
+  },
+  // Só o QA por enquanto: produção Nutrir segue casca segurada, sem preset,
+  // para não se apresentar como workspace vivo antes do provisionamento.
+  // Verde provisório até a identidade oficial do cliente chegar.
+  nutrir_qa: {
+    bannerUrl: "/brand/rsbuild-logo-primary.svg",
+    brandColor: "#1F7A4D",
+    brandSoft: "#EAF5EE",
+    tagline: "Financeiro · Ciclo 1 — Homologação"
   }
 };
 
@@ -35,7 +44,8 @@ export function resolveWorkspaceIdentity(input: {
   tagline?: string;
 }): WorkspaceIdentity {
   const baseSlug = input.slug.replace(/_qa$/, "");
-  const preset = IDENTITIES[baseSlug];
+  // Preset do slug exato vence o da empresa-mãe (ex.: nutrir_qa sem preset de produção).
+  const preset = IDENTITIES[input.slug] ?? IDENTITIES[baseSlug];
   const isQa = input.slug.endsWith("_qa");
   return {
     bannerUrl: input.logoUrl || preset?.bannerUrl || "/brand/rsbuild-logo-primary.svg",
