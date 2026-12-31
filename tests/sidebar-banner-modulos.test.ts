@@ -31,3 +31,16 @@ test("recolhimento fiel ao protótipo: rail padrão, sem pin persistido", () => 
 });
 
 // Rail recolhido: icone 30px e alvo >=44px (print JX 22/12)
+
+test("acentos da sidebar seguem a cor do tema do workspace", () => {
+  const brandColor = readFileSync("app/lib/brand-color.ts", "utf8");
+  // Token legível sobre fundo escuro alimenta a sidebar de qualquer tenant.
+  assert.match(brandColor, /--sidebar-accent/);
+  assert.match(brandColor, /deriveAccessibleAccent\(hex, "dark"\)/);
+  // Item ativo/hover/foco derivados de --accent-brand, sem ember fixo.
+  assert.match(css, /\.sidebar \.nav-item\.active, \.sidebar \.module-tab\.active \{\n  background: linear-gradient\(90deg, color-mix\(in srgb, var\(--accent-brand\)/);
+  assert.match(css, /\.sidebar \.nav-item:hover, \.sidebar \.module-tab:hover \{\n  background: color-mix\(in srgb, var\(--accent-brand\)/);
+  assert.doesNotMatch(css, /rgba\(234, 88, 12/);
+  assert.doesNotMatch(css, /rgba\(225, 29, 72/);
+  assert.doesNotMatch(css, /#ea580c/);
+});
