@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isCronAuthorized } from "@/lib/cron-auth";
+import { guardCronRequest } from "@/lib/cron-auth";
 import { runDailyAudits } from "@/lib/rubi-whatsapp-daily-audit";
 
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ export const maxDuration = 60;
  * CRON_SECRET. Nada executa.
  */
 export async function GET(request: Request) {
-  if (!isCronAuthorized(request.headers.get("authorization"), process.env.CRON_SECRET)) {
+  if (guardCronRequest(request, "/api/cron/rubi-whatsapp-daily-audit")) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
   const results = await runDailyAudits();
