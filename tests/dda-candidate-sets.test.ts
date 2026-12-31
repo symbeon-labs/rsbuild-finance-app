@@ -41,6 +41,7 @@ test("monta conjunto exato N:1 que fecha o DDA ao centavo", () => {
   assert.equal(result.sets[0].differenceMinor, 0);
   assert.equal(result.sets[0].openCount, 3);
   assert.equal(result.sets[0].confirmableAsConference, false);
+  assert.equal(result.sets[0].confirmableAsSetAllocation, true);
 });
 
 test("conjunto só de liquidados confirma como conferência; misto não", () => {
@@ -58,6 +59,8 @@ test("conjunto só de liquidados confirma como conferência; misto não", () => 
   // Ranking: conferível vem primeiro.
   assert.equal(result.sets[0].confirmableAsConference, true);
   assert.ok(result.sets.some((set) => !set.confirmableAsConference && set.openCount === 1));
+  assert.equal(conference.confirmableAsSetAllocation, false);
+  assert.ok(result.sets.some((set) => set.confirmableAsSetAllocation && set.settledCount === 1));
 });
 
 test("sem fechamento exato, nenhum conjunto é inventado", () => {
@@ -77,6 +80,29 @@ test("tetos limitam pool e tamanho do conjunto", () => {
   assert.deepEqual(tooBig.sets, []);
 });
 
+test("alocação N:1: rota, RPC transacional e retorno só com baixa executada", () => {
+  const route = readFileSync("app/api/reconciliation/dda-set/confirm/route.ts", "utf8");
+  assert.match(route, /confirm_dda_set_allocation/);
+  assert.match(route, /resolveActors/);
+  assert.match(route, /actorName/);
+  const migration = readFileSync(
+    "supabase/migrations/20270119000000_dda_conjunto_alocacao_n1.sql", "utf8");
+  assert.match(migration, /dda_set_amount_mismatch/);
+  assert.match(migration, /dda_set_all_settled_use_conference/);
+  assert.match(migration, /title_already_conferenced/);
+  assert.match(migration, /idempotency_key_conflict/);
+  assert.match(migration, /evidence_title_ids/);
+  assert.match(migration, /actorName/);
+  // Retorno Omie lê alocações executadas e ignora a decisão do conjunto
+  // (movimento já tem baixa): liquidado conferido nunca vira linha.
+  const retorno = readFileSync("app/api/omie/return-spreadsheet/route.ts", "utf8");
+  assert.match(retorno, /settledRecordIds/);
+  assert.match(retorno, /decisionKey: `allocation:\$\{allocation\.id\}`/);
+  const pgtap = readFileSync("supabase/tests/dda_conjunto_alocacao_n1.test.sql", "utf8");
+  assert.match(pgtap, /plan\(21\)/);
+  assert.match(pgtap, /rollback;/);
+});
+
 test("UI: conjuntos são o caminho principal e busca manual é último recurso", () => {
   const ui = readFileSync("app/components/finance/conciliacao/tab-unmatched.tsx", "utf8");
   assert.match(ui, /Conjuntos candidatos que fecham/);
@@ -85,7 +111,11 @@ test("UI: conjuntos são o caminho principal e busca manual é último recurso",
   assert.match(ui, /arquivo DDA\/CNAB/);
   assert.match(ui, /Busca manual de título \(último recurso\)/);
   assert.match(ui, /Confirmar conferência do conjunto/);
+  assert.match(ui, /Baixar conjunto:/);
+  assert.doesNotMatch(ui, /Conjunto com título aberto não baixa aqui/);
   const hook = readFileSync("app/components/finance/conciliacao/use-conciliacao.ts", "utf8");
   assert.match(hook, /handleConfirmDdaCandidateSet/);
   assert.match(hook, /sem nova baixa/);
+  assert.match(hook, /dda-set\/confirm/);
+  assert.match(hook, /idempotencyKey: `dda-set:/);
 });
