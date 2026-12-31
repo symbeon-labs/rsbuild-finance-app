@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guardCronRequest } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -8,9 +9,7 @@ const BUCKET = "rsbuild-data-intake";
 const BATCH_SIZE = 100;
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  const authorization = request.headers.get("authorization");
-  if (!secret || authorization !== `Bearer ${secret}`) {
+  if (guardCronRequest(request, "/api/cron/data-intake-cleanup")) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 

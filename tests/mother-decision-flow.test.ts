@@ -5,7 +5,7 @@ import type { DeterministicGovernanceSummary, JevGovernanceProposal } from "../l
 import { buildMotherProposalDraft, canonicalJson, motherProposalNextStep } from "../lib/rubi-execution/mother-proposal";
 import { redactMotherProposalSummary, sanitizeConversationSummary } from "../lib/rubi-execution/mother-conversation";
 import { decideMotherWake, deterministicFingerprint, nextMotherWakeAt } from "../lib/rubi-execution/mother-wake";
-import { isCronAuthorized } from "../lib/cron-auth";
+import { cronAuthFailure, guardCronRequest, isCronAuthorized } from "../lib/cron-auth";
 
 const summary: DeterministicGovernanceSummary = {
   organizations: { total: 8, production: 4, qa: 3, sandbox: 1 },
@@ -130,12 +130,47 @@ test("cron fail-closed e configuração diária válida", () => {
   assert.equal(isCronAuthorized("Bearer segredo", undefined), false);
   assert.equal(isCronAuthorized("Bearer segredo", ""), false);
 
+  // Recusa nomeada: a próxima falha diz o motivo no log, sem segredo.
+  assert.equal(cronAuthFailure("Bearer certo", "certo"), null);
+  assert.equal(cronAuthFailure("Bearer certo", undefined), "cron_secret_missing");
+  assert.equal(cronAuthFailure("Bearer certo", ""), "cron_secret_missing");
+  assert.equal(cronAuthFailure(null, "certo"), "authorization_missing");
+  assert.equal(cronAuthFailure("Bearer errado", "certo"), "cron_secret_mismatch");
+  assert.equal(cronAuthFailure("Bearer cert", "certo"), "cron_secret_mismatch");
+
+  const previousSecret = process.env.CRON_SECRET;
+  try {
+    delete process.env.CRON_SECRET;
+    assert.equal(
+      guardCronRequest(new Request("https://example.invalid/api/cron/rubi-mother-wake"), "/api/cron/rubi-mother-wake"),
+      "cron_secret_missing"
+    );
+    process.env.CRON_SECRET = "certo";
+    assert.equal(
+      guardCronRequest(new Request("https://example.invalid/api/cron/rubi-mother-wake", {
+        headers: { authorization: "Bearer certo" }
+      }), "/api/cron/rubi-mother-wake"),
+      null
+    );
+  } finally {
+    if (previousSecret === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previousSecret;
+  }
+
   const vercel = JSON.parse(readFileSync("vercel.json", "utf8"));
   const wake = vercel.crons.find((c: { path: string }) => c.path === "/api/cron/rubi-mother-wake");
   assert.equal(wake.schedule, "15 12 * * *");
 
   const cron = readFileSync("app/api/cron/rubi-mother-wake/route.ts", "utf8");
-  assert.match(cron, /isCronAuthorized/);
+  assert.match(cron, /guardCronRequest\(request, "\/api\/cron\/rubi-mother-wake"\)/);
+  for (const route of ["rubi-whatsapp-daily-audit", "data-intake-cleanup"]) {
+    const source = readFileSync(`app/api/cron/${route}/route.ts`, "utf8");
+    assert.match(source, /guardCronRequest/);
+  }
+  const cronAuth = readFileSync("lib/cron-auth.ts", "utf8");
+  assert.match(cronAuth, /cron_auth_rejected/);
+  const logSegment = cronAuth.slice(cronAuth.indexOf("console.error"), cronAuth.indexOf("}));", cronAuth.indexOf("console.error")));
+  assert.doesNotMatch(logSegment, /secret|authorization/i);
   assert.match(cron, /runMotherDecisionFlow\(\{ origin: "cron" \}\)/);
   const flow = readFileSync("lib/mother-decision-flow.ts", "utf8");
   assert.match(flow, /decideMotherWake/);
