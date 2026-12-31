@@ -304,7 +304,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
     finally { setSyncing(false); }
   }
   return (
-    <div style={{ display: "grid", gap: 22, maxWidth: 1160, margin: "0 auto" }}>
+    <div style={{ display: "grid", gap: 22, width: "100%", minWidth: 0, maxWidth: 1160, margin: "0 auto" }}>
       <header
         className="cockpit-hero"
         style={{
@@ -350,7 +350,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
         </div>
       </header>
 
-      <section aria-label="Produtos do registro local" className="panel" style={{ display: "grid", gap: 12 }}>
+      <section aria-label="Produtos do registro local" className="panel" style={{ display: "grid", gap: 12, minWidth: 0, maxWidth: "100%" }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end", justifyContent: "space-between" }}>
           <div style={{ display: "grid", gap: 4 }}>
             <h2 style={{ margin: 0, color: "var(--ink)", fontSize: 18 }}>Produtos Omie</h2>
@@ -371,7 +371,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           <label style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
             Tabela de preço
             <select value={priceTable} onChange={(e) => { setPriceTable(e.target.value); setPage(1); }} aria-label="Filtrar por tabela de preço"
-              style={{ minHeight: 44, minWidth: 220, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }}>
+              style={{ minHeight: 44, width: "min(100%, 260px)", minWidth: 0, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }}>
               <option value="">Preço de cadastro</option>
               {(data?.priceTables ?? []).map((t) => <option key={t.code} value={t.code}>{t.name} ({t.count.toLocaleString("pt-BR")} de {(data?.snapshotTotal ?? t.count).toLocaleString("pt-BR")} produtos){t.active ? "" : " · inativa"}</option>)}
             </select>
@@ -379,7 +379,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           <label style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
             Família
             <select value={family} onChange={(e) => { setFamily(e.target.value); setPage(1); }} aria-label="Filtrar por família"
-              style={{ minHeight: 44, minWidth: 220, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }}>
+              style={{ minHeight: 44, width: "min(100%, 260px)", minWidth: 0, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }}>
               <option value="">Todas as famílias</option>
               {(data?.families ?? []).map((f) => <option key={f.name} value={f.name}>{f.name} ({f.count.toLocaleString("pt-BR")})</option>)}
               {(data?.withoutFamily ?? 0) > 0 && <option value="__sem_familia__">Sem família ({(data?.withoutFamily ?? 0).toLocaleString("pt-BR")})</option>}
@@ -388,7 +388,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           <label style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
             Buscar produto
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Descrição, código, EAN ou NCM" aria-label="Buscar produto"
-              style={{ minHeight: 44, minWidth: 260, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }} />
+              style={{ minHeight: 44, width: "min(100%, 320px)", minWidth: 0, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 16 }} />
           </label>
           <div style={{ display: "grid", gap: 4, fontSize: 13, color: "var(--muted)" }}>
             <span>Exportar recorte</span>
@@ -420,8 +420,8 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
           </p>
         ) : data ? (
           <>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <div style={{ overflowX: "auto", minWidth: 0, maxWidth: "100%", WebkitOverflowScrolling: "touch" }}>
+              <table style={{ width: "100%", minWidth: 1120, borderCollapse: "collapse", fontSize: 13 }}>
                 <thead><tr>{["Código", "Descrição", "Família", "Un.", "NCM", "EAN", priceTable ? "Preço da tabela" : "Preço Omie", "Custo CMC", "Últ. compra", "Margem CMC", "Margem últ. compra", "Sinal", "Ação"].map((h) => (
                   <th key={h} scope="col" style={{ textAlign: ["Preço Omie","Preço da tabela","Custo CMC","Últ. compra","Margem CMC","Margem últ. compra"].includes(h) ? "right" : "left", padding: "8px 10px", borderBottom: "1px solid var(--line)", color: "var(--muted)", whiteSpace: "nowrap" }}>{h}</th>))}
                 </tr></thead>
@@ -429,8 +429,8 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
                   {data.products.map((p) => { const effectivePrice = p.tablePriceMinor ?? p.unitPriceMinor; return (
                     <tr key={p.omieCode}>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.omieCode}</td>
-                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)" }}>{p.description}</td>
-                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)" }}>{p.familyName ?? "sem família"}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", minWidth: 220, maxWidth: 360, overflowWrap: "anywhere" }}>{p.description}</td>
+                      <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", minWidth: 140, overflowWrap: "anywhere" }}>{p.familyName ?? "sem família"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)" }}>{p.unit ?? "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.ncm ?? "—"}</td>
                       <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" }}>{p.ean ?? "—"}</td>
@@ -470,8 +470,8 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
                 {data.total.toLocaleString("pt-BR")} produto(s){priceTable ? ` na tabela ${(data.priceTables ?? []).find((t) => t.code === priceTable)?.name ?? priceTable} · ${Math.max(0, data.snapshotTotal - ((data.priceTables ?? []).find((t) => t.code === priceTable)?.count ?? data.total)).toLocaleString("pt-BR")} sem preço nesta tabela (de ${data.snapshotTotal.toLocaleString("pt-BR")} no registro)` : ""}{family ? ` · família ${family === "__sem_familia__" ? "Sem família" : family}` : ""}{debouncedQuery ? ` para “${debouncedQuery}”` : ""} · página {data.page} de {data.totalPages} · 50 por página{loading ? " · atualizando…" : ""}
               </span>
               <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={loading || page <= 1} onClick={() => setPage((v) => Math.max(1, v - 1))}>Anterior</button>
-                <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={loading || page >= data.totalPages} onClick={() => setPage((v) => v + 1)}>Próxima</button>
+                <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={data.page <= 1} onClick={() => setPage(Math.max(1, data.page - 1))}>Anterior</button>
+                <button type="button" className="primary-action" style={{ minHeight: 44 }} disabled={data.page >= data.totalPages} onClick={() => setPage(Math.min(data.totalPages, data.page + 1))}>Próxima</button>
               </div>
             </div>
           </>
@@ -576,7 +576,7 @@ export function PrecificacaoView({ organizationId }: { organizationId?: string }
         )}
       </section>
 
-      <section id="precificacao-como-funciona" aria-label="Como o módulo funciona" style={{ display: "grid", gap: 12, scrollMarginTop: 24 }}>
+      <section id="precificacao-como-funciona" aria-label="Como o módulo funciona" style={{ display: "grid", gap: 12, scrollMarginTop: 112 }}>
         <h2 style={{ margin: 0, color: "var(--ink)", fontSize: 18 }}>Como funciona</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
           {FLOW.map((item) => (
