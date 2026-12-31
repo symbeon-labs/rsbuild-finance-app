@@ -41,6 +41,9 @@ export type SyncedTitleRow = {
   document_type_code: string | null;
   category_code: string | null;
   bank_account_code: number | null;
+  /** codigo_lancamento_integracao: identidade externa do título. Nunca
+   *  substituir pelo codigo_lancamento_omie (source_reference). */
+  integration_code: string | null;
   omie_observation: string | null;
   installment_number: number | null;
   installment_count: number | null;
@@ -215,6 +218,7 @@ export function mapOmieTitle(
     document_type_code: text(raw.codigo_tipo_documento) || null,
     category_code: text(raw.codigo_categoria) || null,
     bank_account_code: Math.trunc(num(raw.id_conta_corrente)) || null,
+    integration_code: text(raw.codigo_lancamento_integracao).slice(0, 60) || null,
     // Só vem preenchida porque pedimos exibir_obs: "S".
     omie_observation: text(raw.observacao).slice(0, 2000) || null,
     installment_number: parseOmieInstallment(raw.numero_parcela)?.number ?? null,

@@ -11,10 +11,13 @@
 import { NextResponse } from "next/server";
 import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
+import { resolveActors } from "@/lib/api/actor-names";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  buildReturnObservation,
   buildReturnPreview,
   classifyReturnItems,
+  exactOmieAccountName,
   fillReturnTemplate,
   omieTitleStatusFromNotes,
   type ReturnDecisionItem,
@@ -72,13 +75,41 @@ async function readTitlesByIds(
   return byId;
 }
 
+async function readRowsByIds(
+  admin: ReturnType<typeof createAdminClient>,
+  table: string,
+  organizationId: string,
+  ids: string[]
+): Promise<Map<string, Row>> {
+  const byId = new Map<string, Row>();
+  const unique = [...new Set(ids.filter(Boolean))];
+  for (let i = 0; i < unique.length; i += 200) {
+    const { data, error } = await admin.from(table).select("*")
+      .eq("organization_id", organizationId)
+      .in("id", unique.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const row of (data ?? []) as Row[]) byId.set(String(row.id), row);
+  }
+  return byId;
+}
+
+function movementAccountLabel(account: Row | undefined): string | null {
+  if (!account) return null;
+  const parts = [
+    text(account.institution) ?? text(account.name),
+    text(account.branch_id) ? `ag. ${text(account.branch_id)}` : null,
+    text(account.external_reference) ? `conta ${text(account.external_reference)}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 function titleFields(title: Row | undefined, side: ReturnSide) {
   const t = title ?? {};
   return {
     counterpartyName: text(side === "payable" ? t.supplier_name : t.customer_name),
     counterpartyDoc: text(side === "payable" ? t.supplier_document : t.customer_doc),
     category: text(t.category),
-    bankAccount: text(t.bank_account),
+    bankAccount: exactOmieAccountName(text(t.bank_account)),
     amountMinor: num(t.amount_minor) ?? 0,
     issueDate: dateOnly(t.issue_date),
     // Coluna da migration 20270105000000; ausente até aplicar + sincronizar.
@@ -88,7 +119,9 @@ function titleFields(title: Row | undefined, side: ReturnSide) {
     documentNumber: text(t.document_number),
     installmentNumber: num(t.installment_number),
     installmentCount: num(t.installment_count),
-    integrationCode: text(t.source_reference),
+    // Só o código de integração real; source_reference é o id interno
+    // do Omie e reutilizá-lo aqui fingiria uma chave externa.
+    integrationCode: text(t.integration_code),
     titleSourceSystem: text(t.source_system),
     titleStatus: text(t.status),
     titleOmieStatus: omieTitleStatusFromNotes(text(t.notes)),
@@ -127,6 +160,52 @@ async function loadItems(
       ...decisions.map((row) => String(row.receivable_title_id ?? "")),
     ]),
   ]);
+  const movementIds = [
+    ...settlements.map((row) => String(row.financial_record_id ?? "")),
+    ...allocations.map((row) => String(row.financial_record_id ?? "")),
+  ];
+  const movementsById = await readRowsByIds(
+    admin, "financial_records", organizationId, movementIds);
+  const accountsById = await readRowsByIds(
+    admin, "financial_accounts", organizationId,
+    [...movementsById.values()].map((row) => String(row.account_id ?? "")));
+  const actorsById = await resolveActors(admin, organizationId, [
+    ...settlements.map((row) => text(row.created_by)),
+    ...allocations.map((row) => text(row.created_by)),
+  ]);
+  const justificationByMovementTitle = new Map<string, string>();
+  for (const decision of decisions) {
+    const justification = text(decision.justification);
+    if (!justification) continue;
+    const titleId = String(decision.payable_title_id ?? decision.receivable_title_id ?? "");
+    justificationByMovementTitle.set(
+      `${String(decision.financial_record_id ?? "")}:${titleId}`, justification);
+  }
+  const trailObservation = (input: {
+    existing: string | null;
+    movementId: string;
+    titleId: string;
+    counterpartyName: string | null;
+    counterpartyDoc: string | null;
+    actorId: string | null;
+    confirmedAt: string | null;
+    decisionKey: string;
+  }) => {
+    const movement = movementsById.get(input.movementId);
+    return buildReturnObservation({
+      existing: input.existing,
+      movementDescription: text(movement?.description),
+      movementDate: dateOnly(movement?.transaction_date),
+      movementAccount: movementAccountLabel(
+        accountsById.get(String(movement?.account_id ?? ""))),
+      counterpartyName: input.counterpartyName,
+      counterpartyDoc: input.counterpartyDoc,
+      justification: justificationByMovementTitle.get(`${input.movementId}:${input.titleId}`),
+      actorLabel: input.actorId ? actorsById.get(input.actorId)?.label : null,
+      confirmedAt: input.confirmedAt,
+      decisionKey: input.decisionKey,
+    });
+  };
   const items: ReturnDecisionItem[] = [];
 
   for (const settlement of settlements) {
@@ -140,8 +219,17 @@ async function loadItems(
       settlementDate: dateOnly(settlement.settlement_date),
       settlementAmountMinor: num(settlement.amount_minor),
       reconciliationDate: dateOnly(settlement.created_at),
-      observation: text(settlement.observation) ?? fields.omieObservation,
-      documentType: null,
+      observation: trailObservation({
+        existing: text(settlement.observation) ?? fields.omieObservation,
+        movementId: String(settlement.financial_record_id ?? ""),
+        titleId: String(settlement.receivable_title_id ?? ""),
+        counterpartyName: fields.counterpartyName,
+        counterpartyDoc: fields.counterpartyDoc,
+        actorId: text(settlement.created_by),
+        confirmedAt: dateOnly(settlement.created_at),
+        decisionKey: `settlement:${settlement.id}`,
+      }),
+      documentType: text(title?.document_type_code),
       titleLinked: Boolean(title),
       alreadyExported: exportedKeys.has(`settlement:${settlement.id}`),
     });
@@ -157,8 +245,17 @@ async function loadItems(
       settlementDate: dateOnly(allocation.payment_date),
       settlementAmountMinor: num(allocation.amount_minor),
       reconciliationDate: dateOnly(allocation.created_at),
-      observation: text(allocation.observation) ?? fields.omieObservation,
-      documentType: null,
+      observation: trailObservation({
+        existing: text(allocation.observation) ?? fields.omieObservation,
+        movementId: String(allocation.financial_record_id ?? ""),
+        titleId: String(allocation.payable_title_id ?? ""),
+        counterpartyName: fields.counterpartyName,
+        counterpartyDoc: fields.counterpartyDoc,
+        actorId: text(allocation.created_by),
+        confirmedAt: dateOnly(allocation.created_at),
+        decisionKey: `allocation:${allocation.id}`,
+      }),
+      documentType: text(title?.document_type_code),
       titleLinked: Boolean(title),
       alreadyExported: exportedKeys.has(`allocation:${allocation.id}`),
     });

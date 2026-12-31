@@ -221,3 +221,62 @@ test("divergência conta × baixa sem desconto vira alerta nomeado, tarifa não 
   assert.equal(preview.sides.receivable.warnings.length, 1);
   assert.equal(preview.sides.receivable.warnings[0].unexplainedMinor, 5166);
 });
+
+import {
+  buildReturnObservation,
+  exactOmieAccountName,
+  RETURN_IMPORT_DUPLICATE_WARNING,
+  spreadsheetCounterpartyKey,
+} from "../lib/omie/return-spreadsheet";
+import { readFileSync } from "node:fs";
+
+test("retorno usa conta exata, CNPJ como chave e integração real", () => {
+  assert.equal(exactOmieAccountName("SafraPay Maquineta · 886"), "SafraPay Maquineta");
+  assert.equal(exactOmieAccountName("SafraPay Maquineta"), "SafraPay Maquineta");
+  assert.equal(spreadsheetCounterpartyKey(base), "12.345.678/0001-90");
+  const cells = returnRowCells({
+    ...base,
+    bankAccount: "SafraPay Maquineta · 886",
+    integrationCode: null,
+    observation: "Conciliação RSBUILD: PIX RECEBIDO SAFRAPAY",
+  });
+  assert.equal(cells[0], null, "sem codigo_lancamento_integracao, B fica vazio");
+  assert.equal(cells[1], "12.345.678/0001-90");
+  assert.equal(cells[3], "SafraPay Maquineta");
+  assert.match(String(cells[17]), /PIX RECEBIDO SAFRAPAY/);
+  const mapped = mapOmieTitle("org-1", "receivable", {
+    codigo_lancamento_omie: 9746114100,
+    codigo_lancamento_integracao: "EXT-123",
+    data_vencimento: "30/12/2026",
+    valor_documento: 555.91,
+    status_titulo: "RECEBIDO",
+  }, new Map());
+  assert.equal(mapped?.source_reference, "9746114100");
+  assert.equal(mapped?.integration_code, "EXT-123");
+  const route = readFileSync("app/api/omie/return-spreadsheet/route.ts", "utf8");
+  assert.match(route, /integrationCode: text\(t\.integration_code\)/);
+  assert.doesNotMatch(route, /integrationCode: text\(t\.source_reference\)/);
+});
+
+test("observação carrega trilha e prévia avisa duplicidade da importação", () => {
+  const observation = buildReturnObservation({
+    movementDescription: "PIX RECEBIDO SAFRAPAY 12.345.678/0001-90",
+    movementDate: "2026-11-30",
+    movementAccount: "Banco Safra · conta 588764-1",
+    counterpartyName: "ACAILANDIA COMERCIO DE LANCHES E SOBREMESAS LTDA",
+    counterpartyDoc: "12.345.678/0001-90",
+    justification: "valor exato e CNPJ conferido",
+    actorLabel: "Neo Sh1w4 · CTO",
+    confirmedAt: "2026-12-31",
+    decisionKey: "settlement:abc",
+  });
+  assert.match(observation ?? "", /PIX RECEBIDO SAFRAPAY/);
+  assert.match(observation ?? "", /Banco Safra/);
+  assert.match(observation ?? "", /Neo Sh1w4 · CTO/);
+  assert.match(observation ?? "", /settlement:abc/);
+  assert.match(buildReturnPreview([base]).importWarning, /pode criar um título novo/);
+  assert.match(RETURN_IMPORT_DUPLICATE_WARNING, /não confirme a importação/);
+  const panel = readFileSync(
+    "app/components/finance/return-spreadsheet-panel.tsx", "utf8");
+  assert.match(panel, /preview\?\.importWarning/);
+});

@@ -92,7 +92,7 @@ export function isMissingColumnError(error: { code?: string; message?: string } 
 
 export const RETURN_SPREADSHEET_COLUMNS = [
   "registration_date", "forecast_date", "document_type_code", "counterparty_code",
-  "category_code", "bank_account_code", "omie_observation", "installment_number",
+  "category_code", "bank_account_code", "integration_code", "omie_observation", "installment_number",
   "installment_count", "settlement_interest_minor", "settlement_fine_minor",
   "settlement_discount_minor", "settlement_observation",
 ] as const;

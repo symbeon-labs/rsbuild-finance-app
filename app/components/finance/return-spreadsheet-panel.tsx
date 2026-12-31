@@ -27,6 +27,7 @@ type SidePreview = {
 type Preview = {
   sides: { payable: SidePreview; receivable: SidePreview };
   duplicatesRemoved: number;
+  importWarning?: string;
 };
 
 /**
@@ -292,6 +293,11 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
         )}
         {detectedNote && <span role="status" style={{ fontSize: 12.5 }}>{detectedNote}</span>}
       </div>
+      {preview?.importWarning && (
+        <p role="alert" style={{ fontSize: 12.5, marginTop: 12 }}>
+          ⚠️ {preview.importWarning}
+        </p>
+      )}
       {generatedNote && <p role="status" style={{ fontSize: 12.5 }}>{generatedNote}</p>}
       {error && <p role="alert" style={{ fontSize: 13 }}>{error}</p>}
       {preview && (

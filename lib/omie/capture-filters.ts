@@ -62,7 +62,7 @@ const titleFields = (sideLabel: string): CaptureField[] => [
   { field: "installment_count", label: "Total de Parcelas", source: "numero_parcela (001/003)", neededFor: ["planilha"], status: "mapped" },
   { field: "omie_observation", label: "Observações do título", source: "observacao com exibir_obs=S", neededFor: ["conciliacao", "planilha"], status: "mapped" },
   { field: "document_type", label: "Tipo de Documento (descrição)", source: null, neededFor: ["planilha"], status: "gap", gapNote: "codigo_tipo_documento é capturado; a descrição exige listagem de tipos ainda não validada contra resposta real — coluna fica vazia, nunca código no lugar da descrição." },
-  { field: "integration_code", label: "Código de Integração", source: "codigo_lancamento_omie (limite 20 do template)", neededFor: ["planilha"], status: "mapped" },
+  { field: "integration_code", label: "Código de Integração", source: "codigo_lancamento_integracao (limite 20 do template; ausente fica vazio)", neededFor: ["planilha"], status: "mapped" },
 ];
 
 const settlementFields: CaptureField[] = [

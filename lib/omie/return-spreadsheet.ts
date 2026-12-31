@@ -46,7 +46,8 @@ export type ReturnDecisionItem = {
   documentNumber: string | null;
   installmentNumber: number | null;
   installmentCount: number | null;
-  /** Código de integração: só quando couber no limite de 20 do template. */
+  /** Código de integração real do título (codigo_lancamento_integracao),
+   *  nunca o codigo_lancamento_omie interno. Null honesto quando ausente. */
   integrationCode: string | null;
   /** false = baixa sem título Omie encontrado no registro local. */
   titleLinked?: boolean;
@@ -124,6 +125,73 @@ export type ReturnWarning = {
   reason: string;
 };
 
+export const RETURN_IMPORT_DUPLICATE_WARNING =
+  "Atenção: a importação por planilha do Omie é cadastro/inclusão em lote e pode criar um título novo já baixado em vez de baixar o título existente. Confira na prévia do Omie se o documento já existe antes de confirmar; se duplicar, não confirme a importação.";
+
+/**
+ * O sync monta o rótulo interno da conta como "descricao · codigo_banco"
+ * para a régua de conciliação reconhecer o banco. Na planilha, Conta
+ * Corrente precisa ser o nome exato cadastrado no Omie (descricao), sem
+ * o sufixo interno de 3 dígitos.
+ */
+export function exactOmieAccountName(value: string | null): string | null {
+  if (!value) return null;
+  const exact = value.trim().replace(/\s*·\s*\d{3}$/, "").trim();
+  return exact || null;
+}
+
+function validCounterpartyDoc(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const digits = value.replace(/\D/g, "");
+  return digits.length === 11 || digits.length === 14 ? value.trim() : null;
+}
+
+/** Cliente/Fornecedor: CPF/CNPJ é chave mais forte que razão social. */
+export function spreadsheetCounterpartyKey(item: ReturnDecisionItem): string | null {
+  return validCounterpartyDoc(item.counterpartyDoc) ?? item.counterpartyName;
+}
+
+export type ReturnObservationTrail = {
+  existing?: string | null;
+  movementDescription?: string | null;
+  movementDate?: string | null;
+  movementAccount?: string | null;
+  counterpartyName?: string | null;
+  counterpartyDoc?: string | null;
+  justification?: string | null;
+  actorLabel?: string | null;
+  confirmedAt?: string | null;
+  decisionKey?: string | null;
+};
+
+/** Observações com trilha da conciliação para o operador conferir no Omie. */
+export function buildReturnObservation(trail: ReturnObservationTrail): string | null {
+  const parts: string[] = [];
+  const add = (value: string | null | undefined) => {
+    const clean = value?.trim().replace(/\s+/g, " ");
+    if (clean && !parts.includes(clean)) parts.push(clean);
+  };
+  add(trail.existing);
+  const movement = [
+    trail.movementDescription?.trim(),
+    trail.movementDate ? `em ${isoToBrDate(trail.movementDate) ?? trail.movementDate}` : null,
+    trail.movementAccount ? `conta do movimento: ${trail.movementAccount}` : null,
+  ].filter(Boolean).join(" ");
+  if (movement) add(`Conciliação RSBUILD: ${movement}`);
+  const counterparty = [trail.counterpartyName, validCounterpartyDoc(trail.counterpartyDoc)]
+    .filter(Boolean).join(" · ");
+  if (counterparty) add(`Contraparte conferida: ${counterparty}`);
+  add(trail.justification ? `Justificativa: ${trail.justification}` : null);
+  const confirmed = [
+    trail.actorLabel ? `confirmada por ${trail.actorLabel}` : null,
+    trail.confirmedAt ? `em ${isoToBrDate(trail.confirmedAt) ?? trail.confirmedAt.slice(0, 10)}` : null,
+  ].filter(Boolean).join(" ");
+  if (confirmed) add(`Baixa ${confirmed}`);
+  if (trail.decisionKey) add(`Decisão ${trail.decisionKey}`);
+  const observation = parts.join(" | ").slice(0, 1000).trim();
+  return observation || null;
+}
+
 export type ReturnPreview = {
   sides: Record<ReturnSide, {
     rows: number;
@@ -136,6 +204,7 @@ export type ReturnPreview = {
     excludedAlreadyExported: number;
   }>;
   duplicatesRemoved: number;
+  importWarning: string;
 };
 
 /**
@@ -293,7 +362,11 @@ export function buildReturnPreview(
         (item) => item.side === side).length,
     };
   }
-  return { sides, duplicatesRemoved: classified.duplicatesRemoved };
+  return {
+    sides,
+    duplicatesRemoved: classified.duplicatesRemoved,
+    importWarning: RETURN_IMPORT_DUPLICATE_WARNING,
+  };
 }
 
 /** ISO yyyy-mm-dd -> dd/mm/aaaa, formato da planilha oficial. */
@@ -313,9 +386,7 @@ type CellValue = string | number | null;
 export function returnRowCells(item: ReturnDecisionItem): CellValue[] {
   const money = (minor: number | null) =>
     minor == null ? null : Math.round(minor) / 100;
-  const counterparty = item.counterpartyDoc
-    ? `${item.counterpartyName}`.slice(0, 60)
-    : item.counterpartyName;
+  const counterparty = spreadsheetCounterpartyKey(item);
   const cells: CellValue[] = [
     // B Código de Integração (limite 20; truncar é proibido)
     item.integrationCode && item.integrationCode.length <= 20
@@ -323,7 +394,7 @@ export function returnRowCells(item: ReturnDecisionItem): CellValue[] {
       : null,
     counterparty, // C Fornecedor/Cliente *
     item.category, // D Categoria *
-    item.bankAccount, // E Conta Corrente *
+    exactOmieAccountName(item.bankAccount), // E Conta Corrente * (nome exato no Omie)
     money(item.amountMinor), // F Valor da Conta *
     null, // G Vendedor
     null, // H Projeto

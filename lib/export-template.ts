@@ -9,6 +9,8 @@
  */
 import { createHash } from "node:crypto";
 import {
+  exactOmieAccountName,
+  spreadsheetCounterpartyKey,
   isoToBrDate,
   readZipEntries,
   writeZipEntries,
@@ -217,13 +219,17 @@ export function validateMapping(
   return { columns: merged, errors };
 }
 
-function fieldValue(item: ReturnDecisionItem, field: ExportField): string | number | null {
+function fieldValue(item: ReturnDecisionItem, field: ExportField, header = ""): string | number | null {
   const money = (minor: number | null) => minor == null ? null : Math.round(minor) / 100;
   switch (field) {
-    case "counterpartyName": return item.counterpartyName;
+    case "counterpartyName":
+      // Cabeçalho oficial aceita CNPJ/CPF: chave forte vence razão social.
+      return /cnpj|cpf/.test(normalizeHeader(header))
+        ? spreadsheetCounterpartyKey(item)
+        : item.counterpartyName;
     case "counterpartyDoc": return item.counterpartyDoc;
     case "category": return item.category;
-    case "bankAccount": return item.bankAccount;
+    case "bankAccount": return exactOmieAccountName(item.bankAccount);
     case "amount": return money(item.amountMinor);
     case "issueDate": return isoToBrDate(item.issueDate);
     case "registrationDate": return isoToBrDate(item.registrationDate);
@@ -267,7 +273,7 @@ export function fillExportTemplate(
     let rowXml = existing ? existing[0] : `<row r="${rowNumber}"></row>`;
     for (const column of detected.columns) {
       if (!column.field) continue;
-      const value = fieldValue(item, column.field);
+      const value = fieldValue(item, column.field, column.header);
       if (value == null || value === "") continue;
       const ref = `${column.letter}${rowNumber}`;
       const cellPattern = new RegExp(`<c r="${ref}"([^>]*?)(/>|>[\\s\\S]*?</c>)`);
