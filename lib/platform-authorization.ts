@@ -54,6 +54,21 @@ export function canEnterOrganizationWorkspace(input: {
     || input.organizationRole === "operator";
 }
 
+/**
+ * Invitations into the RSBUILD workspace are Platform Admin only: whoever
+ * accepts passes the internal portfolio door. Client organizations keep
+ * owner/admin inviting into their own company.
+ */
+export function canManageOrganizationInvitations(input: {
+  organizationSlug: string;
+  organizationRole?: MemberRole | null;
+  platformAdministrator: boolean;
+}): boolean {
+  if (input.platformAdministrator) return true;
+  if (input.organizationSlug === "rsbuild") return false;
+  return input.organizationRole === "owner" || input.organizationRole === "admin";
+}
+
 /** Never infer this privilege from owner/admin membership. */
 export function canAdministerPlatform(
   context: Pick<AuthorizationContext, "platformAdministrator">

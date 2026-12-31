@@ -4,6 +4,7 @@ import {
   canAdministerOrganization,
   canAdministerPlatform,
   canEnterOrganizationWorkspace,
+  canManageOrganizationInvitations,
   canManageCapabilityLicenses,
   isCapabilityUsable,
   resolveOrganizationEnvironment
@@ -62,3 +63,17 @@ test("legacy slug resolver remains informational; execution authorization uses p
   assert.equal(resolveOrganizationEnvironment("hub_acai"), "production");
 });
 
+
+test("RSBUILD workspace invitations are Platform Admin only", () => {
+  assert.equal(canManageOrganizationInvitations({ organizationSlug: "rsbuild", organizationRole: "admin", platformAdministrator: false }), false);
+  assert.equal(canManageOrganizationInvitations({ organizationSlug: "rsbuild", organizationRole: "owner", platformAdministrator: false }), false);
+  assert.equal(canManageOrganizationInvitations({ organizationSlug: "rsbuild", organizationRole: "operator", platformAdministrator: false }), false);
+  assert.equal(canManageOrganizationInvitations({ organizationSlug: "rsbuild", organizationRole: "owner", platformAdministrator: true }), true);
+});
+
+test("client organization owner/admin keep inviting into their own company", () => {
+  assert.equal(canManageOrganizationInvitations({ organizationSlug: "mundo_sabor_qa", organizationRole: "admin", platformAdministrator: false }), true);
+  assert.equal(canManageOrganizationInvitations({ organizationSlug: "mundo_sabor", organizationRole: "owner", platformAdministrator: false }), true);
+  assert.equal(canManageOrganizationInvitations({ organizationSlug: "mundo_sabor", organizationRole: "viewer", platformAdministrator: false }), false);
+  assert.equal(canManageOrganizationInvitations({ organizationSlug: "contart", organizationRole: null, platformAdministrator: true }), true);
+});
