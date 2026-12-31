@@ -14,10 +14,10 @@ import type { ReceivableTitle } from "./reconciliation";
  * agregado DDA aguardando o detalhamento do banco (arquivo DDA/CNAB).
  *
  * Confirmação: conjunto só de títulos já liquidados confirma como
- * conferência auditada, sem nova baixa. Conjunto com título aberto NÃO
- * baixa aqui: a alocação transacional atual é 1 movimento → 1 título e o
- * servidor bloqueia agregado (aggregate_movement_not_settleable); baixar
- * o conjunto exige alocação N:1 transacional própria, ainda inexistente.
+ * conferência auditada, sem nova baixa (caminho separado). Conjunto com
+ * título aberto confirma pela alocação transacional N:1
+ * (confirm_dda_set_allocation): aberto baixa pelo saldo, liquidado só
+ * confere dentro do conjunto, soma exata ao centavo, uma transação.
  */
 
 export const DDA_SET_LIMITS = {
@@ -42,6 +42,8 @@ export type DdaCandidateSet = {
   maxDateDistanceDays: number;
   /** Só conjunto integralmente liquidado confirma (conferência, sem baixa). */
   confirmableAsConference: boolean;
+  /** Conjunto com título aberto confirma baixando os abertos (N:1). */
+  confirmableAsSetAllocation: boolean;
   reason: string;
 };
 
@@ -119,9 +121,10 @@ export function findDdaCandidateSets(
         openCount,
         maxDateDistanceDays: maxDistance,
         confirmableAsConference: openCount === 0,
+        confirmableAsSetAllocation: openCount > 0,
         reason: openCount === 0
           ? `${picked.length} título(s) já liquidado(s) no Omie fecham o valor ao centavo · maior distância de data ${maxDistance} dia(s) · conferência sem nova baixa`
-          : `${picked.length} título(s) fecham o valor ao centavo (${settledCount} liquidado(s), ${openCount} aberto(s)) · maior distância de data ${maxDistance} dia(s) · baixa em conjunto exige alocação N:1 transacional, ainda inexistente`
+          : `${picked.length} título(s) fecham o valor ao centavo (${settledCount} liquidado(s), ${openCount} aberto(s)) · maior distância de data ${maxDistance} dia(s) · confirmar baixa os abertos e confere os liquidados no conjunto, numa transação`
       });
       return;
     }

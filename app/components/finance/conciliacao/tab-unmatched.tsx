@@ -753,30 +753,27 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                       </span>
                                     ))}
                                     <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>{set.reason}</span>
-                                    {set.confirmableAsConference ? (
-                                      <button
-                                        type="button"
-                                        className="primary-button"
-                                        style={{ justifySelf: "start", minHeight: 44 }}
-                                        disabled={ddaBusyKey === busyKey}
-                                        onClick={async (e) => {
-                                          e.stopPropagation();
-                                          if (ddaBusyKey) return;
-                                          setDdaBusyKey(busyKey);
-                                          setDdaError("");
-                                          try { await handleConfirmDdaCandidateSet(record.id, set); }
-                                          catch (error) { setDdaError(error instanceof Error ? error.message : "Não foi possível registrar a conferência do conjunto."); }
-                                          finally { setDdaBusyKey(null); }
-                                        }}
-                                      >
-                                        {ddaBusyKey === busyKey ? "Confirmando..." : "Confirmar conferência do conjunto"}
-                                      </button>
-                                    ) : (
-                                      <span role="status" style={{ fontSize: "12.5px", color: "var(--muted)" }}>
-                                        Conjunto com título aberto não baixa aqui: a alocação atual é 1 movimento → 1 título e o servidor bloqueia agregado.
-                                        Direção: trilha de agregado DDA aguardando detalhamento do banco (arquivo DDA/CNAB) ou alocação N:1 transacional.
-                                      </span>
-                                    )}
+                                    <button
+                                      type="button"
+                                      className="primary-button"
+                                      style={{ justifySelf: "start", minHeight: 44 }}
+                                      disabled={ddaBusyKey === busyKey}
+                                      onClick={async (e) => {
+                                        e.stopPropagation();
+                                        if (ddaBusyKey) return;
+                                        setDdaBusyKey(busyKey);
+                                        setDdaError("");
+                                        try { await handleConfirmDdaCandidateSet(record.id, set); }
+                                        catch (error) { setDdaError(error instanceof Error ? error.message : "Não foi possível confirmar o conjunto DDA."); }
+                                        finally { setDdaBusyKey(null); }
+                                      }}
+                                    >
+                                      {ddaBusyKey === busyKey
+                                        ? "Confirmando..."
+                                        : set.confirmableAsConference
+                                          ? "Confirmar conferência do conjunto"
+                                          : `Baixar conjunto: ${set.openCount} aberto(s)${set.settledCount ? ` + conferir ${set.settledCount} liquidado(s)` : ""}`}
+                                    </button>
                                   </div>
                                 );
                               })}

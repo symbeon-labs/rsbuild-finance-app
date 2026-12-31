@@ -611,35 +611,76 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     setExpandedBankId(null);
   };
 
-  /** Conjunto DDA só de títulos já liquidados: conferência auditada do
-   *  conjunto inteiro, sem nova baixa. Conjunto com título aberto não
-   *  confirma aqui — a alocação transacional atual é 1 movimento → 1
-   *  título e o servidor bloqueia agregado; baixar o conjunto exige
-   *  alocação N:1 própria. Fail-closed na soma e no status. */
+  /** Conjunto DDA que fecha o movimento ao centavo. Só liquidados:
+   *  conferência auditada, sem nova baixa (caminho separado). Com
+   *  título aberto: alocação transacional N:1 no servidor — aberto
+   *  baixa pelo saldo, liquidado só confere no conjunto, decisão e
+   *  auditoria na mesma transação. Fail-closed na soma e no status;
+   *  chave idempotente determinística por movimento+conjunto, retry
+   *  não duplica baixa. */
   const handleConfirmDdaCandidateSet = async (recordId: string, set: DdaCandidateSet) => {
     const bankRecord = unmatchedBank.find((r) => r.id === recordId);
     if (!bankRecord) throw new Error("Movimento não encontrado na mesa.");
-    if (!set.titles.length || set.titles.some((title) => title.status !== "baixado" || title.category !== "payable")) {
-      throw new Error("Conjunto DDA com título aberto não confirma como conferência; baixa em conjunto exige alocação N:1 transacional.");
+    if (!set.titles.length || set.titles.some((title) => title.category !== "payable")) {
+      throw new Error("Conjunto DDA inválido: só títulos a pagar do Omie entram no conjunto.");
     }
     const totalMinor = set.titles.reduce((sum, title) => sum + Math.round(titleComparisonAmount(title) * 100), 0);
     if (totalMinor !== Math.round(Math.abs(bankRecord.amount) * 100)) {
-      throw new Error("Conjunto DDA não fecha o valor do movimento ao centavo; conferência bloqueada.");
+      throw new Error("Conjunto DDA não fecha o valor do movimento ao centavo; confirmação bloqueada.");
     }
     const listing = set.titles
-      .map((title) => `${title.customerName} · ${title.documentNumber || "sem documento"} · R$ ${titleComparisonAmount(title).toFixed(2).replace(".", ",")}`)
+      .map((title) => `${title.customerName} · ${title.documentNumber || "sem documento"} · R$ ${titleComparisonAmount(title).toFixed(2).replace(".", ",")} · ${title.status === "baixado" ? "já liquidado" : "aberto"}`)
       .join("; ");
-    await onReconciliationDecision?.(
-      bankRecord.id,
-      "manual_match",
-      `Conjunto DDA · ${set.titles.length} título(s) Omie já liquidado(s)`,
-      `Boleto DDA agregado conferido contra conjunto de ${set.titles.length} título(s) já liquidado(s) no Omie, soma exata do movimento, sem nova baixa: ${listing}.`,
-      set.titles[0].id,
-      "payable_title",
-      set.titles.map((title) => title.id)
+    if (set.confirmableAsConference) {
+      await onReconciliationDecision?.(
+        bankRecord.id,
+        "manual_match",
+        `Conjunto DDA · ${set.titles.length} título(s) Omie já liquidado(s)`,
+        `Boleto DDA agregado conferido contra conjunto de ${set.titles.length} título(s) já liquidado(s) no Omie, soma exata do movimento, sem nova baixa: ${listing}.`,
+        set.titles[0].id,
+        "payable_title",
+        set.titles.map((title) => title.id)
+      );
+      await loadDecisionHistory();
+      setBatchSelectionFeedback("Conferência do conjunto DDA registrada: movimento conciliado contra títulos já liquidados no Omie, sem nova baixa.");
+      setExpandedBankId(null);
+      return;
+    }
+    if (!organizationId) throw new Error("Workspace não identificado para baixar o conjunto DDA.");
+    const titleIds = set.titles.map((title) => title.id);
+    const response = await fetch(
+      `/api/reconciliation/dda-set/confirm?organizationId=${encodeURIComponent(organizationId)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          movementId: bankRecord.id,
+          titleIds,
+          idempotencyKey: `dda-set:${bankRecord.id}:${[...titleIds].sort().join(",")}`,
+          justification: `Boleto DDA agregado baixado em conjunto N:1: ${set.openCount} título(s) aberto(s) baixado(s) pelo saldo e ${set.settledCount} liquidado(s) conferido(s), soma exata do movimento ao centavo: ${listing}.`
+        })
+      }
     );
-    await loadDecisionHistory();
-    setBatchSelectionFeedback("Conferência do conjunto DDA registrada: movimento conciliado contra títulos já liquidados no Omie, sem nova baixa.");
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const named: Record<string, string> = {
+        dda_set_amount_mismatch: "O conjunto não fecha mais o valor do movimento ao centavo — sincronize os títulos e monte o conjunto de novo.",
+        title_already_conferenced: "Um título do conjunto já foi conferido contra outro movimento — monte o conjunto de novo.",
+        title_has_active_settlement: "Um título liquidado do conjunto já tem baixa local ativa — revisão humana necessária.",
+        movement_already_decided: "Este movimento já tem decisão ativa — atualize a mesa.",
+        movement_already_allocated: "Este movimento já tem baixa ativa — atualize a mesa.",
+        idempotency_key_conflict: "Chave de confirmação reusada em outro conjunto — atualize a mesa e tente de novo.",
+        dda_set_all_settled_use_conference: "Conjunto só de liquidados confirma como conferência, sem baixa."
+      };
+      throw new Error(named[payload.error] ?? "Não foi possível baixar o conjunto DDA. Nada foi baixado pela metade.");
+    }
+    await loadDecisionHistory().catch(() => undefined);
+    onLoadOperationalData?.();
+    setBatchSelectionFeedback(
+      payload.result?.idempotent
+        ? "Conjunto DDA já estava baixado: confirmação idempotente, nenhuma baixa duplicada."
+        : `Conjunto DDA baixado: ${set.openCount} título(s) aberto(s) baixado(s)${set.settledCount ? ` e ${set.settledCount} liquidado(s) conferido(s) no conjunto` : ""}, movimento conciliado.`
+    );
     setExpandedBankId(null);
   };
 
