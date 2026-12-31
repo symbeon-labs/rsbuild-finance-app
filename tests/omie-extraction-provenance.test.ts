@@ -40,6 +40,7 @@ function row(overrides: Partial<SyncedTitleRow> = {}): SyncedTitleRow {
     document_type_code: null,
     category_code: null,
     bank_account_code: null,
+    integration_code: null,
     omie_observation: null,
     installment_number: null,
     installment_count: null,
