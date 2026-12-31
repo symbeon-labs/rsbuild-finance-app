@@ -60,6 +60,10 @@ export function OrganizationAdminPanel({
   currentUserEmail
 }: Props) {
   const canAdmin = role === "owner" || role === "admin" || isPlatformAdministrator;
+  // Convites do workspace RSBUILD são exclusivos do Platform Admin;
+  // organizações cliente mantêm owner/admin convidando na própria empresa.
+  const isRsbuildWorkspace = organizationSlug === "rsbuild";
+  const canManageInvitations = isRsbuildWorkspace ? isPlatformAdministrator : canAdmin;
   const canInviteAdmin = role === "owner" || isPlatformAdministrator;
   const omieApiSyncAvailable = isOmieApiSyncEnabledForSlug(organizationSlug);
   const [activeTab, setActiveTab] = useState<ActiveTab>("members");
@@ -192,8 +196,8 @@ export function OrganizationAdminPanel({
   }
 
   useEffect(() => {
-    void refreshInvitations();
-  }, [organizationId]);
+    if (canManageInvitations) void refreshInvitations();
+  }, [organizationId, canManageInvitations]);
 
   async function revokeInvitation(invitationId: string) {
     setBusy(true);
@@ -430,7 +434,7 @@ export function OrganizationAdminPanel({
               Envie um convite direto com alçada restrita aos dados operacionais desta empresa.
             </p>
 
-            {canAdmin ? (
+            {canManageInvitations ? (
               <form onSubmit={sendInvite} style={{ display: "grid", gap: "14px" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "var(--ink)", marginBottom: "6px" }}>
@@ -500,10 +504,12 @@ export function OrganizationAdminPanel({
               </form>
             ) : (
               <div style={{ padding: "14px", borderRadius: "8px", background: "rgba(0,0,0,0.03)", fontSize: "12px", color: "var(--muted)" }}>
-                ⚠️ Apenas usuários com papel de <strong>Administrador</strong> ou <strong>Proprietário</strong> possuem autorização para convidar novos integrantes.
+                {isRsbuildWorkspace
+                  ? <>⚠️ Convites para o workspace <strong>RSBUILD</strong> são exclusivos do <strong>Platform Admin</strong>.</>
+                  : <>⚠️ Apenas usuários com papel de <strong>Administrador</strong> ou <strong>Proprietário</strong> possuem autorização para convidar novos integrantes.</>}
               </div>
             )}
-            {canAdmin && (
+            {canManageInvitations && (
               <div style={{ marginTop: 20, borderTop: "1px solid var(--line)", paddingTop: 14 }}>
                 <h4 style={{ margin: "0 0 10px", fontSize: 13 }}>Histórico de convites</h4>
                 {invitations.length === 0 ? (
