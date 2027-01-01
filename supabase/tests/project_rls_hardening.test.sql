@@ -1,30 +1,44 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(6);
+select plan(7);
 
 select ok(
- (select pg_get_functiondef(p.oid) not like '%project_organization_access%'
-         and pg_get_functiondef(p.oid) not like '%project_memberships%'
+ (select pg_get_functiondef(p.oid) like '%platform_administrators%'
+         and pg_get_functiondef(p.oid) like '%project_memberships%'
+         and pg_get_functiondef(p.oid) like '%project_organization_access%'
+         and pg_get_functiondef(p.oid) not like '%owner%'
+         and pg_get_functiondef(p.oid) not like '%' || chr(39) || 'admin' || chr(39) || '%'
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-  where n.nspname='public' and p.proname='can_read_rsbuild_project'),
- 'project row reads require RSBUILD organization membership only'
+  where n.nspname='app_private' and p.proname='can_read_rsbuild_project'),
+ 'project row reads require Platform Admin or a viewer/contributor or organization grant; workspace owner/admin alone is insufficient'
 );
 
 select ok(
- (select pg_get_functiondef(p.oid) like '%owner%'
-         and pg_get_functiondef(p.oid) like '%admin%'
-         and pg_get_functiondef(p.oid) not like '%operator%'
-         and pg_get_functiondef(p.oid) like '%project_memberships%'
+ (select pg_get_functiondef(p.oid) like '%platform_administrators%'
+         and pg_get_functiondef(p.oid) like '%contributor%'
+         and pg_get_functiondef(p.oid) not like '%owner%'
+         and pg_get_functiondef(p.oid) not like '%' || chr(39) || 'admin' || chr(39) || '%'
+         and pg_get_functiondef(p.oid) not like '%viewer%'
+  from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  where n.nspname='app_private' and p.proname='can_operate_rsbuild_project'),
+ 'project mutations require Platform Admin or explicit contributor assignment; workspace owner/admin or viewer alone is insufficient'
+);
+
+select ok(
+ (select pg_get_functiondef(p.oid) like '%app_private.can_read_rsbuild_project%'
+  from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  where n.nspname='public' and p.proname='can_read_rsbuild_project')
+ and (select pg_get_functiondef(p.oid) like '%app_private.can_operate_rsbuild_project%'
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='public' and p.proname='can_operate_rsbuild_project'),
- 'project mutations require RSBUILD owner/admin or explicit contributor assignment; operator alone is insufficient'
+ 'public project predicates delegate to app_private'
 );
 
 select ok(
  exists (select 1 from pg_policies where schemaname='public' and tablename='project_organization_access'
-         and policyname='RSBUILD members read project grants' and cmd='SELECT'),
- 'grant table has internal-only read policy'
+         and policyname='project readers read organization grants' and cmd='SELECT'),
+ 'organization grant table is readable only by project readers'
 );
 select ok(
  exists (select 1 from pg_policies where schemaname='public' and tablename='collaboration_access_logs'

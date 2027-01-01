@@ -127,10 +127,10 @@ select ok(
   'platform mutation RPC wrappers are invoker-only and unavailable to anon'
 );
 select ok(
-  (select bool_and(p.prosecdef and p.proconfig @> array['search_path=pg_catalog, public'])
+  (select bool_and(p.prosecdef and p.proconfig @> array['search_path='])
    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-   where n.nspname='public' and p.proname in ('can_operate_rsbuild_project','can_read_rsbuild_project')),
-  'project RLS predicate helpers use SECURITY DEFINER with a fixed safe search_path'
+   where n.nspname='app_private' and p.proname in ('can_operate_rsbuild_project','can_read_rsbuild_project')),
+  'project RLS predicate implementations in app_private use SECURITY DEFINER with a fixed safe search_path; public wrappers delegate'
 );
 select throws_ok(
   $sql$select public.set_organization_capability_license('d2222222-2222-4222-8222-222222222222','finance','granted','active','missing environment',array[]::text[],null)$sql$,

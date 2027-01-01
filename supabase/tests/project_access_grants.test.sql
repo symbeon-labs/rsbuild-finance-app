@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(21);
+select plan(26);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -43,7 +43,10 @@ join public.organizations client on client.slug='mundo_sabor'
 where rs.slug='rsbuild'
 on conflict (id) do nothing;
 
--- Fixtures exist, but grants must not expose complete project rows to client identities.
+-- Contrato aprovado (2026-12-30): leitura = Platform Admin ou concessão
+-- (viewer/contributor ou organização cliente); operação = Platform Admin
+-- ou concessão contributor. Owner/admin do workspace, sem concessão e
+-- sem Platform Admin, não lê nem opera.
 insert into public.project_organization_access (project_id,managing_organization_id,client_organization_id,access_level)
 select id,managing_organization_id,client_organization_id,'viewer'
 from public.projects where project_key='grant-org-test'
@@ -59,18 +62,21 @@ select id,managing_organization_id,'a5555555-5555-4555-8555-555555555555','contr
 from public.projects where project_key='grant-user-test'
 on conflict do nothing;
 
--- A user without project assignment sees nothing.
+-- RSBUILD operator without a project grant sees nothing.
 set local role authenticated;
-select set_config('request.jwt.claim.sub','a3333333-3333-4333-8333-333333333333',true);
-select is((select count(*)::int from public.projects where project_key like 'grant-%'),0,'user without RSBUILD membership sees no project rows');
+select set_config('request.jwt.claim.sub','a4444444-4444-4444-8444-444444444444',true);
+select is((select count(*)::int from public.projects where project_key like 'grant-%'),0,'RSBUILD operator without project grant sees no project rows');
 reset role;
 
--- RSBUILD owner retains internal visibility but grant-table writes are backend-only.
+-- Workspace owner without grant or Platform Admin sees and operates nothing;
+-- grant-table writes remain backend-only.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a1111111-1111-4111-8111-111111111111',true);
-select is((select count(*)::int from public.projects where project_key like 'grant-%'),2,'RSBUILD owner sees both managed projects');
-select is((select count(*)::int from public.project_organization_access),1,'RSBUILD owner can inspect internal organization grants');
-select ok(has_table_privilege('authenticated','public.project_organization_access','SELECT'),'authenticated retains SELECT privilege for RLS-filtered internal reads');
+select is((select count(*)::int from public.projects where project_key like 'grant-%'),0,'RSBUILD owner without grant or Platform Admin sees no managed projects');
+select is((select count(*)::int from public.project_organization_access),0,'RSBUILD owner without grant cannot inspect organization grants');
+select ok(not public.can_read_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'workspace owner alone does not authorize project reads');
+select ok(not public.can_operate_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'workspace owner alone does not authorize project operation');
+select ok(has_table_privilege('authenticated','public.project_organization_access','SELECT'),'authenticated retains SELECT privilege for RLS-filtered reads');
 select ok(not has_table_privilege('authenticated','public.project_organization_access','INSERT'),'authenticated cannot insert organization grants directly');
 select ok(not has_table_privilege('authenticated','public.project_organization_access','UPDATE'),'authenticated cannot update organization grants directly');
 select ok(not has_table_privilege('authenticated','public.project_organization_access','DELETE'),'authenticated cannot delete organization grants directly');
@@ -81,12 +87,12 @@ select throws_ok($sql$delete from public.project_organization_access where proje
   '42501',null,'RSBUILD owner must use trusted backend to revoke organization grants');
 reset role;
 
--- Client membership and grants do not reveal complete project rows or grant records.
+-- Client organization grant reads its project and its grant, but never operates.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a2222222-2222-4222-8222-222222222222',true);
-select is((select count(*)::int from public.projects where project_key like 'grant-%'),0,'client organization member cannot read full project rows');
-select is((select count(*)::int from public.project_organization_access),0,'client organization member cannot read internal project grants');
-select ok(not public.can_read_rsbuild_project('b0000000-0000-4000-8000-000000000002'::uuid),'organization grant does not authorize direct project row access');
+select is((select count(*)::int from public.projects where project_key like 'grant-%'),1,'client organization grant reads only its granted project');
+select is((select count(*)::int from public.project_organization_access),1,'client organization grant reads its own organization grant');
+select ok(public.can_read_rsbuild_project('b0000000-0000-4000-8000-000000000002'::uuid),'organization grant authorizes direct project row access');
 select ok(not public.can_operate_rsbuild_project('b0000000-0000-4000-8000-000000000002'::uuid),'client membership does not authorize project mutations');
 select throws_ok($sql$insert into public.project_organization_access (project_id,managing_organization_id,client_organization_id,access_level)
   values ('b0000000-0000-4000-8000-000000000001','0269fe05-0990-41a8-a28c-2919691eaf0f','c5356414-adce-4fdc-941b-15cfe26b991e','viewer')$sql$,
@@ -95,11 +101,11 @@ select throws_ok($sql$delete from public.project_organization_access where proje
   '42501',null,'client member cannot revoke organization grants');
 reset role;
 
--- An individual project membership alone does not confer RSBUILD portfolio access.
+-- Individual viewer grant reads only its project and does not operate.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a3333333-3333-4333-8333-333333333333',true);
-select is((select count(*)::int from public.projects where project_key like 'grant-%'),0,'individual project membership does not expose project rows to external users');
-select ok(not public.can_read_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'individual viewer assignment does not bypass RSBUILD membership');
+select is((select count(*)::int from public.projects where project_key like 'grant-%'),1,'individual viewer grant reads only its granted project');
+select ok(public.can_read_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'individual viewer assignment authorizes project read');
 select ok(not public.can_operate_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'individual viewer assignment does not grant project operation');
 reset role;
 
@@ -114,10 +120,22 @@ select set_config('request.jwt.claim.sub','a5555555-5555-4555-8555-555555555555'
 select ok(public.can_operate_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'RSBUILD operator with explicit contributor grant can operate the project');
 reset role;
 
--- An unassigned organization cannot inspect internal grants.
+-- An unassigned user cannot inspect organization grants.
 set local role authenticated;
-select set_config('request.jwt.claim.sub','a3333333-3333-4333-8333-333333333333',true);
-select is((select count(*)::int from public.project_organization_access),0,'external user cannot inspect organization grant records');
+select set_config('request.jwt.claim.sub','a4444444-4444-4444-8444-444444444444',true);
+select is((select count(*)::int from public.project_organization_access),0,'unassigned user cannot inspect organization grant records');
+reset role;
+
+-- Platform Admin reads and operates every project without a grant.
+insert into public.platform_administrators (user_id, granted_by, reason)
+values ('a1111111-1111-4111-8111-111111111111','a1111111-1111-4111-8111-111111111111','pgTAP fixture')
+on conflict (user_id) do update set revoked_at = null, revoked_by = null;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1111111-1111-4111-8111-111111111111',true);
+select is((select count(*)::int from public.projects where project_key like 'grant-%'),2,'Platform Admin sees both managed projects');
+select is((select count(*)::int from public.project_organization_access),1,'Platform Admin can inspect organization grants');
+select ok(public.can_operate_rsbuild_project('b0000000-0000-4000-8000-000000000001'::uuid),'Platform Admin can operate the project');
 reset role;
 
 select * from finish();
