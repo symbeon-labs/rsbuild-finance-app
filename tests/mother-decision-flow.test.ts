@@ -4,7 +4,7 @@ import test from "node:test";
 import type { DeterministicGovernanceSummary, JevGovernanceProposal } from "../lib/rubi-execution/jev-governance";
 import { buildMotherProposalDraft, canonicalJson, motherProposalNextStep } from "../lib/rubi-execution/mother-proposal";
 import { redactMotherProposalSummary, sanitizeConversationSummary } from "../lib/rubi-execution/mother-conversation";
-import { decideMotherWake, deterministicFingerprint, nextMotherWakeAt } from "../lib/rubi-execution/mother-wake";
+import { decideMotherWake, deterministicFingerprint, MOTHER_WAKE_CRON_UTC, nextMotherWakeAt } from "../lib/rubi-execution/mother-wake";
 import { cronAuthFailure, guardCronRequest, isCronAuthorized } from "../lib/cron-auth";
 
 const summary: DeterministicGovernanceSummary = {
@@ -119,8 +119,8 @@ test("despertar: sem mudança não chama inteligências; mudança acionável aco
   assert.equal(firstQuiet.consultIntelligences, false);
   assert.equal(firstQuiet.outcome, "no_actionable_signal");
 
-  assert.equal(nextMotherWakeAt(new Date("2026-12-23T11:00:00Z")).toISOString(), "2026-12-23T12:15:00.000Z");
-  assert.equal(nextMotherWakeAt(new Date("2026-12-23T13:00:00Z")).toISOString(), "2026-12-24T12:15:00.000Z");
+  assert.equal(nextMotherWakeAt(new Date("2026-12-23T11:00:00Z")).toISOString(), "2026-12-23T11:40:00.000Z");
+  assert.equal(nextMotherWakeAt(new Date("2026-12-23T13:00:00Z")).toISOString(), "2026-12-24T11:40:00.000Z");
 });
 
 test("cron fail-closed e configuração diária válida", () => {
@@ -159,7 +159,7 @@ test("cron fail-closed e configuração diária válida", () => {
 
   const vercel = JSON.parse(readFileSync("vercel.json", "utf8"));
   const wake = vercel.crons.find((c: { path: string }) => c.path === "/api/cron/rubi-mother-wake");
-  assert.equal(wake.schedule, "15 12 * * *");
+  assert.equal(wake.schedule, MOTHER_WAKE_CRON_UTC);
 
   const cron = readFileSync("app/api/cron/rubi-mother-wake/route.ts", "utf8");
   assert.match(cron, /guardCronRequest\(request, "\/api\/cron\/rubi-mother-wake"\)/);

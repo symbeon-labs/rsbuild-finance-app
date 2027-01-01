@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Despertar programado da Rubi mãe — 1x/dia às 12:15 UTC (09:15
+ * Despertar programado da Rubi mãe — 1x/dia às 11:40 UTC (08:40
  * America/Bahia), frequência válida e barata para o plano atual: fato
  * igual ao último despertar não chama inteligência nenhuma. Protegido
  * por CRON_SECRET, fail-closed se ausente/divergente.
