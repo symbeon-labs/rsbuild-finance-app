@@ -67,6 +67,60 @@ export type ReturnDecisionItem = {
 export type OmieTitleStatus =
   | "aberto" | "parcial" | "liquidado" | "cancelado" | "desconhecido";
 
+export type ReturnDecisionRecord = {
+  id?: unknown;
+  financial_record_id?: unknown;
+  decision_type?: unknown;
+  decision_sequence?: unknown;
+  created_at?: unknown;
+};
+
+function decisionSequence(value: unknown): bigint {
+  if (typeof value === "bigint") return value;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return BigInt(Math.trunc(value));
+  }
+  if (typeof value === "string" && /^-?\d+$/.test(value.trim())) {
+    return BigInt(value.trim());
+  }
+  return BigInt(-1);
+}
+
+/**
+ * Decisões vigentes para a prévia do retorno: a ÚLTIMA decisão de cada
+ * movimento manda. Match desfeito por `unmatch` posterior sai da conta e
+ * rematch substitui o match anterior — contar todo o histórico inflava
+ * as conferências (800 históricas para 417 vigentes no operacional).
+ * Ordena por decision_sequence (desempate created_at/id) em vez de
+ * confiar na ordem que a consulta devolveu.
+ */
+export function activeReturnDecisions<T extends ReturnDecisionRecord>(
+  decisions: readonly T[]
+): T[] {
+  const sorted = [...decisions].sort((a, b) => {
+    const sequenceA = decisionSequence(a.decision_sequence);
+    const sequenceB = decisionSequence(b.decision_sequence);
+    if (sequenceA !== sequenceB) return sequenceA > sequenceB ? -1 : 1;
+    const createdA = typeof a.created_at === "string" ? a.created_at : "";
+    const createdB = typeof b.created_at === "string" ? b.created_at : "";
+    if (createdA !== createdB) return createdA > createdB ? -1 : 1;
+    const idA = typeof a.id === "string" ? a.id : "";
+    const idB = typeof b.id === "string" ? b.id : "";
+    return idA > idB ? -1 : idA < idB ? 1 : 0;
+  });
+  const latestByMovement = new Map<string, T>();
+  for (const decision of sorted) {
+    const movementId = typeof decision.financial_record_id === "string"
+      ? decision.financial_record_id : null;
+    if (!movementId || latestByMovement.has(movementId)) continue;
+    latestByMovement.set(movementId, decision);
+  }
+  return [...latestByMovement.values()].filter(
+    (decision) =>
+      decision.decision_type === "manual_match" ||
+      decision.decision_type === "erp_match");
+}
+
 /** Status Omie gravado pela sincronização em notes ("Omie: A VENCER · ..."). */
 export function omieTitleStatusFromNotes(notes: string | null | undefined): OmieTitleStatus {
   const head = (notes ?? "").split("·")[0].trim().toUpperCase();
