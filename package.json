@@ -17,7 +17,7 @@
   "dependencies": {
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.118.0",
-    "next": "15.5.29",
+    "next": "15.5.31",
     "react": "19.1.7",
     "react-dom": "19.1.7",
     "xlsx": "npm:@e965/xlsx@0.20.3"
