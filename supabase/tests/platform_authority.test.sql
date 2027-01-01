@@ -127,7 +127,7 @@ select ok(
   'platform mutation RPC wrappers are invoker-only and unavailable to anon'
 );
 select ok(
-  (select bool_and(p.prosecdef and p.proconfig @> array['search_path='])
+  (select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    where n.nspname='app_private' and p.proname in ('can_operate_rsbuild_project','can_read_rsbuild_project')),
   'project RLS predicate implementations in app_private use SECURITY DEFINER with a fixed safe search_path; public wrappers delegate'

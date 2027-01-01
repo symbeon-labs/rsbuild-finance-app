@@ -8,10 +8,10 @@
 import { deterministicGovernanceAction, type DeterministicGovernanceSummary } from "./jev-governance";
 import { canonicalJson, sha256Hex } from "./mother-proposal";
 
-/** 12:15 UTC = 09:15 America/Bahia (UTC-3, sem horário de verão). */
-export const MOTHER_WAKE_CRON_UTC = "15 12 * * *";
-export const MOTHER_WAKE_HOUR_UTC = 12;
-export const MOTHER_WAKE_MINUTE_UTC = 15;
+/** 11:40 UTC = 08:40 America/Bahia (UTC-3, sem horário de verão). */
+export const MOTHER_WAKE_CRON_UTC = "40 11 * * *";
+export const MOTHER_WAKE_HOUR_UTC = 11;
+export const MOTHER_WAKE_MINUTE_UTC = 40;
 
 export function nextMotherWakeAt(now: Date = new Date()): Date {
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), MOTHER_WAKE_HOUR_UTC, MOTHER_WAKE_MINUTE_UTC, 0, 0));
