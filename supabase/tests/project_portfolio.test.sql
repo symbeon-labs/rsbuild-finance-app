@@ -70,39 +70,43 @@ select p.id,s.id,'Entregável RLS'
 from public.projects p join public.project_sprints s on s.project_id=p.id
 where p.project_key in ('rls-mundo-sabor','rls-hub-acai');
 
--- RSBUILD manages and sees both client projects.
+insert into public.platform_administrators (user_id, granted_by, reason)
+values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','dddddddd-dddd-4ddd-8ddd-dddddddddddd','pgTAP fixture')
+on conflict (user_id) do update set revoked_at = null, revoked_by = null;
+
+-- RSBUILD Platform Admin manages and sees both client projects.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
-select is((select count(*)::int from public.projects where project_key like 'rls-%'),2,'RSBUILD owner sees both managed test projects');
-select is((select count(*)::int from public.project_organization_access pa join public.projects p on p.id=pa.project_id where p.project_key like 'rls-%'),2,'RSBUILD owner sees both organization-level grants');
-select is((select count(*)::int from public.project_sprints s join public.projects p on p.id=s.project_id where p.project_key like 'rls-%'),2,'RSBUILD owner sees sprints from both projects');
-select is((select count(*)::int from public.project_dependencies d join public.projects p on p.id=d.project_id where p.project_key like 'rls-%'),2,'RSBUILD owner sees dependencies from both projects');
-select is((select count(*)::int from public.project_deliverables d join public.projects p on p.id=d.project_id where p.project_key like 'rls-%'),2,'RSBUILD owner sees deliverables from both projects');
-select lives_ok($sql$insert into public.project_deliverables (project_id,title) select id,'Deliverable created by RSBUILD' from public.projects where project_key='rls-mundo-sabor'$sql$,'RSBUILD owner can register a deliverable');
-select lives_ok($sql$insert into public.project_sprints (project_id,sprint_number,title) select id,2,'Sprint criada pela RSBUILD' from public.projects where project_key='rls-mundo-sabor'$sql$,'RSBUILD owner can create a sprint');
-select lives_ok($sql$update public.project_sprints set status='active' where project_id=(select id from public.projects where project_key='rls-mundo-sabor') and sprint_number=1$sql$,'RSBUILD owner can update sprint status');
+select is((select count(*)::int from public.projects where project_key like 'rls-%'),2,'RSBUILD Platform Admin sees both managed test projects');
+select is((select count(*)::int from public.project_organization_access pa join public.projects p on p.id=pa.project_id where p.project_key like 'rls-%'),2,'RSBUILD Platform Admin sees both organization-level grants');
+select is((select count(*)::int from public.project_sprints s join public.projects p on p.id=s.project_id where p.project_key like 'rls-%'),2,'RSBUILD Platform Admin sees sprints from both projects');
+select is((select count(*)::int from public.project_dependencies d join public.projects p on p.id=d.project_id where p.project_key like 'rls-%'),2,'RSBUILD Platform Admin sees dependencies from both projects');
+select is((select count(*)::int from public.project_deliverables d join public.projects p on p.id=d.project_id where p.project_key like 'rls-%'),2,'RSBUILD Platform Admin sees deliverables from both projects');
+select lives_ok($sql$insert into public.project_deliverables (project_id,title) select id,'Deliverable created by RSBUILD' from public.projects where project_key='rls-mundo-sabor'$sql$,'RSBUILD Platform Admin can register a deliverable');
+select lives_ok($sql$insert into public.project_sprints (project_id,sprint_number,title) select id,2,'Sprint criada pela RSBUILD' from public.projects where project_key='rls-mundo-sabor'$sql$,'RSBUILD Platform Admin can create a sprint');
+select lives_ok($sql$update public.project_sprints set status='active' where project_id=(select id from public.projects where project_key='rls-mundo-sabor') and sprint_number=1$sql$,'RSBUILD Platform Admin can update sprint status');
 reset role;
 
--- Client organizations cannot read full project rows or nested operational/commercial data.
+-- Client organization grant reads only its own project tree, never the other client's.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
-select is((select count(*)::int from public.projects where project_key like 'rls-%'),0,'Mundo do Sabor cannot read full project rows');
-select is((select count(*)::int from public.project_organization_access),0,'Mundo do Sabor cannot read internal project grants');
-select is((select count(*)::int from public.project_sprints),0,'Mundo do Sabor cannot read project sprints directly');
-select is((select count(*)::int from public.project_tasks),0,'Mundo do Sabor cannot read project tasks directly');
-select is((select count(*)::int from public.project_dependencies),0,'Mundo do Sabor cannot read project dependencies directly');
-select is((select count(*)::int from public.project_deliverables),0,'Mundo do Sabor cannot read project deliverables directly');
+select is((select count(*)::int from public.projects where project_key like 'rls-%'),1,'Mundo do Sabor organization grant reads only its own project row');
+select is((select count(*)::int from public.project_organization_access),1,'Mundo do Sabor reads only its own organization grant');
+select is((select count(*)::int from public.project_sprints),2,'Mundo do Sabor organization grant reads only its own project sprints (fixture + Platform Admin sprint)');
+select is((select count(*)::int from public.project_tasks),1,'Mundo do Sabor organization grant reads only its own project tasks');
+select is((select count(*)::int from public.project_dependencies),1,'Mundo do Sabor organization grant reads only its own project dependencies');
+select is((select count(*)::int from public.project_deliverables),2,'Mundo do Sabor organization grant reads only its own project deliverables (fixture + Platform Admin deliverable)');
 reset role;
 
--- Hub Açaí is subject to the same internal-only portfolio boundary.
+-- Hub Açaí is subject to the same organization-grant boundary.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','ffffffff-ffff-4fff-8fff-ffffffffffff',true);
-select is((select count(*)::int from public.projects where project_key like 'rls-%'),0,'Hub Açaí cannot read full project rows');
-select is((select count(*)::int from public.project_organization_access),0,'Hub Açaí cannot read internal project grants');
-select is((select count(*)::int from public.project_sprints),0,'Hub Açaí cannot read project sprints directly');
-select is((select count(*)::int from public.project_tasks),0,'Hub Açaí cannot read project tasks directly');
-select is((select count(*)::int from public.project_dependencies),0,'Hub Açaí cannot read project dependencies directly');
-select is((select count(*)::int from public.project_deliverables),0,'Hub Açaí cannot read project deliverables directly');
+select is((select count(*)::int from public.projects where project_key like 'rls-%'),1,'Hub Açaí organization grant reads only its own project row');
+select is((select count(*)::int from public.project_organization_access),1,'Hub Açaí reads only its own organization grant');
+select is((select count(*)::int from public.project_sprints),1,'Hub Açaí organization grant reads only its own project sprints');
+select is((select count(*)::int from public.project_tasks),1,'Hub Açaí organization grant reads only its own project tasks');
+select is((select count(*)::int from public.project_dependencies),1,'Hub Açaí organization grant reads only its own project dependencies');
+select is((select count(*)::int from public.project_deliverables),1,'Hub Açaí organization grant reads only its own project deliverables');
 reset role;
 
 -- An organization without a project grant sees nothing.
