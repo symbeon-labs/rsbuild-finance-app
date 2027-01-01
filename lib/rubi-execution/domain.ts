@@ -1,3 +1,4 @@
+import { isUncategorizedCategory } from "../category-label";
 import { evaluateProtestoRisk, isValidNfeKey, type DeliveryProof } from "../delivery";
 import {
   suggestBankTitleMatches,
@@ -15,8 +16,9 @@ import type { MatchExplanation, ReconciliationAuditSummary, WritePreview } from 
 export const FLEET_CAPACITY_BOXES = 350;
 
 export function isUnclassifiedCategory(category: string | null | undefined): boolean {
-  const text = (category ?? "").trim().toLocaleLowerCase("pt-BR");
-  return text.length === 0 || text === "não classificado" || text === "nao classificado";
+  // Fonte única: category-label reconhece também "Sem categoria" e colapsa
+  // espaços; predicado próprio subcontava sem-classificação vs a UI.
+  return isUncategorizedCategory(category);
 }
 
 export function countDuplicateKeys(keys: Array<string | null | undefined>): { duplicateKeys: number; duplicateRecords: number } {

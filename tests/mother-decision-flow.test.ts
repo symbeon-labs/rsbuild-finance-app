@@ -159,7 +159,7 @@ test("cron fail-closed e configuração diária válida", () => {
 
   const vercel = JSON.parse(readFileSync("vercel.json", "utf8"));
   const wake = vercel.crons.find((c: { path: string }) => c.path === "/api/cron/rubi-mother-wake");
-  assert.equal(wake.schedule, "15 12 * * *");
+  assert.equal(wake.schedule, "40 11 * * *");
 
   const cron = readFileSync("app/api/cron/rubi-mother-wake/route.ts", "utf8");
   assert.match(cron, /guardCronRequest\(request, "\/api\/cron\/rubi-mother-wake"\)/);

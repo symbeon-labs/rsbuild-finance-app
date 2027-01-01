@@ -48,6 +48,7 @@ import {
   type SyncedTitleRow,
 } from "@/lib/omie/title-sync";
 import { captureCoverage, captureSignals } from "@/lib/omie/capture-filters";
+import { omieMovementsSourceLabel } from "@/lib/erp-movements-snapshot";
 import {
   omieSyncBackoffUntil,
   type OmieSyncAttempt,
@@ -173,27 +174,33 @@ async function upsertSide(
   // Leitura local completa pelo helper único: sem corte silencioso de
   // 1.000 do PostgREST. counterparty_legal_name pode ainda não existir
   // (migration pendente): cai para o select sem ela em vez de quebrar.
-  const readExisting = (legalName: boolean) => readAllRows<Record<string, unknown>>((from, to) =>
+  // Componentes da baixa local entram na leitura: sem eles,
+  // preserveLocalTitleState não sabe que o quitado com desconto já
+  // fechou e o upsert apagava juros/multa/desconto gravados.
+  const readExisting = (legalName: boolean, components: boolean) => readAllRows<Record<string, unknown>>((from, to) =>
     admin
       .from(table)
-      .select(`deduplication_key, paid_amount_minor, balance_minor, category, bank_account, ${nameColumn}, ${docColumn}${legalName ? ", counterparty_legal_name" : ""}`)
+      .select(`deduplication_key, paid_amount_minor, balance_minor, status, category, bank_account, ${nameColumn}, ${docColumn}${legalName ? ", counterparty_legal_name" : ""}${components ? ", settlement_interest_minor, settlement_fine_minor, settlement_discount_minor, settlement_observation" : ""}`)
       .eq("organization_id", organizationId)
       .eq("source_system", "omie_api")
       .order("deduplication_key", { ascending: true })
       .range(from, to) as PromiseLike<{ data: Array<Record<string, unknown>> | null; error: unknown }>
   );
-  let existingRows: Array<Record<string, unknown>>;
-  try {
-    existingRows = (await readExisting(true)).rows;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? "");
-    if (!/counterparty_legal_name/.test(message)) throw new Error(`sync_existing_read_failed:${side}`);
+  let existingRows: Array<Record<string, unknown>> | null = null;
+  // Migration pendente de um grupo não derruba o outro: tenta sem o
+  // grupo nomeado no erro, depois sem os dois.
+  for (const [legalName, components] of [[true, true], [false, true], [true, false], [false, false]] as const) {
     try {
-      existingRows = (await readExisting(false)).rows;
-    } catch {
-      throw new Error(`sync_existing_read_failed:${side}`);
+      existingRows = (await readExisting(legalName, components)).rows;
+      break;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? "");
+      const missingLegal = legalName && /counterparty_legal_name/.test(message);
+      const missingComponents = components && /settlement_(interest|fine|discount)_minor|settlement_observation/.test(message);
+      if (!missingLegal && !missingComponents) throw new Error(`sync_existing_read_failed:${side}`);
     }
   }
+  if (!existingRows) throw new Error(`sync_existing_read_failed:${side}`);
   const preservedRows = preserveLocalTitleState(
     side,
     rows,
@@ -203,6 +210,11 @@ async function upsertSide(
         deduplication_key: String(record.deduplication_key),
         paid_amount_minor: typeof record.paid_amount_minor === "number" ? record.paid_amount_minor : null,
         balance_minor: typeof record.balance_minor === "number" ? record.balance_minor : null,
+        status: typeof record.status === "string" ? record.status : null,
+        settlement_interest_minor: typeof record.settlement_interest_minor === "number" ? record.settlement_interest_minor : null,
+        settlement_fine_minor: typeof record.settlement_fine_minor === "number" ? record.settlement_fine_minor : null,
+        settlement_discount_minor: typeof record.settlement_discount_minor === "number" ? record.settlement_discount_minor : null,
+        settlement_observation: typeof record.settlement_observation === "string" ? record.settlement_observation : null,
         counterparty_name: typeof record[nameColumn] === "string" ? record[nameColumn] : null,
         counterparty_legal_name: typeof record.counterparty_legal_name === "string" ? record.counterparty_legal_name : null,
         counterparty_doc: typeof record[docColumn] === "string" ? record[docColumn] : null,
@@ -464,7 +476,7 @@ async function handleSyncPost(request: Request) {
       const to = String(body?.to ?? "31/12/2026");
       const movements = await fetchOmieMovements(credentials, from, to);
       const { data: snapshot, error: snapError } = await admin.from("erp_snapshots")
-        .insert({ organization_id: organizationId, source_label: `Omie movimentos ${from} a ${to}`, record_count: movements.length, created_by: guard.ctx.userId })
+        .insert({ organization_id: organizationId, source_label: omieMovementsSourceLabel(from, to), record_count: movements.length, created_by: guard.ctx.userId })
         .select("id").single();
       if (snapError || !snapshot) throw new Error(`sync_movements_snapshot_${snapError?.code ?? "unknown"}`);
       for (let i = 0; i < movements.length; i += 500) {

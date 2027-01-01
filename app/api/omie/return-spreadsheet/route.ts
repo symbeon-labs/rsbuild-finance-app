@@ -18,6 +18,7 @@ import {
   buildReturnObservation,
   buildReturnPreview,
   classifyReturnItems,
+  decisionEvidenceTitleIds,
   exactOmieAccountName,
   fillReturnTemplate,
   omieTitleStatusFromNotes,
@@ -157,11 +158,15 @@ async function loadItems(
   const [payableById, receivableById] = await Promise.all([
     readTitlesByIds(admin, "payable_titles", organizationId, [
       ...allocations.map((row) => String(row.payable_title_id ?? "")),
-      ...decisions.map((row) => String(row.payable_title_id ?? "")),
+      // Conjunto de conferência (DDA N:1): todos os títulos do conjunto,
+      // não só o primário — a contagem expande título a título.
+      ...decisions.filter((row) => row.payable_title_id)
+        .flatMap((row) => decisionEvidenceTitleIds(row)),
     ]),
     readTitlesByIds(admin, "receivable_titles", organizationId, [
       ...settlements.map((row) => String(row.receivable_title_id ?? "")),
-      ...decisions.map((row) => String(row.receivable_title_id ?? "")),
+      ...decisions.filter((row) => !row.payable_title_id)
+        .flatMap((row) => decisionEvidenceTitleIds(row)),
     ]),
   ]);
   const movementIds = [
@@ -276,23 +281,47 @@ async function loadItems(
   for (const decision of decisions) {
     if (settledRecordIds.has(String(decision.financial_record_id ?? ""))) continue;
     const side: ReturnSide = decision.payable_title_id ? "payable" : "receivable";
-    const title = side === "payable"
-      ? payableById.get(String(decision.payable_title_id))
-      : receivableById.get(String(decision.receivable_title_id));
-    if (!title) continue;
-    const fields = titleFields(title, side);
-    const settledTitle = fields.titleStatus === "paid" || fields.titleStatus === "baixado";
-    items.push({
-      decisionKey: `decision:${decision.id}`,
-      side,
-      kind: settledTitle ? "conferencia" : "pendente_baixa",
-      ...fields,
-      settlementDate: null,
-      settlementAmountMinor: null,
-      reconciliationDate: dateOnly(decision.created_at),
-      observation: fields.omieObservation,
-      documentType: null,
-    });
+    // Conjunto conta expandido: um item por título de evidence_title_ids
+    // (conferência/exceção de cada um), nunca 1 pelo movimento inteiro.
+    const titleIds = decisionEvidenceTitleIds(decision);
+    for (const titleId of titleIds) {
+      const title = side === "payable"
+        ? payableById.get(titleId)
+        : receivableById.get(titleId);
+      const decisionKey = titleIds.length > 1
+        ? `decision:${decision.id}:${titleId}`
+        : `decision:${decision.id}`;
+      if (!title) {
+        // Título da evidência fora do registro local não some da conta:
+        // exceção nomeada, conferência não se declara completa sem ele.
+        items.push({
+          decisionKey,
+          side,
+          kind: "pendente_baixa",
+          ...titleFields(undefined, side),
+          settlementDate: null,
+          settlementAmountMinor: null,
+          reconciliationDate: dateOnly(decision.created_at),
+          observation: null,
+          documentType: null,
+          exceptionReason: "Título da evidência de conferência não encontrado no registro local — ressincronize os títulos; sem ele a conferência do conjunto não está completa.",
+        });
+        continue;
+      }
+      const fields = titleFields(title, side);
+      const settledTitle = fields.titleStatus === "paid" || fields.titleStatus === "baixado";
+      items.push({
+        decisionKey,
+        side,
+        kind: settledTitle ? "conferencia" : "pendente_baixa",
+        ...fields,
+        settlementDate: null,
+        settlementAmountMinor: null,
+        reconciliationDate: dateOnly(decision.created_at),
+        observation: fields.omieObservation,
+        documentType: null,
+      });
+    }
   }
   return items;
 }
@@ -309,6 +338,18 @@ export async function POST(request: Request) {
   const templateId = typeof body?.templateId === "string" && body.templateId
     ? body.templateId : null;
   const confirmRegenerate = body?.confirmRegenerate === true;
+  // Confirmação de regeração é escopada ao lote confirmado: decisionKeys
+  // + fingerprint devolvidos no 409. `confirmRegenerate` sozinho (sem
+  // escopo, ou com lote mudado desde a confirmação) não libera nada —
+  // baixa exportada fora do lote confirmado nunca reentra de carona.
+  const regenerateDecisionKeys = Array.isArray(body?.regenerateDecisionKeys)
+    && body.regenerateDecisionKeys.length <= 5000
+    ? [...new Set(body.regenerateDecisionKeys.filter(
+        (value: unknown): value is string =>
+          typeof value === "string" && value.length > 0))].sort()
+    : null;
+  const regenerateFingerprint = typeof body?.regenerateFingerprint === "string"
+    ? body.regenerateFingerprint : null;
   const admin = createAdminClient();
 
   // Marca já-exportado por decisão (anti-dupla geração): leitura falhou
@@ -337,10 +378,6 @@ export async function POST(request: Request) {
       { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 
-  const preview = buildReturnPreview(items, { includeAlreadyExported: confirmRegenerate });
-  const classifiedAll = classifyReturnItems(items, { includeAlreadyExported: confirmRegenerate });
-  const sideRows = classifiedAll.valid.filter((item) => item.side === side);
-
   // Modelo da empresa (opcional) ou Omie padrão embutido.
   let templateKey = `omie:${side}`;
   let companyTemplate: {
@@ -356,7 +393,17 @@ export async function POST(request: Request) {
     tplQuery = templateId ? tplQuery.eq("id", templateId) : tplQuery.eq("is_active", true);
     const { data: tpl, error: tplError } = await tplQuery
       .order("version", { ascending: false }).limit(1).maybeSingle();
-    if (templateId && (tplError || !tpl)) {
+    if (tplError) {
+      // Fail-closed também sem escolha manual: erro ao ler o modelo ativo
+      // não cai em silêncio para o Omie embutido — exportar no formato
+      // errado é pior que não exportar. Sem modelo ativo (tpl null, sem
+      // erro) o Omie embutido continua sendo o padrão legítimo.
+      return NextResponse.json(
+        { error: "export_template_unavailable",
+          detail: "Modelo de exportação da empresa indisponível — geração bloqueada para não exportar no formato errado. Tente de novo; persistindo, confira em Modelos de exportação." },
+        { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+    if (templateId && !tpl) {
       return NextResponse.json(
         { error: "export_template_not_found",
           detail: "Modelo não encontrado para este workspace/lado — confira em Modelos de exportação." },
@@ -381,6 +428,31 @@ export async function POST(request: Request) {
     }
   }
 
+  // Lote candidato à regeração: linhas válidas deste lado incluindo as
+  // já exportadas. O escopo confirmado precisa bater exatamente com ele
+  // (decisionKeys + fingerprint com o modelo atual); lote que mudou
+  // desde a confirmação — baixa nova, modelo trocado — exige confirmar
+  // de novo sobre o lote atual, nunca libera o lote novo de carona.
+  const candidateRows = classifyReturnItems(items, { includeAlreadyExported: true })
+    .valid.filter((item) => item.side === side);
+  const candidateKeys = candidateRows.map((row) => row.decisionKey).sort();
+  const candidateFingerprint = exportFingerprint(side, templateKey, candidateKeys);
+  const regenerateScope = {
+    decisionKeys: candidateKeys,
+    fingerprint: candidateFingerprint,
+  };
+  const scopedRegenerate = confirmRegenerate
+    && regenerateDecisionKeys !== null
+    && regenerateFingerprint === candidateFingerprint
+    && regenerateDecisionKeys.length === candidateKeys.length
+    && regenerateDecisionKeys.every((key, index) => key === candidateKeys[index]);
+  const classifyOptions = scopedRegenerate
+    ? { includeAlreadyExportedKeys: new Set(candidateKeys) }
+    : {};
+  const preview = buildReturnPreview(items, classifyOptions);
+  const classifiedAll = classifyReturnItems(items, classifyOptions);
+  const sideRows = classifiedAll.valid.filter((item) => item.side === side);
+
   // Trava de reimportação: mesmo lote + mesmo modelo já gerado antes.
   const fingerprint = exportFingerprint(
     side, templateKey, sideRows.map((row) => row.decisionKey));
@@ -401,25 +473,35 @@ export async function POST(request: Request) {
 
   if (mode === "preview") {
     return NextResponse.json(
-      { ok: true, preview, templateKey, alreadyGenerated },
+      { ok: true, preview, templateKey, alreadyGenerated, regenerateScope },
       { status: 200, headers: { "Cache-Control": "no-store" } });
   }
-  if (alreadyGenerated && !confirmRegenerate) {
+  if (alreadyGenerated && !scopedRegenerate) {
     return NextResponse.json(
       { error: "export_already_generated",
         detail: `Este lote já foi gerado neste modelo (${alreadyGenerated.rows} linha(s) em ${alreadyGenerated.at.slice(0, 10)}). Importar de novo no ERP duplica — confirme explicitamente para gerar outra vez.`,
-        preview, alreadyGenerated },
+        preview, alreadyGenerated, regenerateScope },
       { status: 409, headers: { "Cache-Control": "no-store" } });
   }
 
   const rows = sideRows;
   const excludedExported = classifiedAll.excludedAlreadyExported
     .filter((item) => item.side === side).length;
-  if (!rows.length && excludedExported > 0 && !confirmRegenerate) {
+  if (confirmRegenerate && !scopedRegenerate
+      && candidateRows.some((row) => row.alreadyExported)) {
+    // Confirmação sem escopo ou de lote já mudado: nada sai. O 409 leva
+    // o escopo atual para o operador confirmar sobre o lote de agora.
+    return NextResponse.json(
+      { error: "export_already_generated",
+        detail: "A confirmação de regeração não corresponde ao lote atual (sem escopo ou lote/modelo mudou desde a confirmação) — nada foi gerado. Confira a prévia e confirme de novo sobre o lote atual.",
+        preview, regenerateScope },
+      { status: 409, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!rows.length && excludedExported > 0 && !scopedRegenerate) {
     return NextResponse.json(
       { error: "export_already_generated",
         detail: `${excludedExported} baixa(s) deste lado já foram exportadas em geração anterior e ficaram fora desta planilha. Importar de novo no ERP duplica — confirme explicitamente para regerar incluindo as já exportadas.`,
-        preview },
+        preview, regenerateScope },
       { status: 409, headers: { "Cache-Control": "no-store" } });
   }
   if (!rows.length) {
@@ -452,7 +534,9 @@ export async function POST(request: Request) {
     p_template_key: templateKey,
     p_fingerprint: fingerprint,
     p_decision_keys: rows.map((row) => row.decisionKey),
-    p_allow_regenerate: confirmRegenerate,
+    // Só o escopo validado libera regerar — e só para estas chaves,
+    // que são exatamente as do lote confirmado.
+    p_allow_regenerate: scopedRegenerate,
   });
   if (claimError) {
     const conflict = claimError.code === "23505";
@@ -474,6 +558,7 @@ export async function POST(request: Request) {
     entityId: `return-${side}-${new Date().toISOString().slice(0, 10)}`,
     metadata: {
       side, templateKey, fingerprint,
+      regenerateScoped: scopedRegenerate,
       rows: rows.length,
       totalAmountMinor: preview.sides[side].totalAmountMinor,
       exceptions: preview.sides[side].exceptions.length,

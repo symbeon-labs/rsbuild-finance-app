@@ -28,6 +28,20 @@ test("reconhece boleto DDA como agregado", () => {
   assert.equal(isDdaAggregateMovement("PIX ENVIADO FORNECEDOR"), false);
 });
 
+test("régua única com o RPC: DDA fora do padrão agregado não oferece conjunto", () => {
+  // O banco (is_aggregate_bank_description + palavra DDA) recusa estas
+  // descrições; a tela/rota não pode oferecer o que a confirmação nega.
+  assert.equal(isDdaAggregateMovement("PAGAMENTO DDA TESTE QA72"), false);
+  assert.equal(isDdaAggregateMovement("DEBITO DDA FORNECEDOR"), false);
+  assert.equal(isDdaAggregateMovement("BOLETOS RECEBIDOS"), false);
+  assert.equal(isDdaAggregateMovement("BOLETOS RECEBIDOS DDA"), true);
+  assert.equal(isDdaAggregateMovement("pagamento de boleto dda"), true);
+  // Paridade com o RPC (agregado + DDA): naturezas agregadas com DDA entram.
+  assert.equal(isDdaAggregateMovement("SISPAG DDA"), true);
+  assert.equal(isDdaAggregateMovement("TARIFA DDA"), true);
+  assert.equal(isDdaAggregateMovement("FOLHA DDA"), true);
+});
+
 test("monta conjunto exato N:1 que fecha o DDA ao centavo", () => {
   const result = findDdaCandidateSets(record, [
     title("a", 100000),

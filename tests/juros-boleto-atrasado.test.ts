@@ -141,3 +141,8 @@ test("fiação: loader, filtro Com juros, rota e migration da composição", () 
   assert.match(migration, /settlement_composition_mismatch/);
   assert.match(migration, /settlement_interest_minor = coalesce/);
 });
+
+test("juros presumido exige pagamento depois do vencimento", () => {
+  assert.equal(explainInterest({ bankAmount: 105, principal: 100, settled: false, dueDate: "2026-11-30", recordDate: "2026-11-29" }).kind, "none");
+  assert.equal(explainInterest({ bankAmount: 105, principal: 100, settled: false, dueDate: "2026-11-30", recordDate: "2026-12-02" }).kind, "presumed");
+});
