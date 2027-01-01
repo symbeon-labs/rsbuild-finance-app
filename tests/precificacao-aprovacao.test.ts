@@ -64,7 +64,7 @@ test("rotas e migration: sem escrita no Omie, RLS sem escrita direta, auditoria 
   const create = readFileSync("app/api/pricing/proposals/route.ts", "utf8");
   const decide = readFileSync("app/api/pricing/proposals/[id]/route.ts", "utf8");
   const migration = readFileSync(
-    "supabase/migrations/20270119000000_precificacao_aprovacao_preco.sql", "utf8");
+    "supabase/migrations/20270119000001_precificacao_aprovacao_preco.sql", "utf8");
   for (const source of [create, decide]) {
     assert.ok(!/executeOmieCall|AlterarProduto|IncluirProduto|UpsertProduto/i.test(source),
       "rota de aprovação não pode chamar escrita no Omie");
