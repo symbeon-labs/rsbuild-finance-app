@@ -211,7 +211,9 @@ export async function POST(request: Request) {
         && typeof decision.justification !== "string")
       || (decision.evidenceTitleIds !== undefined && decision.evidenceTitleIds !== null
         && (!Array.isArray(decision.evidenceTitleIds)
-          || decision.evidenceTitleIds.length < 2
+          // Conjunto unitário é conjunto (DDA de um boleto só, título
+          // liquidado exato): sem o 1, ele não tinha caminho nenhum.
+          || decision.evidenceTitleIds.length < 1
           || decision.evidenceTitleIds.length > 50
           || decision.evidenceTitleIds.some(
             (id) => typeof id !== "string" || !UUID_PATTERN.test(id))
@@ -273,7 +275,9 @@ export async function POST(request: Request) {
           ? "Conferência só exata ao centavo. Valor divergente vai para Revisão humana com direção, nunca vira conferência."
           : rpcMessage.includes("aggregate_movement_requires_set")
             ? "Movimento agregado não casa título a título: reconheça a natureza na trilha de agregados ou confira um conjunto de títulos liquidados somando exato."
-            : rpcMessage.includes("title_has_active_settlement")
+            : rpcMessage.includes("movement_not_pending")
+              ? "Movimento não está pendente (já conciliado ou ignorado) — decisão nova por cima duplicaria a conciliação. Desfaça a decisão/baixa existente ou reative o movimento antes."
+              : rpcMessage.includes("title_has_active_settlement")
               ? "Título já tem baixa ativa registrada — outro movimento não confere contra ele. Confira a baixa existente."
               : error?.code === "23505"
       ? "Movimento já tem decisão ativa — provavelmente entrou numa confirmação anterior. Retomar não duplica."
