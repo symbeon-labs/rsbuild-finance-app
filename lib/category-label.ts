@@ -19,6 +19,7 @@ const UNCATEGORIZED_ALIASES = new Set([
 export function isUncategorizedCategory(category?: string | null): boolean {
   const normalized = (category ?? "")
     .trim()
+    .replace(/\s+/g, " ")
     .toLocaleLowerCase("pt-BR")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");

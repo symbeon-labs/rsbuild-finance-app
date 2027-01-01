@@ -128,8 +128,10 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
     situationCounts[classifyMatchSituation(record, titleCandidatesByBankId.get(record.id))] += 1;
     const found = (titleCandidatesByBankId.get(record.id) ?? [])
       .map((c) => candidateInterest({
-        bankAmount: record.amount, principal: c.title.amount,
+        bankAmount: record.amount,
+        principal: c.title.status === "baixado" ? c.title.amount : titleComparisonAmount(c.title),
         settled: c.title.status === "baixado",
+        dueDate: c.title.dueDate, recordDate: record.date,
         interest: c.title.interest, fine: c.title.fine, discount: c.title.discount,
       }))
       .find((v) => v !== null);
@@ -489,7 +491,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>Toque para revisar {titleCandidates.length + candidates.length} candidato(s) associados</div>
                       ) : (
                         <div style={{ marginTop: 6, fontSize: "12.5px", color: "var(--muted)" }}>
-                          {isDdaAggregateMovement(record.description)
+                          {isDdaAggregateMovement(record.description, record.direction)
                             ? "Boleto DDA agregado — sem título único associado. "
                             : "Sem título associado — revisão humana. "}
                           <button
@@ -497,7 +499,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                             className="text-button"
                             onClick={(e) => { e.stopPropagation(); setSelectedBankId(record.id); setExpandedBankId(record.id); setManualTitleQuery(""); }}
                           >
-                            {isDdaAggregateMovement(record.description) ? "Ver conjuntos candidatos" : "Indicar título manualmente"}
+                            {isDdaAggregateMovement(record.description, record.direction) ? "Ver conjuntos candidatos" : "Indicar título manualmente"}
                           </button>
                         </div>
                       )}
@@ -552,7 +554,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                       <div role="note" aria-label="Próximo passo da revisão humana" style={{ marginBottom: 12, fontSize: "12.5px", display: "grid", gap: 4 }}>
                         <strong>Revisão humana — próximo passo</strong>
                         <span>
-                          {isDdaAggregateMovement(record.description) && titleCandidates.length === 0
+                          {isDdaAggregateMovement(record.description, record.direction) && titleCandidates.length === 0
                             ? "Boleto DDA é um lançamento agregado: vários boletos num débito só. O caminho é o conjunto de títulos Omie que fecha o valor — montado abaixo —, não indicar um título manualmente."
                             : titleCandidates.length === 0
                             ? "Nenhum título Omie casou com esta transação do banco. Indique o título manualmente abaixo ou melhore a descrição na fonte Omie (contraparte, documento e observação do título) e sincronize de novo — nada é escrito no Omie automaticamente."
@@ -601,8 +603,10 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                 </div>
                                 {(() => {
                                   const explanation = explainInterest({
-                                    bankAmount: record.amount, principal: cand.title.amount,
+                                    bankAmount: record.amount,
+                                    principal: cand.title.status === "baixado" ? cand.title.amount : titleComparisonAmount(cand.title),
                                     settled: cand.title.status === "baixado",
+                                    dueDate: cand.title.dueDate, recordDate: record.date,
                                     interest: cand.title.interest, fine: cand.title.fine, discount: cand.title.discount,
                                   });
                                   if (explanation.kind === "omie") return (
@@ -612,7 +616,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                                   );
                                   if (explanation.kind === "presumed" && cand.amountDifference !== 0) return (
                                     <div style={{ fontSize: "12.5px", marginTop: 4 }}>
-                                      <span className="tx-omie">OMIE</span> {compositionLabel({ principal: cand.title.amount, interest: explanation.interest, source: "presumed" })} — confirme a composição na baixa; o retorno leva o juros na coluna própria.
+                                      <span className="tx-omie">OMIE</span> {compositionLabel({ principal: titleComparisonAmount(cand.title), interest: explanation.interest, source: "presumed" })} — confirme a composição na baixa; o retorno leva o juros na coluna própria.
                                     </div>
                                   );
                                   return cand.amountDifference !== 0
@@ -726,7 +730,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                     {/* Sem sugestões */}
                     {candidates.length === 0 && titleCandidates.length === 0 && (
                       <div style={{ display: "grid", gap: 8 }}>
-                        {isDdaAggregateMovement(record.description) && (() => {
+                        {isDdaAggregateMovement(record.description, record.direction) && (() => {
                           const result = findDdaCandidateSets(record, titles);
                           return (
                             <div style={{ display: "grid", gap: 8 }} aria-label="Conjuntos candidatos DDA">
@@ -781,7 +785,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                             </div>
                           );
                         })()}
-                        {isDdaAggregateMovement(record.description) ? (
+                        {isDdaAggregateMovement(record.description, record.direction) ? (
                           <details onToggle={(e) => setShowManualTitleSearch(e.currentTarget.open)}>
                             <summary style={{ fontSize: "13px", cursor: "pointer", minHeight: 44 }}>Busca manual de título (último recurso)</summary>
                         <p style={{ margin: "8px 0 0", fontSize: "13px" }}>
@@ -793,7 +797,7 @@ export function UnmatchedTab({ ctx }: { ctx: ConciliacaoCtx }) {
                           Nenhuma sugestão automática para este movimento. Busque o título pelo nome, documento ou valor e baixe vinculado a ele:
                         </p>
                         )}
-                        {(!isDdaAggregateMovement(record.description) || showManualTitleSearch) && (<>
+                        {(!isDdaAggregateMovement(record.description, record.direction) || showManualTitleSearch) && (<>
                         <input
                           type="search"
                           value={manualTitleQuery}

@@ -174,8 +174,10 @@ export function buildTitleCandidates(
         ? `Baixa até ${config.windowDays} dias`
         : `Vencimento até ${config.windowDays} dias`;
       const explanation = explainInterest({
-        bankAmount: bankAbs, principal: title.amount,
+        bankAmount: bankAbs,
+        principal: title.status === "baixado" ? title.amount : prep.titleAmount,
         settled: title.status === "baixado",
+        dueDate: title.dueDate, recordDate: bankRecord.date,
         interest: title.interest, fine: title.fine, discount: title.discount,
       });
       const accountDivergent = accountCompatibility(title.bankAccount, bankRecord) === "divergente";
@@ -194,7 +196,7 @@ export function buildTitleCandidates(
       } else {
         candidates.push({ title, confidence: "aproximado", amountDifference: bankAbs - prep.titleAmount,
           notes: [...(identificationNote ? [identificationNote] : []), explanation.kind === "presumed"
-            ? `Juros presumido (título aberto pago atrasado): ${compositionLabel({ principal: title.amount, interest: explanation.interest, source: "presumed" })}`
+            ? `Juros presumido (título aberto pago atrasado): ${compositionLabel({ principal: prep.titleAmount, interest: explanation.interest, source: "presumed" })}`
             : `Diferença de valor: ${(bankAbs - prep.titleAmount).toFixed(2)}`],
           evidence: [evidenceKind, "Direção compatível", dateEvidence,
             explanation.kind === "presumed" ? "Juros presumido — confirmar" : "Valor aproximado"] });

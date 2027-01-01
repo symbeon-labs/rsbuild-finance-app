@@ -1,5 +1,6 @@
 import { FinancialRecord, formatCurrency, formatDate } from "./finance";
 import { buildTitleCandidates } from "./reconciliation-candidates";
+import { titleComparisonAmount } from "./match-memory";
 
 export type ReceivableTitle = {
   id: string;
@@ -141,8 +142,8 @@ export function matchTitlesWithRecords(
       const rank = (e: typeof entry) => (e.uniqueExact ? 0 : e.confidence === "exato" ? 1 : 2);
       if (!current || rank(entry) < rank(current) ||
         (rank(entry) === rank(current) &&
-          Math.abs(entry.record.amount - candidate.title.amount) <
-            Math.abs(current.record.amount - candidate.title.amount))) {
+          Math.abs(entry.record.amount - titleComparisonAmount(candidate.title)) <
+            Math.abs(current.record.amount - titleComparisonAmount(candidate.title)))) {
         bestByTitle.set(candidate.title.id, entry);
       }
     }
@@ -157,7 +158,7 @@ export function matchTitlesWithRecords(
         title,
         statementRecord: best?.record,
         confidence: best?.uniqueExact ? "exato" as const : "sem_correspondencia" as const,
-        amountDifference: best ? Math.round((best.record.amount - title.amount) * 100) / 100 : 0,
+        amountDifference: best ? Math.round((best.record.amount - titleComparisonAmount(title)) * 100) / 100 : 0,
         suggestedStatus: "nao_identificado" as const,
         notes: [title.status === "cancelado"
           ? "Título cancelado no ERP — não baixar"
@@ -177,7 +178,7 @@ export function matchTitlesWithRecords(
         notes: ["Nenhuma movimentação pendente compatível na régua única (valor, janela, contraparte e conta)"],
       };
     }
-    const amountDifference = Math.round((best.record.amount - title.amount) * 100) / 100;
+    const amountDifference = Math.round((best.record.amount - titleComparisonAmount(title)) * 100) / 100;
     if (best.uniqueExact) {
       return {
         title, statementRecord: best.record, confidence: "exato" as const,

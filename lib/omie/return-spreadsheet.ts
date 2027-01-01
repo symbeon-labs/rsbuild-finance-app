@@ -62,6 +62,9 @@ export type ReturnDecisionItem = {
   titleOmieStatus?: OmieTitleStatus;
   /** Baixa já exportada em geração anterior (marca por decisão). */
   alreadyExported?: boolean;
+  /** Motivo específico da exceção (ex.: título do conjunto ausente no
+   *  registro local); sem ele vale o motivo padrão do kind. */
+  exceptionReason?: string;
 };
 
 export type OmieTitleStatus =
@@ -73,7 +76,35 @@ export type ReturnDecisionRecord = {
   decision_type?: unknown;
   decision_sequence?: unknown;
   created_at?: unknown;
+  payable_title_id?: unknown;
+  receivable_title_id?: unknown;
+  /** Conjunto de títulos da conferência (ex.: DDA N:1); null = evidência
+   *  única em payable_title_id/receivable_title_id. */
+  evidence_title_ids?: unknown;
 };
+
+/**
+ * Títulos de uma decisão de conferência, expandidos: conjunto DDA conta
+ * título a título (evidence_title_ids), nunca 1 pelo movimento inteiro.
+ * O título primário (payable/receivable_title_id) entra sempre, mesmo se
+ * o conjunto gravado não o repetir; duplicados e valores não-texto saem.
+ * Sem conjunto, devolve só o primário (ou vazio se não houver evidência).
+ */
+export function decisionEvidenceTitleIds(
+  decision: ReturnDecisionRecord
+): string[] {
+  const primary = typeof decision.payable_title_id === "string" && decision.payable_title_id
+    ? decision.payable_title_id
+    : typeof decision.receivable_title_id === "string" && decision.receivable_title_id
+      ? decision.receivable_title_id
+      : null;
+  const fromSet = Array.isArray(decision.evidence_title_ids)
+    ? decision.evidence_title_ids.filter(
+        (value): value is string => typeof value === "string" && value.length > 0)
+    : [];
+  return [...new Set([primary, ...fromSet].filter(
+    (value): value is string => value !== null))];
+}
 
 function decisionSequence(value: unknown): bigint {
   if (typeof value === "bigint") return value;
@@ -284,6 +315,9 @@ const REQUIRED_LABELS: Record<ReturnSide, Record<string, string>> = {
     amount: "Valor da Conta *",
     registrationDate: "Data de Registro *",
     dueDate: "Data de Vencimento *",
+    settlementDate: "Data do Pagamento",
+    settlementAmount: "Valor do Pagamento",
+    integrationCode: "Código de Integração (máx. 20 caracteres)",
   },
   receivable: {
     counterparty: "Cliente *",
@@ -292,6 +326,9 @@ const REQUIRED_LABELS: Record<ReturnSide, Record<string, string>> = {
     amount: "Valor da Conta *",
     registrationDate: "Data de Registro *",
     dueDate: "Data de Vencimento *",
+    settlementDate: "Data do Recebimento",
+    settlementAmount: "Valor do Recebimento",
+    integrationCode: "Código de Integração (máx. 20 caracteres)",
   },
 };
 
@@ -308,6 +345,22 @@ export function missingRequired(item: ReturnDecisionItem): string[] {
   if (!Number.isFinite(item.amountMinor) || item.amountMinor <= 0) missing.push(labels.amount);
   if (!item.registrationDate) missing.push(labels.registrationDate);
   if (!item.dueDate) missing.push(labels.dueDate);
+  if (item.kind === "baixa") {
+    // Baixa sem data/valor não é linha de retorno: gerar com a célula
+    // vazia importaria título aberto novo no ERP, sem baixar nada.
+    // Exceção nomeada, nunca célula silenciosa nem warning.
+    if (!isoToBrDate(item.settlementDate)) missing.push(labels.settlementDate);
+    if (item.settlementAmountMinor == null
+        || !Number.isFinite(item.settlementAmountMinor)
+        || item.settlementAmountMinor <= 0) {
+      missing.push(labels.settlementAmount);
+    }
+    // Código acima de 20 não é truncado nem omitido em silêncio: omitir
+    // apagaria a chave externa do título sem o operador saber.
+    if (item.integrationCode && item.integrationCode.length > 20) {
+      missing.push(labels.integrationCode);
+    }
+  }
   return missing;
 }
 
@@ -319,10 +372,20 @@ export type ClassifiedReturn = {
   duplicatesRemoved: number;
 };
 
+export type ClassifyReturnOptions = {
+  includeAlreadyExported?: boolean;
+  /** Regeração escopada: só estas decisionKeys já exportadas reentram;
+   *  qualquer outra já exportada continua fora. */
+  includeAlreadyExportedKeys?: ReadonlySet<string> | readonly string[];
+};
+
 export function classifyReturnItems(
   items: ReturnDecisionItem[],
-  options: { includeAlreadyExported?: boolean } = {}
+  options: ClassifyReturnOptions = {}
 ): ClassifiedReturn {
+  const scopedExportedKeys = options.includeAlreadyExportedKeys
+    ? new Set(options.includeAlreadyExportedKeys)
+    : null;
   const seen = new Set<string>();
   const valid: ReturnDecisionItem[] = [];
   const exceptions: ReturnException[] = [];
@@ -349,7 +412,8 @@ export function classifyReturnItems(
         documentNumber: item.documentNumber,
         counterpartyName: item.counterpartyName,
         missing: [],
-        reason: "Decisão registrada sem baixa executada e título ainda aberto/parcial — execute a baixa na Conciliação; retorno só nasce de baixa executada.",
+        reason: item.exceptionReason
+          ?? "Decisão registrada sem baixa executada e título ainda aberto/parcial — execute a baixa na Conciliação; retorno só nasce de baixa executada.",
       });
       continue;
     }
@@ -365,19 +429,29 @@ export function classifyReturnItems(
       });
       continue;
     }
-    if (item.alreadyExported && !options.includeAlreadyExported) {
+    if (item.alreadyExported && !options.includeAlreadyExported
+        && !scopedExportedKeys?.has(item.decisionKey)) {
       excludedAlreadyExported.push(item);
       continue;
     }
     const missing = missingRequired(item);
     if (missing.length) {
+      const labels = REQUIRED_LABELS[item.side];
+      const guidance: string[] = [];
+      if (missing.includes(labels.settlementDate)
+          || missing.includes(labels.settlementAmount)) {
+        guidance.push("Baixa sem data/valor registrado não vira linha — confira a baixa na Conciliação antes de gerar.");
+      }
+      if (missing.includes(labels.integrationCode)) {
+        guidance.push("Código de Integração acima de 20 caracteres não é truncado nem omitido — corrija o código no Omie e ressincronize.");
+      }
       exceptions.push({
         decisionKey: item.decisionKey,
         side: item.side,
         documentNumber: item.documentNumber,
         counterpartyName: item.counterpartyName,
         missing,
-        reason: `Título vinculado, mas sem ${missing.join(", ")} no registro — sincronize o histórico Omie; se persistir, ajuste o cadastro na Omie.`,
+        reason: `Título vinculado, mas sem ${missing.join(", ")} no registro — sincronize o histórico Omie; se persistir, ajuste o cadastro na Omie.${guidance.length ? ` ${guidance.join(" ")}` : ""}`,
       });
     } else {
       valid.push(item);
@@ -388,7 +462,7 @@ export function classifyReturnItems(
 
 export function buildReturnPreview(
   items: ReturnDecisionItem[],
-  options: { includeAlreadyExported?: boolean } = {}
+  options: ClassifyReturnOptions = {}
 ): ReturnPreview {
   const classified = classifyReturnItems(items, options);
   const sides = {} as ReturnPreview["sides"];

@@ -282,8 +282,26 @@ async function fetchPages(
     const list = Array.isArray(payload[listKey]) ? (payload[listKey] as RawTitle[]) : [];
     records.push(...list);
     if (page === 1) {
-      reportedTotal = Math.trunc(num(payload.total_de_registros)) || list.length;
-      totalPages = Math.max(1, Math.trunc(num(payload.total_de_paginas)) || 1);
+      // Completude não se presume: sem total_de_paginas/total_de_registros
+      // válidos, assumir 1 página fecharia título por ausência e avançaria
+      // o watermark sobre leitura truncada. Inválido é falha nomeada.
+      const validTotal = (value: unknown): number | null => {
+        if (typeof value !== "number" && typeof value !== "string") return null;
+        if (typeof value === "string" && value.trim() === "") return null;
+        const parsed = Number(value);
+        return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+      };
+      const reportedPages = validTotal(payload.total_de_paginas);
+      const reportedRecords = validTotal(payload.total_de_registros);
+      if (reportedPages === null || reportedRecords === null ||
+          (reportedPages === 0 && (reportedRecords > 0 || list.length > 0)) ||
+          (reportedRecords === 0 && list.length > 0)) {
+        throw omiePaginationIncomplete(
+          `${label}: totais de paginação inválidos (total_de_paginas=${String(payload.total_de_paginas)}, total_de_registros=${String(payload.total_de_registros)})`
+        );
+      }
+      reportedTotal = reportedRecords;
+      totalPages = reportedPages;
       if (totalPages > OMIE_PAGINATION_SAFETY_MAX_PAGES) {
         throw omiePaginationIncomplete(
           `${label}: ${totalPages} páginas reportadas acima do teto de segurança de ${OMIE_PAGINATION_SAFETY_MAX_PAGES}`
@@ -295,6 +313,13 @@ async function fetchPages(
         `${label}: página ${page} vazia antes do fim (${totalPages} páginas reportadas)`
       );
     }
+  }
+  // Páginas percorridas não bastam: página curta/repetida entrega menos
+  // registros que o total reportado e a leitura não está completa.
+  if (records.length < reportedTotal) {
+    throw omiePaginationIncomplete(
+      `${label}: ${records.length} registro(s) lido(s) de ${reportedTotal} reportado(s) em ${totalPages} página(s)`
+    );
   }
   return { records, reportedTotal, pagesFetched: page, totalPages, complete: page >= totalPages };
 }
@@ -529,11 +554,17 @@ export type ExistingSyncedTitle = {
   deduplication_key: string;
   paid_amount_minor: number | null;
   balance_minor: number | null;
+  status?: string | null;
   counterparty_name: string | null;
   counterparty_legal_name?: string | null;
   counterparty_doc: string | null;
   category?: string | null;
   bank_account?: string | null;
+  /** Componentes da baixa local ativa (juros/multa/desconto). */
+  settlement_interest_minor?: number | null;
+  settlement_fine_minor?: number | null;
+  settlement_discount_minor?: number | null;
+  settlement_observation?: string | null;
 };
 
 /** Código cru de categoria ("1.01.03") ou conta ("1816838587"), sem nome. */
@@ -574,11 +605,47 @@ export function preserveLocalTitleState(
     if (isRawOmieCode(next.bank_account) && current.bank_account && !isRawOmieCode(current.bank_account)) {
       next.bank_account = current.bank_account;
     }
+    // Componentes da baixa local não são apagados por listagem Omie sem
+    // bloco de baixa (null): só componente vindo do Omie/histórico
+    // sobrescreve. Sem isto, o upsert zerava juros/multa/desconto e a
+    // composição da devolução perdia a prova.
+    if (next.settlement_interest_minor == null && current.settlement_interest_minor != null) {
+      next.settlement_interest_minor = Math.trunc(num(current.settlement_interest_minor));
+    }
+    if (next.settlement_fine_minor == null && current.settlement_fine_minor != null) {
+      next.settlement_fine_minor = Math.trunc(num(current.settlement_fine_minor));
+    }
+    if (next.settlement_discount_minor == null && current.settlement_discount_minor != null) {
+      next.settlement_discount_minor = Math.trunc(num(current.settlement_discount_minor));
+    }
+    if (!next.settlement_observation && current.settlement_observation) {
+      next.settlement_observation = current.settlement_observation;
+    }
     const localPaid = Math.max(0, Math.trunc(num(current.paid_amount_minor)));
+    const localBalance = current.balance_minor == null
+      ? null
+      : Math.max(0, Math.trunc(num(current.balance_minor)));
+    const hasLocalComponents =
+      Math.trunc(num(current.settlement_interest_minor)) !== 0 ||
+      Math.trunc(num(current.settlement_fine_minor)) !== 0 ||
+      Math.trunc(num(current.settlement_discount_minor)) !== 0;
+    // Baixa local ativa quitou o título (saldo local 0 com pago ou
+    // componentes — ex.: desconto integral, pago 0). Fechamento por
+    // ausência (saldo 0, pago 0, sem componentes) não é baixa: se o
+    // título volta aberto no Omie, ele reabre.
+    const localSettled = localBalance === 0 && (localPaid > 0 || hasLocalComponents);
     const omieStillOpen = ["open", "partially_paid", "pendente", "parcial"].includes(next.status);
-    if (omieStillOpen && localPaid > next.paid_amount_minor) {
-      next.paid_amount_minor = Math.min(localPaid, next.amount_minor);
-      next.balance_minor = next.amount_minor - next.paid_amount_minor;
+    if (omieStillOpen && (localPaid > next.paid_amount_minor || localSettled)) {
+      // Saldo pela composição da baixa, nunca amount-paid: quitado com
+      // desconto (pago < principal) reabria como parcial, e pago com
+      // juros era truncado no principal.
+      next.paid_amount_minor = Math.max(localPaid, next.paid_amount_minor);
+      next.balance_minor = Math.max(0,
+        next.amount_minor
+        + Math.trunc(num(next.settlement_interest_minor))
+        + Math.trunc(num(next.settlement_fine_minor))
+        - Math.trunc(num(next.settlement_discount_minor))
+        - next.paid_amount_minor);
       next.status = next.balance_minor === 0
         ? (side === "payable" ? "paid" : "baixado")
         : (side === "payable" ? "partially_paid" : "parcial");
