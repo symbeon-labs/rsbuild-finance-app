@@ -14,6 +14,7 @@ import { recordAuditEvent } from "@/lib/api/audit";
 import { resolveActors } from "@/lib/api/actor-names";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  activeReturnDecisions,
   buildReturnObservation,
   buildReturnPreview,
   classifyReturnItems,
@@ -137,7 +138,7 @@ async function loadItems(
   organizationId: string,
   exportedKeys: Set<string>
 ): Promise<ReturnDecisionItem[]> {
-  const [settlements, allocations, decisions] = await Promise.all([
+  const [settlements, allocations, decisionHistory] = await Promise.all([
     readAll((from, to) => admin.from("settlements").select("*")
       .eq("organization_id", organizationId).is("reversed_at", null)
       .order("settlement_date", { ascending: true }).order("id").range(from, to)),
@@ -145,11 +146,14 @@ async function loadItems(
       .eq("organization_id", organizationId).eq("status", "confirmed")
       .is("reversed_at", null)
       .order("payment_date", { ascending: true }).order("id").range(from, to)),
+    // Histórico COMPLETO, incluindo unmatch: filtrar só matches contava
+    // conferência já desfeita/rematch antigo (800 históricas, 417
+    // vigentes). A última decisão de cada movimento manda.
     readAll((from, to) => admin.from("reconciliation_decisions").select("*")
       .eq("organization_id", organizationId)
-      .in("decision_type", ["manual_match", "erp_match"])
-      .order("created_at", { ascending: true }).order("id").range(from, to)),
+      .order("decision_sequence", { ascending: false }).order("id").range(from, to)),
   ]);
+  const decisions = activeReturnDecisions(decisionHistory);
   const [payableById, receivableById] = await Promise.all([
     readTitlesByIds(admin, "payable_titles", organizationId, [
       ...allocations.map((row) => String(row.payable_title_id ?? "")),
