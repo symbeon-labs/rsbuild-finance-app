@@ -209,11 +209,18 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
           type="button"
           className="secondary-button"
           style={{ minHeight: 44, justifySelf: "start" }}
-          disabled={(!data.rows && !data.excludedAlreadyExported) || busy !== null}
+          disabled={!data.rows || busy !== null}
+          title={!data.rows ? "Sem baixa nova elegível para exportar neste lado" : undefined}
+          aria-describedby={!data.rows ? `sem-linhas-${side}` : undefined}
           onClick={() => void call("download", side)}
         >
           {busy === side ? "Gerando…" : `Baixar ${label} (.xlsx)`}
         </button>
+        {!data.rows && (
+          <span id={`sem-linhas-${side}`} role="status" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+            Sem baixa nova elegível para exportar neste lado — conferências e baixas já exportadas não geram arquivo novo.
+          </span>
+        )}
       </div>
     );
   };
