@@ -9,6 +9,7 @@ import { useProjectPortfolio } from "./portfolio/use-project-portfolio";
 import { SprintDetailPanel } from "./portfolio/sprint-detail";
 import { ProjectDateEditor } from "./portfolio/date-editor";
 import { EngineeringLinksPanel } from "./portfolio/engineering-links";
+import { ProjectHeaderSummary } from "./portfolio/project-header";
 import {
   dependencyTypeLabels,
   priorityBadges,
@@ -231,15 +232,13 @@ export function ProjectPortfolioView() {
                     padding: "24px 20px"
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-                    <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: "16px" }}>
+                    <div style={{ display: "grid", gap: 8, flex: "1 1 520px", minWidth: 0 }}>
                       <div className="eyebrow" style={{ color: "var(--rsbuild-terracotta)" }}>
-                        {selectedProject.client_display_name} · ESTEIRA DE SPRINTS DO CICLO 01
+                        {selectedProject.client_display_name} · ESTEIRA DE SPRINTS
                       </div>
-                      <h2 style={{ fontSize: "20px", margin: "4px 0 0" }}>{selectedProject.name}</h2>
-                      <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-                        {selectedProject.description}
-                      </p>
+                      <h2 style={{ fontSize: "20px", margin: 0 }}>{selectedProject.name}</h2>
+                      <ProjectHeaderSummary project={selectedProject} />
                     </div>
 
                     {canManage && (
@@ -273,14 +272,6 @@ export function ProjectPortfolioView() {
                             {selectedProject.engagement_type === "collaboration" ? "🤝 Colaboração B2B" : "👥 Cliente"}
                           </strong>
                         </div>
-                        {selectedProject.budget_minor && (
-                          <div>
-                            <span style={{ color: "var(--muted)" }}>Orçamento:</span>
-                            <strong style={{ marginLeft: "8px" }}>
-                              {formatProjectCurrency(selectedProject.budget_minor, selectedProject.currency)}
-                            </strong>
-                          </div>
-                        )}
                         {selectedProject.billing_model && (
                           <div>
                             <span style={{ color: "var(--muted)" }}>Modelo:</span>
