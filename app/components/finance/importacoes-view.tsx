@@ -8,6 +8,7 @@ import { DataIntakePanel } from "./data-intake-panel";
 import { GuideBalloon } from "@/app/components/guide/guide-balloon";
 import { getGuide } from "@/lib/guides";
 import { summarizeImportPreview } from "@/lib/import-guard";
+import { categoryLabel } from "@/lib/category-label";
 import { PageHelpBanner } from "@/app/components/shell/page-help-banner";
 
 interface ImportacoesViewProps {
@@ -70,7 +71,7 @@ export function ImportacoesView({
     [pendingImport, existingRecords]
   );
   const categories = useMemo(
-    () => [...new Set(pendingImport.map((record) => record.category).filter(Boolean))].sort(),
+    () => [...new Set(pendingImport.map((record) => categoryLabel(record.category)))].sort(),
     [pendingImport]
   );
   const hasActiveFilters = Boolean(search || direction !== "all" || category !== "all" || dateFrom || dateTo);
@@ -86,7 +87,7 @@ export function ImportacoesView({
     return pendingImport.filter((record) => {
       const matchesSearch = !query || record.description.toLocaleLowerCase("pt-BR").includes(query) || (record.sourceRecordId ?? "").toLocaleLowerCase("pt-BR").includes(query);
       const matchesDirection = direction === "all" || record.direction === direction;
-      const matchesCategory = category === "all" || record.category === category;
+      const matchesCategory = category === "all" || categoryLabel(record.category) === category;
       const matchesFrom = !dateFrom || record.date >= dateFrom;
       const matchesTo = !dateTo || record.date <= dateTo;
       return matchesSearch && matchesDirection && matchesCategory && matchesFrom && matchesTo;

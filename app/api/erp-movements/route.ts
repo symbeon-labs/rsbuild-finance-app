@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/api/org-guard";
 import { recordAuditEvent } from "@/lib/api/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MANUAL_ERP_SOURCE_LABEL, checkManualImportGate } from "@/lib/manual-import-gate";
+import { ERP_MOVEMENTS_SNAPSHOT_OR_FILTER } from "@/lib/erp-movements-snapshot";
 import { readAllRows } from "@/lib/api/read-all";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +16,13 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const { supabase } = guard.ctx;
 
+  // Só snapshot de movimentos: erp_snapshots também guarda "Omie
+  // produtos" (Precificação), que pode ser o mais recente.
   const { data: snapshot, error: snapshotError } = await supabase
     .from("erp_snapshots")
     .select("id")
     .eq("organization_id", organizationId)
+    .or(ERP_MOVEMENTS_SNAPSHOT_OR_FILTER)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

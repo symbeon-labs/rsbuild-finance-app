@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveActors } from "@/lib/api/actor-names";
 import { formatActorLabel } from "@/lib/actor-label";
 import type { OmieRecord } from "@/lib/finance";
+import { readAllRows } from "@/lib/api/read-all";
 
 export const dynamic = "force-dynamic";
 
@@ -31,29 +32,46 @@ export async function GET(request: Request) {
   );
   if (!guard.ok) return guard.response;
 
-  const { data: decisions, error } = await guard.ctx.supabase
-    .from("reconciliation_decisions")
-    .select("id, financial_record_id, erp_movement_id, payable_title_id, receivable_title_id, decision_type, counterpart_label, justification, actor_id, created_at, decision_sequence")
-    .eq("organization_id", organizationId)
-    .order("decision_sequence", { ascending: false })
-    .limit(10000);
-
-  if (error) {
+  // Paginação completa: o limite de 10000 era cortado em 1.000 pelo PostgREST
+  // e o histórico acima disso sumia em silêncio (cap nomeado na auditoria
+  // de regras). Teto de produto 10.000 com truncated honesto via sentinela.
+  let decisions: Array<Record<string, any>> = [];
+  let decisionsTruncated = false;
+  try {
+    const result = await readAllRows((from, to) => guard.ctx.supabase
+      .from("reconciliation_decisions")
+      .select("id, financial_record_id, erp_movement_id, payable_title_id, receivable_title_id, decision_type, counterpart_label, justification, actor_id, created_at, decision_sequence")
+      .eq("organization_id", organizationId)
+      .order("decision_sequence", { ascending: false })
+      .range(from, to), { maxRows: 10000 });
+    decisions = result.rows as Array<Record<string, any>>;
+    decisionsTruncated = result.truncated;
+  } catch (error) {
     console.error(JSON.stringify({
       event: "rsbuild_reconciliation_history_read_failed",
       organizationId,
-      code: error.code
+      code: (error as { code?: string })?.code
     }));
     return NextResponse.json({ error: "reconciliation_history_unavailable" }, { status: 502 });
   }
+  // Evidências em lotes: .in com milhares de ids estoura a URL do PostgREST.
+  const chunked = async <T,>(ids: string[], load: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>) => {
+    const rows: T[] = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await load(ids.slice(i, i + 200));
+      if (error) throw error;
+      rows.push(...(data ?? []));
+    }
+    return rows;
+  };
 
-  const erpIds = [...new Set((decisions ?? [])
+  const erpIds = [...new Set(decisions
     .map((decision) => decision.erp_movement_id)
     .filter((id): id is string => typeof id === "string"))];
-  const payableIds = [...new Set((decisions ?? [])
+  const payableIds = [...new Set(decisions
     .map((decision) => decision.payable_title_id)
     .filter((id): id is string => typeof id === "string"))];
-  const receivableIds = [...new Set((decisions ?? [])
+  const receivableIds = [...new Set(decisions
     .map((decision) => decision.receivable_title_id)
     .filter((id): id is string => typeof id === "string"))];
 
@@ -63,22 +81,23 @@ export async function GET(request: Request) {
   }>();
 
   if (erpIds.length) {
-    const { data: movements, error: movementsError } = await guard.ctx.supabase
-      .from("erp_movements")
-      .select("id, movement_date, description, amount_minor, direction, document_number, category")
-      .eq("organization_id", organizationId)
-      .in("id", erpIds);
-
-    if (movementsError) {
+    let movements: Array<Record<string, any>>;
+    try {
+      movements = await chunked(erpIds, (chunk) => guard.ctx.supabase
+        .from("erp_movements")
+        .select("id, movement_date, description, amount_minor, direction, document_number, category")
+        .eq("organization_id", organizationId)
+        .in("id", chunk));
+    } catch (movementsError) {
       console.error(JSON.stringify({
         event: "rsbuild_reconciliation_history_erp_read_failed",
         organizationId,
-        code: movementsError.code
+        code: (movementsError as { code?: string })?.code
       }));
       return NextResponse.json({ error: "reconciliation_history_unavailable" }, { status: 502 });
     }
 
-    movementsById = new Map((movements ?? []).map((movement) => [movement.id, {
+    movementsById = new Map(movements.map((movement) => [movement.id, {
       id: movement.id,
       date: movement.movement_date,
       description: movement.description,
@@ -89,23 +108,22 @@ export async function GET(request: Request) {
     }]));
   }
 
-  const [payablesResult, receivablesResult] = await Promise.all([
-    payableIds.length
-      ? guard.ctx.supabase.from("payable_titles")
-          .select("id, supplier_name, document_number, due_date, settlement_date, amount_minor, paid_amount_minor, category, status")
-          .eq("organization_id", organizationId).in("id", payableIds)
-      : Promise.resolve({ data: [], error: null }),
-    receivableIds.length
-      ? guard.ctx.supabase.from("receivable_titles")
-          .select("id, customer_name, document_number, due_date, settlement_date, amount_minor, paid_amount_minor, category, status")
-          .eq("organization_id", organizationId).in("id", receivableIds)
-      : Promise.resolve({ data: [], error: null })
-  ]);
-  if (payablesResult.error || receivablesResult.error) {
+  let payablesRows: Array<Record<string, any>> = [];
+  let receivablesRows: Array<Record<string, any>> = [];
+  try {
+    [payablesRows, receivablesRows] = await Promise.all([
+      chunked(payableIds, (chunk) => guard.ctx.supabase.from("payable_titles")
+        .select("id, supplier_name, document_number, due_date, settlement_date, amount_minor, paid_amount_minor, category, status")
+        .eq("organization_id", organizationId).in("id", chunk)),
+      chunked(receivableIds, (chunk) => guard.ctx.supabase.from("receivable_titles")
+        .select("id, customer_name, document_number, due_date, settlement_date, amount_minor, paid_amount_minor, category, status")
+        .eq("organization_id", organizationId).in("id", chunk))
+    ]);
+  } catch {
     return NextResponse.json({ error: "reconciliation_history_unavailable" }, { status: 502 });
   }
   const titleEvidenceById = new Map<string, OmieRecord>();
-  for (const row of payablesResult.data ?? []) {
+  for (const row of payablesRows) {
     titleEvidenceById.set(row.id, {
       id: "payable_title:" + row.id, evidenceId: row.id, date: row.settlement_date ?? row.due_date,
       description: row.supplier_name || row.document_number || "Título a pagar",
@@ -114,7 +132,7 @@ export async function GET(request: Request) {
       category: row.category ?? undefined, evidenceType: "payable_title", status: row.status
     });
   }
-  for (const row of receivablesResult.data ?? []) {
+  for (const row of receivablesRows) {
     titleEvidenceById.set(row.id, {
       id: "receivable_title:" + row.id, evidenceId: row.id, date: row.settlement_date ?? row.due_date,
       description: row.customer_name || row.document_number || "Título a receber",
@@ -124,8 +142,8 @@ export async function GET(request: Request) {
     });
   }
 
-  const actors = await resolveActors(createAdminClient(), organizationId, (decisions ?? []).map((d) => d.actor_id));
-  const history = (decisions ?? []).map((decision) => ({
+  const actors = await resolveActors(createAdminClient(), organizationId, decisions.map((d) => d.actor_id));
+  const history = decisions.map((decision) => ({
     id: decision.id,
     financialRecordId: decision.financial_record_id,
     erpMovementId: decision.erp_movement_id ?? decision.payable_title_id ?? decision.receivable_title_id,
@@ -146,7 +164,7 @@ export async function GET(request: Request) {
         : null
   }));
 
-  return NextResponse.json({ decisions: history, count: history.length, truncated: history.length === 10000 }, {
+  return NextResponse.json({ decisions: history, count: history.length, truncated: decisionsTruncated }, {
     status: 200,
     headers: { "Cache-Control": "private, no-store" }
   });

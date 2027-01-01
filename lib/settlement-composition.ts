@@ -70,6 +70,9 @@ export function explainInterest(input: {
   interest?: number;
   fine?: number;
   discount?: number;
+  /** Juros presumido só existe pago depois do vencimento. */
+  dueDate?: string;
+  recordDate?: string;
 }): InterestExplanation {
   const bank = Math.abs(input.bankAmount);
   const components: SettlementComponents = {
@@ -91,7 +94,8 @@ export function explainInterest(input: {
     }
     return { kind: "none" };
   }
-  if (!input.settled && cents(bank) > cents(input.principal)) {
+  if (!input.settled && cents(bank) > cents(input.principal)
+    && !(input.dueDate && input.recordDate && input.recordDate <= input.dueDate)) {
     const interestMinor = cents(bank) - cents(input.principal);
     // Plausibilidade: multa típica 2% + juros ~1%/mês. Acima de 20% do
     // principal a diferença é divergência/agrupado, não juros presumido.
@@ -116,7 +120,7 @@ export function compositionLabel(input: {
   const parts = [`principal ${brl(input.principal)}`];
   if ((input.interest ?? 0) > 0) parts.push(`juros ${brl(input.interest ?? 0)}`);
   if ((input.fine ?? 0) > 0) parts.push(`multa ${brl(input.fine ?? 0)}`);
-  if ((input.discount ?? 0) > 0) parts.push(`desconto ${brl(input.discount ?? 0)}`);
+  if ((input.discount ?? 0) > 0) parts.push(`− desconto ${brl(input.discount ?? 0)}`);
   const total = compositionTotalMinor({
     principal: input.principal,
     interest: input.interest ?? 0,
@@ -135,6 +139,8 @@ export function candidateInterest(input: {
   interest?: number;
   fine?: number;
   discount?: number;
+  dueDate?: string;
+  recordDate?: string;
 }): { interest: number; source: "omie" | "presumed" } | null {
   const explanation = explainInterest(input);
   if (explanation.kind === "none" || explanation.interest <= 0) return null;

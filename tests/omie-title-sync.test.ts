@@ -50,7 +50,7 @@ test("consulta contraparte pelos códigos dos títulos e saldo parcial em Listar
     calls.push(body);
     if (body.call === "ListarContasReceber") {
       return jsonResponse({
-        total_de_registros: 3,
+        total_de_registros: 2,
         total_de_paginas: 1,
         conta_receber_cadastro: [
           {

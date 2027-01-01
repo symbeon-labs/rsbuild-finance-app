@@ -46,7 +46,7 @@ test("títulos: pagina além do teto antigo de 60 até total_de_paginas", async 
       const page = Number(body.param[0].pagina);
       pages.push(page);
       return jsonResponse({
-        total_de_registros: 6500,
+        total_de_registros: 65,
         total_de_paginas: 65,
         conta_receber_cadastro: [title(1000 + page)],
       });
@@ -113,7 +113,7 @@ test("enriquecimento: erro não é engolido e pagina além de 20", async () => {
     if (body.call === "ListarCategorias") {
       pages.push(page);
       return jsonResponse({
-        total_de_registros: 2500, total_de_paginas: 25,
+        total_de_registros: 25, total_de_paginas: 25,
         categoria_cadastro: [{ codigo: `1.${page}`, descricao: `Categoria ${page}` }],
       });
     }

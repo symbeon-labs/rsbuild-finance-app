@@ -431,8 +431,10 @@ export function useConciliacao(props: ConciliacaoViewProps) {
       if (interestFilter) {
         const withInterest = (titleCandidatesByBankId.get(record.id) ?? []).some((c) =>
           candidateInterest({
-            bankAmount: record.amount, principal: c.title.amount,
+            bankAmount: record.amount,
+            principal: c.title.status === "baixado" ? c.title.amount : titleComparisonAmount(c.title),
             settled: c.title.status === "baixado",
+            dueDate: c.title.dueDate, recordDate: record.date,
             interest: c.title.interest, fine: c.title.fine, discount: c.title.discount,
           }) !== null);
         if (!withInterest) return false;

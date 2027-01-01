@@ -50,7 +50,9 @@ test("exato não duplica botão entre linha e detalhe; alçada única", () => {
   assert.match(tab, /batchNeedsExecutive/);
   assert.match(tab, /quickIsExact \|\| canApproveDiscrepantMatch\(role\)/);
   const route = read("app/api/reconciliation/bank-suggestions/confirm/route.ts");
-  assert.match(route, /body\.status==="partial"&&role!=="owner"&&role!=="admin"/);
+  // P0 A1: alçada derivada no servidor, nunca do body.status do cliente.
+  assert.doesNotMatch(route, /body\.status/);
+  assert.match(route, /authorizeBankSettlement\(/);
 });
 
 test("badges de atenção têm contraste legível", () => {

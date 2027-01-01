@@ -22,14 +22,16 @@ export function matchMemory(record:{amount:number;date:string;direction?:string}
   const exact = isExactAmount(record.amount, titleAmount);
   const diff = Math.abs(Math.abs(record.amount) - Math.abs(titleAmount));
   const explanation = explainInterest({
-    bankAmount: record.amount, principal: title.amount ?? titleAmount,
+    bankAmount: record.amount,
+    principal: title.status === "baixado" ? (title.amount ?? titleAmount) : titleAmount,
     settled: title.status === "baixado",
+    dueDate: title.dueDate, recordDate: record.date,
     interest: title.interest, fine: title.fine, discount: title.discount,
   });
   const valuePart = explanation.kind === "omie"
     ? `exato com juros: ${compositionLabel({ principal: title.amount ?? 0, interest: explanation.interest, fine: explanation.fine, discount: explanation.discount, source: "omie" })}`
     : explanation.kind === "presumed" && exact === false
-      ? `diferença explicada como ${compositionLabel({ principal: title.amount ?? titleAmount, interest: explanation.interest, source: "presumed" })}`
+      ? `diferença explicada como ${compositionLabel({ principal: titleAmount, interest: explanation.interest, source: "presumed" })}`
       : exact ? "valor exato" : `valor divergente (diferença de R$ ${diff.toFixed(2).replace(".", ",")}) — parcial/aproximado, requer conferência`;
   const parts = [valuePart, record.direction ? `direção ${record.direction}` : "mesma direção", `janela de ${days} dia(s)`];
   if (title.customerName) parts.push(`contraparte ${title.customerName}`);

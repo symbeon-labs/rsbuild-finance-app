@@ -148,19 +148,32 @@ export function ReturnSpreadsheetPanel({ organizationId }: { organizationId?: st
         return;
       }
       if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
+        let payload = await response.json().catch(() => ({}));
         if (payload.preview) setPreview(payload.preview as Preview);
-        if (payload.error === "export_already_generated" &&
-            window.confirm(`${payload.detail}\n\nGerar outra vez mesmo assim?`)) {
+        // Regeração escopada: a confirmação vale só para o lote do 409
+        // (decisionKeys + fingerprint). Se o lote mudar entre confirmar
+        // e gerar, o servidor devolve 409 com o escopo novo e o operador
+        // confirma de novo sobre o lote atual — no máximo 3 rodadas.
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (payload.error !== "export_already_generated"
+              || !payload.regenerateScope
+              || !window.confirm(`${payload.detail}\n\nGerar outra vez mesmo assim?`)) {
+            break;
+          }
           const retry = await fetch("/api/omie/return-spreadsheet", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ organizationId, mode, side,
               templateId: side ? selectedTemplates[side] || undefined : undefined,
-              confirmRegenerate: true }),
+              confirmRegenerate: true,
+              regenerateDecisionKeys: payload.regenerateScope.decisionKeys,
+              regenerateFingerprint: payload.regenerateScope.fingerprint }),
           });
-          if (!retry.ok) throw new Error("Não foi possível gerar novamente.");
-          await saveDownload(retry, side);
-          return;
+          if (retry.ok) {
+            await saveDownload(retry, side);
+            return;
+          }
+          payload = await retry.json().catch(() => ({}));
+          if (payload.preview) setPreview(payload.preview as Preview);
         }
         throw new Error(payload.detail || "Nenhuma linha válida para gerar.");
       }

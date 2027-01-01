@@ -1,5 +1,5 @@
 import { titleComparisonAmount } from "./match-memory";
-import { RECONCILIATION_RULE } from "./reconciliation-rule";
+import { RECONCILIATION_RULE, isAggregateMovement } from "./reconciliation-rule";
 import type { ReceivableTitle } from "./reconciliation";
 
 /**
@@ -62,8 +62,20 @@ function normalize(description: string): string {
     .trim();
 }
 
-export function isDdaAggregateMovement(description: string): boolean {
-  return /\bDDA\b/.test(normalize(description));
+export function isDdaAggregateMovement(description: string, direction?: string): boolean {
+  // Conjunto DDA é saída (boleto pago); entrada com DDA não ganha rótulo
+  // de agregado nem esconde a busca manual (rota/RPC já exigem saída).
+  if (direction !== undefined && direction !== "saída") return false;
+  // Régua única com o banco: confirm_dda_set_allocation exige descrição
+  // agregada (private.is_aggregate_bank_description) E a palavra DDA.
+  // Aceitar qualquer "DDA" aqui oferecia conjunto na tela/rota que o RPC
+  // recusava com dda_set_requires_dda_movement (achado QA matriz72,
+  // 2027-01-01: "PAGAMENTO DDA" passava na rota e caía no banco).
+  // Paridade exata com o RPC: agregado (mesma classificação da natureza
+  // que espelha is_aggregate_bank_description) E palavra DDA. Nem mais
+  // estreito (SISPAG DDA o banco aceita) nem mais largo (PAGAMENTO DDA
+  // solto o banco recusa).
+  return /\bDDA\b/.test(normalize(description)) && isAggregateMovement(description);
 }
 
 function dayDistance(a: string, b: string): number {
@@ -107,7 +119,7 @@ export function findDdaCandidateSets(
   let truncated = poolTruncated;
 
   const visit = (index: number, sum: number, picked: typeof pool) => {
-    if (found.length >= maxSets * 4) return;
+    if (found.length >= maxSets * 4) { truncated = true; return; }
     if (++nodes > maxNodes) { truncated = true; return; }
     if (sum === targetMinor && picked.length >= 1) {
       const settledCount = picked.filter((item) => item.title.status === "baixado").length;
