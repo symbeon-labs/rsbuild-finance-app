@@ -35,7 +35,7 @@ import type { DdaCandidateSet } from "@/lib/dda-candidate-sets";
 import { finishBatchProcess, initialBatchProcess, updateBatchStep, type BatchPauseControl, type BatchProcessState } from "@/lib/batch-process";
 import { batchMatchSummary, batchPreparerSummary, runBatchMatchPlan, runBatchMatchPlanChunked, runBatchPreparer, type BatchMatchItem, type BatchMatchPlan, type BatchPreparer } from "@/lib/batch-match-plan";
 import { AGGREGATE_CATEGORY_PREFIX } from "@/lib/aggregate-trail";
-import { reconciledCounter } from "@/lib/reconciled-counter";
+import { pendingRecordIds, reconciledCounter } from "@/lib/reconciled-counter";
 
 const EMPTY_BANK_IDS: string[] = [];
 
@@ -234,12 +234,10 @@ export function useConciliacao(props: ConciliacaoViewProps) {
     return results.sort((a, b) => b.bankRecord.date.localeCompare(a.bankRecord.date));
   }, [activeDecisionByBankId, bankRecords, reconciliationOmieRecords]);
 
-  const unmatchedBank = useMemo(
-    () => bankRecords.filter(
-      (record) => !activeBankRecordIds.has(record.id) && record.status !== "ignorado"
-    ),
-    [bankRecords, activeBankRecordIds]
-  );
+  const unmatchedBank = useMemo(() => {
+    const pendingIds = pendingRecordIds(bankRecords, activeBankRecordIds);
+    return bankRecords.filter((record) => pendingIds.has(record.id));
+  }, [bankRecords, activeBankRecordIds]);
 
   const unmatchedOmie = useMemo(
     () => reconciliationOmieRecords.filter((movement) => !activeErpMovementIds.has(String(movement.evidenceType ?? "movement") + ":" + (movement.evidenceId ?? movement.id))),

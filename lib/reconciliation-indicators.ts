@@ -1,10 +1,11 @@
-import { isPendingMovement } from "./reconciliation-rule";
+import { pendingRecordIds, type ReconciledRecord } from "./reconciled-counter";
 
-export type IndicatorRecord = { status?: string };
+export type IndicatorRecord = Partial<ReconciledRecord> & { status?: string };
 export type IndicatorTitle = { status?: string };
 export function reconciliationIndicators(records: IndicatorRecord[], titles: IndicatorTitle[], readyCount = 0) {
+  const normalized = records.map((r, i) => ({ id: r.id ?? String(i), description: r.description ?? "", amount: r.amount ?? 0, direction: r.direction ?? "", date: r.date ?? "", status: r.status, category: r.category }));
   return {
-    pendingCount: records.filter(r => r.status === "pendente" && isPendingMovement(r)).length,
+    pendingCount: pendingRecordIds(normalized).size,
     movementsCount: records.length,
     titlesOpenCount: titles.filter(t => t.status !== "baixado" && t.status !== "cancelado").length,
     titlesRegistryCount: titles.length,

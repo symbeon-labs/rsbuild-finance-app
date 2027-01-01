@@ -35,6 +35,15 @@ export function resolvedRecordIds(
   return resolved;
 }
 
+/** Pendente é o complemento honesto de resolvido: mesma fonte da mesa e da Torre. */
+export function pendingRecordIds(
+  records: ReconciledRecord[],
+  activeDecisionRecordIds: Iterable<string> = []
+): Set<string> {
+  const resolved = resolvedRecordIds(records, activeDecisionRecordIds);
+  return new Set(records.filter((r) => !resolved.has(r.id) && r.status !== "ignorado").map((r) => r.id));
+}
+
 export function reconciledCounter(
   records: ReconciledRecord[],
   activeDecisionRecordIds: Iterable<string> = []
