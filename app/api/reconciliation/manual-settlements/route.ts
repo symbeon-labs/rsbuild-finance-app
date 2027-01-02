@@ -84,7 +84,14 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      results.push({ index: i, ok: false, error: "settlement_failed", code: error.code });
+      // Motivo nomeado: título já conferido contra movimento não baixa
+      // manual por cima (mesma trava da baixa vinculada, no banco).
+      const named = error.message?.includes("title_already_conferenced")
+        ? "title_already_conferenced"
+        : error.message?.includes("title_not_open")
+          ? "title_not_open"
+          : "settlement_failed";
+      results.push({ index: i, ok: false, error: named, code: error.code });
       continue;
     }
 

@@ -139,7 +139,7 @@ async function loadItems(
   organizationId: string,
   exportedKeys: Set<string>
 ): Promise<ReturnDecisionItem[]> {
-  const [settlements, allocations, decisionHistory] = await Promise.all([
+  const [settlements, allocations, decisionHistory, reversedSettlements, reversedAllocations] = await Promise.all([
     readAll((from, to) => admin.from("settlements").select("*")
       .eq("organization_id", organizationId).is("reversed_at", null)
       .order("settlement_date", { ascending: true }).order("id").range(from, to)),
@@ -153,7 +153,35 @@ async function loadItems(
     readAll((from, to) => admin.from("reconciliation_decisions").select("*")
       .eq("organization_id", organizationId)
       .order("decision_sequence", { ascending: false }).order("id").range(from, to)),
+    // Baixas estornadas: título cuja baixa anterior foi exportada e
+    // depois estornada — a re-baixa (id/chave novos) é o mesmo fato já
+    // emitido e a prévia a trata como já exportada, não como linha nova.
+    readAll((from, to) => admin.from("settlements").select("id,receivable_title_id")
+      .eq("organization_id", organizationId).eq("status", "estornada")
+      .order("id").range(from, to)),
+    readAll((from, to) => admin.from("payable_payment_allocations").select("id,payable_title_id")
+      .eq("organization_id", organizationId).eq("status", "reversed")
+      .order("id").range(from, to)),
   ]);
+  const reemissionTitleIds = new Set<string>([
+    ...reversedSettlements
+      .filter((row) => exportedKeys.has(`settlement:${row.id}`))
+      .map((row) => String(row.receivable_title_id ?? "")),
+    ...reversedAllocations
+      .filter((row) => exportedKeys.has(`allocation:${row.id}`))
+      .map((row) => String(row.payable_title_id ?? "")),
+  ].filter(Boolean));
+  // Componente da linha manda quando existe (rateado na baixa com
+  // composição): o total do título repetido em cada linha duplicaria
+  // juros/multa/desconto no retorno. Linha legada (0) mantém o título.
+  const rowComponents = (row: Row, fields: ReturnType<typeof titleFields>) => {
+    const interest = num(row.interest_minor) ?? 0;
+    const fine = num(row.fine_minor) ?? 0;
+    const discount = num(row.discount_minor) ?? 0;
+    return interest + fine + discount > 0
+      ? { interestMinor: interest || null, fineMinor: fine || null, discountMinor: discount || null }
+      : { interestMinor: fields.interestMinor, fineMinor: fields.fineMinor, discountMinor: fields.discountMinor };
+  };
   const decisions = activeReturnDecisions(decisionHistory);
   const [payableById, receivableById] = await Promise.all([
     readTitlesByIds(admin, "payable_titles", organizationId, [
@@ -225,6 +253,7 @@ async function loadItems(
       side: "receivable",
       kind: "baixa",
       ...fields,
+      ...rowComponents(settlement, fields),
       settlementDate: dateOnly(settlement.settlement_date),
       settlementAmountMinor: num(settlement.amount_minor),
       reconciliationDate: dateOnly(settlement.created_at),
@@ -240,7 +269,8 @@ async function loadItems(
       }),
       documentType: text(title?.document_type_code),
       titleLinked: Boolean(title),
-      alreadyExported: exportedKeys.has(`settlement:${settlement.id}`),
+      alreadyExported: exportedKeys.has(`settlement:${settlement.id}`)
+        || reemissionTitleIds.has(String(settlement.receivable_title_id ?? "")),
     });
   }
   for (const allocation of allocations) {
@@ -251,6 +281,7 @@ async function loadItems(
       side: "payable",
       kind: "baixa",
       ...fields,
+      ...rowComponents(allocation, fields),
       settlementDate: dateOnly(allocation.payment_date),
       settlementAmountMinor: num(allocation.amount_minor),
       reconciliationDate: dateOnly(allocation.created_at),
@@ -266,7 +297,8 @@ async function loadItems(
       }),
       documentType: text(title?.document_type_code),
       titleLinked: Boolean(title),
-      alreadyExported: exportedKeys.has(`allocation:${allocation.id}`),
+      alreadyExported: exportedKeys.has(`allocation:${allocation.id}`)
+        || reemissionTitleIds.has(String(allocation.payable_title_id ?? "")),
     });
   }
   // Decisão sem baixa registrada só é conferência quando o título está
@@ -543,7 +575,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: conflict ? "export_already_generated" : "return_spreadsheet_generation_registry_unavailable",
         detail: conflict
-          ? "Alguma baixa deste lote já foi exportada em outra geração — nada foi gerado. Atualize a prévia: baixas já exportadas ficam fora; regerar exige confirmação explícita."
+          ? "Alguma baixa deste lote já foi exportada em outra geração (ou foi exportada, estornada e re-baixada: mesmo fato, chave nova) — nada foi gerado. Atualize a prévia: já exportadas ficam fora; reemitir exige confirmação explícita de regerar, e importar de novo no Omie duplica se a primeira já entrou."
           : "Não foi possível registrar a geração — arquivo não entregue para não duplicar baixa no Omie. Tente de novo.",
         preview },
       { status: conflict ? 409 : 503, headers: { "Cache-Control": "no-store" } });
