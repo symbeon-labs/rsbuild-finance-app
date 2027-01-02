@@ -11,6 +11,18 @@ test("identidade por workspace, QA herda a empresa", () => {
   assert.equal(resolveWorkspaceIdentity({ slug: "rsbuild" }).environmentBadge, "CENTRAL RSBUILD");
 });
 
+test("Nutrir+ só no QA: verde provisório e tagline, produção sem preset", () => {
+  const qa = resolveWorkspaceIdentity({ slug: "nutrir_qa" });
+  assert.equal(qa.brandColor, "#1F7A4D");
+  assert.equal(qa.brandSoft, "#EAF5EE");
+  assert.equal(qa.tagline, "Financeiro · Ciclo 1 — Homologação");
+  assert.equal(qa.environmentBadge, "HOMOLOGAÇÃO · QA");
+  // Casca de produção segurada não se apresenta como workspace vivo.
+  const producao = resolveWorkspaceIdentity({ slug: "nutrir" });
+  assert.equal(producao.brandColor, "#B5583C");
+  assert.equal(producao.tagline, "Workspace operacional");
+});
+
 test("personalização salva vence o preset", () => {
   const identity = resolveWorkspaceIdentity({ slug: "mundo_sabor", logoUrl: "/custom.webp", brandColor: "#123456" });
   assert.equal(identity.bannerUrl, "/custom.webp");

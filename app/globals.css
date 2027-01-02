@@ -123,7 +123,7 @@ button { cursor: pointer; }
 .sidebar {
   width: 256px;
   background-color: var(--rsbuild-charcoal);
-  background-image: radial-gradient(circle at 10% 15%, rgba(181, 88, 60, 0.12), transparent 45%), url('/brand/rsbuild-ambient-honeycomb.svg');
+  background-image: radial-gradient(circle at 10% 15%, color-mix(in srgb, var(--accent-brand) 14%, transparent), transparent 45%), url('/brand/rsbuild-ambient-honeycomb.svg');
   background-repeat: no-repeat;
   background-size: cover;
   background-position: center top;
@@ -238,7 +238,7 @@ button { cursor: pointer; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #DDA291;
+  color: var(--sidebar-accent);
   line-height: 0;
 }
 
@@ -292,8 +292,8 @@ button { cursor: pointer; }
   transition: all 0.2s ease;
 }
 .sidebar-inst-link:hover {
-  background: rgba(181, 88, 60, 0.22) !important;
-  border-color: rgba(181, 88, 60, 0.5) !important;
+  background: color-mix(in srgb, var(--accent-brand) 24%, transparent) !important;
+  border-color: color-mix(in srgb, var(--accent-brand) 55%, transparent) !important;
   color: #FFFFFF !important;
 }
 .sidebar-inst-link span {
@@ -321,8 +321,8 @@ button { cursor: pointer; }
 }
 
 .signout-btn:hover {
-  color: #E8C5BB;
-  background: rgba(181, 88, 60, 0.1);
+  color: color-mix(in srgb, var(--sidebar-accent) 45%, #ffffff);
+  background: color-mix(in srgb, var(--accent-brand) 12%, transparent);
 }
 
 .signout-btn svg {
@@ -1799,7 +1799,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .module-tab.active {
   background: var(--accent-action);
   color: #FFFFFF;
-  box-shadow: 0 2px 10px rgba(181, 88, 60, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent-brand) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .module-tab.active svg {
@@ -1814,14 +1814,14 @@ tbody tr:last-child td { border-bottom: 0; }
   gap: 8px;
   padding: 8px 12px;
   margin: 0 4px 16px;
-  background: rgba(181, 88, 60, 0.12);
-  border: 1px solid rgba(181, 88, 60, 0.25);
+  background: color-mix(in srgb, var(--accent-brand) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-brand) 30%, transparent);
   border-radius: 8px;
   font-family: var(--font-brand);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 1.2px;
-  color: #D9826A;
+  color: var(--sidebar-accent);
   text-transform: uppercase;
 }
 
@@ -9539,7 +9539,7 @@ html:has(.inst-page) {
   font-size: 16px; line-height: 1;
   margin-bottom: 10px;
 }
-.sidebar-toggle:hover { background: rgba(181, 88, 60, 0.22); color: #fff; }
+.sidebar-toggle:hover { background: color-mix(in srgb, var(--accent-brand) 24%, transparent); color: #fff; }
 @media (min-width: 761px) {
   .sidebar-collapsed { width: 76px; padding-inline: 8px; }
   /* Recolhida, o rótulo continua visível sob o ícone (toque não tem hover):
@@ -9857,28 +9857,32 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-action);
    em gradiente ember com filete. Nomes, rotas e ordem da plataforma
    intocados; rótulo curto sob o ícone permanece (legibilidade > conceito). */
 .sidebar {
-  background-color: #171013;
-  background-image: linear-gradient(180deg, #1d1218, #140b10);
-  border-right: 1px solid rgba(251, 191, 163, 0.12);
+  background-color: #141516;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--accent-brand) 9%, #17181a), #111213);
+  border-right: 1px solid color-mix(in srgb, var(--accent-brand) 20%, transparent);
   transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .sidebar .nav-item, .sidebar .module-tab, .sidebar .signout-btn {
   border-radius: 12px;
   font-size: 14px;
   font-weight: 600;
-  color: #b9a08d;
+  color: #b8b2a9;
   transition: background 0.18s ease, color 0.18s ease;
 }
 .sidebar .nav-item:hover, .sidebar .module-tab:hover {
-  background: rgba(251, 191, 163, 0.08);
-  color: #f7ead9;
+  background: color-mix(in srgb, var(--accent-brand) 13%, transparent);
+  color: #ffffff;
 }
 .sidebar .nav-item.active, .sidebar .module-tab.active {
-  background: linear-gradient(90deg, rgba(234, 88, 12, 0.32), rgba(225, 29, 72, 0.18));
-  color: #ffd9c2;
-  box-shadow: inset 2px 0 0 #ea580c;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-brand) 36%, transparent), color-mix(in srgb, var(--accent-brand) 16%, transparent));
+  color: color-mix(in srgb, var(--sidebar-accent) 30%, #ffffff);
+  box-shadow: inset 2px 0 0 var(--sidebar-accent);
 }
 .sidebar .nav-icon { width: 22px; height: 22px; flex-basis: 22px; }
+.sidebar .nav-item:focus-visible, .sidebar .module-tab:focus-visible, .sidebar .signout-btn:focus-visible {
+  outline: 2px solid var(--sidebar-accent);
+  outline-offset: -2px;
+}
 .sidebar .nav-icon .rsbuild-icon { width: 22px; height: 22px; }
 .sidebar-toggle { border-radius: 12px; }
 @media (min-width: 761px) {
